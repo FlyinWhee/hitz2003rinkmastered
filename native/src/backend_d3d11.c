@@ -42,6 +42,7 @@
 #include "nv2a_pbx.h"        /* project: combiner state for batches that have it */
 #include "nv2a_surface_formats.h"
 #include "shader_cache_format.h"
+#include "hitz_ice_textures.h"   /* content hashes of the rink's ice textures */
 #ifdef XRDBG
 #include "hitz_debug_banner.h"
 #endif
@@ -265,8 +266,8 @@ static int msaa_effective(void)
     return cache[want];
 }
 
-#define SET_ITEMS 15
-enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_PAA, IT_SHARP, IT_COLOR, IT_HIRES, IT_INTRO, IT_CLOSE, IT_QUIT };
+#define SET_ITEMS 16
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_HIRES, IT_INTRO, IT_CLOSE, IT_QUIT };
 
 static int cfg_path(char *out, size_t n)
 {
@@ -322,6 +323,11 @@ static int s_wide = 1;
  * (sharpen 0 off, 1 low, 2 medium, 3 high) and a subtle grade (color 0 original, 1 vivid). */
 static int s_pp_fxaa = 1, s_pp_sharp = 0, s_pp_color = 0;
 static int post_any(void) { return s_pp_fxaa || s_pp_sharp || s_pp_color; }
+/* Enhanced ice, settings.ini [ice] mode (0 original, 1 enhanced). Strength and scale are tuning
+ * values (RECOMP_ICE_STRENGTH, RECOMP_ICE_SCALE). */
+static int s_ice_mode = 0;   /* experimental: default Original */
+static float s_ice_strength = 1.0f, s_ice_scale = 3.0f;
+static int s_ice_dbg_live;   /* RECOMP_DEBUG_HIDE file token I<n>: ice debug view */
 static float s_wsx_want = 1.0f;      /* horizontal widening the current setting asks for */
 static float s_wsx_applied = 1.0f;   /* the widening the render targets in g.rt were made with */
 static volatile float s_ws_aspect;   /* aspect the game's projection uses now; 0 until the first frame */
@@ -440,6 +446,9 @@ static void settings_load(void)
     s_pp_fxaa = cfg_get_s("post", "fxaa", 1) != 0;
     s_pp_sharp = clampi(cfg_get_s("post", "sharpen", 0), 0, 3);
     s_pp_color = cfg_get_s("post", "color", 0) != 0;
+    s_ice_mode = cfg_get_s("ice", "mode", 0) != 0;
+    if (getenv("RECOMP_ICE_STRENGTH")) s_ice_strength = (float)atof(getenv("RECOMP_ICE_STRENGTH"));
+    if (getenv("RECOMP_ICE_SCALE")) s_ice_scale = (float)atof(getenv("RECOMP_ICE_SCALE"));
     {   /* the game's frame rate is the rate of the display it is told it has; saved as that number of hertz */
         const char *present = getenv("RECOMP_PRESENT_HZ");
         int hz = present ? atoi(present) : cfg_get("frame_rate", DEFAULT_FRAME_RATE), i, best = 0, bd = 1 << 30;
@@ -466,7 +475,7 @@ static void settings_load(void)
 }
 
 static const char *const SET_LABEL[SET_ITEMS] = {
-    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Post-AA (FXAA)", "Sharpening", "Color", "Hi-res textures", "Fast boot screens", "Close menu", "Quit game" };
+    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Hi-res textures", "Fast boot screens", "Close menu", "Quit game" };
 static const char *const SET_RES[6] = {
     "Match display", "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440",
     "4x  2560x1920", "5x  3200x2400" };
@@ -475,6 +484,7 @@ static const char *const SET_ANISO[5] = { "Off", "2x", "4x", "8x", "16x" };
 static const char *const SET_STRETCH[2] = { "Off (4:3)", "On (fills window)" };
 static const char *const SET_SHARP[4] = { "Off", "Low", "Medium", "High" };
 static const char *const SET_COLOR[2] = { "Original", "Vivid" };
+static const char *const SET_ICE[2] = { "Original", "Enhanced" };
 static const char *const SET_WIDE[5] = { "Off (4:3)", "Auto (display)", "16:9", "16:10", "21:9" };
 static const char *const SET_FPS[6] = { "30", "60 (original)", "120", "144", "240", "Uncapped" };
 static const char *const SET_AA[4] = { "Off", "2x MSAA", "4x MSAA", "8x MSAA" };
@@ -492,7 +502,7 @@ static int set_count(int i)
     case IT_ANISO: case IT_WIDE: return 5;
     case IT_FPS: return 6;
     case IT_AA: return 4;
-    case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_INTRO: case IT_PAA: case IT_COLOR: return 2;
+    case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_INTRO: case IT_PAA: case IT_COLOR: case IT_ICE: return 2;
     case IT_SHARP: return 4;
     case IT_HIRES: return set_disabled(IT_HIRES) ? 0 : 2;
     }
@@ -506,6 +516,7 @@ static int set_get(int i)
     case IT_FS: return s_fs ? 1 : 0;
     case IT_WIDE: return s_wide;
     case IT_PAA: return s_pp_fxaa;
+    case IT_ICE: return s_ice_mode;
     case IT_SHARP: return s_pp_sharp;
     case IT_COLOR: return s_pp_color;
     case IT_INTRO: return cfg_get_s("startup", "fast_intro", 1) != 0;
@@ -530,6 +541,7 @@ static const char *set_text(int i)
     case IT_PAA: return SET_OFFON[v];
     case IT_SHARP: return SET_SHARP[v];
     case IT_COLOR: return SET_COLOR[v];
+    case IT_ICE: return SET_ICE[v];
     case IT_STRETCH: return SET_STRETCH[v];
     case IT_FPS: return SET_FPS[v];
     case IT_AA: return SET_AA[v];
@@ -580,6 +592,7 @@ static void set_put(int i, int v)
     case IT_VSYNC: g.vsync = v; cfg_put("vsync", v); break;
     case IT_INTRO: cfg_put_s("startup", "fast_intro", v); break;
     case IT_PAA: s_pp_fxaa = v; cfg_put_s("post", "fxaa", v); break;
+    case IT_ICE: s_ice_mode = v; cfg_put_s("ice", "mode", v); break;
     case IT_SHARP: s_pp_sharp = v; cfg_put_s("post", "sharpen", v); break;
     case IT_COLOR: s_pp_color = v; cfg_put_s("post", "color", v); break;   /* read by main.c at launch */
     case IT_FPS: s_fpsi = v; s_present_override = -1; cfg_put("frame_rate", (int)SET_FPS_HZ[v]); xbox_set_vblank_hz(SET_FPS_HZ[v] ? SET_FPS_HZ[v] : 60); break;
@@ -1934,6 +1947,7 @@ typedef struct {
     uint32_t last_use;
     uint8_t mips;                    /* made with a mip chain (anisotropic filtering on) */
     uint8_t repl;                    /* the GPU texture is a replacement-pack image (a different size) */
+    uint8_t mat;                     /* ice_texture_kind of the decoded pixels (0: not ice) */
     int pack_wait;                   /* 1 + pack image index still decoding for this content, else 0 */
 } TexEntry;
 
@@ -2632,7 +2646,7 @@ static TexEntry *get_texture(const Nv2aTexture *t)
       int available=s_hires && s_scale_f>=2.0f && pack_installed();
       uint64_t began=work_timing_on()?qpc_us():0;
       if(pixel_capture<0)pixel_capture=getenv("RECOMP_TEXDUMP_ALL")!=NULL;
-      if (px_hash_for_use(s_hires,(int)s_scale_f,available,pixel_capture,
+      if (px_hash_for_use(s_hires,(int)s_scale_f,available,pixel_capture || 1 /* ice tagging */,
                           t->width,t->height,s_scratch,&ph)) {
         if(began)s_pxhash_us+=qpc_us()-began;
         s_pxhash_n++;
@@ -2795,6 +2809,7 @@ static TexEntry *get_texture(const Nv2aTexture *t)
     }
     e->pack_wait = (!pg && pi >= 0 && s_pack_async) ? pi + 1 : 0;
     e->hash = h;
+    e->mat = ph ? (uint8_t)ice_texture_kind(ph) : 0;
     e->sample = span ? sample_span((const uint8_t *)xbox_GetMemoryOffset() + t->offset, span) : 0;
     e->full_us = t0;
     e->hash_flip = g.flips;
@@ -3277,6 +3292,17 @@ static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBat
     return sq;
 }
 
+/* The material tag of a texture already in the cache (0: unknown or not ice). */
+static int tex_mat(const Nv2aTexture *t)
+{
+    int i;
+    if (!t) return 0;
+    for (i = 0; i < s_ntex; i++)
+        if (s_tex[i].off == t->offset && s_tex[i].color == t->color && s_tex[i].w == t->width
+            && s_tex[i].h == t->height && s_tex[i].pitch == t->pitch) return s_tex[i].mat;
+    return 0;
+}
+
 static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
 {
     const Nv2aRenderState *rs;
@@ -3304,6 +3330,41 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
         gpu = g.rc_ok && x0 && x0->gpu;
     }
     if (!gpu && !b->vertices) return;
+    {   /* RECOMP_DEBUG_HIDE=<file>: live draw hiding for finding what a draw is. The file is re-read
+         * about twice a second; tokens separated by spaces/lines: T<hex> hides draws whose stage-0
+         * texture is at that guest address, D<a>-<b> hides draws a..b of each frame (0-based,
+         * counted like the RECOMP_WS_TRACE log). An empty or missing file hides nothing. */
+        static const char *hf = (const char *)-1;
+        static uint32_t ntex, tex[64], nrng, rng[32][2], last_read, di, di_flip, hmat;
+        const Nv2aBatchExt *xh;
+        uint32_t t0 = 0, k, idx;
+        if (hf == (const char *)-1) hf = getenv("RECOMP_DEBUG_HIDE");
+        if (hf && *hf) {
+            if (di_flip != g.flips) { di_flip = (uint32_t)g.flips; di = 0; }
+            idx = di++;
+            if (g.flips - last_read >= 30u || !last_read) {
+                FILE *f = fopen(hf, "r");
+                char tok[64];
+                last_read = (uint32_t)g.flips | 1u; ntex = nrng = 0; hmat = 0; s_ice_dbg_live = 0;
+                if (f) {
+                    while (fscanf(f, "%63s", tok) == 1) {
+                        unsigned a, c;
+                        if ((tok[0] == 'T' || tok[0] == 't') && ntex < 64 && sscanf(tok + 1, "%x", &a) == 1) tex[ntex++] = a;
+                        else if ((tok[0] == 'D' || tok[0] == 'd') && nrng < 32 && sscanf(tok + 1, "%u-%u", &a, &c) == 2) { rng[nrng][0] = a; rng[nrng][1] = c; nrng++; }
+                        else if ((tok[0] == 'M' || tok[0] == 'm') && sscanf(tok + 1, "%u", &a) == 1 && a < 8) hmat |= 1u << a;
+                        else if ((tok[0] == 'I' || tok[0] == 'i') && sscanf(tok + 1, "%u", &a) == 1) s_ice_dbg_live = (int)a;
+                    }
+                    fclose(f);
+                }
+            }
+            xh = nv2a_pbx_current();
+            if (xh && xh->tex_valid[0]) t0 = xh->tex[0].offset;
+            else if (b->texture) t0 = b->texture->offset;
+            for (k = 0; k < ntex; k++) if (t0 == tex[k]) return;
+            for (k = 0; k < nrng; k++) if (idx >= rng[k][0] && idx <= rng[k][1]) return;
+            if (hmat && (hmat >> tex_mat(xh && xh->tex_valid[0] ? &xh->tex[0] : b->texture) & 1u)) return;
+        }
+    }
     {   /* RECOMP_D3D11_DLOG=<fromflip>,<toflip>: diagnostic. On dump flips (flips % dump_every == 0) in [fromflip,toflip) print every draw of the frame (index counted before any bisect drop): target, count, textures, blend, depth, combiner. */
         static int don = -1; static uint32_t dl0, dl1, dlast = 0xFFFFFFFFu, ddi;
         if (don < 0) {
@@ -3322,6 +3383,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
                         rd->blend_enable, rd->blend_src, rd->blend_dst, rd->blend_eq, rd->blend_color, rd->depth_test_enable, rd->depth_func, rd->depth_write,
                         rd->alpha_test_enable, rd->alpha_func, rd->alpha_ref, rd->color_mask);
                 if (b->texture) fprintf(stderr, " T%08X/%ux%u/%02X", b->texture->offset, b->texture->width, b->texture->height, b->texture->color);
+                fprintf(stderr, " mat %d", tex_mat(xd && xd->tex_valid[0] ? &xd->tex[0] : b->texture));
                 if (xd) for (st = 0; st < 4; st++) if (xd->tex_valid[st]) fprintf(stderr, " %d:%08X/%ux%u/%02X", st, xd->tex[st].offset, xd->tex[st].width, xd->tex[st].height, xd->tex[st].color);
                 if (xd && xd->rc) {
                     const Nv2aCombiner *rcd = xd->rc;
@@ -3554,6 +3616,112 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     dc.atest = rs->alpha_test_enable ? 1 : 0;
     dc.afunc = rs->alpha_func & 7u;
     dc.pad1 = ws_squeeze(r, b, x ? x : nv2a_pbx_current(), gpu);   /* widescreen: 2D stays 4:3 */
+    {   /* Enhanced ice: constants for ice_post in the combiner pixel shader (cbuffer ICE, b3).
+         * Ice is drawn by the fixed-function path; the rink's transform comes from the GPU draws
+         * (constants 0-3 and 74) and is reused for the few ice pieces the CPU path transforms. */
+        static ID3D11Buffer *ice_cb;
+        static float last[32];
+        static uint32_t last_flip = 0xFFFFFFFFu;
+        const Nv2aBatchExt *xi = x ? x : nv2a_pbx_current();
+        const Nv2aTexture *ti = (xi && xi->tex_valid[0]) ? &xi->tex[0] : b->texture;
+        float ic[32];
+        memset(ic, 0, sizeof ic);
+        if (s_ice_mode && tex_mat(ti) == 1) {
+            int have = 0;
+            if (gpu && xi && xi->gpu && xi->gpu->fixed_function) {
+                const float *k = (const float *)(xi->gpu->block + GVS_OFF_CONST);
+                float a0[3], a1[3], a3[3], bb[3], c01[3], d;
+                memcpy(ic, k, 16 * sizeof(float));
+                {   /* the ice plane, from the first non-degenerate triangle of an ice mesh; the rink
+                     * does not move, so it is kept (object space; refreshed whenever found again) */
+                    static float plane[4];
+                    static int plane_ok;
+                    const Nv2aGpuVs *gv = xi->gpu;
+                    const uint32_t *ad = (const uint32_t *)(gv->block + GVS_OFF_ATTR);
+                    const uint32_t *ix = (const uint32_t *)(gv->block + GVS_OFF_IDX);
+                    uint32_t tri, sz = ad[2] >> 8;
+                    if (!ad[3] && (ad[2] & 255u) == 2u && sz >= 3u) {
+                        for (tri = 0; tri + 2 < gv->nidx && tri < 48; tri += 3) {
+                            float v[3][3], e1[3], e2[3], nn[3], len;
+                            int j, okv = 1;
+                            for (j = 0; j < 3; j++) {
+                                uint64_t a = (uint64_t)ad[0] + (uint64_t)ix[tri + j] * ad[1];
+                                if (a + 12u > gv->block_bytes) { okv = 0; break; }
+                                memcpy(v[j], gv->block + a, 12);
+                            }
+                            if (!okv) break;
+                            for (j = 0; j < 3; j++) { e1[j] = v[1][j] - v[0][j]; e2[j] = v[2][j] - v[0][j]; }
+                            nn[0] = e1[1] * e2[2] - e1[2] * e2[1]; nn[1] = e1[2] * e2[0] - e1[0] * e2[2]; nn[2] = e1[0] * e2[1] - e1[1] * e2[0];
+                            len = sqrtf(nn[0] * nn[0] + nn[1] * nn[1] + nn[2] * nn[2]);
+                            if (len < 1e-6f) continue;
+                            plane[0] = nn[0] / len; plane[1] = nn[1] / len; plane[2] = nn[2] / len;
+                            plane[3] = -(plane[0] * v[0][0] + plane[1] * v[0][1] + plane[2] * v[0][2]);
+                            plane_ok = 1;
+                            break;
+                        }
+                    }
+                    if (plane_ok) memcpy(ic + 8, plane, sizeof plane);
+                    else memset(ic, 0, sizeof ic);   /* no plane yet: leave this draw original */
+                }
+                ic[16] = k[296]; ic[17] = k[297]; ic[18] = k[298];
+                /* camera: the point the transform sends to x = y = w = 0 */
+                a0[0] = k[0]; a0[1] = k[1]; a0[2] = k[2];
+                a1[0] = k[4]; a1[1] = k[5]; a1[2] = k[6];
+                a3[0] = k[12]; a3[1] = k[13]; a3[2] = k[14];
+                bb[0] = -k[3]; bb[1] = -k[7]; bb[2] = -k[15];
+                c01[0] = a1[1] * a3[2] - a1[2] * a3[1]; c01[1] = a1[2] * a3[0] - a1[0] * a3[2]; c01[2] = a1[0] * a3[1] - a1[1] * a3[0];
+                d = a0[0] * c01[0] + a0[1] * c01[1] + a0[2] * c01[2];
+                if (fabsf(d) > 1e-20f) {
+                    float m[3][3] = { { a0[0], a0[1], a0[2] }, { a1[0], a1[1], a1[2] }, { a3[0], a3[1], a3[2] } };
+                    int col, row;
+                    for (col = 0; col < 3; col++) {   /* Cramer's rule */
+                        float mm[3][3], dd;
+                        memcpy(mm, m, sizeof mm);
+                        for (row = 0; row < 3; row++) mm[row][col] = bb[row];
+                        dd = mm[0][0] * (mm[1][1] * mm[2][2] - mm[1][2] * mm[2][1])
+                           - mm[0][1] * (mm[1][0] * mm[2][2] - mm[1][2] * mm[2][0])
+                           + mm[0][2] * (mm[1][0] * mm[2][1] - mm[1][1] * mm[2][0]);
+                        ic[20 + col] = dd / d;
+                    }
+                    {   /* RECOMP_ICE_DEBUG=1|2|3 paints the ice (normal / view angle / position) */
+                        static int dbg = -1;
+                        if (dbg < 0) dbg = getenv("RECOMP_ICE_DEBUG") ? atoi(getenv("RECOMP_ICE_DEBUG")) : 0;
+                        ic[23] = (float)(s_ice_dbg_live ? s_ice_dbg_live : dbg);
+                    }
+                    if (getenv("RECOMP_ICE_LOG") && (g.flips % 300u) == 0u) {
+                        static uint32_t logged_flip;
+                        if (logged_flip != (uint32_t)g.flips) {
+                            logged_flip = (uint32_t)g.flips;
+                            fprintf(stderr, "[ICE] flip %u K0 %g %g %g %g K1 %g %g %g %g K2 %g %g %g %g K3 %g %g %g %g off %g %g %g zs %g cam %g %g %g\n",
+                                    (unsigned)g.flips, ic[0], ic[1], ic[2], ic[3], ic[4], ic[5], ic[6], ic[7], ic[8], ic[9], ic[10], ic[11],
+                                    ic[12], ic[13], ic[14], ic[15], ic[16], ic[17], ic[18], (double)zscale, ic[20], ic[21], ic[22]);
+                        }
+                    }
+                    memcpy(last, ic, sizeof ic); last_flip = (uint32_t)g.flips;
+                    have = 1;
+                }
+            } else if (last_flip != 0xFFFFFFFFu && (uint32_t)g.flips - last_flip <= 1u) {
+                memcpy(ic, last, sizeof ic);
+                have = 1;
+            }
+            if (have) {
+                ic[19] = zscale;
+                ic[24] = (float)rt_phys_w(r->w, r->h); ic[25] = (float)rt_phys_h(r->h);
+                ic[26] = (float)r->w; ic[27] = (float)r->h;
+                ic[28] = 1.0f; ic[29] = rs->blend_enable ? 1.0f : 0.0f;
+                ic[30] = s_ice_strength; ic[31] = s_ice_scale;
+            }
+        }
+        if (!ice_cb) {
+            D3D11_BUFFER_DESC bd;
+            memset(&bd, 0, sizeof bd);
+            bd.ByteWidth = sizeof ic; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+            bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+            if (FAILED(ID3D11Device_CreateBuffer(g.dev, &bd, NULL, &ice_cb))) ice_cb = NULL;
+        }
+        if (ice_cb && SUCCEEDED(upload_constants(g.ctx, ice_cb, ic, sizeof ic)))
+            bind_pscb(g.ctx, 3, 1, &ice_cb);
+    }
     if (s_ws_trace_flip && g.flips == s_ws_trace_flip)
         fprintf(stderr, "[WS] -> squeeze %.3f gpu %d x %p rt %ux%u\n", (double)dc.pad1, gpu, (const void *)x, r->w, r->h);
     (void)upload_constants(g.ctx, g.cb, &dc, sizeof dc);
