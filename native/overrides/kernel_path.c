@@ -378,6 +378,7 @@ int xbox_path_tree(const char *xbox_path)
 
 #include <shlobj.h>
 #include <winioctl.h>
+#include <shellapi.h>
 
 static WCHAR s_game_dir[MAX_PATH];
 static WCHAR s_save_dir[MAX_PATH];
@@ -389,6 +390,11 @@ static BOOL  s_initialized = FALSE;
  * (rosters live in the save), under <save dir>\mods\<name>. */
 static WCHAR s_mod_dir[MAX_PATH];
 static WCHAR s_mod_name[64];
+/* The recomp's own changes to disc files (scripts/mods/menu_patch.py writes them): the front-end
+ * packages with the RECOMP SETTINGS entries, say. %LOCALAPPDATA%\NHLHitz2003\patches\ mirrors the
+ * disc like a mod folder and is used whether or not a mod is active; an active mod's own copy of a
+ * file still wins. RECOMP_NO_PATCHES=1 turns the layer off. */
+static WCHAR s_patch_dir[MAX_PATH];
 const WCHAR *hitz_active_mod(void) { return s_mod_name[0] ? s_mod_name : NULL; }
 
 static void mod_init(void)
@@ -398,6 +404,12 @@ static void mod_init(void)
     DWORD fa;
     name[0] = 0;
     if (!GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) return;
+    if (!getenv("RECOMP_NO_PATCHES")) {
+        swprintf_s(s_patch_dir, MAX_PATH, L"%s\\NHLHitz2003\\patches", base);
+        fa = GetFileAttributesW(s_patch_dir);
+        if (fa == INVALID_FILE_ATTRIBUTES || !(fa & FILE_ATTRIBUTE_DIRECTORY)) s_patch_dir[0] = 0;
+        else fprintf(stderr, "[PATCH] recomp patches: %S\n", s_patch_dir);
+    }
     if (e) MultiByteToWideChar(CP_UTF8, 0, e, -1, name, 64);
     else {
         swprintf_s(ini, MAX_PATH, L"%s\\NHLHitz2003\\settings.ini", base);
@@ -413,6 +425,61 @@ static void mod_init(void)
     }
     wcscpy_s(s_mod_name, 64, name);
     fprintf(stderr, "[MOD] active: %S (%S)\n", s_mod_name, s_mod_dir);
+}
+
+/* "Clear progress" (the recomp's settings screen): every save of the active profile -- the folders and
+ * files under UDATA\<title>\ and TDATA\<title>\ in the save root in use (the active mod's own when one
+ * is active) -- except the title's TitleMeta/TitleImage. Returns how many entries were removed. */
+static int clear_tree(const WCHAR *dir, int keep_title_files)
+{
+    WCHAR pat[MAX_PATH], full[MAX_PATH + 2];
+    WIN32_FIND_DATAW fd;
+    HANDLE h;
+    int n = 0;
+    swprintf_s(pat, MAX_PATH, L"%s\\*", dir);
+    h = FindFirstFileW(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do {
+        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        if (keep_title_files && !_wcsnicmp(fd.cFileName, L"Title", 5)) continue;
+        memset(full, 0, sizeof full);
+        swprintf_s(full, MAX_PATH, L"%s\\%s", dir, fd.cFileName);
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            SHFILEOPSTRUCTW op;
+            memset(&op, 0, sizeof op);
+            op.wFunc = FO_DELETE;
+            op.pFrom = full;                       /* double-NUL terminated (the memset) */
+            op.fFlags = FOF_NO_UI;
+            if (SHFileOperationW(&op) == 0) n++;
+        } else if (DeleteFileW(full)) n++;
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return n;
+}
+
+int hitz_clear_progress(void)
+{
+    static const WCHAR *roots[2] = { L"UDATA", L"TDATA" };
+    WCHAR top[MAX_PATH], pat[MAX_PATH], sub[MAX_PATH];
+    WIN32_FIND_DATAW fd;
+    HANDLE h;
+    int n = 0;
+    if (!s_initialized) return 0;
+    for (int k = 0; k < 2; k++) {
+        swprintf_s(top, MAX_PATH, L"%s\\%s", s_user_dir, roots[k]);
+        swprintf_s(pat, MAX_PATH, L"%s\\*", top);
+        h = FindFirstFileW(pat, &fd);
+        if (h == INVALID_HANDLE_VALUE) continue;
+        do {                                       /* one folder per title id */
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.') continue;
+            swprintf_s(sub, MAX_PATH, L"%s\\%s", top, fd.cFileName);
+            n += clear_tree(sub, k == 0);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    fprintf(stderr, "[SAVE] progress cleared: %d entr%s removed under %S\n", n, n == 1 ? "y" : "ies", s_user_dir);
+    fflush(stderr);
+    return n;
 }
 
 /* Directory opens need real filesystem handles for enumeration and relative
@@ -634,14 +701,19 @@ translate:
             CreateDirectoryW(dir_path, NULL);
         } else {
             swprintf_s(host_path_buf, buf_size, L"%s\\%s", base_dir, remainder_wide);
-            if (s_mod_dir[0] && base_dir == s_game_dir && remainder_wide[0]) {
-                WCHAR modded[MAX_PATH];
-                DWORD fa;
-                swprintf_s(modded, MAX_PATH, L"%s\\%s", s_mod_dir, remainder_wide);
-                fa = GetFileAttributesW(modded);
-                if (fa != INVALID_FILE_ATTRIBUTES && !(fa & FILE_ATTRIBUTE_DIRECTORY)) {
-                    fprintf(stderr, "[MOD] %s -> %S\n", xbox_path, modded);
-                    wcscpy_s(host_path_buf, buf_size, modded);
+            if (base_dir == s_game_dir && remainder_wide[0]) {
+                const WCHAR *layer[2] = { s_mod_dir, s_patch_dir };     /* the mod first, then the recomp's patches */
+                for (int k = 0; k < 2; k++) {
+                    WCHAR modded[MAX_PATH];
+                    DWORD fa;
+                    if (!layer[k][0]) continue;
+                    swprintf_s(modded, MAX_PATH, L"%s\\%s", layer[k], remainder_wide);
+                    fa = GetFileAttributesW(modded);
+                    if (fa != INVALID_FILE_ATTRIBUTES && !(fa & FILE_ATTRIBUTE_DIRECTORY)) {
+                        fprintf(stderr, "[%s] %s -> %S\n", k ? "PATCH" : "MOD", xbox_path, modded);
+                        wcscpy_s(host_path_buf, buf_size, modded);
+                        break;
+                    }
                 }
             }
         }

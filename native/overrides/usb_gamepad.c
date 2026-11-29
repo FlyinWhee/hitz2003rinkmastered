@@ -579,9 +579,10 @@ int usb_gamepad_report(int pad, uint8_t *out, int max)
     }
     {
         int n = usb_gamepad_report_real(pad, out, max);
-        /* Back + Start on controller 1 opens the settings menu (backend_d3d11.c): that Start is not the game's. */
+        /* Back on controller 1 opens the recomp's settings menu (backend_d3d11.c). The game's menus
+         * never listen for it, so the game does not see it -- nor a Start pressed with it. */
         if (pad == 0 && n >= 3 && (out[2] & 0x20))
-            out[2] &= (uint8_t)~0x10;
+            out[2] &= (uint8_t)~0x30;
         return n;
     }
 }

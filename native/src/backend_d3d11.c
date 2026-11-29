@@ -22,6 +22,7 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include "hitz_menu.h"
 #include <windows.h>
 #include <tlhelp32.h>
 #include <dbghelp.h>      /* types only (RECOMP_FLIPTIME_PROF); dbghelp.dll is loaded at run time */
@@ -229,6 +230,8 @@ static int s_scale_applied = 1;   /* the scale the render targets in g.rt were m
 static float s_scale_f = 1.0f;    /* the factor that setting gives (Match display: display height / 480) */
 static int s_aniso = 1;           /* anisotropic filtering: 1 (off), 2, 4, 8, 16 */
 static int s_set_active, s_set_sel, s_set_armed;
+static int s_set_style;                      /* 0: the F1 menu, 1: the in-game screen (hitz_menu.c) */
+static volatile LONG s_menu_request;         /* set by the pause-menu hook (recomp_manual.c) */
 extern volatile int nhl_input_block;           /* usb_gamepad.c override: the game sees neutral pads */
 static int s_pad_valid, s_unblock_wait;   /* controller 1 driving the overlay / waiting for its buttons to be released */
 static DWORD s_unblock_t;
@@ -607,6 +610,162 @@ static void set_put(int i, int v)
     }
 }
 
+static void quit_draw(void);
+/* The in-game RECOMP SETTINGS screen: the same settings in the game's own look (hitz_menu.c).
+ * Opened from Pause > Options > RECOMP SETTINGS (FE package patch + pause hook); F1 stays as it was. */
+#define IT_CLEAR 100                         /* the in-game screen only: delete the saves */
+static const int GM_ITEMS[] = { IT_RES, IT_WIDE, IT_FS, IT_STRETCH, IT_FPS, IT_VSYNC, IT_AA, IT_ANISO, IT_PAA,
+                                IT_SHARP, IT_COLOR, IT_INTRO, IT_CLEAR, IT_QUIT };
+static int s_q_mode;                         /* the confirm prompt: 0 exit game, 1 clear progress */
+#define GM_COUNT ((int)(sizeof GM_ITEMS / sizeof GM_ITEMS[0]))
+
+static const char *gm_label(int it)
+{
+    switch (it) {
+    case IT_RES: return "RENDER SCALE:";      case IT_WIDE: return "WIDESCREEN:";
+    case IT_FS: return "FULLSCREEN:";         case IT_STRETCH: return "STRETCH IMAGE:";
+    case IT_FPS: return "FRAME RATE:";        case IT_VSYNC: return "VSYNC:";
+    case IT_AA: return "ANTI-ALIASING:";      case IT_ANISO: return "TEXTURE FILTER:";
+    case IT_PAA: return "SMOOTH EDGES:";      case IT_SHARP: return "SHARPENING:";
+    case IT_COLOR: return "COLOR:";           case IT_INTRO: return "FAST BOOT:";
+    case IT_QUIT: return "EXIT GAME";
+    case IT_CLEAR: return "CLEAR PROGRESS";
+    }
+    return "";
+}
+
+static const char *gm_help(int it)
+{
+    switch (it) {
+    case IT_RES: return "SHARPER PICTURE. MATCH DISPLAY FITS YOUR SCREEN";
+    case IT_WIDE: return "WIDER VIEW OF THE ICE IN GAMES. MENUS STAY 4:3";
+    case IT_FS: return "FILL THE SCREEN OR PLAY IN A WINDOW";
+    case IT_STRETCH: return "STRETCH THE 4:3 PICTURE TO THE WINDOW SHAPE";
+    case IT_FPS: return "FRAME RATE CAP. 60 IS THE ORIGINAL";
+    case IT_VSYNC: return "SYNC TO THE DISPLAY TO STOP TEARING";
+    case IT_AA: return "SMOOTHER EDGES ON PLAYERS AND THE RINK";
+    case IT_ANISO: return "CLEARER ICE AND BOARDS AT AN ANGLE";
+    case IT_PAA: return "SOFTENS LEFTOVER JAGGED EDGES (FXAA)";
+    case IT_SHARP: return "CRISPER DETAIL AFTER SCALING";
+    case IT_COLOR: return "ORIGINAL OR SLIGHTLY RICHER COLOR";
+    case IT_INTRO: return "SPEEDS THROUGH THE BOOT SCREENS. NEXT LAUNCH";
+    case IT_QUIT: return "CLOSE NHL HITZ 2003";
+    case IT_CLEAR: return "DELETE SAVED SETTINGS, RECORDS AND SEASONS";
+    }
+    return "";
+}
+
+static void gm_value(int it, char *out, size_t n)
+{
+    int v = set_get(it);
+    if (it == IT_QUIT || it == IT_CLEAR) { out[0] = 0; return; }
+    switch (it) {
+    case IT_RES:
+        if (v == 0) snprintf(out, n, "MATCH DISPLAY");
+        else snprintf(out, n, "%dX  (%dP)", v, 480 * v);
+        return;
+    case IT_WIDE: { static const char *const w[5] = { "OFF", "AUTO", "16:9", "16:10", "21:9" }; snprintf(out, n, "%s", w[v]); return; }
+    case IT_STRETCH: snprintf(out, n, "%s", v ? "ON" : "OFF"); return;
+    case IT_FPS: { static const char *const f[6] = { "30", "60", "120", "144", "240", "UNCAPPED" }; snprintf(out, n, "%s", f[v]); return; }
+    case IT_AA: { static const char *const a[4] = { "OFF", "2X", "4X", "8X" }; snprintf(out, n, "%s", a[v]); return; }
+    case IT_ANISO: { static const char *const a[5] = { "OFF", "2X", "4X", "8X", "16X" }; snprintf(out, n, "%s", a[v]); return; }
+    case IT_SHARP: { static const char *const a[4] = { "OFF", "LOW", "MEDIUM", "HIGH" }; snprintf(out, n, "%s", a[v]); return; }
+    case IT_COLOR: snprintf(out, n, "%s", v ? "VIVID" : "ORIGINAL"); return;
+    }
+    snprintf(out, n, "%s", v ? "ON" : "OFF");
+}
+
+static int gm_draw(void)
+{
+    RECT cr;
+    POINT o = { 0, 0 }, p0 = { 0, 0 };
+    int cw, ch, i;
+    BITMAPINFO bi;
+    void *bits = NULL;
+    HDC sdc, mdc;
+    HBITMAP bm;
+    HGDIOBJ oldbm;
+    BLENDFUNCTION bf;
+    SIZE sz;
+    HmRow rows[GM_COUNT];
+    char vals[GM_COUNT][40];
+    HmScreen sc;
+
+    if (!hm_ready()) return 0;
+    if (!s_q_hwnd || !g.hwnd || IsIconic(g.hwnd)) return 1;
+    GetClientRect(g.hwnd, &cr);
+    ClientToScreen(g.hwnd, &o);
+    cw = cr.right; ch = cr.bottom;
+    if (cw <= 0 || ch <= 0) return 1;
+    for (i = 0; i < GM_COUNT; i++) {
+        gm_value(GM_ITEMS[i], vals[i], sizeof vals[i]);
+        rows[i].label = gm_label(GM_ITEMS[i]);
+        rows[i].value = vals[i];
+        rows[i].arrows = GM_ITEMS[i] != IT_QUIT && GM_ITEMS[i] != IT_CLEAR;
+        rows[i].disabled = 0;
+    }
+    sc.title = "recomp settings"; sc.rows = rows; sc.count = GM_COUNT; sc.sel = s_set_sel;
+    sc.help = gm_help(GM_ITEMS[s_set_sel]); sc.accept_text = GM_ITEMS[s_set_sel] == IT_QUIT || GM_ITEMS[s_set_sel] == IT_CLEAR ? "SELECT" : "CHANGE";
+    memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = cw; bi.bmiHeader.biHeight = -ch;
+    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    sdc = GetDC(NULL);
+    mdc = CreateCompatibleDC(sdc);
+    bm = CreateDIBSection(sdc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    if (!bm || !bits) { if (bm) DeleteObject(bm); DeleteDC(mdc); ReleaseDC(NULL, sdc); return 1; }
+    oldbm = SelectObject(mdc, bm);
+    hm_draw((uint32_t *)bits, cw, ch, &sc);
+    GdiFlush();
+    bf.BlendOp = AC_SRC_OVER; bf.BlendFlags = 0; bf.SourceConstantAlpha = 255; bf.AlphaFormat = AC_SRC_ALPHA;
+    sz.cx = cw; sz.cy = ch;
+    UpdateLayeredWindow(s_q_hwnd, sdc, &o, &sz, mdc, &p0, 0, &bf, ULW_ALPHA);
+    s_q_cw = cw; s_q_ch = ch; s_q_ox = o.x; s_q_oy = o.y;
+    SelectObject(mdc, oldbm);
+    DeleteObject(bm); DeleteDC(mdc); ReleaseDC(NULL, sdc);
+    return 1;
+}
+
+/* The Esc / main-menu-B prompt in the game's style: "exit game?" NO / YES (NO first). */
+static int gm_quit_draw(void)
+{
+    static const char *const yn[2] = { "NO", "YES" };
+    RECT cr;
+    POINT o = { 0, 0 }, p0 = { 0, 0 };
+    int cw, ch;
+    BITMAPINFO bi;
+    void *bits = NULL;
+    HDC sdc, mdc;
+    HBITMAP bm;
+    HGDIOBJ oldbm;
+    BLENDFUNCTION bf;
+    SIZE sz;
+    if (!hm_ready()) return 0;
+    if (!s_q_hwnd || !g.hwnd || IsIconic(g.hwnd)) return 1;
+    GetClientRect(g.hwnd, &cr);
+    ClientToScreen(g.hwnd, &o);
+    cw = cr.right; ch = cr.bottom;
+    if (cw <= 0 || ch <= 0) return 1;
+    memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = cw; bi.bmiHeader.biHeight = -ch;
+    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    sdc = GetDC(NULL);
+    mdc = CreateCompatibleDC(sdc);
+    bm = CreateDIBSection(sdc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    if (!bm || !bits) { if (bm) DeleteObject(bm); DeleteDC(mdc); ReleaseDC(NULL, sdc); return 1; }
+    oldbm = SelectObject(mdc, bm);
+    hm_draw_confirm((uint32_t *)bits, cw, ch, s_q_mode ? "clear progress?" : "exit game?", yn, 2, s_q_sel);
+    GdiFlush();
+    bf.BlendOp = AC_SRC_OVER; bf.BlendFlags = 0; bf.SourceConstantAlpha = 255; bf.AlphaFormat = AC_SRC_ALPHA;
+    sz.cx = cw; sz.cy = ch;
+    UpdateLayeredWindow(s_q_hwnd, sdc, &o, &sz, mdc, &p0, 0, &bf, ULW_ALPHA);
+    s_q_cw = cw; s_q_ch = ch; s_q_ox = o.x; s_q_oy = o.y;
+    SelectObject(mdc, oldbm);
+    DeleteObject(bm); DeleteDC(mdc); ReleaseDC(NULL, sdc);
+    return 1;
+}
+
 static void set_draw(void)
 {
     RECT cr, rr;
@@ -624,6 +783,10 @@ static void set_draw(void)
     SIZE sz;
     HBRUSH br;
 
+    if (s_set_style == 1) {
+        if (gm_draw()) return;
+        s_set_style = 0; s_set_sel = 0;                /* the game's art is missing: the plain menu */
+    }
     if (!s_q_hwnd || !g.hwnd || IsIconic(g.hwnd)) return;
     GetClientRect(g.hwnd, &cr);
     ClientToScreen(g.hwnd, &o);
@@ -731,6 +894,22 @@ static int set_key(WPARAM w, LPARAM l, int down)
     int repeat = (l & (1L << 30)) != 0;
     if (!down) return 1;
     if (w == VK_ESCAPE || w == VK_F1) { if (!repeat) quit_close(); return 1; }
+    if (s_set_style == 1) {                       /* the in-game screen: its own list of settings */
+        if (w == VK_UP || w == VK_DOWN) s_set_sel = (s_set_sel + (w == VK_UP ? GM_COUNT - 1 : 1)) % GM_COUNT;
+        else if (GM_ITEMS[s_set_sel] == IT_QUIT || GM_ITEMS[s_set_sel] == IT_CLEAR) {
+            if ((w == VK_RETURN || w == VK_SPACE) && !repeat) {   /* the confirm prompt takes over */
+                s_q_mode = GM_ITEMS[s_set_sel] == IT_CLEAR;
+                s_set_active = 0; s_set_style = 0; s_q_sel = 0;
+                quit_draw();
+            }
+            return 1;
+        }
+        else if (w == VK_LEFT) { set_change(GM_ITEMS[s_set_sel], -1); return 1; }
+        else if (w == VK_RIGHT || ((w == VK_RETURN || w == VK_SPACE) && !repeat)) { set_change(GM_ITEMS[s_set_sel], +1); return 1; }
+        else return 1;
+        set_draw();
+        return 1;
+    }
     if (w == VK_UP || w == VK_DOWN) {
         do s_set_sel = (s_set_sel + (w == VK_UP ? SET_ITEMS - 1 : 1)) % SET_ITEMS;
         while (set_disabled(s_set_sel));
@@ -758,10 +937,13 @@ static LRESULT CALLBACK quit_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
     return DefWindowProcA(h, m, w, l);
 }
 
+static int gm_quit_draw(void);
+
 static void quit_draw(void)
 {
     RECT cr;
     if (s_set_active) { set_draw(); return; }
+    if (gm_quit_draw()) return;
     POINT o = { 0, 0 };
     int cw, ch, dw, dh, dx, dy, bw, bh, by, x, y, i;
     BITMAPINFO bi;
@@ -865,7 +1047,7 @@ static void quit_close(void)
         s_unblock_wait = 1; s_unblock_t = GetTickCount();         /* neutral until the buttons are released */
     }
     s_q_active = 0;
-    s_set_active = 0; s_set_armed = 0;
+    s_set_active = 0; s_set_armed = 0; s_set_style = 0;
     if (s_q_hwnd) ShowWindow(s_q_hwnd, SW_HIDE);
 }
 
@@ -893,6 +1075,7 @@ static void pad_overlay_poll(void)
     dirs = (WORD)(b & 0x000F);
     if (press & 0x1000) quit_key(VK_RETURN, 0, 1);                /* A */
     if (press & 0x2000) quit_key(VK_ESCAPE, 0, 1);                /* B */
+    else if ((press & 0x0020) && s_set_active) quit_key(VK_ESCAPE, 0, 1);   /* Back toggles the settings menu */
     else if (press & 0x0010) quit_key(VK_ESCAPE, 0, 1);           /* Start */
     if (s_q_active) {
         WORD fire = 0;
@@ -926,8 +1109,27 @@ static void set_open(void)
     quit_open();
 }
 
-/* Hold Back and press Start on controller 1: the settings menu (like F1). Called once per frame while no
- * overlay is open. The game never sees that Start (usb_gamepad.c hides Start while Back is held). */
+/* Pause > Options > RECOMP SETTINGS (the hook runs on the game thread; the screen opens at the next
+ * present, where the overlays live). */
+void hitz_menu_request(void) { InterlockedExchange(&s_menu_request, 1); }
+static volatile LONG s_exit_request;
+void hitz_exit_request(void) { InterlockedExchange(&s_exit_request, 1); }   /* B on the main menu */
+
+static void gm_open_poll(void)
+{
+    static int at = -2;
+    if (at == -2) { const char *e = getenv("RECOMP_MENU_AT"); at = e ? atoi(e) : -1; }   /* debug: open at frame N */
+    if (at > 0 && (int)g.flips >= at) { at = -1; s_menu_request = 1; }
+    if (InterlockedExchange(&s_exit_request, 0) && !s_q_active) { s_q_mode = 0; quit_open(); return; }
+    if (!InterlockedExchange(&s_menu_request, 0) || s_q_active) return;
+    s_set_style = 1;
+    s_set_active = 1; s_set_sel = 0; s_set_armed = 0;
+    quit_open();
+    if (!s_set_style) set_draw();                 /* fell back to the plain menu */
+}
+
+/* Back on controller 1: the settings menu (like F1). Called once per frame while no
+ * overlay is open. The game never sees Back (usb_gamepad.c hides it; its menus never used it). */
 static void pad_open_poll(void)
 {
     static WORD prev;
@@ -936,8 +1138,9 @@ static void pad_open_poll(void)
     if (s_q_active) return;
     if (XInputGetState(0, &st) != 0) { prev = 0; return; }
     b = st.buttons;
-    if ((b & 0x0020) && (b & 0x0010) && !(prev & 0x0010)) {
+    if ((b & 0x0020) && !(prev & 0x0020)) {          /* Back */
         prev = b;
+        s_set_style = hm_ready() ? 1 : 0;
         set_open();
         return;
     }
@@ -961,6 +1164,25 @@ static void quit_tick(void)
     if (cr.right != s_q_cw || cr.bottom != s_q_ch || o.x != s_q_ox || o.y != s_q_oy) quit_draw();
 }
 
+/* Clear progress: the saves go, then the game starts over (what it holds in memory would otherwise be
+ * saved again), in the same folder with the same command line. */
+extern int hitz_clear_progress(void);   /* kernel_path.c */
+static void clear_and_restart(void)
+{
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    WCHAR exe[MAX_PATH], dir[MAX_PATH];
+    hitz_clear_progress();
+    memset(&si, 0, sizeof si); si.cb = sizeof si;
+    GetModuleFileNameW(NULL, exe, MAX_PATH);
+    GetCurrentDirectoryW(MAX_PATH, dir);
+    if (CreateProcessW(exe, GetCommandLineW(), NULL, NULL, FALSE, 0, NULL, dir, &si, &pi)) {
+        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    }
+    HITZ_NOTE_EXIT("progress cleared: restarting");
+    TerminateProcess(GetCurrentProcess(), 0);
+}
+
 /* A key message for the game window; 1 when the overlay took it. */
 static int quit_key(WPARAM w, LPARAM l, int down)
 {
@@ -973,14 +1195,18 @@ static int quit_key(WPARAM w, LPARAM l, int down)
 #endif
     if (s_q_active && s_set_active) return set_key(w, l, down);
     if (w == VK_ESCAPE) {
-        if (down && !repeat) { if (s_q_active) quit_close(); else quit_open(); }
+        if (down && !repeat) { if (s_q_active) quit_close(); else { s_q_mode = 0; quit_open(); } }
         return 1;
     }
     if (!s_q_active) return 0;
-    if (down && (w == VK_LEFT || w == VK_RIGHT || w == VK_TAB || w == 'A' || w == 'D')) {
+    if (down && (w == VK_UP || w == VK_DOWN || w == 'W' || w == 'S')) {
+        s_q_sel = (w == VK_UP || w == 'W') ? 0 : 1;
+        quit_draw();
+    } else if (down && (w == VK_LEFT || w == VK_RIGHT || w == VK_TAB || w == 'A' || w == 'D')) {
         s_q_sel = (w == VK_LEFT || w == 'A') ? 0 : (w == VK_RIGHT || w == 'D') ? 1 : !s_q_sel;
         quit_draw();
     } else if (down && !repeat && (w == VK_RETURN || w == VK_SPACE)) {
+        if (s_q_sel && s_q_mode) clear_and_restart();
         if (s_q_sel) { HITZ_NOTE_EXIT("quit chosen in the Esc menu"); TerminateProcess(GetCurrentProcess(), 0); }
         quit_close();
     } else if (down && !repeat && w == 'Y') {
@@ -1026,7 +1252,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
             return 0;
         }
         if (w == VK_F1) {                  /* settings menu */
-            if (!(l & (1L << 30))) { if (!s_q_active) set_open(); else if (s_set_active) quit_close(); }
+            if (!(l & (1L << 30))) { if (!s_q_active) { s_set_style = hm_ready() ? 1 : 0; set_open(); } else if (s_set_active) quit_close(); }
             return 0;
         }
         if (w == VK_F8) {                  /* dedicated hi-res toggle; ignore native 1x and repeats */
@@ -5070,6 +5296,7 @@ static void be_flip(void)
     quit_tick();
     /* Paused: the flip does not return, so the game stops here until the overlay closes. */
     pad_unblock_tick();
+    gm_open_poll();
     pad_open_poll();
     while (s_q_active) { Sleep(8); pump_messages(); quit_tick(); pad_overlay_poll(); }
     if (g.log && (g.flips % 300) == 0) {

@@ -122,9 +122,59 @@ void sub_00037210_enter(void)
     cur = -m[5] / m[0];
     if (cur > 1.3233f && cur < 1.3433f) m[0] = -m[5] / a;
 }
+/* Pause > Options > RECOMP SETTINGS. 0xC7A20 is the pause screen's message handler (it switches on
+ * FEng message hashes: GAME OPTIONS SELECTED and so on). The patched PAUSE_LIST_OPTIONS package
+ * (scripts/mods/menu_patch.py) gives the new button an ACCEPT script that fires RECOMP SELECTED;
+ * the game ignores that hash, and here it opens the recomp's settings screen. */
+extern void hitz_menu_request(void);   /* backend_d3d11.c */
+void sub_000C7A20_enter(void)
+{
+    uint32_t msg = *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u);
+    if (msg == 0x18CC126Eu) {          /* FEHash("RECOMP SELECTED") */
+        fprintf(stderr, "[MENU] RECOMP SETTINGS chosen in the pause menu\n");
+        hitz_menu_request();
+    }
+}
+/* B on the main menu: 0xFB840 is the main menu screen's message handler (slot 2 of its vtable at
+ * 0x2C52C4). Pad_Back itself never reaches it, so the patched mainmenu package (menu_patch.py) turns B
+ * into RECOMP EXIT for the code, and shows a B EXIT GAME prompt; here that opens "exit game?". */
+extern void hitz_exit_request(void);   /* backend_d3d11.c */
+void sub_000FB840_enter(void)
+{
+    uint32_t msg = *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u);
+    if (msg == 0xE6C572BFu) {          /* FEHash("RECOMP EXIT"): the patched package's response to B */
+        fprintf(stderr, "[MENU] B on the main menu: exit prompt\n");
+        hitz_exit_request();
+    }
+}
+/* Front-end trace: 0x176AD0 opens an FEng package as a pop-up over the current screen (savesettings.fng
+ * from the settings-changed check at 0x11D02D, for one). One line per screen, so the save prompts can
+ * be followed and answered by the recomp. */
+static void fe_trace(const char *what);
+void sub_00176AD0_enter(void) { fe_trace("pop-up"); }
+void sub_00135D40_enter(void) { fe_trace("screen"); }   /* the next full screen (mainmenu.fng, ...) */
+static void fe_trace(const char *what)
+{
+    uint32_t name = *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u);
+    char buf[64];
+    int i;
+    if (name < 0x10000u || name >= 0x4000000u) return;
+    for (i = 0; i < 63; i++) {
+        char ch = *(volatile char *)((uintptr_t)g_xbox_mem_offset + name + i);
+        if (!ch) break;
+        buf[i] = (ch >= 32 && ch < 127) ? ch : '?';
+    }
+    buf[i] = 0;
+    fprintf(stderr, "[FE] %s %s\n", what, buf);
+    fflush(stderr);
+}
 #else
+void sub_00176AD0_enter(void) { }
+void sub_00135D40_enter(void) { }
 void sub_00023E70_enter(void) { }   /* the Linux renderer does not widen yet */
 void sub_00037210_enter(void) { }
+void sub_000C7A20_enter(void) { }
+void sub_000FB840_enter(void) { }
 #endif
 
 extern void sub_0003D650(void);
