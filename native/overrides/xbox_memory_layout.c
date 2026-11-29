@@ -32,6 +32,34 @@
 #include "linux_guest_mapping.h"
 #endif
 
+#if defined(_WIN32)
+/* MSVC's UCRT has struct timespec but no clock_gettime/nanosleep. The
+ * push-buffer profiling and idle-wait diagnostics (RECOMP_FRAME_PROFILE,
+ * RECOMP_PB_IDLE_WAIT_US) use them, so provide minimal Windows versions. */
+#ifndef CLOCK_MONOTONIC
+#define CLOCK_MONOTONIC 1
+#endif
+static int hitz_win_clock_gettime(int clk, struct timespec *ts)
+{
+    LARGE_INTEGER freq, now;
+    (void)clk;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&now);
+    ts->tv_sec = (time_t)(now.QuadPart / freq.QuadPart);
+    ts->tv_nsec = (long)((now.QuadPart % freq.QuadPart) * 1000000000LL / freq.QuadPart);
+    return 0;
+}
+static int hitz_win_nanosleep(const struct timespec *req, struct timespec *rem)
+{
+    long long ms = (long long)req->tv_sec * 1000 + (req->tv_nsec + 999999) / 1000000;
+    (void)rem;
+    Sleep((DWORD)(ms > 0 ? ms : 0));
+    return 0;
+}
+#define clock_gettime hitz_win_clock_gettime
+#define nanosleep hitz_win_nanosleep
+#endif
+
 /* XBE header field offsets (per xboxdevwiki.net/Xbe) */
 #define XBE_MAGIC_OFFSET        0x0000
 #define XBE_BASE_ADDR_OFFSET    0x0104
