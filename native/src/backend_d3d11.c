@@ -264,8 +264,8 @@ static int msaa_effective(void)
     return cache[want];
 }
 
-#define SET_ITEMS 11
-enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_HIRES, IT_CLOSE, IT_QUIT };
+#define SET_ITEMS 12
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_HIRES, IT_INTRO, IT_CLOSE, IT_QUIT };
 
 static int cfg_path(char *out, size_t n)
 {
@@ -394,7 +394,7 @@ static int ws_wide_frame(void) { return s_ws_cam_seen && g.flips - s_ws_cam_flip
 #define DEFAULT_FRAME_RATE 60
 #define DEFAULT_HIRES 0
 #else
-#define DEFAULT_FRAME_RATE 0
+#define DEFAULT_FRAME_RATE 60   /* uncapped breaks the game's screen timers */
 #define DEFAULT_HIRES 1
 #endif
 
@@ -437,7 +437,7 @@ static void settings_load(void)
 }
 
 static const char *const SET_LABEL[SET_ITEMS] = {
-    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Hi-res textures", "Close menu", "Quit game" };
+    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Hi-res textures", "Fast boot screens", "Close menu", "Quit game" };
 static const char *const SET_RES[5] = {
     "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440",
     "4x  2560x1920", "5x  3200x2400" };
@@ -460,7 +460,7 @@ static int set_count(int i)
     case IT_RES: case IT_ANISO: case IT_WIDE: return 5;
     case IT_FPS: return 6;
     case IT_AA: return 4;
-    case IT_FS: case IT_STRETCH: case IT_VSYNC: return 2;
+    case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_INTRO: return 2;
     case IT_HIRES: return set_disabled(IT_HIRES) ? 0 : 2;
     }
     return 0;
@@ -472,6 +472,7 @@ static int set_get(int i)
     case IT_RES: return s_scale - 1;
     case IT_FS: return s_fs ? 1 : 0;
     case IT_WIDE: return s_wide;
+    case IT_INTRO: return cfg_get_s("startup", "fast_intro", 1) != 0;
     case IT_STRETCH: return s_stretch ? 1 : 0;
     case IT_VSYNC: return g.vsync ? 1 : 0;
     case IT_HIRES: return s_hires ? 1 : 0;
@@ -493,6 +494,7 @@ static const char *set_text(int i)
     case IT_AA: return SET_AA[v];
     case IT_ANISO: return SET_ANISO[v];
     case IT_FS: case IT_VSYNC: return SET_OFFON[v];
+    case IT_INTRO: return v ? "On (next launch)" : "Off (next launch)";
     case IT_HIRES: return !pack_installed() ? "Not installed" : s_scale < 2 ? "Needs 2x or higher" : SET_OFFON[v];
     }
     return "";
@@ -535,6 +537,7 @@ static void set_put(int i, int v)
         if (!s_stretch && !s_fs) aspect_on_size();      /* back to the 4:3 window shape */
         break;
     case IT_VSYNC: g.vsync = v; cfg_put("vsync", v); break;
+    case IT_INTRO: cfg_put_s("startup", "fast_intro", v); break;   /* read by main.c at launch */
     case IT_FPS: s_fpsi = v; s_present_override = -1; cfg_put("frame_rate", (int)SET_FPS_HZ[v]); xbox_set_vblank_hz(SET_FPS_HZ[v] ? SET_FPS_HZ[v] : 60); break;
     case IT_AA: s_msaa = v ? 1 << v : 1; cfg_put("msaa", s_msaa); break;       /* applied by the next draw */
     case IT_ANISO: s_aniso = v ? 1 << v : 1; cfg_put("anisotropy", s_aniso); break;

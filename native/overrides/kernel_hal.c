@@ -1091,13 +1091,14 @@ void xbox_time_pause_end(void)
 }
 
 /* QPC counts to subtract from a host reading taken at `now`. */
+extern LONGLONG xbox_time_ff_counts(LONGLONG now);   /* host_time.c: start-up fast-forward */
 static LONGLONG pz_counts(LONGLONG now)
 {
     LONGLONG t;
     AcquireSRWLockShared(&s_pz_lock);
     t = s_pz_total + (s_pz_on ? now - s_pz_begin : 0);
     ReleaseSRWLockShared(&s_pz_lock);
-    return t;
+    return t - xbox_time_ff_counts(now);
 }
 
 static LONGLONG pz_ms(void)

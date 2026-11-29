@@ -497,10 +497,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         if (!getenv("RECOMP_GFX_THREAD")) _putenv_s("RECOMP_GFX_THREAD", "0");
         _putenv_s("RECOMP_FB_WINDOW", "");
         if (!getenv("RECOMP_FLIP_PACING")) _putenv_s("RECOMP_FLIP_PACING", "0");
-#ifndef NHL_RELEASE
-        if (!getenv("RECOMP_PRESENT_HZ")) _putenv_s("RECOMP_PRESENT_HZ", "0");
-        if (!getenv("RECOMP_D3D11_VSYNC")) _putenv_s("RECOMP_D3D11_VSYNC", "0");
-#endif
+        /* Frame rate and VSync come from settings.ini (F1) in every build. Development builds
+         * used to force RECOMP_PRESENT_HZ=0 (uncapped) and VSync off here, which overrode the
+         * player's choice; uncapped presentation also breaks the game's screen timers (the boot
+         * and menu screens linger for a random 20-60 s). Set the variables to profile uncapped. */
         if (!getenv("RECOMP_D3D11_RC")) _putenv_s("RECOMP_D3D11_RC", "1");
         if (!getenv("RECOMP_D3D11_GPUVS")) _putenv_s("RECOMP_D3D11_GPUVS", "1");
         /* FFP math is verified against the CPU reference. Unsupported batches
@@ -634,6 +634,26 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 #ifndef HITZ_PLAYER_BUILD
     xbox_WatchdogStart();
 #endif
+
+    {   /* Start-up fast-forward (host_time.c): the boot screens before the first movie run on
+         * timers, ~15 s of logos and legal text. settings.ini [startup] fast_intro=1 (default)
+         * runs every guest clock FAST_INTRO_FACTOR times faster until the first movie opens.
+         * RECOMP_FAST_INTRO=<factor> overrides it (0 or 1: off). Movies are never skipped. */
+        extern void xbox_time_ff_begin(int k);
+        enum { FAST_INTRO_FACTOR = 6 };
+        int k = FAST_INTRO_FACTOR;
+        char ini[MAX_PATH], base[MAX_PATH];
+        const char *e = getenv("RECOMP_FAST_INTRO");
+        if (e && *e) k = atoi(e);
+        else if (GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof base) && strlen(base) < MAX_PATH - 40) {
+            snprintf(ini, sizeof ini, "%s\\NHLHitz2003\\settings.ini", base);
+            if (!GetPrivateProfileIntA("startup", "fast_intro", 1, ini)) k = 0;
+        }
+        if (k > 1) {
+            xbox_time_ff_begin(k);
+            fprintf(stderr, "[TIME] start-up fast-forward on (x%d) until the first movie\n", k);
+        }
+    }
 
     /* Step 7: Call the recompiled entry point */
     printf("\nStarting game...\n");

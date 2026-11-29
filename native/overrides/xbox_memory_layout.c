@@ -18,6 +18,7 @@
 #include <time.h>
 #include "xbox_memory_layout.h"
 #include "kernel.h"
+uint32_t xbox_tick_ms(void);   /* kernel_hal.c: GetTickCount as the guest sees it */
 #include "guest_vmem.h"
 #include "kernel_missing.h"
 #include "nv2a_flip_hold.h"
@@ -1740,7 +1741,7 @@ static DWORD WINAPI nv2a_ack_thread(LPVOID param)
          * hardware whether or not anyone is asleep. GetTickCount() shares the
          * millisecond unit, so the rate matches. */
         *(volatile uint32_t *)((uintptr_t)(XBOX_KERNEL_DATA_BASE + KDATA_TICK_COUNT)
-                               + g_memory_offset) = GetTickCount();
+                               + g_memory_offset) = xbox_tick_ms();   /* paused and fast-forwarded like every guest clock */
 
         /* JOJO item 4: RECOMP_PB_IDLE_WAIT_US=N (default 0 = original).
          * After RECOMP_PB_IDLE_PASSES (default 64) consecutive passes with no

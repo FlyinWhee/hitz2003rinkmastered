@@ -4290,6 +4290,20 @@ static NTSTATUS bridge_create_file_impl(
                 gpath[k] = name.Buffer[k];
             gpath[len] = 0;
         }
+#ifdef _WIN32
+        {   /* The boot screens end where the first movie (Midway.avi) starts: stop the start-up
+             * fast-forward there, so every movie and everything after runs in real time. */
+            extern int xbox_time_ff_active(void);
+            extern void xbox_time_ff_end(void);
+            if (xbox_time_ff_active()) {
+                char low[160]; size_t k;
+                for (k = 0; gpath[k] && k < sizeof low - 1; k++)
+                    low[k] = (char)((gpath[k] >= 'A' && gpath[k] <= 'Z') ? gpath[k] + 32 : gpath[k]);
+                low[k] = 0;
+                if (strstr(low, "movies\\") || strstr(low, "movies/")) xbox_time_ff_end();
+            }
+        }
+#endif
         if (status) {
             /* Once a path has its "[FILE] missing" line, its later attempts
              * are counted rather than printed: a looping stream re-opens a
