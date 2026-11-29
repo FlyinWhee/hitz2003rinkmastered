@@ -62,10 +62,10 @@ static const VideoOpt VIDEO[NVIDEO] = {
     { "Render Scale",       "resolution_scale", 5, T_RES,     V_RES,    0 },
     { "Fullscreen",         "fullscreen",       2, T_OFFON,   V_OFFON,  1 },
     { "Stretch image",      "stretch",          2, T_STRETCH, V_OFFON,  0 },
-    { "VSync",              "vsync",            2, T_OFFON,   V_OFFON,  0 },
+    { "VSync",              "vsync",            2, T_OFFON,   V_OFFON,  1 },
     { "Frame Rate",         "frame_rate",       6, T_FPS,     V_FPS,    1 },
-    { "Anti-aliasing",      "msaa",             4, T_AA,      V_AA,     0 },
-    { "Anisotropic filter", "anisotropy",       5, T_ANISO,   V_ANISO,  0 },
+    { "Anti-aliasing",      "msaa",             4, T_AA,      V_AA,     2 },
+    { "Anisotropic filter", "anisotropy",       5, T_ANISO,   V_ANISO,  4 },
 };
 
 enum { ID_TAB = 100, ID_LIST, ID_CHANGE, ID_ALT, ID_CLEAR, ID_RESET, ID_SAVE, ID_CLOSE, ID_STATUS, ID_VIDEO0 = 200,
@@ -183,6 +183,17 @@ static void load_keys(void)
     }
 }
 
+/* The choice shown when a key is missing and by Reset. Render Scale matches the game's smart
+ * default: the smallest multiple of 480 lines covering the screen height. */
+static int video_default(int i)
+{
+    if (i == 0) {
+        int s = (GetSystemMetrics(SM_CYSCREEN) + 479) / 480;
+        return (s < 1 ? 1 : s > 5 ? 5 : s) - 1;
+    }
+    return VIDEO[i].def;
+}
+
 static void load_video(void)
 {
     char path[MAX_PATH];
@@ -190,7 +201,7 @@ static void load_video(void)
     ini_path("settings.ini", path, sizeof path, 0);
     for (i = 0; i < NVIDEO; i++) {
         int v = (int)GetPrivateProfileIntA("display", VIDEO[i].key, -1000, path);
-        int pick = VIDEO[i].def;
+        int pick = video_default(i);
         if (v != -1000) {                              /* the choice with the nearest stored number */
             int best = 1 << 30;
             for (j = 0; j < VIDEO[i].count; j++) {
@@ -355,7 +366,7 @@ static void do_reset(void)
     int i;
     if (s_page == PAGE_VIDEO) {
         for (i = 0; i < NVIDEO; i++) {
-            s_vsel[i] = VIDEO[i].def;
+            s_vsel[i] = video_default(i);
             SendMessageA(s_vcombo[i], CB_SETCURSEL, (WPARAM)s_vsel[i], 0);
         }
         tex_sync();

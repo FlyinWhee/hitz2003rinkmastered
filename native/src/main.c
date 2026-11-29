@@ -422,6 +422,17 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     (void)lpCmdLine;
     (void)nCmdShow;
 
+    {   /* Per-monitor DPI awareness, before any window exists. Unaware, a 1920x1200 panel at 150%
+         * scaling reported 1280x800: "fullscreen" was a 1280x800 image Windows stretched (soft),
+         * and render-scale defaults were picked for the wrong height. Loaded at run time so the
+         * exe still starts on Windows versions without these calls. */
+        typedef BOOL (WINAPI *set_ctx_fn)(HANDLE);
+        HMODULE u32 = GetModuleHandleA("user32.dll");
+        set_ctx_fn set_ctx = u32 ? (set_ctx_fn)(void *)GetProcAddress(u32, "SetProcessDpiAwarenessContext") : NULL;
+        if (!set_ctx || !set_ctx((HANDLE)(intptr_t)-4 /* PER_MONITOR_AWARE_V2 */))
+            SetProcessDPIAware();
+    }
+
 #ifdef NHL_RELEASE
     if(!player_init()){
         MessageBoxA(NULL,"The game could not open its installation or your local data folder.","NHL Hitz 2003",MB_ICONERROR);

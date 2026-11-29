@@ -400,14 +400,30 @@ int hitz_widescreen_frame_wide(void) { return s_wsx_applied > 1.0f && ws_wide_fr
 #define DEFAULT_HIRES 1
 #endif
 
+/* Smart default for Render Scale: the smallest multiple of 480 lines that covers the monitor's
+ * height (1080p and 1440p: 3x, 2160p: 5x), so the picture is never upscaled on a fresh install. */
+static int default_render_scale(void)
+{
+    MONITORINFO mi;
+    POINT origin = { 0, 0 };
+    HMONITOR m = g.hwnd ? MonitorFromWindow(g.hwnd, MONITOR_DEFAULTTONEAREST)
+                        : MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
+    int h;
+    memset(&mi, 0, sizeof mi);
+    mi.cbSize = sizeof mi;
+    if (!m || !GetMonitorInfoA(m, &mi)) return 2;
+    h = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    return clampi((h + 479) / 480, 1, 5);
+}
+
 static void settings_load(void)
 {
     const char *e = getenv("RECOMP_D3D11_SCALE");
     int a;
-    s_scale = clampi(cfg_get("resolution_scale", 1), 1, 5);
+    s_scale = clampi(cfg_get("resolution_scale", default_render_scale()), 1, 5);
     if (e && *e) s_scale = clampi(atoi(e), 1, 5);
     s_scale_applied = s_scale;
-    a = cfg_get("msaa", 1);
+    a = cfg_get("msaa", 4);                 /* smart default: 4x MSAA */
     if (getenv("RECOMP_D3D11_MSAA")) a = atoi(getenv("RECOMP_D3D11_MSAA"));
     s_msaa = a >= 8 ? 8 : a >= 4 ? 4 : a >= 2 ? 2 : 1;
     s_msaa_applied = s_msaa;
@@ -423,11 +439,11 @@ static void settings_load(void)
         s_fpsi = best;
         if (SET_FPS_HZ[best] && SET_FPS_HZ[best] != 60) xbox_set_vblank_hz(SET_FPS_HZ[best]);
     }
-    a = cfg_get("anisotropy", 1);
+    a = cfg_get("anisotropy", 16);          /* smart default: 16x anisotropic */
     if (getenv("RECOMP_D3D11_ANISO")) a = atoi(getenv("RECOMP_D3D11_ANISO"));
     s_aniso = a >= 16 ? 16 : a >= 8 ? 8 : a >= 4 ? 4 : a >= 2 ? 2 : 1;
     if (!getenv("RECOMP_D3D11_VSYNC"))
-        g.vsync = cfg_get("vsync", 0) != 0;
+        g.vsync = cfg_get("vsync", 1) != 0;   /* smart default: VSync on */
     {   /* hi-res texture pack: the master switch and one switch per kind of texture */
         static const char *const k[5] = { "rink", "logos", "jerseys", "glow", "other" };
         int i;
@@ -4000,12 +4016,8 @@ static int aspect_on(void)
     static int on = -1;
     if (on < 0) {
         const char *e = getenv("RECOMP_ASPECT_4_3");
-#ifdef NHL_RELEASE
-        /* Stretch Off must preserve 4:3 even on a fresh installation. */
+        /* Stretch Off must preserve the picture's shape even on a fresh installation (every build). */
         on = !e || e[0] == '1';
-#else
-        on = e && e[0] == '1';
-#endif
     }
     return on;
 }
@@ -4018,12 +4030,8 @@ static int f11_on(void)
     static int on = -1;
     if (on < 0) {
         const char *e = getenv("RECOMP_F11_FULLSCREEN");
-#ifdef NHL_RELEASE
-        /* Fullscreen is a player setting, not an opt-in development feature. */
+        /* Fullscreen is a player setting, not an opt-in development feature (every build). */
         on = !e || e[0] == '1';
-#else
-        on = e && e[0] == '1';
-#endif
     }
     return on;
 }
@@ -4066,7 +4074,6 @@ static void toggle_fullscreen(HWND h)
 
 /* The player build starts fullscreen and remembers the last mode in
  * %LOCALAPPDATA%\NHLHitz2003\settings.ini ("fullscreen=1" or "fullscreen=0"). */
-#ifdef NHL_RELEASE
 static int settings_path(char *out, size_t n)
 {
     char base[MAX_PATH];
@@ -4091,10 +4098,7 @@ static void save_fullscreen_setting(int fs)
     if (settings_path(path, sizeof path))
         WritePrivateProfileStringA("display", "fullscreen", fs ? "1" : "0", path);
 }
-#else
-static int want_fullscreen_at_start(void) { return 0; }
-static void save_fullscreen_setting(int fs) { (void)fs; }
-#endif
+
 
 /* F11 or Alt+Enter: switch, and remember the choice. */
 static void user_toggle_fullscreen(HWND h)
