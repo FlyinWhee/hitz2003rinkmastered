@@ -45,8 +45,8 @@ typedef struct {
     int def;                 /* the choice shown when the key is missing, and by Reset */
 } VideoOpt;
 
-static const char *const T_RES[] = { "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440", "4x  2560x1920", "5x  3200x2400" };
-static const int V_RES[] = { 1, 2, 3, 4, 5 };
+static const char *const T_RES[] = { "Match display (default)", "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440", "4x  2560x1920", "5x  3200x2400" };
+static const int V_RES[] = { 0, 1, 2, 3, 4, 5 };
 static const char *const T_OFFON[] = { "Off", "On" };
 static const int V_OFFON[] = { 0, 1 };
 static const char *const T_STRETCH[] = { "Off (4:3)", "On (fills window)" };
@@ -59,7 +59,7 @@ static const int V_ANISO[] = { 1, 2, 4, 8, 16 };
 
 #define NVIDEO 7
 static const VideoOpt VIDEO[NVIDEO] = {
-    { "Render Scale",       "resolution_scale", 5, T_RES,     V_RES,    0 },
+    { "Render Scale",       "resolution_scale", 6, T_RES,     V_RES,    0 },
     { "Fullscreen",         "fullscreen",       2, T_OFFON,   V_OFFON,  1 },
     { "Stretch image",      "stretch",          2, T_STRETCH, V_OFFON,  0 },
     { "VSync",              "vsync",            2, T_OFFON,   V_OFFON,  1 },
@@ -183,14 +183,9 @@ static void load_keys(void)
     }
 }
 
-/* The choice shown when a key is missing and by Reset. Render Scale matches the game's smart
- * default: the smallest multiple of 480 lines covering the screen height. */
+/* The choice shown when a key is missing and by Reset. */
 static int video_default(int i)
 {
-    if (i == 0) {
-        int s = (GetSystemMetrics(SM_CYSCREEN) + 479) / 480;
-        return (s < 1 ? 1 : s > 5 ? 5 : s) - 1;
-    }
     return VIDEO[i].def;
 }
 
@@ -438,7 +433,7 @@ static void make_ui(HWND h)
         s_vpage[s_nv++] = s_vcombo[i];
     }
     s_vpage[s_nv++] = mk("STATIC", "Fullscreen starts the game in a borderless full-screen window. Stretch image fills the window "
-                                   "instead of keeping the 4:3 picture shape. Render Scale multiplies the size the game is drawn at: 1x is the Xbox's native 640x480. "
+                                   "instead of keeping the 4:3 picture shape. Render Scale sets the size the game is drawn at: Match display uses your screen's own resolution; 1x is the Xbox's native 640x480. "
                                    "Frame Rate raises the game above its original 60 frames a second (game speed stays the same; Uncapped is limited only by your PC).",
                          SS_LEFT, 30, 428, 540, 56, 0, f);
 

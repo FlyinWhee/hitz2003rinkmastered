@@ -224,6 +224,7 @@ static int s_q_cw, s_q_ch, s_q_ox, s_q_oy; /* what was last drawn */
  *   vsync, anisotropy (1, 2, 4, 8, 16), fullscreen (see want_fullscreen_at_start) */
 static int s_scale = 1;           /* internal resolution: 1..5 x the Xbox's 640x480 */
 static int s_scale_applied = 1;   /* the scale the render targets in g.rt were made at */
+static float s_scale_f = 1.0f;    /* the factor that setting gives (Match display: display height / 480) */
 static int s_aniso = 1;           /* anisotropic filtering: 1 (off), 2, 4, 8, 16 */
 static int s_set_active, s_set_sel, s_set_armed;
 extern volatile int nhl_input_block;           /* usb_gamepad.c override: the game sees neutral pads */
@@ -264,8 +265,8 @@ static int msaa_effective(void)
     return cache[want];
 }
 
-#define SET_ITEMS 12
-enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_HIRES, IT_INTRO, IT_CLOSE, IT_QUIT };
+#define SET_ITEMS 15
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_PAA, IT_SHARP, IT_COLOR, IT_HIRES, IT_INTRO, IT_CLOSE, IT_QUIT };
 
 static int cfg_path(char *out, size_t n)
 {
@@ -317,6 +318,10 @@ static void video_log_state(const char *event);
  * horizontally squeezed image comes back at full resolution. 2D (HUD, menus) is handled separately.
  * settings.ini [display] widescreen: 0 off (4:3), 1 auto (the monitor's shape), 2 16:9, 3 16:10, 4 21:9. */
 static int s_wide = 1;
+/* Post-processing after scaling, settings.ini [post]: FXAA (fxaa 0/1), contrast-adaptive sharpening
+ * (sharpen 0 off, 1 low, 2 medium, 3 high) and a subtle grade (color 0 original, 1 vivid). */
+static int s_pp_fxaa = 1, s_pp_sharp = 0, s_pp_color = 0;
+static int post_any(void) { return s_pp_fxaa || s_pp_sharp || s_pp_color; }
 static float s_wsx_want = 1.0f;      /* horizontal widening the current setting asks for */
 static float s_wsx_applied = 1.0f;   /* the widening the render targets in g.rt were made with */
 static volatile float s_ws_aspect;   /* aspect the game's projection uses now; 0 until the first frame */
@@ -362,9 +367,10 @@ static float ws_present_aspect(void) { return (4.0f / 3.0f) * s_wsx_applied; }
 static UINT rt_phys_w(uint32_t w, uint32_t h)
 {
     if (s_wsx_applied > 1.0f && w >= 640u && w * 3u == h * 4u)
-        return (UINT)((float)(w * (uint32_t)s_scale) * s_wsx_applied + 0.5f);
-    return w * (UINT)s_scale;
+        return (UINT)((float)w * s_scale_f * s_wsx_applied + 0.5f);
+    return (UINT)((float)w * s_scale_f + 0.5f);
 }
+static UINT rt_phys_h(uint32_t h) { return (UINT)((float)h * s_scale_f + 0.5f); }
 
 /* Decided once, the first time either the game or the renderer asks: the front end builds its
  * projection a single time at start-up (stored at 0x359760), before the renderer's first frame, so
@@ -397,12 +403,12 @@ int hitz_widescreen_frame_wide(void) { return s_wsx_applied > 1.0f && ws_wide_fr
 #define DEFAULT_HIRES 0
 #else
 #define DEFAULT_FRAME_RATE 60   /* uncapped breaks the game's screen timers */
-#define DEFAULT_HIRES 1
+#define DEFAULT_HIRES 0   /* the 4x pack is an AI upscale; the original art is the default */
 #endif
 
-/* Smart default for Render Scale: the smallest multiple of 480 lines that covers the monitor's
- * height (1080p and 1440p: 3x, 2160p: 5x), so the picture is never upscaled on a fresh install. */
-static int default_render_scale(void)
+/* Render Scale "Match display" (the default): render exactly as many lines as the monitor has,
+ * so the picture maps 1:1 to the screen (1200 lines on a 1920x1200 panel: a factor of 2.5). */
+static float match_display_factor(void)
 {
     MONITORINFO mi;
     POINT origin = { 0, 0 };
@@ -411,17 +417,19 @@ static int default_render_scale(void)
     int h;
     memset(&mi, 0, sizeof mi);
     mi.cbSize = sizeof mi;
-    if (!m || !GetMonitorInfoA(m, &mi)) return 2;
+    if (!m || !GetMonitorInfoA(m, &mi)) return 2.0f;
     h = mi.rcMonitor.bottom - mi.rcMonitor.top;
-    return clampi((h + 479) / 480, 1, 5);
+    return h > 480 ? (float)h / 480.0f : 1.0f;
 }
+static float scale_target(void) { return s_scale > 0 ? (float)s_scale : match_display_factor(); }
 
 static void settings_load(void)
 {
     const char *e = getenv("RECOMP_D3D11_SCALE");
     int a;
-    s_scale = clampi(cfg_get("resolution_scale", default_render_scale()), 1, 5);
-    if (e && *e) s_scale = clampi(atoi(e), 1, 5);
+    s_scale = clampi(cfg_get("resolution_scale", 0), 0, 5);   /* smart default: 0 = Match display */
+    if (e && *e) s_scale = clampi(atoi(e), 0, 5);
+    s_scale_f = scale_target();
     s_scale_applied = s_scale;
     a = cfg_get("msaa", 4);                 /* smart default: 4x MSAA */
     if (getenv("RECOMP_D3D11_MSAA")) a = atoi(getenv("RECOMP_D3D11_MSAA"));
@@ -429,6 +437,9 @@ static void settings_load(void)
     s_msaa_applied = s_msaa;
     s_stretch = cfg_get("stretch", 0) != 0;
     ws_init_once();
+    s_pp_fxaa = cfg_get_s("post", "fxaa", 1) != 0;
+    s_pp_sharp = clampi(cfg_get_s("post", "sharpen", 0), 0, 3);
+    s_pp_color = cfg_get_s("post", "color", 0) != 0;
     {   /* the game's frame rate is the rate of the display it is told it has; saved as that number of hertz */
         const char *present = getenv("RECOMP_PRESENT_HZ");
         int hz = present ? atoi(present) : cfg_get("frame_rate", DEFAULT_FRAME_RATE), i, best = 0, bd = 1 << 30;
@@ -455,13 +466,15 @@ static void settings_load(void)
 }
 
 static const char *const SET_LABEL[SET_ITEMS] = {
-    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Hi-res textures", "Fast boot screens", "Close menu", "Quit game" };
-static const char *const SET_RES[5] = {
-    "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440",
+    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Post-AA (FXAA)", "Sharpening", "Color", "Hi-res textures", "Fast boot screens", "Close menu", "Quit game" };
+static const char *const SET_RES[6] = {
+    "Match display", "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440",
     "4x  2560x1920", "5x  3200x2400" };
 static const char *const SET_OFFON[2] = { "Off", "On" };
 static const char *const SET_ANISO[5] = { "Off", "2x", "4x", "8x", "16x" };
 static const char *const SET_STRETCH[2] = { "Off (4:3)", "On (fills window)" };
+static const char *const SET_SHARP[4] = { "Off", "Low", "Medium", "High" };
+static const char *const SET_COLOR[2] = { "Original", "Vivid" };
 static const char *const SET_WIDE[5] = { "Off (4:3)", "Auto (display)", "16:9", "16:10", "21:9" };
 static const char *const SET_FPS[6] = { "30", "60 (original)", "120", "144", "240", "Uncapped" };
 static const char *const SET_AA[4] = { "Off", "2x MSAA", "4x MSAA", "8x MSAA" };
@@ -469,16 +482,18 @@ static const char *const SET_AA[4] = { "Off", "2x MSAA", "4x MSAA", "8x MSAA" };
 /* Hi-res textures cannot be used without a pack, or at Render Scale 1x (native): that row is dark and skipped */
 static int set_disabled(int i)
 {
-    return i == IT_HIRES && (!pack_installed() || s_scale < 2);
+    return i == IT_HIRES && (!pack_installed() || s_scale_f < 2.0f);
 }
 
 static int set_count(int i)
 {
     switch (i) {
-    case IT_RES: case IT_ANISO: case IT_WIDE: return 5;
+    case IT_RES: return 6;
+    case IT_ANISO: case IT_WIDE: return 5;
     case IT_FPS: return 6;
     case IT_AA: return 4;
-    case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_INTRO: return 2;
+    case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_INTRO: case IT_PAA: case IT_COLOR: return 2;
+    case IT_SHARP: return 4;
     case IT_HIRES: return set_disabled(IT_HIRES) ? 0 : 2;
     }
     return 0;
@@ -487,9 +502,12 @@ static int set_count(int i)
 static int set_get(int i)
 {
     switch (i) {
-    case IT_RES: return s_scale - 1;
+    case IT_RES: return s_scale;
     case IT_FS: return s_fs ? 1 : 0;
     case IT_WIDE: return s_wide;
+    case IT_PAA: return s_pp_fxaa;
+    case IT_SHARP: return s_pp_sharp;
+    case IT_COLOR: return s_pp_color;
     case IT_INTRO: return cfg_get_s("startup", "fast_intro", 1) != 0;
     case IT_STRETCH: return s_stretch ? 1 : 0;
     case IT_VSYNC: return g.vsync ? 1 : 0;
@@ -505,15 +523,20 @@ static const char *set_text(int i)
 {
     int v = set_get(i);
     switch (i) {
-    case IT_RES: return SET_RES[v];
+    case IT_RES:
+        if (v == 0) { static char md[48]; snprintf(md, sizeof md, "Match display (%u lines)", rt_phys_h(480)); return md; }
+        return SET_RES[v];
     case IT_WIDE: return SET_WIDE[v];
+    case IT_PAA: return SET_OFFON[v];
+    case IT_SHARP: return SET_SHARP[v];
+    case IT_COLOR: return SET_COLOR[v];
     case IT_STRETCH: return SET_STRETCH[v];
     case IT_FPS: return SET_FPS[v];
     case IT_AA: return SET_AA[v];
     case IT_ANISO: return SET_ANISO[v];
     case IT_FS: case IT_VSYNC: return SET_OFFON[v];
     case IT_INTRO: return v ? "On (next launch)" : "Off (next launch)";
-    case IT_HIRES: return !pack_installed() ? "Not installed" : s_scale < 2 ? "Needs 2x or higher" : SET_OFFON[v];
+    case IT_HIRES: return !pack_installed() ? "Not installed" : s_scale_f < 2.0f ? "Needs 2x or higher" : SET_OFFON[v];
     }
     return "";
 }
@@ -533,7 +556,7 @@ static void video_log_state(const char *event)
             (unsigned long long)GetTickCount64(), (unsigned long long)g.flips, event,
             s_scale, s_scale_applied, s_msaa, msaa_effective(), s_msaa_applied,
             s_aniso, s_fs, s_stretch, g.vsync, SET_FPS_HZ[s_fpsi], s_present_override,
-            s_hires, pack_installed(), s_hires && s_scale >= 2 && pack_installed(),
+            s_hires, pack_installed(), s_hires && s_scale_f >= 2.0f && pack_installed(),
             s_cat_on[0], s_cat_on[1], s_cat_on[2], s_cat_on[3], s_cat_on[4]);
     fflush(stderr);
 }
@@ -544,8 +567,8 @@ static void set_put(int i, int v)
     snprintf(previous, sizeof previous, "%s", set_text(i));
     switch (i) {
     case IT_RES:
-        if ((s_scale >= 2) != (v + 1 >= 2)) s_tex_flush = 1;      /* the pack starts or stops being used */
-        s_scale = v + 1; cfg_put("resolution_scale", s_scale); break;   /* applied by the next draw */
+        s_tex_flush = 1;                                           /* the pack may start or stop being used */
+        s_scale = v; cfg_put("resolution_scale", s_scale); break;       /* applied by the next draw */
     case IT_FS: user_toggle_fullscreen(g.hwnd); break;
     case IT_WIDE:
         s_wide = v; cfg_put("widescreen", v); ws_update();   /* render targets follow at the next draw */
@@ -555,7 +578,10 @@ static void set_put(int i, int v)
         if (!s_stretch && !s_fs) aspect_on_size();      /* back to the 4:3 window shape */
         break;
     case IT_VSYNC: g.vsync = v; cfg_put("vsync", v); break;
-    case IT_INTRO: cfg_put_s("startup", "fast_intro", v); break;   /* read by main.c at launch */
+    case IT_INTRO: cfg_put_s("startup", "fast_intro", v); break;
+    case IT_PAA: s_pp_fxaa = v; cfg_put_s("post", "fxaa", v); break;
+    case IT_SHARP: s_pp_sharp = v; cfg_put_s("post", "sharpen", v); break;
+    case IT_COLOR: s_pp_color = v; cfg_put_s("post", "color", v); break;   /* read by main.c at launch */
     case IT_FPS: s_fpsi = v; s_present_override = -1; cfg_put("frame_rate", (int)SET_FPS_HZ[v]); xbox_set_vblank_hz(SET_FPS_HZ[v] ? SET_FPS_HZ[v] : 60); break;
     case IT_AA: s_msaa = v ? 1 << v : 1; cfg_put("msaa", s_msaa); break;       /* applied by the next draw */
     case IT_ANISO: s_aniso = v ? 1 << v : 1; cfg_put("anisotropy", s_aniso); break;
@@ -601,7 +627,7 @@ static void set_draw(void)
     px = (uint32_t *)bits;
     for (i = 0; i < cw * ch; i++) px[i] = 0x96000000u;
 
-    rh = ch * 6 / 100; if (rh < 22) rh = 22;
+    rh = ch * 9 / (SET_ITEMS * 10 + 33); if (rh < 22) rh = 22;   /* the box fills 90% of the height */
     dw = rh * 17;
     if (dw > cw * 95 / 100) { dw = cw * 95 / 100; rh = dw / 17; }
     dh = rh * (SET_ITEMS * 10 + 33) / 10;
@@ -990,7 +1016,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
             return 0;
         }
         if (w == VK_F8) {                  /* dedicated hi-res toggle; ignore native 1x and repeats */
-            if (!(l & (1L << 30)) && s_scale >= 2 && !set_disabled(IT_HIRES)) {
+            if (!(l & (1L << 30)) && s_scale_f >= 2.0f && !set_disabled(IT_HIRES)) {
                 set_put(IT_HIRES, !s_hires);
                 if (s_set_active) set_draw();
             }
@@ -1233,7 +1259,7 @@ static RenderTarget *get_rt(const Nv2aSurface *s, uint32_t color_format)
     memset(r, 0, sizeof *r);
     memset(&td, 0, sizeof td);
     td.Width = rt_phys_w(s->width, s->height);       /* internal resolution: a multiple of the Xbox's */
-    td.Height = s->height * (UINT)s_scale;
+    td.Height = rt_phys_h(s->height);
     td.MipLevels = 1;
     td.ArraySize = 1;
     td.Format = format;
@@ -2270,7 +2296,7 @@ static int pack_find(uint64_t hash)
 {
     uint32_t k;
     pack_init();
-    if (!hash || !s_npack || !s_hires || s_scale < 2) return -1;      /* the 4x pictures need Render Scale 2x or more */
+    if (!hash || !s_npack || !s_hires || s_scale_f < 2.0f) return -1;      /* the 4x pictures need Render Scale 2x or more */
     if (!s_pack_map) {
         pack_map_build();
         if (!s_pack_map) return -1;
@@ -2603,10 +2629,10 @@ static TexEntry *get_texture(const Nv2aTexture *t)
     /* Cache identity uses h above. Decoded pixels need a separate hash only
      * for an installed replacement pack or explicit texture-source capture. */
     { static int pixel_capture=-1;
-      int available=s_hires && s_scale>=2 && pack_installed();
+      int available=s_hires && s_scale_f>=2.0f && pack_installed();
       uint64_t began=work_timing_on()?qpc_us():0;
       if(pixel_capture<0)pixel_capture=getenv("RECOMP_TEXDUMP_ALL")!=NULL;
-      if (px_hash_for_use(s_hires,s_scale,available,pixel_capture,
+      if (px_hash_for_use(s_hires,(int)s_scale_f,available,pixel_capture,
                           t->width,t->height,s_scratch,&ph)) {
         if(began)s_pxhash_us+=qpc_us()-began;
         s_pxhash_n++;
@@ -2882,11 +2908,12 @@ static void rt_reset_all(void)
     s_asp_last = NULL;
     s_ztex_flush = 1;
     s_scale_applied = s_scale;
+    s_scale_f = scale_target();
     s_msaa_applied = s_msaa;
     s_wsx_applied = s_wsx_want;
     s_ws_aspect = s_wsx_applied > 1.0f ? ws_present_aspect() : 0.0f;   /* the game's projections follow */
-    logf_("internal resolution %dx (%ux%d), aspect %.3f\n", s_scale,
-          rt_phys_w(640, 480), 480 * s_scale, (double)ws_present_aspect());
+    logf_("internal resolution %.2fx (%ux%u), aspect %.3f\n", (double)s_scale_f,
+          rt_phys_w(640, 480), rt_phys_h(480), (double)ws_present_aspect());
     video_log_state("render-target-settings-applied");
 }
 
@@ -3030,7 +3057,7 @@ static ID3D11ShaderResourceView *zeta_as_texture(const Nv2aTexture *t)
             return NULL;
         }
         memset(&td, 0, sizeof td);
-        td.Width = rt_phys_w(t->width, t->height); td.Height = t->height * (UINT)s_scale; td.MipLevels = 1; td.ArraySize = 1;
+        td.Width = rt_phys_w(t->width, t->height); td.Height = rt_phys_h(t->height); td.MipLevels = 1; td.ArraySize = 1;
         td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
         td.SampleDesc.Count = 1;
         td.Usage = D3D11_USAGE_DEFAULT;
@@ -3057,7 +3084,7 @@ static ID3D11ShaderResourceView *zeta_as_texture(const Nv2aTexture *t)
     bind_depth(g.ctx, NULL, 0);
     bind_raster(g.ctx, NULL);
     vp.TopLeftX = vp.TopLeftY = 0.0f;
-    vp.Width = (float)rt_phys_w(t->width, t->height); vp.Height = (float)(t->height * (uint32_t)s_scale);
+    vp.Width = (float)rt_phys_w(t->width, t->height); vp.Height = (float)rt_phys_h(t->height);
     vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
     bind_viewports(g.ctx, 1, &vp);
     bind_layout(g.ctx, NULL);
@@ -3109,7 +3136,7 @@ static void ensure_depth(RenderTarget *r, const Nv2aRenderState *rs)
         }
     }
     memset(&td, 0, sizeof td);
-    td.Width = rt_phys_w(r->w, r->h); td.Height = r->h * (UINT)s_scale; td.MipLevels = 1; td.ArraySize = 1;
+    td.Width = rt_phys_w(r->w, r->h); td.Height = rt_phys_h(r->h); td.MipLevels = 1; td.ArraySize = 1;
     td.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
     td.SampleDesc.Count = r->ms ? r->ms : 1;
     td.Usage = D3D11_USAGE_DEFAULT;
@@ -3203,7 +3230,7 @@ static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBat
 {
     float lo = 1e30f, hi = -1e30f, sq;
     int textured, rt_src;
-    if (s_wsx_applied <= 1.0f || rt_phys_w(r->w, r->h) == r->w * (UINT)s_scale) return 1.0f;
+    if (s_wsx_applied <= 1.0f || rt_phys_w(r->w, r->h) == (UINT)((float)r->w * s_scale_f + 0.5f)) return 1.0f;
     sq = 1.0f / s_wsx_applied;
     if (!ws_wide_frame()) {   /* a menu frame: no widened camera, the whole picture is 4:3 */
         if (s_ws_trace_flip && g.flips == s_ws_trace_flip) fprintf(stderr, "[WS] menu frame: all squeezed\n");
@@ -3561,7 +3588,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     }
     bind_raster(g.ctx, get_raster(rs, gpu));
     vp.TopLeftX = vp.TopLeftY = 0.0f;
-    vp.Width = (float)rt_phys_w(r->w, r->h); vp.Height = (float)(r->h * (uint32_t)s_scale);
+    vp.Width = (float)rt_phys_w(r->w, r->h); vp.Height = (float)rt_phys_h(r->h);
     vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
     bind_viewports(g.ctx, 1, &vp);
     if (x && x->gpu) {                    /* the vertex program runs on the GPU */
@@ -4286,6 +4313,99 @@ static int aspect_init(void)
     return !s_asp_fail;
 }
 
+/* ---- post-processing: one full-screen pass over the scaled image ----------------------------
+ * FXAA (the classic console variant: luma edge test, blend along the edge), then contrast-adaptive
+ * sharpening in the style of AMD CAS (sharpen less where local contrast is already high, so no
+ * halos), then an optional subtle grade (vibrance that favours dull colours, a 6% contrast lift). */
+static const char k_hlsl_post[] =
+"Texture2D t0 : register(t0);\n"
+"SamplerState s0 : register(s0);\n"
+"cbuffer P : register(b0) { float4 inv; float4 opt; };\n"
+"struct V { float4 p : SV_Position; float2 uv : TEXCOORD0; };\n"
+"V vs_p(uint id : SV_VertexID) { V o; float2 p = float2((id << 1) & 2, id & 2);\n"
+"  o.uv = p; o.p = float4(p * float2(2, -2) + float2(-1, 1), 0, 1); return o; }\n"
+"float3 S(float2 uv) { return t0.SampleLevel(s0, uv, 0).rgb; }\n"
+"float L(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }\n"
+"float3 fxaa(float2 uv) {\n"
+"  float2 px = inv.xy;\n"
+"  float3 rNW = S(uv + float2(-1, -1) * px), rNE = S(uv + float2(1, -1) * px);\n"
+"  float3 rSW = S(uv + float2(-1, 1) * px), rSE = S(uv + float2(1, 1) * px), rM = S(uv);\n"
+"  float lNW = L(rNW), lNE = L(rNE), lSW = L(rSW), lSE = L(rSE), lM = L(rM);\n"
+"  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));\n"
+"  float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));\n"
+"  if (lMax - lMin < max(0.0312, lMax * 0.125)) return rM;\n"
+"  float2 dir = float2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));\n"
+"  float red = max((lNW + lNE + lSW + lSE) * (0.25 / 8.0), 1.0 / 128.0);\n"
+"  dir = clamp(dir * (1.0 / (min(abs(dir.x), abs(dir.y)) + red)), -8.0, 8.0) * px;\n"
+"  float3 a = 0.5 * (S(uv + dir * (1.0 / 3.0 - 0.5)) + S(uv + dir * (2.0 / 3.0 - 0.5)));\n"
+"  float3 b = a * 0.5 + 0.25 * (S(uv - dir * 0.5) + S(uv + dir * 0.5));\n"
+"  float lb = L(b);\n"
+"  return (lb < lMin || lb > lMax) ? a : b; }\n"
+"float4 ps_p(V i) : SV_Target {\n"
+"  float2 uv = i.uv, px = inv.xy;\n"
+"  float3 e = opt.x > 0.5 ? fxaa(uv) : S(uv);\n"
+"  if (opt.y > 0.0) {\n"
+"    float3 b = S(uv + float2(0, -1) * px), d = S(uv + float2(-1, 0) * px);\n"
+"    float3 f = S(uv + float2(1, 0) * px), h = S(uv + float2(0, 1) * px);\n"
+"    float3 mn = min(e, min(min(b, d), min(f, h))), mx = max(e, max(max(b, d), max(f, h)));\n"
+"    float3 amp = sqrt(saturate(min(mn, 1.0 - mx) / max(mx, 1e-4)));\n"
+"    float3 w = amp * (-1.0 / lerp(8.0, 5.0, opt.y));\n"
+"    e = saturate((b * w + d * w + f * w + h * w + e) / (1.0 + 4.0 * w)); }\n"
+"  if (opt.z > 0.5) {\n"
+"    float l = L(e), sat = max(e.r, max(e.g, e.b)) - min(e.r, min(e.g, e.b));\n"
+"    e = lerp(l.xxx, e, 1.0 + 0.35 * (1.0 - sat));\n"
+"    e = saturate((e - 0.5) * 1.06 + 0.5); }\n"
+"  return float4(e, 1.0); }\n";
+static ID3D11VertexShader *s_pp_vs;
+static ID3D11PixelShader *s_pp_ps;
+static ID3D11Buffer *s_pp_cb;
+static ID3D11Texture2D *s_pp_tex;
+static ID3D11RenderTargetView *s_pp_rtv;
+static ID3D11ShaderResourceView *s_pp_srv;
+static UINT s_pp_w, s_pp_h;
+static int s_pp_fail;
+
+/* The intermediate image (the window's size) the scaling pass draws into when post is on. */
+static int pp_ensure(UINT w, UINT h)
+{
+    D3D11_TEXTURE2D_DESC td;
+    if (s_pp_fail) return 0;
+    if (!s_pp_vs) {
+        ID3DBlob *b0 = compile_hlsl_src(k_hlsl_post, sizeof k_hlsl_post - 1, "vs_p", "vs_4_0");
+        ID3DBlob *b1 = compile_hlsl_src(k_hlsl_post, sizeof k_hlsl_post - 1, "ps_p", "ps_4_0");
+        D3D11_BUFFER_DESC bd;
+        memset(&bd, 0, sizeof bd);
+        bd.ByteWidth = 32; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        if (!b0 || !b1 || FAILED(shader_create_vs(b0, &s_pp_vs)) || FAILED(shader_create_ps(b1, &s_pp_ps)) ||
+            FAILED(ID3D11Device_CreateBuffer(g.dev, &bd, NULL, &s_pp_cb))) {
+            s_pp_fail = 1; s_pp_vs = NULL;
+            logf_("post-processing: shader setup failed, disabled\n");
+        }
+        if (b0) ID3D10Blob_Release(b0);
+        if (b1) ID3D10Blob_Release(b1);
+        if (s_pp_fail) return 0;
+    }
+    if (s_pp_tex && s_pp_w == w && s_pp_h == h) return 1;
+    if (s_pp_srv) { ID3D11ShaderResourceView_Release(s_pp_srv); s_pp_srv = NULL; }
+    if (s_pp_rtv) { ID3D11RenderTargetView_Release(s_pp_rtv); s_pp_rtv = NULL; }
+    if (s_pp_tex) { ID3D11Texture2D_Release(s_pp_tex); s_pp_tex = NULL; }
+    memset(&td, 0, sizeof td);
+    td.Width = w; td.Height = h; td.MipLevels = 1; td.ArraySize = 1;
+    td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT;
+    td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &td, NULL, &s_pp_tex)) ||
+        FAILED(ID3D11Device_CreateRenderTargetView(g.dev, (ID3D11Resource *)s_pp_tex, NULL, &s_pp_rtv)) ||
+        FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)s_pp_tex, NULL, &s_pp_srv))) {
+        logf_("post-processing: %ux%u intermediate failed\n", w, h);
+        if (s_pp_rtv) { ID3D11RenderTargetView_Release(s_pp_rtv); s_pp_rtv = NULL; }
+        if (s_pp_tex) { ID3D11Texture2D_Release(s_pp_tex); s_pp_tex = NULL; }
+        return 0;
+    }
+    s_pp_w = w; s_pp_h = h;
+    return 1;
+}
+
 /* Draw r's image 4:3 into the window-sized back buffer and present. 0: not presented. */
 static int present_aspect(RenderTarget *r)
 {
@@ -4295,6 +4415,7 @@ static int present_aspect(RenderTarget *r)
     D3D11_VIEWPORT vp;
     const float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
     ID3D11ShaderResourceView *nos = NULL;
+    ID3D11RenderTargetView *dst;
     HRESULT hr;
 
     if (!g.swap && !ensure_swap((uint32_t)asp_w_of((int)r->h), r->h)) return 0;   /* first frame: window sized to the image's shape */
@@ -4324,8 +4445,9 @@ static int present_aspect(RenderTarget *r)
         if (vw > cw) { vw = cw; vh = (uint32_t)((float)cw / a + 0.5f); }
     }
     if (s_stretch) { vw = cw; vh = ch; }                  /* F1 "Stretch image": fill the window */
-    bind_targets(g.ctx, 1, &s_asp_rtv, NULL);
-    batch_clear_color(g.ctx, s_asp_rtv, black);
+    dst = (post_any() && pp_ensure(cw, ch)) ? s_pp_rtv : s_asp_rtv;   /* post on: scale into the intermediate */
+    bind_targets(g.ctx, 1, &dst, NULL);
+    batch_clear_color(g.ctx, dst, black);
     bind_blend(g.ctx, NULL, NULL, 0xFFFFFFFFu);
     bind_depth(g.ctx, NULL, 0);
     bind_raster(g.ctx, NULL);
@@ -4362,7 +4484,7 @@ static int present_aspect(RenderTarget *r)
         D3D11_MAPPED_SUBRESOURCE mp;
         if (SUCCEEDED(batch_map(g.ctx, (ID3D11Resource *)s_asp_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) {
             float c[4];
-            c[0] = (float)rt_phys_w(r->w, r->h); c[1] = (float)(r->h * (uint32_t)s_scale);
+            c[0] = (float)rt_phys_w(r->w, r->h); c[1] = (float)rt_phys_h(r->h);
             c[2] = c[0] / (float)vw; c[3] = c[1] / (float)vh;
             memcpy(mp.pData, c, sizeof c);
             ID3D11DeviceContext_Unmap(g.ctx, (ID3D11Resource *)s_asp_cb, 0);
@@ -4374,6 +4496,28 @@ static int present_aspect(RenderTarget *r)
     bind_samplers(g.ctx, 0, 1, &s_asp_smp);
     batch_draw_immediate(g.ctx, 3, 0);
     bind_pssrv(g.ctx, 0, 1, &nos);
+    if (dst == s_pp_rtv) {   /* post pass: intermediate -> back buffer, the whole window */
+        static const float sharp[4] = { 0.0f, 0.35f, 0.6f, 0.85f };
+        D3D11_MAPPED_SUBRESOURCE mp;
+        bind_targets(g.ctx, 1, &s_asp_rtv, NULL);
+        bind_raster(g.ctx, NULL);
+        vp.TopLeftX = vp.TopLeftY = 0.0f; vp.Width = (float)cw; vp.Height = (float)ch;
+        bind_viewports(g.ctx, 1, &vp);
+        if (SUCCEEDED(batch_map(g.ctx, (ID3D11Resource *)s_pp_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) {
+            float c[8];
+            c[0] = 1.0f / (float)cw; c[1] = 1.0f / (float)ch; c[2] = c[3] = 0.0f;
+            c[4] = (float)s_pp_fxaa; c[5] = sharp[s_pp_sharp & 3]; c[6] = (float)s_pp_color; c[7] = 0.0f;
+            memcpy(mp.pData, c, sizeof c);
+            ID3D11DeviceContext_Unmap(g.ctx, (ID3D11Resource *)s_pp_cb, 0);
+        }
+        bind_vs(g.ctx, s_pp_vs, NULL, 0);
+        bind_ps(g.ctx, s_pp_ps, NULL, 0);
+        bind_pscb(g.ctx, 0, 1, &s_pp_cb);
+        bind_pssrv(g.ctx, 0, 1, &s_pp_srv);
+        bind_samplers(g.ctx, 0, 1, &s_asp_smp);
+        batch_draw_immediate(g.ctx, 3, 0);
+        bind_pssrv(g.ctx, 0, 1, &nos);
+    }
     bind_targets(g.ctx, 0, NULL, NULL);
     IDXGISwapChain_Present(g.swap, g.vsync ? 1 : 0, 0);
     s_asp_last = r;
@@ -4558,7 +4702,7 @@ static void be_flip(void)
         }
     }
 #endif
-    if (best && (aspect_on() || s_scale > 1 || s_stretch || msaa_effective() > 1 || s_wsx_applied > 1.0f) && !s_asp_fail) {
+    if (best && (aspect_on() || post_any() || s_scale_f > 1.0f || s_stretch || msaa_effective() > 1 || s_wsx_applied > 1.0f) && !s_asp_fail) {
         s_asp_busy = 1;
         if (g.dump_prefix && g.dump_every && (g.flips % g.dump_every) == 0)
             dump_tex(best->tex, NULL, 0);                 /* the game image, as without the switch */
