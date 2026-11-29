@@ -82,7 +82,10 @@ extern recomp_func_t recomp_lookup_kernel(uint32_t xbox_va);
  * vertical view and widens the horizontal one; the renderer widens its display surfaces to match.
  * Only exact 4:3 requests change, so any other projection (render-to-texture) is left alone. */
 #ifdef _WIN32
-static volatile ULONGLONG s_match_tick;      /* when a match last updated (sub_000A61B0_enter) */
+/* A match session: from the arena loading (or the first match update) until the front end
+ * comes back. Pause, replays and intermissions stay inside it, so they stay wide. */
+static volatile LONG s_match_session;
+void hitz_widescreen_session(int on) { s_match_session = on ? 1 : 0; }   /* kernel_bridge.c file opens */
 extern float hitz_widescreen_aspect(void);   /* backend_d3d11.c: 0 when widescreen is off */
 extern void hitz_widescreen_note_camera(void);
 void sub_00023E70_enter(void)
@@ -94,9 +97,9 @@ void sub_00023E70_enter(void)
     float a;
     volatile float *aspect;
     if (*(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp) != 0x0001108Cu) return;
-    /* ...and only during a match: menus use the same camera object with an off-centre view
+    /* ...and only in a match session: menus use the same camera object with an off-centre view
      * (jersey select), where widening would slide the players off their pedestals. */
-    if (GetTickCount64() - s_match_tick > 1000u) return;
+    if (!s_match_session) return;
     a = hitz_widescreen_aspect();
     aspect = (volatile float *)((uintptr_t)g_xbox_mem_offset + g_esp + 0x0Cu);
     if (a > 1.34f && *aspect > 1.3332f && *aspect < 1.3335f) {
@@ -104,8 +107,24 @@ void sub_00023E70_enter(void)
         hitz_widescreen_note_camera();
     }
 }
+/* Widescreen culling. 0x37210 builds the stadium/crowd cull planes (tested per scene node by
+ * 0x36CE0) from view (0x359760) x the CPU copy of the projection (0x359720). That copy can still
+ * hold the 4:3 projection while the frame is drawn wide (seen in the pause menu and replays),
+ * so fans at the sides of the wide image were culled. In wide frames, a 4:3 perspective copy
+ * (aspect = -m5/m0, as 0x23E70 builds it) gets the wide aspect before the planes are made. */
+extern int hitz_widescreen_frame_wide(void);
+void sub_00037210_enter(void)
+{
+    volatile float *m = (volatile float *)((uintptr_t)g_xbox_mem_offset + 0x00359720u);
+    float a = hitz_widescreen_aspect(), cur;
+    if (a <= 1.34f || !hitz_widescreen_frame_wide()) return;
+    if (!(m[0] > 0.0f) || !(m[5] < 0.0f) || m[3] != 0.0f || m[11] == 0.0f) return;   /* perspective only */
+    cur = -m[5] / m[0];
+    if (cur > 1.3233f && cur < 1.3433f) m[0] = -m[5] / a;
+}
 #else
 void sub_00023E70_enter(void) { }   /* the Linux renderer does not widen yet */
+void sub_00037210_enter(void) { }
 #endif
 
 extern void sub_0003D650(void);
@@ -115,7 +134,7 @@ void sub_000A61B0_enter(void)
 {
     static unsigned shown;
 #ifdef _WIN32
-    s_match_tick = GetTickCount64();
+    s_match_session = 1;
 #endif
     if (shown++ < 3) fprintf(stderr, "[MATCH] update callback reached\n");
 }

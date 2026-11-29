@@ -4295,13 +4295,17 @@ static NTSTATUS bridge_create_file_impl(
              * fast-forward there, so every movie and everything after runs in real time. */
             extern int xbox_time_ff_active(void);
             extern void xbox_time_ff_end(void);
-            if (xbox_time_ff_active()) {
-                char low[160]; size_t k;
-                for (k = 0; gpath[k] && k < sizeof low - 1; k++)
-                    low[k] = (char)((gpath[k] >= 'A' && gpath[k] <= 'Z') ? gpath[k] + 32 : gpath[k]);
-                low[k] = 0;
-                if (strstr(low, "movies\\") || strstr(low, "movies/")) xbox_time_ff_end();
-            }
+            extern void hitz_widescreen_session(int on);   /* recomp_manual.c */
+            char low[160]; size_t k;
+            for (k = 0; gpath[k] && k < sizeof low - 1; k++)
+                low[k] = (char)((gpath[k] >= 'A' && gpath[k] <= 'Z') ? gpath[k] + 32 : gpath[k]);
+            low[k] = 0;
+            if (xbox_time_ff_active() && (strstr(low, "movies\\") || strstr(low, "movies/")))
+                xbox_time_ff_end();
+            /* Widescreen match session: the arena loads Stadium\Global.sfx; the front end
+             * coming back reloads its menu background movie and animations. */
+            if (strstr(low, "stadium\\global.sfx")) hitz_widescreen_session(1);
+            else if (strstr(low, "movies\\bg.avi") || strstr(low, "fe\\animsfe.pck")) hitz_widescreen_session(0);
         }
 #endif
         if (status) {

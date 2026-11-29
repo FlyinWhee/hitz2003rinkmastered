@@ -389,6 +389,8 @@ static volatile uint32_t s_ws_cam_flip;
 static volatile LONG s_ws_cam_seen;
 void hitz_widescreen_note_camera(void) { s_ws_cam_flip = g.flips; s_ws_cam_seen = 1; }
 static int ws_wide_frame(void) { return s_ws_cam_seen && g.flips - s_ws_cam_flip <= 3u; }
+/* recomp_manual.c, sub_00037210_enter: is the picture being drawn wide right now (cull wide)? */
+int hitz_widescreen_frame_wide(void) { return s_wsx_applied > 1.0f && ws_wide_frame(); }
 
 #ifdef NHL_RELEASE
 #define DEFAULT_FRAME_RATE 60
@@ -4327,6 +4329,27 @@ static int present_aspect(RenderTarget *r)
     vp.Width = (float)vw; vp.Height = (float)vh;
     vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
     bind_viewports(g.ctx, 1, &vp);
+    if (s_wsx_applied > 1.0f && !ws_wide_frame()) {
+        /* Widescreen menu frame: the game drew a 4:3 picture in the middle of the wide surface
+         * and does not clear it, so the sides may still hold an older wide frame (the pause
+         * menu showed the previous gameplay image there). Present only the middle 4:3. */
+        static ID3D11RasterizerState *sc_rs;
+        D3D11_RECT sc;
+        float side = vp.Width * (1.0f - 1.0f / s_wsx_applied) * 0.5f;
+        if (!sc_rs) {
+            D3D11_RASTERIZER_DESC rd;
+            memset(&rd, 0, sizeof rd);
+            rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE;
+            rd.DepthClipEnable = TRUE; rd.ScissorEnable = TRUE;
+            if (FAILED(ID3D11Device_CreateRasterizerState(g.dev, &rd, &sc_rs))) sc_rs = NULL;
+        }
+        if (sc_rs) {
+            sc.left = (LONG)(vp.TopLeftX + side + 0.5f); sc.right = (LONG)(vp.TopLeftX + vp.Width - side + 0.5f);
+            sc.top = (LONG)vp.TopLeftY; sc.bottom = (LONG)(vp.TopLeftY + vp.Height);
+            bind_raster(g.ctx, sc_rs);
+            ID3D11DeviceContext_RSSetScissorRects(g.ctx, 1, &sc);
+        }
+    }
     bind_layout(g.ctx, NULL);
     bind_topology(g.ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     bind_vs(g.ctx, s_asp_vs, NULL, 0);
