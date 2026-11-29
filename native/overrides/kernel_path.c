@@ -383,6 +383,37 @@ static WCHAR s_game_dir[MAX_PATH];
 static WCHAR s_save_dir[MAX_PATH];
 static WCHAR s_user_dir[MAX_PATH];   /* UDATA/TDATA/TitleCache root: s_save_dir or RECOMP_SAVE_DIR */
 static BOOL  s_initialized = FALSE;
+/* PROJECT OVERRIDE (NHL Hitz 2003): mods. %LOCALAPPDATA%\NHLHitz2003\mods\<name>\ holds files laid
+ * out like the disc; while a mod is active (settings.ini [mods] active=<name>, or RECOMP_MOD) a
+ * disc file that exists there is opened from the mod instead. Each mod keeps its own save data
+ * (rosters live in the save), under <save dir>\mods\<name>. */
+static WCHAR s_mod_dir[MAX_PATH];
+static WCHAR s_mod_name[64];
+const WCHAR *hitz_active_mod(void) { return s_mod_name[0] ? s_mod_name : NULL; }
+
+static void mod_init(void)
+{
+    WCHAR base[MAX_PATH], ini[MAX_PATH], name[64];
+    const char *e = getenv("RECOMP_MOD");
+    DWORD fa;
+    name[0] = 0;
+    if (!GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) return;
+    if (e) MultiByteToWideChar(CP_UTF8, 0, e, -1, name, 64);
+    else {
+        swprintf_s(ini, MAX_PATH, L"%s\\NHLHitz2003\\settings.ini", base);
+        GetPrivateProfileStringW(L"mods", L"active", L"", name, 64, ini);
+    }
+    if (!name[0] || wcschr(name, L'\\') || wcschr(name, L'/') || wcsstr(name, L"..")) return;
+    swprintf_s(s_mod_dir, MAX_PATH, L"%s\\NHLHitz2003\\mods\\%s", base, name);
+    fa = GetFileAttributesW(s_mod_dir);
+    if (fa == INVALID_FILE_ATTRIBUTES || !(fa & FILE_ATTRIBUTE_DIRECTORY)) {
+        xbox_log(XBOX_LOG_WARN, XBOX_LOG_PATH, "mod %S: folder %S not found; playing unmodded", name, s_mod_dir);
+        s_mod_dir[0] = 0;
+        return;
+    }
+    wcscpy_s(s_mod_name, 64, name);
+    fprintf(stderr, "[MOD] active: %S (%S)\n", s_mod_name, s_mod_dir);
+}
 
 /* Directory opens need real filesystem handles for enumeration and relative
  * child opens, while raw device opens use the memory-only disk. */
@@ -443,6 +474,13 @@ void xbox_path_init(const char* game_dir, const char* save_dir)
         WCHAR full[MAX_PATH];
         if (GetFullPathNameW(s_save_dir, MAX_PATH, full, NULL))
             wcscpy_s(s_save_dir, MAX_PATH, full);
+    }
+
+    mod_init();
+    if (s_mod_name[0]) {   /* the mod's rosters and saves stay apart from the unmodded game's */
+        WCHAR modsave[MAX_PATH];
+        swprintf_s(modsave, MAX_PATH, L"%s\\mods\\%s", s_save_dir, s_mod_name);
+        wcscpy_s(s_save_dir, MAX_PATH, modsave);
     }
 
     /* Create the save-side directories. T:/U:/Z: map into subdirectories of
@@ -596,6 +634,16 @@ translate:
             CreateDirectoryW(dir_path, NULL);
         } else {
             swprintf_s(host_path_buf, buf_size, L"%s\\%s", base_dir, remainder_wide);
+            if (s_mod_dir[0] && base_dir == s_game_dir && remainder_wide[0]) {
+                WCHAR modded[MAX_PATH];
+                DWORD fa;
+                swprintf_s(modded, MAX_PATH, L"%s\\%s", s_mod_dir, remainder_wide);
+                fa = GetFileAttributesW(modded);
+                if (fa != INVALID_FILE_ATTRIBUTES && !(fa & FILE_ATTRIBUTE_DIRECTORY)) {
+                    fprintf(stderr, "[MOD] %s -> %S\n", xbox_path, modded);
+                    wcscpy_s(host_path_buf, buf_size, modded);
+                }
+            }
         }
 
         /* An empty remainder means the title opened the device itself, so
