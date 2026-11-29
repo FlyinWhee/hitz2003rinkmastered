@@ -31,6 +31,7 @@
 #include <d3dcompiler.h>
 #include <wincodec.h>     /* texture replacement pack (WIC decodes the PNG/BMP files) */
 #include <ctype.h>
+#include <math.h>         /* fabsf (widescreen 2D test): without it C assumes an int-returning function */
 #include <pdh.h>          /* title-bar GPU %: types only; pdh.dll is loaded at run time */
 #include <stdarg.h>
 #include <stdint.h>
@@ -228,7 +229,7 @@ static int s_set_active, s_set_sel, s_set_armed;
 extern volatile int nhl_input_block;           /* usb_gamepad.c override: the game sees neutral pads */
 static int s_pad_valid, s_unblock_wait;   /* controller 1 driving the overlay / waiting for its buttons to be released */
 static DWORD s_unblock_t;
-static RECT s_set_row[10];
+static RECT s_set_row[16];
 static int s_ztex_flush;          /* zeta_as_texture: drop its cached copies */
 static void rt_reset_all(void);
 static int s_msaa = 1;            /* F1 anti-aliasing: 1 (off), 2, 4, 8 samples */
@@ -263,8 +264,8 @@ static int msaa_effective(void)
     return cache[want];
 }
 
-#define SET_ITEMS 10
-enum { IT_RES, IT_FS, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_HIRES, IT_CLOSE, IT_QUIT };
+#define SET_ITEMS 11
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_HIRES, IT_CLOSE, IT_QUIT };
 
 static int cfg_path(char *out, size_t n)
 {
@@ -308,6 +309,87 @@ static void cfg_put_s(const char *sec, const char *key, int v)
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static void video_log_state(const char *event);
 
+/* ---- Widescreen -------------------------------------------------------------------------------
+ * The game builds every perspective matrix in one function (0x23E70) from a vertical FOV and an
+ * aspect ratio, and always passes 4:3. recomp_manual.c hooks its entry and substitutes the aspect
+ * published here, which widens the horizontal view (Hor+) without changing the vertical one.
+ * The renderer then makes the 4:3-shaped display surfaces wider by the same factor, so the
+ * horizontally squeezed image comes back at full resolution. 2D (HUD, menus) is handled separately.
+ * settings.ini [display] widescreen: 0 off (4:3), 1 auto (the monitor's shape), 2 16:9, 3 16:10, 4 21:9. */
+static int s_wide = 1;
+static float s_wsx_want = 1.0f;      /* horizontal widening the current setting asks for */
+static float s_wsx_applied = 1.0f;   /* the widening the render targets in g.rt were made with */
+static volatile float s_ws_aspect;   /* aspect the game's projection uses now; 0 until the first frame */
+/* RECOMP_WS_TRACE=<file>: when the file appears, the next frame's draws are logged once ([DLOG]
+ * lines plus the widescreen 2D decision) and the file is deleted. Costs nothing otherwise. */
+static uint32_t s_ws_trace_flip;
+
+static float ws_monitor_aspect(void)
+{
+    MONITORINFO mi;
+    POINT origin = { 0, 0 };
+    HMONITOR m = g.hwnd ? MonitorFromWindow(g.hwnd, MONITOR_DEFAULTTONEAREST)
+                        : MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
+    memset(&mi, 0, sizeof mi);
+    mi.cbSize = sizeof mi;
+    if (m && GetMonitorInfoA(m, &mi) && mi.rcMonitor.bottom > mi.rcMonitor.top)
+        return (float)(mi.rcMonitor.right - mi.rcMonitor.left) / (float)(mi.rcMonitor.bottom - mi.rcMonitor.top);
+    return 16.0f / 9.0f;
+}
+
+static float ws_target_aspect(void)
+{
+    float a;
+    switch (s_wide) {
+    case 0: return 4.0f / 3.0f;
+    case 2: a = 16.0f / 9.0f; break;
+    case 3: a = 16.0f / 10.0f; break;
+    case 4: a = 64.0f / 27.0f; break;
+    default: a = ws_monitor_aspect(); break;
+    }
+    if (a < 4.0f / 3.0f + 0.01f) return 4.0f / 3.0f;     /* a 4:3 (or narrower) display needs no widening */
+    if (a > 32.0f / 9.0f) a = 32.0f / 9.0f;
+    return a;
+}
+
+/* Once per frame and on a settings change; render targets follow at the next draw. */
+static void ws_update(void) { s_wsx_want = ws_target_aspect() * 0.75f; }
+
+/* The aspect the presented image has: 4:3 widened by what the render targets were made with. */
+static float ws_present_aspect(void) { return (4.0f / 3.0f) * s_wsx_applied; }
+
+/* Only the game's 4:3 display surfaces are widened; render-to-texture targets keep their shape. */
+static UINT rt_phys_w(uint32_t w, uint32_t h)
+{
+    if (s_wsx_applied > 1.0f && w >= 640u && w * 3u == h * 4u)
+        return (UINT)((float)(w * (uint32_t)s_scale) * s_wsx_applied + 0.5f);
+    return w * (UINT)s_scale;
+}
+
+/* Decided once, the first time either the game or the renderer asks: the front end builds its
+ * projection a single time at start-up (stored at 0x359760), before the renderer's first frame, so
+ * the aspect must already be known then and must not drift afterwards ("Auto" is not re-measured;
+ * a change in F1 widens gameplay at once, the front end after a restart). */
+static volatile LONG s_ws_init;
+static void ws_init_once(void)
+{
+    if (InterlockedCompareExchange(&s_ws_init, 1, 0) != 0) return;
+    s_wide = clampi(cfg_get("widescreen", 1), 0, 4);
+    if (getenv("RECOMP_WIDESCREEN")) s_wide = clampi(atoi(getenv("RECOMP_WIDESCREEN")), 0, 4);
+    ws_update();
+    s_ws_aspect = s_wsx_want > 1.0f ? (4.0f / 3.0f) * s_wsx_want : 0.0f;
+}
+
+/* recomp_manual.c, sub_00023E70_enter: the aspect to build 4:3 projections with (0: leave them). */
+float hitz_widescreen_aspect(void) { ws_init_once(); return s_ws_aspect; }
+
+/* The hook widened the gameplay camera: frames near this one have wide 3D, so only flat 2D is
+ * squeezed. Frames without it (menus) are squeezed whole, pillarboxing them as one 4:3 picture. */
+static volatile uint32_t s_ws_cam_flip;
+static volatile LONG s_ws_cam_seen;
+void hitz_widescreen_note_camera(void) { s_ws_cam_flip = g.flips; s_ws_cam_seen = 1; }
+static int ws_wide_frame(void) { return s_ws_cam_seen && g.flips - s_ws_cam_flip <= 3u; }
+
 #ifdef NHL_RELEASE
 #define DEFAULT_FRAME_RATE 60
 #define DEFAULT_HIRES 0
@@ -328,6 +410,7 @@ static void settings_load(void)
     s_msaa = a >= 8 ? 8 : a >= 4 ? 4 : a >= 2 ? 2 : 1;
     s_msaa_applied = s_msaa;
     s_stretch = cfg_get("stretch", 0) != 0;
+    ws_init_once();
     {   /* the game's frame rate is the rate of the display it is told it has; saved as that number of hertz */
         const char *present = getenv("RECOMP_PRESENT_HZ");
         int hz = present ? atoi(present) : cfg_get("frame_rate", DEFAULT_FRAME_RATE), i, best = 0, bd = 1 << 30;
@@ -354,13 +437,14 @@ static void settings_load(void)
 }
 
 static const char *const SET_LABEL[SET_ITEMS] = {
-    "Render Scale", "Fullscreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Hi-res textures", "Close menu", "Quit game" };
+    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Hi-res textures", "Close menu", "Quit game" };
 static const char *const SET_RES[5] = {
     "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440",
     "4x  2560x1920", "5x  3200x2400" };
 static const char *const SET_OFFON[2] = { "Off", "On" };
 static const char *const SET_ANISO[5] = { "Off", "2x", "4x", "8x", "16x" };
 static const char *const SET_STRETCH[2] = { "Off (4:3)", "On (fills window)" };
+static const char *const SET_WIDE[5] = { "Off (4:3)", "Auto (display)", "16:9", "16:10", "21:9" };
 static const char *const SET_FPS[6] = { "30", "60 (original)", "120", "144", "240", "Uncapped" };
 static const char *const SET_AA[4] = { "Off", "2x MSAA", "4x MSAA", "8x MSAA" };
 
@@ -373,7 +457,7 @@ static int set_disabled(int i)
 static int set_count(int i)
 {
     switch (i) {
-    case IT_RES: case IT_ANISO: return 5;
+    case IT_RES: case IT_ANISO: case IT_WIDE: return 5;
     case IT_FPS: return 6;
     case IT_AA: return 4;
     case IT_FS: case IT_STRETCH: case IT_VSYNC: return 2;
@@ -387,6 +471,7 @@ static int set_get(int i)
     switch (i) {
     case IT_RES: return s_scale - 1;
     case IT_FS: return s_fs ? 1 : 0;
+    case IT_WIDE: return s_wide;
     case IT_STRETCH: return s_stretch ? 1 : 0;
     case IT_VSYNC: return g.vsync ? 1 : 0;
     case IT_HIRES: return s_hires ? 1 : 0;
@@ -402,6 +487,7 @@ static const char *set_text(int i)
     int v = set_get(i);
     switch (i) {
     case IT_RES: return SET_RES[v];
+    case IT_WIDE: return SET_WIDE[v];
     case IT_STRETCH: return SET_STRETCH[v];
     case IT_FPS: return SET_FPS[v];
     case IT_AA: return SET_AA[v];
@@ -441,6 +527,9 @@ static void set_put(int i, int v)
         if ((s_scale >= 2) != (v + 1 >= 2)) s_tex_flush = 1;      /* the pack starts or stops being used */
         s_scale = v + 1; cfg_put("resolution_scale", s_scale); break;   /* applied by the next draw */
     case IT_FS: user_toggle_fullscreen(g.hwnd); break;
+    case IT_WIDE:
+        s_wide = v; cfg_put("widescreen", v); ws_update();   /* render targets follow at the next draw */
+        break;
     case IT_STRETCH:
         s_stretch = v; cfg_put("stretch", v);
         if (!s_stretch && !s_fs) aspect_on_size();      /* back to the 4:3 window shape */
@@ -491,10 +580,10 @@ static void set_draw(void)
     px = (uint32_t *)bits;
     for (i = 0; i < cw * ch; i++) px[i] = 0x96000000u;
 
-    rh = ch * 7 / 100; if (rh < 22) rh = 22;
+    rh = ch * 6 / 100; if (rh < 22) rh = 22;
     dw = rh * 17;
     if (dw > cw * 95 / 100) { dw = cw * 95 / 100; rh = dw / 17; }
-    dh = rh * 133 / 10;
+    dh = rh * (SET_ITEMS * 10 + 33) / 10;
     dx = (cw - dw) / 2; dy = (ch - dh) / 2;
     SetRect(&rr, dx, dy, dx + dw, dy + dh);
     br = CreateSolidBrush(RGB(255, 122, 0)); FillRect(mdc, &rr, br); DeleteObject(br);
@@ -1122,7 +1211,7 @@ static RenderTarget *get_rt(const Nv2aSurface *s, uint32_t color_format)
     r = &g.rt[g.nrt];
     memset(r, 0, sizeof *r);
     memset(&td, 0, sizeof td);
-    td.Width = s->width * (UINT)s_scale;       /* internal resolution: a multiple of the Xbox's */
+    td.Width = rt_phys_w(s->width, s->height);       /* internal resolution: a multiple of the Xbox's */
     td.Height = s->height * (UINT)s_scale;
     td.MipLevels = 1;
     td.ArraySize = 1;
@@ -1198,7 +1287,7 @@ static const char k_hlsl[] =
     "VO vs_main(VI i) {\n"
     "  VO o;\n"
     "  float w = (i.rhw > 1e-12) ? 1.0 / i.rhw : 1.0;\n"
-    "  float cx = i.p.x / surf.x * 2.0 - 1.0;\n"
+    "  float cx = (i.p.x / surf.x * 2.0 - 1.0) * (pad1.x != 0.0 ? pad1.x : 1.0);\n"
     "  float cy = 1.0 - i.p.y / surf.y * 2.0;\n"
     "  float cz = saturate(i.p.z * zscale);\n"
     "  o.pos = float4(cx * w, cy * w, cz * w, w);\n"
@@ -2773,7 +2862,10 @@ static void rt_reset_all(void)
     s_ztex_flush = 1;
     s_scale_applied = s_scale;
     s_msaa_applied = s_msaa;
-    logf_("internal resolution %dx (%dx%d)\n", s_scale, 640 * s_scale, 480 * s_scale);
+    s_wsx_applied = s_wsx_want;
+    s_ws_aspect = s_wsx_applied > 1.0f ? ws_present_aspect() : 0.0f;   /* the game's projections follow */
+    logf_("internal resolution %dx (%ux%d), aspect %.3f\n", s_scale,
+          rt_phys_w(640, 480), 480 * s_scale, (double)ws_present_aspect());
     video_log_state("render-target-settings-applied");
 }
 
@@ -2917,7 +3009,7 @@ static ID3D11ShaderResourceView *zeta_as_texture(const Nv2aTexture *t)
             return NULL;
         }
         memset(&td, 0, sizeof td);
-        td.Width = t->width * (UINT)s_scale; td.Height = t->height * (UINT)s_scale; td.MipLevels = 1; td.ArraySize = 1;
+        td.Width = rt_phys_w(t->width, t->height); td.Height = t->height * (UINT)s_scale; td.MipLevels = 1; td.ArraySize = 1;
         td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
         td.SampleDesc.Count = 1;
         td.Usage = D3D11_USAGE_DEFAULT;
@@ -2944,7 +3036,7 @@ static ID3D11ShaderResourceView *zeta_as_texture(const Nv2aTexture *t)
     bind_depth(g.ctx, NULL, 0);
     bind_raster(g.ctx, NULL);
     vp.TopLeftX = vp.TopLeftY = 0.0f;
-    vp.Width = (float)(t->width * (uint32_t)s_scale); vp.Height = (float)(t->height * (uint32_t)s_scale);
+    vp.Width = (float)rt_phys_w(t->width, t->height); vp.Height = (float)(t->height * (uint32_t)s_scale);
     vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
     bind_viewports(g.ctx, 1, &vp);
     bind_layout(g.ctx, NULL);
@@ -2996,7 +3088,7 @@ static void ensure_depth(RenderTarget *r, const Nv2aRenderState *rs)
         }
     }
     memset(&td, 0, sizeof td);
-    td.Width = r->w * (UINT)s_scale; td.Height = r->h * (UINT)s_scale; td.MipLevels = 1; td.ArraySize = 1;
+    td.Width = rt_phys_w(r->w, r->h); td.Height = r->h * (UINT)s_scale; td.MipLevels = 1; td.ArraySize = 1;
     td.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
     td.SampleDesc.Count = r->ms ? r->ms : 1;
     td.Usage = D3D11_USAGE_DEFAULT;
@@ -3038,7 +3130,7 @@ static void be_clear(const Nv2aSurface *s, const Nv2aRenderState *rs,
 
     if (!init_window_and_device()) return;
     gpu_time_begin();
-    if (s_scale_applied != s_scale || s_msaa_applied != s_msaa) rt_reset_all();
+    if (s_scale_applied != s_scale || s_msaa_applied != s_msaa || s_wsx_applied != s_wsx_want) rt_reset_all();
     tex_flush_if_changed();
     r = get_rt(s, surface_color_format());
     if (!r) return;
@@ -3072,6 +3164,71 @@ static void be_clear(const Nv2aSurface *s, const Nv2aRenderState *rs,
 
 static uint32_t s_sched_di;
 static uint64_t s_draw_us;   /* time inside be_draw, for RECOMP_FLIPTIME */
+/* Widescreen 2D: the factor the vertex shader multiplies clip-space x by (1: leave the draw alone).
+ * Hitz draws its HUD, menus and movies with the fixed-function pipeline and an orthographic
+ * matrix (the w row of the composite is 0,0,0,w); 3D uses a perspective one or a vertex program.
+ * Those 2D draws are squeezed back to 4:3 around the centre. Full-width 2D that is untextured or
+ * samples a render target (fades, flashes, screen effects) keeps covering the whole wide image. */
+static int ws_samples_rt(const Nv2aTexture *t)
+{
+    int i;
+    if (!t) return 0;
+    for (i = 0; i < g.nrt; i++)
+        if (g.rt[i].va == t->offset && g.rt[i].w == t->width && g.rt[i].h == t->height) return 1;
+    return 0;
+}
+
+static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu)
+{
+    float lo = 1e30f, hi = -1e30f, sq;
+    int textured, rt_src;
+    if (s_wsx_applied <= 1.0f || rt_phys_w(r->w, r->h) == r->w * (UINT)s_scale) return 1.0f;
+    sq = 1.0f / s_wsx_applied;
+    if (!ws_wide_frame()) {   /* a menu frame: no widened camera, the whole picture is 4:3 */
+        if (s_ws_trace_flip && g.flips == s_ws_trace_flip) fprintf(stderr, "[WS] menu frame: all squeezed\n");
+        return sq;
+    }
+    if (gpu) {
+        const Nv2aGpuVs *gv = x->gpu;
+        const float *k = (const float *)(gv->block + GVS_OFF_CONST);
+        const uint32_t *ad = (const uint32_t *)(gv->block + GVS_OFF_ATTR);
+        const uint32_t *ix = (const uint32_t *)(gv->block + GVS_OFF_IDX);
+        uint32_t i, n, sz;
+        if (!gv->fixed_function) return 1.0f;                                   /* vertex program: 3D */
+        if (s_ws_trace_flip && g.flips == s_ws_trace_flip)
+            fprintf(stderr, "[WS] ff K0 %g %g %g %g K3 %g %g %g %g K74 %g %g\n", k[0], k[1], k[2], k[3],
+                    k[12], k[13], k[14], k[15], k[296], k[297]);
+        if (fabsf(k[12]) > 1e-6f || fabsf(k[13]) > 1e-6f || fabsf(k[14]) > 1e-6f) return 1.0f;  /* perspective */
+        if (fabsf(k[15]) < 1e-12f) return 1.0f;
+        /* screen x of every vertex: (row 0 . p) / w + offset (constant 74), as the FFP shader does */
+        if (ad[3] || (ad[2] & 255u) != 2u || (ad[2] >> 8) < 2u) return sq;
+        sz = ad[2] >> 8; n = gv->nidx < 4096u ? gv->nidx : 4096u;
+        for (i = 0; i < n; i++) {
+            uint64_t a = (uint64_t)ad[0] + (uint64_t)ix[i] * ad[1];
+            float p[4] = { 0, 0, 0, 1 }, sx;
+            if (a + sz * 4u > gv->block_bytes) break;
+            memcpy(p, gv->block + a, sz * 4u);
+            sx = (k[0] * p[0] + k[1] * p[1] + k[2] * p[2] + k[3] * p[3]) / k[15] + k[74 * 4];
+            if (sx < lo) lo = sx; if (sx > hi) hi = sx;
+        }
+        textured = x->tex_valid[0];
+        rt_src = textured && ws_samples_rt(&x->tex[0]);
+    } else {
+        uint32_t i;
+        for (i = 0; i < b->count; i++) {
+            if (fabsf(b->vertices[i].rhw - 1.0f) > 1e-4f) return 1.0f;           /* perspective-divided: 3D */
+            if (b->vertices[i].x < lo) lo = b->vertices[i].x;
+            if (b->vertices[i].x > hi) hi = b->vertices[i].x;
+        }
+        textured = b->texture != NULL;
+        rt_src = textured && ws_samples_rt(b->texture);
+    }
+    if (s_ws_trace_flip && g.flips == s_ws_trace_flip)
+        fprintf(stderr, "[WS] 2D x %.1f..%.1f textured %d rt %d\n", lo, hi, textured, rt_src);
+    if (lo <= 1.0f && hi >= (float)r->w - 1.0f && (!textured || rt_src)) return 1.0f;   /* full-screen effect */
+    return sq;
+}
+
 static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
 {
     const Nv2aRenderState *rs;
@@ -3105,11 +3262,11 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
             const char *e = getenv("RECOMP_D3D11_DLOG"); unsigned a = 0, c = 0;
             don = (e && sscanf(e, "%u,%u", &a, &c) == 2) ? 1 : 0; dl0 = a; dl1 = c;
         }
-        if (don && g.dump_every) {
+        if ((don && g.dump_every) || s_ws_trace_flip) {
             uint32_t di2;
             if (g.flips != dlast) { dlast = (uint32_t)g.flips; ddi = 0; }
             di2 = ddi++;
-            if ((g.flips % g.dump_every) == 0 && g.flips >= dl0 && g.flips < dl1) {
+            if ((s_ws_trace_flip && g.flips == s_ws_trace_flip) || (don && (g.flips % g.dump_every) == 0 && g.flips >= dl0 && g.flips < dl1)) {
                 const Nv2aBatchExt *xd = nv2a_pbx_current();
                 const Nv2aRenderState *rd = b->state;
                 int st;
@@ -3123,6 +3280,26 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
                     fprintf(stderr, " | rc ctl %08X prog %05X fin %08X %08X fc %08X %08X", rcd->control, rcd->stage_program, rcd->final0, rcd->final1, rcd->final_c0, rcd->final_c1);
                     for (st = 0; st < (int)(rcd->control & 0xFF) && st < 8; st++)
                         fprintf(stderr, " | s%d %08X %08X %08X %08X c %08X %08X", st, rcd->color_icw[st], rcd->alpha_icw[st], rcd->color_ocw[st], rcd->alpha_ocw[st], rcd->factor0[st], rcd->factor1[st]);
+                }
+                if (xd && xd->gpu) {   /* widescreen: which program drew it, and where attribute 0 (the input position) lies */
+                    const Nv2aGpuVs *gv = xd->gpu;
+                    const uint32_t *ad = (const uint32_t *)(gv->block + GVS_OFF_ATTR);
+                    fprintf(stderr, " | vp %08X ff %u ns %u nidx %u", gv->hash, gv->fixed_function, gv->nslots, gv->nidx);
+                    if (!ad[3] && (ad[2] & 255u) == 2u && (ad[2] >> 8) >= 2u && gv->block_bytes) {
+                        const uint32_t *ix = (const uint32_t *)(gv->block + GVS_OFF_IDX);
+                        float lx = 1e30f, hx = -1e30f, ly = 1e30f, hy = -1e30f, lw = 1e30f, hw = -1e30f;
+                        uint32_t k, n = gv->nidx < 4096u ? gv->nidx : 4096u, sz = ad[2] >> 8;
+                        for (k = 0; k < n; k++) {
+                            uint64_t a = (uint64_t)ad[0] + (uint64_t)ix[k] * ad[1];
+                            float p[4] = { 0, 0, 0, 1 };
+                            if (a + sz * 4u > gv->block_bytes) break;
+                            memcpy(p, gv->block + a, sz * 4u);
+                            if (p[0] < lx) lx = p[0]; if (p[0] > hx) hx = p[0];
+                            if (p[1] < ly) ly = p[1]; if (p[1] > hy) hy = p[1];
+                            if (p[3] < lw) lw = p[3]; if (p[3] > hw) hw = p[3];
+                        }
+                        fprintf(stderr, " a0 x %.1f..%.1f y %.1f..%.1f w %.3g..%.3g", lx, hx, ly, hy, lw, hw);
+                    } else fprintf(stderr, " a0 type %u", ad[2]);
                 }
                 if (b->vertices) fprintf(stderr, " | v0 %.1f,%.1f z %g diff %08X", b->vertices[0].x, b->vertices[0].y, b->vertices[0].z, (unsigned)b->vertices[0].diffuse);
                 if (b->vertices) { uint32_t vi, mx[4] = {0, 0, 0, 0}; for (vi = 0; vi < b->count; vi++) { uint32_t dv = (uint32_t)b->vertices[vi].diffuse; int k; for (k = 0; k < 4; k++) if (((dv >> (8 * k)) & 0xFF) > mx[k]) mx[k] = (dv >> (8 * k)) & 0xFF; } fprintf(stderr, " dmax %02X%02X%02X%02X", mx[3], mx[2], mx[1], mx[0]); }
@@ -3212,7 +3389,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
             nhit++; return;
         }
     }
-    if (s_scale_applied != s_scale || s_msaa_applied != s_msaa) rt_reset_all();
+    if (s_scale_applied != s_scale || s_msaa_applied != s_msaa || s_wsx_applied != s_wsx_want) rt_reset_all();
     tex_flush_if_changed();
     r = get_rt(s, surface_color_format());
     if (!r) return;
@@ -3328,6 +3505,9 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     dc.aref = (float)(rs->alpha_ref & 0xFF);
     dc.atest = rs->alpha_test_enable ? 1 : 0;
     dc.afunc = rs->alpha_func & 7u;
+    dc.pad1 = ws_squeeze(r, b, x ? x : nv2a_pbx_current(), gpu);   /* widescreen: 2D stays 4:3 */
+    if (s_ws_trace_flip && g.flips == s_ws_trace_flip)
+        fprintf(stderr, "[WS] -> squeeze %.3f gpu %d x %p rt %ux%u\n", (double)dc.pad1, gpu, (const void *)x, r->w, r->h);
     (void)upload_constants(g.ctx, g.cb, &dc, sizeof dc);
 
     {   /* blend constant: 0xAARRGGBB; the constant-alpha factors broadcast alpha */
@@ -3360,7 +3540,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     }
     bind_raster(g.ctx, get_raster(rs, gpu));
     vp.TopLeftX = vp.TopLeftY = 0.0f;
-    vp.Width = (float)(r->w * (uint32_t)s_scale); vp.Height = (float)(r->h * (uint32_t)s_scale);
+    vp.Width = (float)rt_phys_w(r->w, r->h); vp.Height = (float)(r->h * (uint32_t)s_scale);
     vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
     bind_viewports(g.ctx, 1, &vp);
     if (x && x->gpu) {                    /* the vertex program runs on the GPU */
@@ -3948,8 +4128,8 @@ static void aspect_frame(HWND h, int *fw, int *fh, RECT *ins)
 
 #define ASP_MIN_W 320   /* smallest client: 320x240 */
 
-static int asp_h_of(int cw) { return (cw * 3 + 2) / 4; }
-static int asp_w_of(int ch) { return (ch * 4 + 1) / 3; }
+static int asp_h_of(int cw) { return (int)((float)cw / ws_present_aspect() + 0.5f); }
+static int asp_w_of(int ch) { return (int)((float)ch * ws_present_aspect() + 0.5f); }
 
 /* Keep a 4:3 client no bigger than Windows lets a window be (SM_C?MAXTRACK), so the clamp
  * Windows applies afterwards never cuts one side off. */
@@ -3978,7 +4158,7 @@ static void aspect_sizing(HWND h, int edge, RECT *rc)
     case WMSZ_TOP: case WMSZ_BOTTOM:
         cw = asp_w_of(ch); break;
     default:                                        /* corners */
-        if (cw * 3 >= ch * 4) ch = asp_h_of(cw); else cw = asp_w_of(ch);
+        if ((float)cw >= (float)ch * ws_present_aspect()) ch = asp_h_of(cw); else cw = asp_w_of(ch);
         break;
     }
     asp_cap(fw, fh, &cw, &ch);                      /* within the max track size */
@@ -4108,7 +4288,7 @@ static int present_aspect(RenderTarget *r)
     ID3D11ShaderResourceView *nos = NULL;
     HRESULT hr;
 
-    if (!g.swap && !ensure_swap(r->w, r->h)) return 0;   /* first frame: window sized to the image */
+    if (!g.swap && !ensure_swap((uint32_t)asp_w_of((int)r->h), r->h)) return 0;   /* first frame: window sized to the image's shape */
     if (!aspect_init()) return 0;
     if (!GetClientRect(g.hwnd, &cr)) return 0;
     cw = (uint32_t)(cr.right - cr.left); ch = (uint32_t)(cr.bottom - cr.top);
@@ -4129,8 +4309,11 @@ static int present_aspect(RenderTarget *r)
         { s_asp_rtv = NULL; return 0; }
     if (!r->srv && FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)r->tex, NULL, &r->srv)))
         { r->srv = NULL; return 0; }
-    vh = ch; vw = (ch * 4u + 1u) / 3u;                    /* largest 4:3 rectangle that fits */
-    if (vw > cw) { vw = cw; vh = (cw * 3u + 2u) / 4u; }
+    {   /* largest rectangle of the image's shape (4:3, or wider with widescreen) that fits */
+        float a = ws_present_aspect();
+        vh = ch; vw = (uint32_t)((float)ch * a + 0.5f);
+        if (vw > cw) { vw = cw; vh = (uint32_t)((float)cw / a + 0.5f); }
+    }
     if (s_stretch) { vw = cw; vh = ch; }                  /* F1 "Stretch image": fill the window */
     bind_targets(g.ctx, 1, &s_asp_rtv, NULL);
     batch_clear_color(g.ctx, s_asp_rtv, black);
@@ -4149,7 +4332,7 @@ static int present_aspect(RenderTarget *r)
         D3D11_MAPPED_SUBRESOURCE mp;
         if (SUCCEEDED(batch_map(g.ctx, (ID3D11Resource *)s_asp_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) {
             float c[4];
-            c[0] = (float)(r->w * (uint32_t)s_scale); c[1] = (float)(r->h * (uint32_t)s_scale);
+            c[0] = (float)rt_phys_w(r->w, r->h); c[1] = (float)(r->h * (uint32_t)s_scale);
             c[2] = c[0] / (float)vw; c[3] = c[1] / (float)vh;
             memcpy(mp.pData, c, sizeof c);
             ID3D11DeviceContext_Unmap(g.ctx, (ID3D11Resource *)s_asp_cb, 0);
@@ -4308,6 +4491,15 @@ static void be_flip(void)
     int i;
 
     s_sched_di = 0;
+    {   /* RECOMP_WS_TRACE: arm a one-frame trace when the flag file shows up (checked every 30 frames) */
+        static const char *wt = (const char *)-1;
+        if (wt == (const char *)-1) wt = getenv("RECOMP_WS_TRACE");
+        if (wt && *wt && (g.flips % 30u) == 0 && GetFileAttributesA(wt) != INVALID_FILE_ATTRIBUTES) {
+            DeleteFileA(wt);
+            s_ws_trace_flip = g.flips + 2;
+            fprintf(stderr, "[WS] trace armed for flip %u (widening %.3f)\n", s_ws_trace_flip, (double)s_wsx_applied);
+        }
+    }
     batch_flush();
     bind_invalidate();
     constants_invalidate();
@@ -4336,7 +4528,7 @@ static void be_flip(void)
         }
     }
 #endif
-    if (best && (aspect_on() || s_scale > 1 || s_stretch || msaa_effective() > 1) && !s_asp_fail) {
+    if (best && (aspect_on() || s_scale > 1 || s_stretch || msaa_effective() > 1 || s_wsx_applied > 1.0f) && !s_asp_fail) {
         s_asp_busy = 1;
         if (g.dump_prefix && g.dump_every && (g.flips % g.dump_every) == 0)
             dump_tex(best->tex, NULL, 0);                 /* the game image, as without the switch */

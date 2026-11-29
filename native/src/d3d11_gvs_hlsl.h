@@ -104,7 +104,7 @@ static const char k_hlsl_gvs[] =
     "#ifdef GVS_VERIFY\n"
     "  o.pos = P;\n"
     "#else\n"
-    "  float cx = P.x / surf.x * 2.0 - 1.0;\n"
+    "  float cx = (P.x / surf.x * 2.0 - 1.0) * (pad1.x != 0.0 ? pad1.x : 1.0);   // widescreen: 2D squeezed to 4:3\n"
     "  float cy = 1.0 - P.y / surf.y * 2.0;\n"
     "#ifdef GVS_FARCLIP\n"
     "  // RECOMP_D3D11_GPUVS_FARCLIP=1: a vertex behind the eye (w < 0) keeps its z. Its screen z lies\n"

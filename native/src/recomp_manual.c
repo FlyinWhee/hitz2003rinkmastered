@@ -76,12 +76,47 @@ extern ptrdiff_t g_xbox_mem_offset;
 
 extern recomp_func_t recomp_lookup_kernel(uint32_t xbox_va);
 
+/* Widescreen. 0x23E70 builds a perspective matrix: (out, u16 fov, float aspect, near, far),
+ * m[0] = cot(fov/2) / aspect, m[5] = -cot(fov/2). Every caller passes 4:3 (the gameplay camera from
+ * its +0x28 field, the front end as a constant). Substituting a wider aspect on the stack keeps the
+ * vertical view and widens the horizontal one; the renderer widens its display surfaces to match.
+ * Only exact 4:3 requests change, so any other projection (render-to-texture) is left alone. */
+#ifdef _WIN32
+static volatile ULONGLONG s_match_tick;      /* when a match last updated (sub_000A61B0_enter) */
+extern float hitz_widescreen_aspect(void);   /* backend_d3d11.c: 0 when widescreen is off */
+extern void hitz_widescreen_note_camera(void);
+void sub_00023E70_enter(void)
+{
+    /* Only the camera object's per-frame projection (returning to 0x1108C) is widened. The front
+     * end's fixed 4:3 matrix (built once, returning to 0x24346) stays 4:3: menus are kept as one
+     * consistent 4:3 picture, including 3D models whose helmets and sticks the game projects on
+     * the CPU through that matrix and then draws flat. The renderer pillarboxes such frames. */
+    float a;
+    volatile float *aspect;
+    if (*(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp) != 0x0001108Cu) return;
+    /* ...and only during a match: menus use the same camera object with an off-centre view
+     * (jersey select), where widening would slide the players off their pedestals. */
+    if (GetTickCount64() - s_match_tick > 1000u) return;
+    a = hitz_widescreen_aspect();
+    aspect = (volatile float *)((uintptr_t)g_xbox_mem_offset + g_esp + 0x0Cu);
+    if (a > 1.34f && *aspect > 1.3332f && *aspect < 1.3335f) {
+        *aspect = a;
+        hitz_widescreen_note_camera();
+    }
+}
+#else
+void sub_00023E70_enter(void) { }   /* the Linux renderer does not widen yet */
+#endif
+
 extern void sub_0003D650(void);
 /* Protect the actual match-update entry from boundary repair around its
  * previously discovered interior alias at 0xA61EC. Keep its body generated. */
 void sub_000A61B0_enter(void)
 {
     static unsigned shown;
+#ifdef _WIN32
+    s_match_tick = GetTickCount64();
+#endif
     if (shown++ < 3) fprintf(stderr, "[MATCH] update callback reached\n");
 }
 
