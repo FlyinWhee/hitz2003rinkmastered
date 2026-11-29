@@ -2118,7 +2118,11 @@ static uint64_t mod_tex_key(const Nv2aTexture *t)
     case 0x0C: n = (size_t)t->width * t->height / 2; break;              /* DXT1 */
     case 0x0E: case 0x0F: n = (size_t)t->width * t->height; break;       /* DXT3, DXT5 */
     case 0x0B: n = (size_t)t->width * t->height; break;                  /* 8-bit paletted */
-    case 0x06: case 0x07: n = (size_t)t->width * t->height * 4; break;   /* 32-bit ARGB/XRGB */
+    case 0x06: case 0x07: case 0x12: case 0x1E:
+        n = (size_t)t->width * t->height * 4; break;                     /* 32-bit ARGB/XRGB (swizzled, linear) */
+    case 0x02: case 0x03: case 0x04: case 0x05:
+    case 0x10: case 0x11: case 0x1C: case 0x1D:
+        n = (size_t)t->width * t->height * 2; break;                     /* 16-bit 1555/x555/4444/565 */
     default: return 0;
     }
     {   /* the same bounds as tex_span: main RAM, or its 0x80000000 alias */
@@ -2775,7 +2779,15 @@ static TexEntry *get_texture(const Nv2aTexture *t)
     }
 
     pi = pack_find(ph);
-    if (pi < 0 && s_nmodtex) pi = pack_find_mod(mod_tex_key(t));   /* the active mod's art */
+    if (pi < 0 && s_nmodtex) {                                       /* the active mod's art */
+        uint64_t mk = mod_tex_key(t);
+        static int ml = -1;
+        pi = pack_find_mod(mk);
+        if (ml < 0) ml = getenv("RECOMP_MOD_LOG") && *getenv("RECOMP_MOD_LOG") != '0';
+        if (ml && mk && (pi >= 0 || ml > 1 || t->width >= 64))       /* RECOMP_MOD_LOG=1: keyed textures, hit or miss */
+            fprintf(stderr, "[MOD] %s fmt 0x%02X %ux%u key %016llX\n", pi >= 0 ? "hit " : "miss",
+                    t->color, t->width, t->height, (unsigned long long)mk);
+    }
     pg_loads = s_pack_load_n;
     pg = pi >= 0 ? pack_gpu_get(pi, &pg_tmp, &pg_owned) : NULL;
     {   /* RECOMP_PACK_LOG=1: one line per guest texture given a pack image (which guest textures keep changing) */

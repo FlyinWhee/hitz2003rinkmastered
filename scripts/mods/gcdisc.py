@@ -42,6 +42,14 @@ class Disc:
             size -= take
         return bytes(out)
 
+    def file(self, path):
+        """the bytes of one file, by its disc path (case-insensitive, either slash)"""
+        want = path.replace('\\', '/').lower().lstrip('/')
+        for p, off, size in self.files():
+            if p.replace('\\', '/').lower().lstrip('/') == want:
+                return self.read(off, size)
+        raise FileNotFoundError(path)
+
     def files(self):
         """[(path, offset, size)] of every file on the disc"""
         fst_off, fst_size = struct.unpack('>II', self.read(0x424, 8))

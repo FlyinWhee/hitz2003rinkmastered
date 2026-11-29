@@ -1,4 +1,4 @@
-"""Hitz Mod Studio: a local web app for editing NHL Hitz 2003 recomp mods (teams and players for now).
+"""Hitz Mod Studio: a local web app for editing NHL Hitz 2003 recomp mods (teams, players and their art).
 
     python server.py [--port 8023]
 
@@ -19,6 +19,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', 'mods'))
 import hitzdata  # noqa: E402
 import gc_import  # noqa: E402
+import art  # noqa: E402
 
 SETTINGS = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'NHLHitz2003', 'settings.ini')
 
@@ -86,6 +87,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, open(os.path.join(HERE, 'static', 'index.html'), 'rb').read(), 'text/html; charset=utf-8')
             elif u.path == '/api/mods':
                 self._send(200, list_mods())
+            elif u.path == '/api/art':
+                self._send(200, art.listing(safe_mod(q['mod'])))
+            elif u.path == '/api/art/img':
+                try:
+                    self._send(200, art.image(safe_mod(q['mod']), int(q['i']), q.get('kind', 'mod')), 'image/png')
+                except (OSError, KeyError, IndexError):
+                    self._send(404, {'error': 'no image'})
+            elif u.path == '/api/art/guesses':
+                self._send(200, art.guesses())
             elif u.path == '/api/data':
                 mod = q.get('mod')
                 self._send(200, hitzdata.decode(hitzdata.read_files(safe_mod(mod) if mod else None)))
@@ -106,6 +116,14 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/activate':
                 set_active(safe_mod(body['mod']) if body.get('mod') else '')
                 self._send(200, list_mods())
+            elif u.path == '/api/art/toggle':
+                self._send(200, {'moved': art.toggle(safe_mod(body['mod']), [int(i) for i in body['indices']], bool(body['on']))})
+            elif u.path == '/api/art/replace':
+                self._send(200, art.replace(safe_mod(body['mod']), int(body['i']), body['png']))
+            elif u.path == '/api/art/revert':
+                self._send(200, art.revert(safe_mod(body['mod']), int(body['i'])))
+            elif u.path == '/api/art/import':
+                self._send(200, art.run_import(safe_mod(body['mod']), body['gc'], body['pack'], bool(body.get('ice'))))
             elif u.path == '/api/import_gc':
                 self._send(200, import_gc(body['source']))
             else:

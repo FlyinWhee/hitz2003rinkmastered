@@ -30,6 +30,17 @@
   .pill { display:inline-block; padding:1px 7px; border-radius:9px; background:#2a2e36; font-size:12px; }
   .old { color:var(--bad); text-decoration:line-through; } .new { color:var(--ok); }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:10px; }
+  .art { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px; }
+  .art.off { opacity:.5; }
+  .art .pics { display:flex; gap:8px; align-items:flex-end; }
+  .art figure { margin:0; flex:1; text-align:center; }
+  .art figure img { max-width:100%; max-height:128px; background:repeating-conic-gradient(#2a2e36 0 25%, #1a1c21 0 50%) 0 0/12px 12px; border-radius:4px; }
+  .art figcaption { font-size:11px; color:var(--dim); }
+  .art .meta { display:flex; gap:6px; align-items:center; margin-top:6px; font-size:12px; flex-wrap:wrap; }
+  .art .meta .nm { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tag { font-size:11px; padding:0 6px; border-radius:8px; background:#2a2e36; color:var(--dim); }
+  .tag.bad { color:var(--bad); } .tag.cus { color:var(--accent); }
 </style>
 </head>
 <body>
@@ -40,14 +51,14 @@
   <button id="activate">Make active in game</button>
   <span class="status" id="active"></span>
   <div class="spacer"></div>
-  <nav><button data-tab="teams">Teams</button><button data-tab="players">Players</button><button data-tab="import">Import</button></nav>
+  <nav><button data-tab="teams">Teams</button><button data-tab="players">Players</button><button data-tab="art">Art</button><button data-tab="import">Import</button></nav>
   <button class="primary" id="save" disabled>Save</button>
 </header>
 <main id="view"></main>
 <script>
 const $ = s => document.querySelector(s);
 const RATINGS = [['speed','SPD'],['shooting','SHT'],['passing','PAS'],['checking','CHK'],['toughness','TGH'],['r63','R63'],['r78','R78']];
-let state = { mod:'', data:null, orig:null, tab:'players', team:'', search:'', imp:null };
+let state = { mod:'', data:null, orig:null, tab:'players', team:'', search:'', imp:null, art:null, artGroup:'', artShow:'mapped', artSearch:'' };
 
 async function api(path, body) {
   const r = await fetch(path, body ? { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) } : {});
@@ -68,12 +79,13 @@ async function loadData() {
   state.mod = $('#mod').value;
   state.data = await api('/api/data' + (state.mod ? '?mod=' + encodeURIComponent(state.mod) : ''));
   state.orig = JSON.parse(JSON.stringify(state.data));
+  state.art = null;
   render(); mark();
 }
 
 function render() {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
-  ({ teams: renderTeams, players: renderPlayers, import: renderImport })[state.tab]();
+  ({ teams: renderTeams, players: renderPlayers, art: renderArt, import: renderImport })[state.tab]();
 }
 
 function renderTeams() {
@@ -115,6 +127,74 @@ function renderPlayers() {
       if (s.value !== '') { const nt = state.data.teams[+s.value]; if (nt.roster.length < 40) nt.roster.push(p.id); else { alert('That roster is full (40).'); } }
       render(); mark(); };
   });
+}
+
+const STATUS = { mapped:'', 'skipped-ice':'rink marking — skipped', unmatched:'no matching game texture', rejected:'differs from the Xbox texture', 'no-xbox-texture':'not on the Xbox disc' };
+function artGroup(g) { const p = g.split('/'); return p[0] === 'Teams' && p.length > 1 ? p[0] + '/' + p[1] : p[0]; }
+async function loadArt() { state.art = state.mod ? await api('/api/art?mod=' + encodeURIComponent(state.mod)) : { images: [] }; }
+
+async function renderArt() {
+  if (!state.mod) { $('#view').innerHTML = '<div class="card">Choose or create a mod first (top left).</div>'; return; }
+  if (!state.art) { $('#view').innerHTML = '<div class="muted">Loading art…</div>'; await loadArt(); }
+  const imgs = state.art.images;
+  const groups = {};
+  imgs.forEach(a => { const g = artGroup(a.group); (groups[g] = groups[g] || { n:0, on:0, mapped:0 }).n++; if (a.status === 'mapped') groups[g].mapped++; if (a.on) groups[g].on++; });
+  const gnames = Object.keys(groups).sort((a, b) => (a.startsWith('Teams') ? 0 : 1) - (b.startsWith('Teams') ? 0 : 1) || a.localeCompare(b));
+  if (state.artGroup === '' && gnames.length) state.artGroup = gnames[0];
+  let list = imgs.filter(a => state.artGroup === '*' || artGroup(a.group) === state.artGroup);
+  if (state.artShow === 'mapped') list = list.filter(a => a.status === 'mapped');
+  if (state.artSearch) { const q = state.artSearch.toLowerCase(); list = list.filter(a => (a.name + ' ' + a.group).toLowerCase().includes(q)); }
+  const u = (a, kind) => `/api/art/img?mod=${encodeURIComponent(state.mod)}&i=${a.i}&kind=${kind}&v=${state.artV || 0}`;
+  const cards = list.slice(0, 600).map(a => {
+    const sub = a.group.split('/').slice(artGroup(a.group).split('/').length).join(' / ');
+    const nm = a.name.startsWith('#') ? 'jersey ' + a.name.slice(1) : (a.name || '(unknown)');
+    const t = a.target ? `${a.target.w}×${a.target.h} ${a.target.fmt}` : `${a.w}×${a.h}`;
+    return `<div class="art ${a.status === 'mapped' && !a.on ? 'off' : ''}"><div class="pics">
+        ${a.orig ? `<figure><img loading="lazy" src="${u(a, 'orig')}"><figcaption>original</figcaption></figure>` : ''}
+        <figure><img loading="lazy" src="${u(a, a.status === 'mapped' ? 'mod' : 'pack')}"><figcaption>${a.custom ? 'yours' : 'mod'}</figcaption></figure></div>
+      <div class="meta"><span class="nm" title="${a.group} · ${nm}">${sub ? sub + ' · ' : ''}${nm}</span><span class="tag">${t}</span>
+        ${a.custom ? '<span class="tag cus">custom</span>' : ''}${STATUS[a.status] ? `<span class="tag bad">${STATUS[a.status]}</span>` : ''}</div>
+      ${a.status === 'mapped' ? `<div class="meta"><label><input type="checkbox" class="on" data-i="${a.i}" ${a.on ? 'checked' : ''}> in game</label>
+        <button class="rep" data-i="${a.i}">Replace…</button>${a.custom ? `<button class="rev" data-i="${a.i}">Use the mod's</button>` : ''}</div>` : ''}</div>`;
+  }).join('');
+  $('#view').innerHTML = `
+    <div class="card"><b>Import art from a Dolphin texture pack</b> — maps the pack's GameCube textures onto the Xbox ones (team logos, jerseys, goalie gear, arenas, menus), checking each picture. Takes a few minutes and replaces this mod's previous art import.
+      <div class="bar" style="margin-top:8px"><label>GameCube disc <input id="agc" size="44"></label><label>Pack <input id="apk" size="44"></label>
+      <button id="aimp">Import art</button><span class="status" id="ast"></span></div></div>
+    ${imgs.length ? `<div class="bar"><select id="ag"><option value="*">All groups</option>${gnames.map(n => `<option value="${n}">${n} (${groups[n].on}/${groups[n].mapped} in game)</option>`).join('')}</select>
+      <select id="ashow"><option value="mapped">Mapped to the game</option><option value="all">Everything in the pack</option></select>
+      <input id="asr" placeholder="Search" value="${state.artSearch}">
+      <button id="gon">Group on</button><button id="goff">Group off</button>
+      <span class="muted">${list.length} shown · changes apply immediately; restart the game to see them</span></div>
+      <div class="grid">${cards}</div>` : '<div class="muted">No art imported into this mod yet.</div>'}
+    <input type="file" id="afile" accept="image/png,image/jpeg" style="display:none">`;
+  const gs = await api('/api/art/guesses');
+  $('#agc').value = state.agc || gs.gc[0] || ''; $('#apk').value = state.apk || state.art.pack || gs.packs[0] || '';
+  $('#aimp').onclick = async () => {
+    state.agc = $('#agc').value; state.apk = $('#apk').value;
+    $('#ast').textContent = 'Importing… (a few minutes)'; $('#aimp').disabled = true;
+    try {
+      const r = await api('/api/art/import', { mod: state.mod, gc: state.agc, pack: state.apk });
+      await loadArt(); state.artV = Date.now(); await renderArt();
+      $('#ast').textContent = `${r.stats.mapped || 0} mapped; ${r.switched_off} outside Teams/Equip switched off (turn them on per group)`;
+    } catch (e) { $('#ast').textContent = e.message; $('#aimp').disabled = false; }
+  };
+  if (!imgs.length) return;
+  $('#ag').value = state.artGroup; $('#ag').onchange = e => { state.artGroup = e.target.value; renderArt(); };
+  $('#ashow').value = state.artShow; $('#ashow').onchange = e => { state.artShow = e.target.value; renderArt(); };
+  $('#asr').oninput = e => { state.artSearch = e.target.value; clearTimeout(window._at); window._at = setTimeout(renderArt, 300); };
+  const setOn = async (idx, on) => { await api('/api/art/toggle', { mod: state.mod, indices: idx, on }); idx.forEach(i => imgs[i].on = on); renderArt(); };
+  $('#gon').onclick = () => setOn(list.filter(a => a.status === 'mapped').map(a => a.i), true);
+  $('#goff').onclick = () => setOn(list.filter(a => a.status === 'mapped').map(a => a.i), false);
+  $('#view').querySelectorAll('input.on').forEach(c => c.onchange = () => setOn([+c.dataset.i], c.checked));
+  $('#view').querySelectorAll('button.rep').forEach(b => b.onclick = () => {
+    const f = $('#afile'); f.value = '';
+    f.onchange = () => { const rd = new FileReader(); rd.onload = async () => {
+      try { await api('/api/art/replace', { mod: state.mod, i: +b.dataset.i, png: rd.result }); imgs[+b.dataset.i].custom = true; state.artV = Date.now(); renderArt(); }
+      catch (e) { alert(e.message); } }; rd.readAsDataURL(f.files[0]); };
+    f.click(); });
+  $('#view').querySelectorAll('button.rev').forEach(b => b.onclick = async () => {
+    await api('/api/art/revert', { mod: state.mod, i: +b.dataset.i }); imgs[+b.dataset.i].custom = false; state.artV = Date.now(); renderArt(); });
 }
 
 function renderImport() {

@@ -23,9 +23,13 @@ def chunks(buf):
             try:
                 size, nlen = struct.unpack_from(e + 'II', buf, pos + 4)
                 end = pos + 8 + size
-                if 16 <= nlen <= 256 or 1 <= nlen < 16:
+                if 0 <= nlen <= 256:
                     name = buf[pos + 12:pos + 12 + nlen].split(b'\0')[0].decode('latin-1')
                     q = pos + 12 + nlen
+                    if nlen == 0 and e == '>':
+                        # unnamed GameCube chunks (jerseys) pad the header with zeros up to the checksum
+                        while q < pos + 64 and struct.unpack_from('>I', buf, q)[0] == 0:
+                            q += 4
                     crc, w, h = struct.unpack_from(e + 'III', buf, q)
                     tag = buf[q + 12:q + 16]
                     fmt = (tag if e == '>' else tag[::-1]).decode('latin-1', 'replace')
