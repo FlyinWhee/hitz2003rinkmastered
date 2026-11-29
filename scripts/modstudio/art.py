@@ -38,9 +38,35 @@ def _off(mod):
     return os.path.join(_tex(mod), '.off')
 
 
+_mcache = {}
+
+
 def manifest(mod):
+    """the import manifest, cached until the file changes"""
     p = os.path.join(_tex(mod), 'manifest.json')
-    return json.load(open(p)) if os.path.exists(p) else None
+    if not os.path.exists(p):
+        return None
+    mt = os.path.getmtime(p)
+    if _mcache.get(mod, (None,))[0] != mt:
+        _mcache[mod] = (mt, json.load(open(p)))
+    return _mcache[mod][1]
+
+
+THUMB = 160
+
+
+def thumb(mod, i, kind, v=''):
+    """a small cached PNG of image(): what the review grid shows"""
+    d = os.path.join(_root(mod), 'studio', 'thumbs')
+    p = os.path.join(d, '%d_%s.png' % (i, kind))
+    st = _state(mod)
+    fresh = os.path.exists(p) and not (kind == 'mod' and st.get('touched', {}).get(str(i), 0) > os.path.getmtime(p))
+    if not fresh:
+        img = Image.open(io.BytesIO(image(mod, i, kind))).convert('RGBA')
+        img.thumbnail((THUMB, THUMB))
+        os.makedirs(d, exist_ok=True)
+        img.save(p, 'PNG')
+    return open(p, 'rb').read()
 
 
 def _state(mod):
@@ -119,6 +145,7 @@ def replace(mod, i, png_b64):
             fh.write(buf.getvalue())
     st = _state(mod)
     st['custom'][str(i)] = True
+    st.setdefault('touched', {})[str(i)] = __import__('time').time()
     _save_state(mod, st)
     return {'ok': True}
 
@@ -134,6 +161,7 @@ def revert(mod, i):
             fh.write(data)
     st = _state(mod)
     st['custom'].pop(str(i), None)
+    st.setdefault('touched', {})[str(i)] = __import__('time').time()
     _save_state(mod, st)
     return {'ok': True}
 
@@ -160,4 +188,6 @@ def run_import(mod, gc, pack, include_ice=False):
     off = [i for i, e in enumerate(m['images']) if e['files'] and not e['group'].startswith(DEFAULT_ON)]
     toggle(mod, off, False)
     _save_state(mod, {'custom': {}})
+    import shutil
+    shutil.rmtree(os.path.join(_root(mod), 'studio', 'thumbs'), ignore_errors=True)
     return {'log': lines, 'stats': dict(stats), 'switched_off': len(off)}

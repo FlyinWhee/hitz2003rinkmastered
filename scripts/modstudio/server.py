@@ -91,7 +91,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, art.listing(safe_mod(q['mod'])))
             elif u.path == '/api/art/img':
                 try:
-                    self._send(200, art.image(safe_mod(q['mod']), int(q['i']), q.get('kind', 'mod')), 'image/png')
+                    self._send(200, (art.image if q.get('full') else art.thumb)(safe_mod(q['mod']), int(q['i']), q.get('kind', 'mod')), 'image/png')
                 except (OSError, KeyError, IndexError):
                     self._send(404, {'error': 'no image'})
             elif u.path == '/api/art/guesses':

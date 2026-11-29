@@ -35,7 +35,7 @@
   .art.off { opacity:.5; }
   .art .pics { display:flex; gap:8px; align-items:flex-end; }
   .art figure { margin:0; flex:1; text-align:center; }
-  .art figure img { max-width:100%; max-height:128px; background:repeating-conic-gradient(#2a2e36 0 25%, #1a1c21 0 50%) 0 0/12px 12px; border-radius:4px; }
+  .art figure img { cursor:zoom-in; max-width:100%; max-height:128px; background:repeating-conic-gradient(#2a2e36 0 25%, #1a1c21 0 50%) 0 0/12px 12px; border-radius:4px; }
   .art figcaption { font-size:11px; color:var(--dim); }
   .art .meta { display:flex; gap:6px; align-items:center; margin-top:6px; font-size:12px; flex-wrap:wrap; }
   .art .meta .nm { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -114,7 +114,7 @@ function renderPlayers() {
       <td><select data-move="${p.index}"><option value="">— none —</option>${opts}</select></td></tr>`;
   }).join('');
   $('#view').innerHTML = `<div class="bar"><select id="tf"><option value="">All players</option>${opts}</select>
-      <input id="ps" placeholder="Search name" value="${state.search}"><span class="muted">${list.length} shown · ratings are the raw values (0–100); the game shows roughly 30 + 0.7 × raw</span></div>
+      <input id="ps" placeholder="Search name" value="${state.search}"><span class="muted">${list.length > 150 ? 'first 150 of ' : ''}${list.length} shown · ratings are the raw values (0–100); the game shows roughly 30 + 0.7 × raw</span></div>
     <table><thead><tr><th>ID</th><th>First</th><th>Last</th><th>#</th>${RATINGS.map(r => `<th>${r[1]}</th>`).join('')}<th>Team</th></tr></thead><tbody>${rows}</tbody></table>`;
   $('#tf').value = state.team; $('#tf').onchange = e => { state.team = e.target.value; render(); };
   $('#ps').oninput = e => { state.search = e.target.value; clearTimeout(window._st); window._st = setTimeout(render, 250); };
@@ -145,7 +145,7 @@ async function renderArt() {
   if (state.artShow === 'mapped') list = list.filter(a => a.status === 'mapped');
   if (state.artSearch) { const q = state.artSearch.toLowerCase(); list = list.filter(a => (a.name + ' ' + a.group).toLowerCase().includes(q)); }
   const u = (a, kind) => `/api/art/img?mod=${encodeURIComponent(state.mod)}&i=${a.i}&kind=${kind}&v=${state.artV || 0}`;
-  const cards = list.slice(0, 600).map(a => {
+  const cards = list.slice(0, 150).map(a => {
     const sub = a.group.split('/').slice(artGroup(a.group).split('/').length).join(' / ');
     const nm = a.name.startsWith('#') ? 'jersey ' + a.name.slice(1) : (a.name || '(unknown)');
     const t = a.target ? `${a.target.w}×${a.target.h} ${a.target.fmt}` : `${a.w}×${a.h}`;
@@ -165,7 +165,7 @@ async function renderArt() {
       <select id="ashow"><option value="mapped">Mapped to the game</option><option value="all">Everything in the pack</option></select>
       <input id="asr" placeholder="Search" value="${state.artSearch}">
       <button id="gon">Group on</button><button id="goff">Group off</button>
-      <span class="muted">${list.length} shown · changes apply immediately; restart the game to see them</span></div>
+      <span class="muted">${list.length > 150 ? 'first 150 of ' : ''}${list.length} shown · changes apply immediately; restart the game to see them</span></div>
       <div class="grid">${cards}</div>` : '<div class="muted">No art imported into this mod yet.</div>'}
     <input type="file" id="afile" accept="image/png,image/jpeg" style="display:none">`;
   const gs = await api('/api/art/guesses');
@@ -183,6 +183,7 @@ async function renderArt() {
   $('#ag').value = state.artGroup; $('#ag').onchange = e => { state.artGroup = e.target.value; renderArt(); };
   $('#ashow').value = state.artShow; $('#ashow').onchange = e => { state.artShow = e.target.value; renderArt(); };
   $('#asr').oninput = e => { state.artSearch = e.target.value; clearTimeout(window._at); window._at = setTimeout(renderArt, 300); };
+  $('#view').querySelectorAll('.art img').forEach(im => im.onclick = () => window.open(im.src + '&full=1'));
   const setOn = async (idx, on) => { await api('/api/art/toggle', { mod: state.mod, indices: idx, on }); idx.forEach(i => imgs[i].on = on); renderArt(); };
   $('#gon').onclick = () => setOn(list.filter(a => a.status === 'mapped').map(a => a.i), true);
   $('#goff').onclick = () => setOn(list.filter(a => a.status === 'mapped').map(a => a.i), false);
