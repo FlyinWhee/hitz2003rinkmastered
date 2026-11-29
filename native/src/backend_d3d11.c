@@ -43,6 +43,7 @@
 #include "nv2a_surface_formats.h"
 #include "shader_cache_format.h"
 #include "hitz_ice_textures.h"   /* content hashes of the rink's ice textures */
+#include "texture_memory_hash.h"  /* XXH3: the key of a mod's replacement textures */
 #ifdef XRDBG
 #include "hitz_debug_banner.h"
 #endif
@@ -240,9 +241,9 @@ static int s_stretch;             /* F1 "Stretch image": fill the window instead
 static int s_fpsi;                /* F1 "Frame Rate": index into SET_FPS_HZ */
 static int s_present_override = -1;
 static int s_hires = 1;           /* F1 "Hi-res textures" (settings.ini [textures] enabled) */
-static int s_cat_on[5] = { 1, 1, 1, 1, 1 };   /* texture pack folders rink, logos, jerseys, glow, other (config.exe Textures tab) */
+static int s_cat_on[6] = { 1, 1, 1, 1, 1, 1 };   /* [5]: the active mod's textures, always on */   /* texture pack folders rink, logos, jerseys, glow, other (config.exe Textures tab) */
 static int s_tex_flush;           /* re-check every cached texture against the pack */
-static unsigned s_pack_hits[5];   /* replacements loaded per kind (log) */
+static unsigned s_pack_hits[6];   /* replacements loaded per kind (log); [5]: the active mod (pack category 5) */
 static void pack_init(void);
 static int pack_installed(void);
 static const unsigned SET_FPS_HZ[6] = { 30, 60, 120, 144, 240, 0 };   /* zero disables presentation pacing */
@@ -2085,7 +2086,47 @@ static int td_match(const char *list, uint32_t off)
  * a 4x image simply samples sharper. Pack textures always get a mip chain. */
 typedef struct { uint64_t hash; uint8_t cat; char path[MAX_PATH]; } PackFile;   /* cat: 0 rink, 1 logos, 2 jerseys, 3 glow, 4 other */
 static PackFile *s_pack;
-static int s_npack, s_pack_init;
+static int s_npack, s_pack_init, s_nmodtex;
+
+static void pack_map_build(void);
+static int *s_pack_map;
+static uint32_t s_pack_map_mask;
+
+/* The active mod's replacement for this texture (category 5), or -1. Not tied to the hi-res pack's
+ * switch or Render Scale: a mod's art is part of the mod. */
+static int pack_find_mod(uint64_t key)
+{
+    uint32_t k;
+    pack_init();
+    if (!key || !s_nmodtex) return -1;
+    if (!s_pack_map) {
+        pack_map_build();
+        if (!s_pack_map) return -1;
+    }
+    for (k = (uint32_t)(key ^ (key >> 29)) & s_pack_map_mask; s_pack_map[k] >= 0; k = (k + 1) & s_pack_map_mask)
+        if (s_pack[s_pack_map[k]].hash == key && s_pack[s_pack_map[k]].cat == 5)
+            return s_pack_map[k];
+    return -1;
+}
+
+/* XXH3 of a texture's level-0 bytes in guest memory, for the formats mods replace (0: other). The
+ * importer computes the same key from the Xbox disc's texture chunks. */
+static uint64_t mod_tex_key(const Nv2aTexture *t)
+{
+    size_t n;
+    switch (t->color) {
+    case 0x0C: n = (size_t)t->width * t->height / 2; break;              /* DXT1 */
+    case 0x0E: case 0x0F: n = (size_t)t->width * t->height; break;       /* DXT3, DXT5 */
+    case 0x0B: n = (size_t)t->width * t->height; break;                  /* 8-bit paletted */
+    case 0x06: case 0x07: n = (size_t)t->width * t->height * 4; break;   /* 32-bit ARGB/XRGB */
+    default: return 0;
+    }
+    {   /* the same bounds as tex_span: main RAM, or its 0x80000000 alias */
+        const uint64_t ram = 64ull * 1024 * 1024, base = 0x80000000ull;
+        if (!((uint64_t)t->offset + n <= ram || (t->offset >= base && (uint64_t)t->offset + n <= base + ram))) return 0;
+    }
+    return texture_memory_hash((const unsigned char *)xbox_GetMemoryOffset() + t->offset, n);
+}
 
 static void pack_scan(const char *dir, int depth, int cat)
 {
@@ -2277,12 +2318,26 @@ static void pack_init(void)
         }
     }
     if (s_npack) fprintf(stderr, "[D3D11] texture pack: %d replacement(s) (last folder %s)\n", s_npack, dir);
+    {   /* the active mod's textures (kernel_path.c): <mod>\textures\<16-hex key>[_anything].png, keyed by
+         * mod_tex_key -- XXH3 of the texture's level-0 bytes as the game loaded them */
+        extern const WCHAR *hitz_active_mod(void);
+        const WCHAR *mod = hitz_active_mod();
+        int before = s_npack;
+        if (mod && GetEnvironmentVariableA("LOCALAPPDATA", dir, sizeof dir - 160)) {
+            char name[64];
+            WideCharToMultiByte(CP_UTF8, 0, mod, -1, name, sizeof name, NULL, NULL);
+            snprintf(dir + strlen(dir), sizeof dir - strlen(dir), "\\NHLHitz2003\\mods\\%s\\textures", name);
+            pack_scan(dir, 1, 5);
+            s_nmodtex = s_npack - before;
+            if (s_nmodtex) fprintf(stderr, "[MOD] %d replacement texture(s) from %s\n", s_nmodtex, dir);
+        }
+    }
 }
 
 static int pack_installed(void)
 {
     pack_init();
-    return s_npack > 0;
+    return s_npack - s_nmodtex > 0;   /* the hi-res pack, not the active mod's textures */
 }
 
 /* Pack lookup by content hash: an open-addressing table over s_pack, built once after the scan. */
@@ -2720,6 +2775,7 @@ static TexEntry *get_texture(const Nv2aTexture *t)
     }
 
     pi = pack_find(ph);
+    if (pi < 0 && s_nmodtex) pi = pack_find_mod(mod_tex_key(t));   /* the active mod's art */
     pg_loads = s_pack_load_n;
     pg = pi >= 0 ? pack_gpu_get(pi, &pg_tmp, &pg_owned) : NULL;
     {   /* RECOMP_PACK_LOG=1: one line per guest texture given a pack image (which guest textures keep changing) */
