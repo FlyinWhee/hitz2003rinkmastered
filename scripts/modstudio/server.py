@@ -1,0 +1,131 @@
+"""Hitz Mod Studio: a local web app for editing NHL Hitz 2003 recomp mods (teams and players for now).
+
+    python server.py [--port 8023]
+
+Serves http://127.0.0.1:<port>/ (this machine only) and opens it in the browser. Mods live in
+%LOCALAPPDATA%\\NHLHitz2003\\mods\\<name>\\ -- the folder the recomp reads while the mod is active.
+"""
+import argparse
+import configparser
+import json
+import os
+import sys
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, '..', 'mods'))
+import hitzdata  # noqa: E402
+import gc_import  # noqa: E402
+
+SETTINGS = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'NHLHitz2003', 'settings.ini')
+
+
+def safe_mod(name):
+    if not name or any(c in name for c in '\\/:*?"<>|') or '..' in name:
+        raise ValueError('invalid mod name')
+    return name
+
+
+def list_mods():
+    cp = configparser.ConfigParser()
+    cp.read(SETTINGS)
+    active = cp.get('mods', 'active', fallback='')
+    names = sorted(d for d in os.listdir(hitzdata.MODS)) if os.path.isdir(hitzdata.MODS) else []
+    return {'mods': [n for n in names if os.path.isdir(os.path.join(hitzdata.MODS, n))], 'active': active}
+
+
+def set_active(name):
+    cp = configparser.ConfigParser()
+    cp.optionxform = str
+    cp.read(SETTINGS)
+    if not cp.has_section('mods'):
+        cp.add_section('mods')
+    cp.set('mods', 'active', name)
+    with open(SETTINGS, 'w') as fh:
+        cp.write(fh, space_around_delimiters=False)
+
+
+def import_gc(source):
+    """a GameCube roster mod, converted, as staged data plus its differences from the original game"""
+    found = gc_import.find_root_files(source)
+    if 'players.db' not in found:
+        raise ValueError('no FE/players.db in %s' % source)
+    base = hitzdata.read_files(None)
+    staged = dict(base)
+    for name in hitzdata.FILES:
+        if name in found and len(found[name]) == len(base[name]):
+            staged[name] = bytearray(gc_import.convert(name, found[name]) if name in gc_import.SWAP16 else found[name])
+    b, s = hitzdata.decode(base), hitzdata.decode(staged)
+    return {'staged': s, 'diff': hitzdata.diff(b, s)}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send(self, code, body, ctype='application/json'):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _body(self):
+        n = int(self.headers.get('Content-Length', 0))
+        return json.loads(self.rfile.read(n) or b'{}')
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        try:
+            if u.path == '/':
+                self._send(200, open(os.path.join(HERE, 'static', 'index.html'), 'rb').read(), 'text/html; charset=utf-8')
+            elif u.path == '/api/mods':
+                self._send(200, list_mods())
+            elif u.path == '/api/data':
+                mod = q.get('mod')
+                self._send(200, hitzdata.decode(hitzdata.read_files(safe_mod(mod) if mod else None)))
+            else:
+                self._send(404, {'error': 'not found'})
+        except Exception as e:
+            self._send(400, {'error': str(e)})
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        try:
+            body = self._body()
+            if u.path == '/api/save':
+                mod = safe_mod(body['mod'])
+                files = hitzdata.encode(hitzdata.read_files(mod), body.get('data', {}))
+                hitzdata.save(mod, files)
+                self._send(200, {'ok': True})
+            elif u.path == '/api/activate':
+                set_active(safe_mod(body['mod']) if body.get('mod') else '')
+                self._send(200, list_mods())
+            elif u.path == '/api/import_gc':
+                self._send(200, import_gc(body['source']))
+            else:
+                self._send(404, {'error': 'not found'})
+        except Exception as e:
+            self._send(400, {'error': str(e)})
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--port', type=int, default=8023)
+    ap.add_argument('--no-browser', action='store_true')
+    a = ap.parse_args()
+    srv = ThreadingHTTPServer(('127.0.0.1', a.port), Handler)
+    url = 'http://127.0.0.1:%d/' % a.port
+    print('Hitz Mod Studio on', url)
+    if not a.no_browser:
+        webbrowser.open(url)
+    srv.serve_forever()
+
+
+if __name__ == '__main__':
+    main()

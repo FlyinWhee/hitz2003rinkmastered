@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hitz Mod Studio</title>
+<style>
+  :root { --bg:#14161a; --panel:#1d2026; --line:#2c3038; --text:#e6e8eb; --dim:#9aa1ab; --accent:#e8b53c; --chg:#3b3320; --ok:#5cb85c; --bad:#d9534f; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.4 system-ui, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; gap:12px; align-items:center; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:2; }
+  header h1 { font-size:16px; margin:0 12px 0 0; letter-spacing:.5px; }
+  header h1 span { color:var(--accent); }
+  nav button, button { background:#2a2e36; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 12px; cursor:pointer; font:inherit; }
+  nav button.on { background:var(--accent); color:#111; border-color:var(--accent); }
+  button.primary { background:var(--accent); color:#111; border-color:var(--accent); font-weight:600; }
+  button:disabled { opacity:.45; cursor:default; }
+  select, input { background:#111317; color:var(--text); border:1px solid var(--line); border-radius:5px; padding:5px 7px; font:inherit; }
+  .spacer { flex:1; }
+  main { padding:14px 16px 60px; }
+  .bar { display:flex; gap:10px; align-items:center; margin-bottom:10px; flex-wrap:wrap; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { border-bottom:1px solid var(--line); padding:4px 6px; text-align:left; white-space:nowrap; }
+  th { position:sticky; top:52px; background:var(--panel); color:var(--dim); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.4px; }
+  td input { width:100%; min-width:40px; padding:3px 5px; }
+  td input.num { width:56px; }
+  tr.changed td { background:var(--chg); }
+  .muted { color:var(--dim); }
+  .status { color:var(--dim); font-size:13px; }
+  .pill { display:inline-block; padding:1px 7px; border-radius:9px; background:#2a2e36; font-size:12px; }
+  .old { color:var(--bad); text-decoration:line-through; } .new { color:var(--ok); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hitz <span>Mod Studio</span></h1>
+  <label>Mod <select id="mod"></select></label>
+  <button id="newmod">New mod…</button>
+  <button id="activate">Make active in game</button>
+  <span class="status" id="active"></span>
+  <div class="spacer"></div>
+  <nav><button data-tab="teams">Teams</button><button data-tab="players">Players</button><button data-tab="import">Import</button></nav>
+  <button class="primary" id="save" disabled>Save</button>
+</header>
+<main id="view"></main>
+<script>
+const $ = s => document.querySelector(s);
+const RATINGS = [['speed','SPD'],['shooting','SHT'],['passing','PAS'],['checking','CHK'],['toughness','TGH'],['r63','R63'],['r78','R78']];
+let state = { mod:'', data:null, orig:null, tab:'players', team:'', search:'', imp:null };
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) } : {});
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j;
+}
+function dirty() { return JSON.stringify(state.data) !== JSON.stringify(state.orig); }
+function mark() { $('#save').disabled = !state.mod || !dirty(); }
+function teamName(t) { return t.abbr ? `${t.abbr} — ${t.city} ${t.name}` : `#${t.index}`; }
+function teamOf(id) { return state.data.teams.find(t => t.roster.includes(id)); }
+
+async function loadMods(select) {
+  const m = await api('/api/mods');
+  $('#mod').innerHTML = '<option value="">(original game — read only)</option>' + m.mods.map(n => `<option>${n}</option>`).join('');
+  if (select !== undefined) $('#mod').value = select; else if (m.active) $('#mod').value = m.active;
+  $('#active').textContent = m.active ? `Active in game: ${m.active}` : 'No mod active in game';
+}
+async function loadData() {
+  state.mod = $('#mod').value;
+  state.data = await api('/api/data' + (state.mod ? '?mod=' + encodeURIComponent(state.mod) : ''));
+  state.orig = JSON.parse(JSON.stringify(state.data));
+  render(); mark();
+}
+
+function render() {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
+  ({ teams: renderTeams, players: renderPlayers, import: renderImport })[state.tab]();
+}
+
+function renderTeams() {
+  const rows = state.data.teams.filter(t => t.abbr).map(t => {
+    const o = state.orig.teams[t.index], ch = JSON.stringify(t) !== JSON.stringify(o);
+    const cell = k => `<td><input data-t="${t.index}" data-k="${k}" value="${(t[k]||'').replace(/"/g,'&quot;')}"></td>`;
+    return `<tr class="${ch?'changed':''}"><td class="muted">${t.index}</td>${cell('abbr')}${cell('city')}${cell('name')}${cell('full')}${cell('arena')}${cell('location')}<td><span class="pill">${t.roster.length} players</span></td></tr>`;
+  }).join('');
+  $('#view').innerHTML = `<div class="bar muted">Team names show in menus and the HUD. Abbreviations are 3 letters.</div>
+    <table><thead><tr><th>#</th><th>Abbr</th><th>City</th><th>Name</th><th>Full name</th><th>Arena</th><th>Location</th><th>Roster</th></tr></thead><tbody>${rows}</tbody></table>`;
+  $('#view').querySelectorAll('input').forEach(i => i.oninput = () => { state.data.teams[+i.dataset.t][i.dataset.k] = i.value; i.closest('tr').classList.add('changed'); mark(); });
+}
+
+function renderPlayers() {
+  const teams = state.data.teams.filter(t => t.abbr);
+  const opts = teams.map(t => `<option value="${t.index}">${teamName(t)}</option>`).join('');
+  let list = state.data.players;
+  if (state.team !== '') { const t = state.data.teams[+state.team]; list = t.roster.map(id => list.find(p => p.id === id)).filter(Boolean); }
+  if (state.search) { const s = state.search.toLowerCase(); list = list.filter(p => (p.first + ' ' + p.last).toLowerCase().includes(s)); }
+  const rows = list.slice(0, 400).map(p => {
+    const o = state.orig.players[p.index], ch = JSON.stringify(p) !== JSON.stringify(o);
+    const t = teamOf(p.id);
+    const txt = k => `<td><input data-p="${p.index}" data-k="${k}" value="${p[k].replace(/"/g,'&quot;')}"></td>`;
+    const num = k => `<td><input class="num" type="number" data-p="${p.index}" data-k="${k}" value="${p[k]}"></td>`;
+    return `<tr class="${ch?'changed':''}"><td class="muted">${p.id}</td>${txt('first')}${txt('last')}${num('number')}${RATINGS.map(r => num(r[0])).join('')}
+      <td><select data-move="${p.index}"><option value="">— none —</option>${opts}</select></td></tr>`;
+  }).join('');
+  $('#view').innerHTML = `<div class="bar"><select id="tf"><option value="">All players</option>${opts}</select>
+      <input id="ps" placeholder="Search name" value="${state.search}"><span class="muted">${list.length} shown · ratings are the raw values (0–100); the game shows roughly 30 + 0.7 × raw</span></div>
+    <table><thead><tr><th>ID</th><th>First</th><th>Last</th><th>#</th>${RATINGS.map(r => `<th>${r[1]}</th>`).join('')}<th>Team</th></tr></thead><tbody>${rows}</tbody></table>`;
+  $('#tf').value = state.team; $('#tf').onchange = e => { state.team = e.target.value; render(); };
+  $('#ps').oninput = e => { state.search = e.target.value; clearTimeout(window._st); window._st = setTimeout(render, 250); };
+  $('#view').querySelectorAll('input[data-p]').forEach(i => i.oninput = () => {
+    const p = state.data.players[+i.dataset.p]; p[i.dataset.k] = i.type === 'number' ? +i.value : i.value; i.closest('tr').classList.add('changed'); mark(); });
+  $('#view').querySelectorAll('select[data-move]').forEach(s => {
+    const p = state.data.players[+s.dataset.move], t = teamOf(p.id); s.value = t ? t.index : '';
+    s.onchange = () => {
+      state.data.teams.forEach(tt => tt.roster = tt.roster.filter(id => id !== p.id));
+      if (s.value !== '') { const nt = state.data.teams[+s.value]; if (nt.roster.length < 40) nt.roster.push(p.id); else { alert('That roster is full (40).'); } }
+      render(); mark(); };
+  });
+}
+
+function renderImport() {
+  const imp = state.imp;
+  let review = '';
+  if (imp) {
+    const pc = imp.diff.players, tc = imp.diff.teams;
+    const fmt = (ch) => Object.entries(ch).map(([k, [a, b]]) => k === 'roster' ? `roster ${a.length}→${b.length}` : `${k}: <span class="old">${a}</span> <span class="new">${b}</span>`).join(' · ');
+    review = `<div class="card"><b>Review</b> — ${tc.length} team(s) and ${pc.length} player(s) differ from the original game. Untick anything you do not want, then apply.
+      <div class="bar" style="margin-top:8px"><button id="all">Select all</button><button id="none">Select none</button><button class="primary" id="apply">Apply selected to this mod</button></div></div>
+      <h3>Teams</h3><table><tbody>${tc.map((d, i) => `<tr><td><input type="checkbox" class="ck" data-kind="teams" data-i="${i}" checked></td><td>${teamName(imp.staged.teams[d.index])}</td><td>${fmt(d.changes)}</td></tr>`).join('')}</tbody></table>
+      <h3>Players</h3><table><tbody>${pc.slice(0, 1200).map((d, i) => { const p = imp.staged.players[d.index]; return `<tr><td><input type="checkbox" class="ck" data-kind="players" data-i="${i}" checked></td><td>${p.first} ${p.last}</td><td>${fmt(d.changes)}</td></tr>`; }).join('')}</tbody></table>`;
+  }
+  $('#view').innerHTML = `<div class="card"><b>Import a GameCube roster mod</b> (e.g. the NHL Hitz Legacy “Root” zip). Nothing is written until you apply and save.
+      <div class="bar" style="margin-top:8px"><input id="src" size="70" placeholder="Path to the mod's .zip or extracted folder" value="${state.src||''}"><button id="go">Analyse</button><span class="status" id="ist"></span></div></div>${review}`;
+  $('#go').onclick = async () => {
+    state.src = $('#src').value; $('#ist').textContent = 'Reading…';
+    try { state.imp = await api('/api/import_gc', { source: state.src }); render(); } catch (e) { $('#ist').textContent = e.message; }
+  };
+  if (!imp) return;
+  $('#all').onclick = () => document.querySelectorAll('.ck').forEach(c => c.checked = true);
+  $('#none').onclick = () => document.querySelectorAll('.ck').forEach(c => c.checked = false);
+  $('#apply').onclick = () => {
+    if (!state.mod) { alert('Choose or create a mod first (top left).'); return; }
+    let n = 0;
+    document.querySelectorAll('.ck:checked').forEach(c => {
+      const d = imp.diff[c.dataset.kind][+c.dataset.i];
+      state.data[c.dataset.kind][d.index] = JSON.parse(JSON.stringify(imp.staged[c.dataset.kind][d.index])); n++;
+    });
+    state.imp = null; state.tab = 'players'; render(); mark();
+    alert(`${n} change(s) applied. Review them in the Teams/Players tabs, then Save.`);
+  };
+}
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; render(); });
+$('#mod').onchange = () => { if (dirty() && !confirm('Discard unsaved changes?')) { $('#mod').value = state.mod; return; } loadData(); };
+$('#newmod').onclick = async () => {
+  const n = prompt('New mod name (letters, numbers, dashes):'); if (!n) return;
+  if (!/^[A-Za-z0-9_-]+$/.test(n)) { alert('Use letters, numbers, - and _ only.'); return; }
+  await api('/api/save', { mod: n, data: {} }); await loadMods(n); loadData();
+};
+$('#activate').onclick = async () => { await api('/api/activate', { mod: state.mod }); await loadMods(state.mod); };
+$('#save').onclick = async () => {
+  await api('/api/save', { mod: state.mod, data: { players: state.data.players, teams: state.data.teams } });
+  state.orig = JSON.parse(JSON.stringify(state.data)); render(); mark();
+};
+window.onbeforeunload = e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } };
+loadMods().then(loadData);
+</script>
+</body>
+</html>
