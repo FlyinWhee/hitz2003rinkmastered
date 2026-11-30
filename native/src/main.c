@@ -33,6 +33,7 @@
 #include <windows.h>
 #include <dbghelp.h>
 #include <stdio.h>
+#include <io.h>        /* _dup2, _fileno: console output -> last_run.log */
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
@@ -447,6 +448,28 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 #endif
 
 #if !defined(XRDBG) && !defined(NHL_RELEASE)
+    {   /* Output that would go to a console window (play.bat's "start") goes to
+         * %LOCALAPPDATA%\NHLHitz2003\last_run.log instead. Console writes are slow, and
+         * the boot's unbuffered logging through them shifted the timing of the
+         * emulated USB pad's enumeration enough that the game missed the controller
+         * for the whole session; launches with output redirected to a file never
+         * did. A redirected launch (2> file, a pipe) keeps its own destination. */
+        HANDLE eh = GetStdHandle(STD_ERROR_HANDLE);
+        DWORD ft = (eh && eh != INVALID_HANDLE_VALUE) ? GetFileType(eh) : FILE_TYPE_UNKNOWN;
+        char lp[MAX_PATH];
+        DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", lp, sizeof lp);
+        if ((ft == FILE_TYPE_CHAR || ft == FILE_TYPE_UNKNOWN) && n && n < sizeof lp - 40) {
+            strcat(lp, "\\NHLHitz2003");
+            CreateDirectoryA(lp, NULL);
+            strcat(lp, "\\last_run.log");
+            {   /* emptied, then both streams append (each write lands at the end, so they interleave) */
+                FILE *t = fopen(lp, "w");
+                if (t) fclose(t);
+                freopen(lp, "a", stdout);
+                freopen(lp, "a", stderr);
+            }
+        }
+    }
     /* Unbuffered output for immediate visibility during debugging. The debug
      * kit sets up both streams itself (and has written to them already, after
      * which the CRT does not allow re-buffering). */
