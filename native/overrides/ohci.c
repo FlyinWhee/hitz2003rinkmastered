@@ -1251,7 +1251,19 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
          * not, which is why it looked like a launch-method problem. The pad arrives as soon as
          * the fast-forward ends (the first movie opens), like a hot-plug. */
         extern int xbox_time_ff_active(void);
-        if (s_ff_paused_at && GetTickCount() - s_ff_paused_at > 6000u) ohci_ff_resume();   /* no pad taken */
+        /* the fast-forward stays paused until the pad is taken (the periodic list, above); without
+         * a pad on the host it resumes once the controller is up, and a pad not taken 8 s after
+         * it was plugged in does not hold the boot screens any longer */
+        {
+            static DWORD plugged_at;
+            if (plugged && !plugged_at) plugged_at = GetTickCount() | 1u;
+            if (s_ff_paused_at && plugged_at && GetTickCount() - plugged_at > 8000u) ohci_ff_resume();
+            if (s_ff_paused_at && !plugged) {
+                extern DWORD WINAPI XInputGetState(DWORD user, void *state);
+                unsigned char xs[16];
+                if (XInputGetState(0, xs) != 0) ohci_ff_resume();       /* no pad to wait for */
+            }
+        }
         if (!plugged && (enable & INTR_RHSC) && !xbox_time_ff_active()) {
             /* Which port the device appears on decides which controller slot
              * XAPI assigns it, and a title that reads "player 1" without
