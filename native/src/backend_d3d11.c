@@ -271,8 +271,8 @@ static int msaa_effective(void)
     return cache[want];
 }
 
-#define SET_ITEMS 17
-enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_HIRES, IT_INTRO, IT_CLOSE, IT_QUIT };
+#define SET_ITEMS 19
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_HIRES, IT_INTRO, IT_CLOSE, IT_QUIT };
 
 static int cfg_path(char *out, size_t n)
 {
@@ -328,6 +328,7 @@ static int s_wide = 1;
  * (sharpen 0 off, 1 low, 2 medium, 3 high) and a subtle grade (color 0 original, 1 vivid). */
 static int s_pp_fxaa = 1, s_pp_sharp = 0, s_pp_color = 0;
 static int s_ssao = 1;   /* ambient occlusion: 0 off, 1 low, 2 high */
+static int s_bloom = 1, s_haze = 1;   /* bloom: 0 off, 1 low; arena haze: 0 off, 1 on */
 static int post_any(void) { return s_pp_fxaa || s_pp_sharp || s_pp_color; }
 /* Enhanced ice, settings.ini [ice] mode (0 original, 1 enhanced). Strength and scale are tuning
  * values (RECOMP_ICE_STRENGTH, RECOMP_ICE_SCALE). */
@@ -453,6 +454,8 @@ static void settings_load(void)
     s_pp_sharp = clampi(cfg_get_s("post", "sharpen", 0), 0, 3);
     s_pp_color = cfg_get_s("post", "color", 0) != 0;
     s_ssao = clampi(cfg_get_s("post", "ssao", 1), 0, 2);
+    s_bloom = clampi(cfg_get_s("post", "bloom", 1), 0, 1);
+    s_haze = clampi(cfg_get_s("post", "haze", 1), 0, 1);
     s_ice_mode = cfg_get_s("ice", "mode", 0) != 0;
     if (getenv("RECOMP_ICE_STRENGTH")) s_ice_strength = (float)atof(getenv("RECOMP_ICE_STRENGTH"));
     if (getenv("RECOMP_ICE_SCALE")) s_ice_scale = (float)atof(getenv("RECOMP_ICE_SCALE"));
@@ -482,7 +485,7 @@ static void settings_load(void)
 }
 
 static const char *const SET_LABEL[SET_ITEMS] = {
-    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Ambient occlusion", "Hi-res textures", "Fast boot screens", "Close menu", "Quit game" };
+    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Ambient occlusion", "Bloom", "Arena haze", "Hi-res textures", "Fast boot screens", "Close menu", "Quit game" };
 static const char *const SET_RES[6] = {
     "Match display", "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440",
     "4x  2560x1920", "5x  3200x2400" };
@@ -512,6 +515,7 @@ static int set_count(int i)
     case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_INTRO: case IT_PAA: case IT_COLOR: case IT_ICE: return 2;
     case IT_SHARP: return 4;
     case IT_SSAO: return 3;
+    case IT_BLOOM: case IT_HAZE: return 2;
     case IT_HIRES: return set_disabled(IT_HIRES) ? 0 : 2;
     }
     return 0;
@@ -528,6 +532,8 @@ static int set_get(int i)
     case IT_SHARP: return s_pp_sharp;
     case IT_COLOR: return s_pp_color;
     case IT_SSAO: return s_ssao;
+    case IT_BLOOM: return s_bloom;
+    case IT_HAZE: return s_haze;
     case IT_INTRO: return cfg_get_s("startup", "fast_intro", 1) != 0;
     case IT_STRETCH: return s_stretch ? 1 : 0;
     case IT_VSYNC: return g.vsync ? 1 : 0;
@@ -551,6 +557,8 @@ static const char *set_text(int i)
     case IT_SHARP: return SET_SHARP[v];
     case IT_COLOR: return SET_COLOR[v];
     case IT_SSAO: return v == 2 ? "High" : v ? "Low" : "Off";
+    case IT_BLOOM: return v ? "Low" : "Off";
+    case IT_HAZE: return v ? "On" : "Off";
     case IT_ICE: return SET_ICE[v];
     case IT_STRETCH: return SET_STRETCH[v];
     case IT_FPS: return SET_FPS[v];
@@ -606,6 +614,8 @@ static void set_put(int i, int v)
     case IT_SHARP: s_pp_sharp = v; cfg_put_s("post", "sharpen", v); break;
     case IT_COLOR: s_pp_color = v; cfg_put_s("post", "color", v); break;   /* read by main.c at launch */
     case IT_SSAO: s_ssao = v; cfg_put_s("post", "ssao", v); break;
+    case IT_BLOOM: s_bloom = v; cfg_put_s("post", "bloom", v); break;
+    case IT_HAZE: s_haze = v; cfg_put_s("post", "haze", v); break;
     case IT_FPS: s_fpsi = v; s_present_override = -1; cfg_put("frame_rate", (int)SET_FPS_HZ[v]); xbox_set_vblank_hz(SET_FPS_HZ[v] ? SET_FPS_HZ[v] : 60); break;
     case IT_AA: s_msaa = v ? 1 << v : 1; cfg_put("msaa", s_msaa); break;       /* applied by the next draw */
     case IT_ANISO: s_aniso = v ? 1 << v : 1; cfg_put("anisotropy", s_aniso); break;
@@ -622,7 +632,7 @@ static void quit_draw(void);
  * Opened from Pause > Options > RECOMP SETTINGS (FE package patch + pause hook); F1 stays as it was. */
 #define IT_CLEAR 100                         /* the in-game screen only: delete the saves */
 static const int GM_ITEMS[] = { IT_RES, IT_WIDE, IT_FS, IT_STRETCH, IT_FPS, IT_VSYNC, IT_AA, IT_ANISO, IT_PAA,
-                                IT_SHARP, IT_COLOR, IT_SSAO, IT_INTRO, IT_CLEAR, IT_QUIT };
+                                IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_INTRO, IT_CLEAR, IT_QUIT };
 static int s_q_mode;                         /* the confirm prompt: 0 exit game, 1 clear progress */
 #define GM_COUNT ((int)(sizeof GM_ITEMS / sizeof GM_ITEMS[0]))
 
@@ -636,6 +646,8 @@ static const char *gm_label(int it)
     case IT_PAA: return "SMOOTH EDGES:";      case IT_SHARP: return "SHARPENING:";
     case IT_COLOR: return "COLOR:";           case IT_INTRO: return "FAST BOOT:";
     case IT_SSAO: return "AMBIENT OCCLUSION:";
+    case IT_BLOOM: return "BLOOM:";
+    case IT_HAZE: return "ARENA HAZE:";
     case IT_QUIT: return "EXIT GAME";
     case IT_CLEAR: return "CLEAR PROGRESS";
     }
@@ -657,7 +669,9 @@ static const char *gm_help(int it)
     case IT_SHARP: return "CRISPER DETAIL AFTER SCALING";
     case IT_COLOR: return "ORIGINAL OR SLIGHTLY RICHER COLOR";
     case IT_INTRO: return "SPEEDS THROUGH THE BOOT SCREENS. NEXT LAUNCH";
-    case IT_SSAO: return "SOFT CONTACT SHADING ON PLAYERS, ICE AND BOARDS";
+    case IT_SSAO: return "SOFT CONTACT SHADING ON THE ICE, BOARDS AND CROWD";
+    case IT_BLOOM: return "A SOFT GLOW ON THE GOAL LIGHT AND ARENA LIGHTS";
+    case IT_HAZE: return "A FAINT HAZE OVER THE FAR STANDS AND RAFTERS";
     case IT_QUIT: return "CLOSE NHL HITZ 2003";
     case IT_CLEAR: return "DELETE SAVED SETTINGS, RECORDS AND SEASONS";
     }
@@ -681,6 +695,7 @@ static void gm_value(int it, char *out, size_t n)
     case IT_SHARP: { static const char *const a[4] = { "OFF", "LOW", "MEDIUM", "HIGH" }; snprintf(out, n, "%s", a[v]); return; }
     case IT_COLOR: snprintf(out, n, "%s", v ? "VIVID" : "ORIGINAL"); return;
     case IT_SSAO: snprintf(out, n, "%s", v == 2 ? "HIGH" : v ? "LOW" : "OFF"); return;
+    case IT_BLOOM: snprintf(out, n, "%s", v ? "LOW" : "OFF"); return;
     }
     snprintf(out, n, "%s", v ? "ON" : "OFF");
 }
@@ -3613,16 +3628,28 @@ static int tex_mat(const Nv2aTexture *t)
     return 0;
 }
 
-/* ---------------------------------------------------------------- ambient occlusion
- * Screen-space AO on the game's 3D picture, before its HUD: at the first 2D draw after 3D in a frame
- * (or at the flip when nothing 2D followed), on the full-size target the 3D went to. View-space
- * positions come from the depth buffer and the game's projection (its CPU copy at 0x359720, the one
- * the culling code reads, widened with the picture in widescreen). The result multiplies into the
- * picture, faded out with distance so the crowd and far boards stay as they were. */
+/* ---------------------------------------------------------------- 3D post-processing (before the HUD)
+ * Ambient occlusion, arena haze and bloom on the game's 3D picture. They run at the first 2D draw after
+ * the 3D in a frame (or at the flip when nothing 2D followed), on the full-size target the 3D went to,
+ * so the HUD, menus and text are never touched.
+ *   AO:    view-space positions from the depth buffer and the game's projection (snapshotted while the
+ *          3D is drawn: 0x359720, the copy the culling code reads). Computed at half resolution with a
+ *          4x4 interleaved pattern, then a depth-aware 4x4 upsample/blur cancels the pattern. Player
+ *          models mark stencil bit 0x80 as they are drawn and keep only part of it (s_ao_tune[2]).
+ *   Haze:  a faint depth haze on the far boards, stands and rafters, in the same composite.
+ *   Bloom: the brightest parts (goal light, arena lights, glare), bright-passed into a quarter-size
+ *          image, blurred both ways and added back lightly.
+ * RECOMP_SSAO_CTL=<file>: "<debug> <radius> <strength> <fade> [<players> [<haze> [<bloom>]]]",
+ * re-read every second (debug 1 AO only, 2 depth bands, 3 normals). */
 static const char k_hlsl_ao[] =
 "Texture2DMS<float> zm : register(t0);\n"
 "Texture2D<float> zs : register(t1);\n"
-"cbuffer A : register(b0) { float4 proj; float4 scl; float4 prm; float4 dbg; };\n"
+"Texture2D<float> at : register(t2);\n"
+"Texture2DMS<uint2> sm : register(t3);\n"
+"Texture2D<uint2> ss : register(t4);\n"
+"Texture2D<float4> ct : register(t5);\n"
+"SamplerState lin_s : register(s0);\n"
+"cbuffer A : register(b0) { float4 proj; float4 scl; float4 prm; float4 dbg; float4 hz; float4 hc; };\n"
 "float4 vs_ao(uint id : SV_VertexID) : SV_Position {\n"
 "  float2 p = float2((id << 1) & 2, id & 2);\n"
 "  return float4(p * float2(2, -2) + float2(-1, 1), 0, 1); }\n"
@@ -3633,17 +3660,17 @@ static const char k_hlsl_ao[] =
 "  float2 ndc = ((float2(p) + 0.5) / scl.zw) * float2(2, -2) + float2(-1, 1);\n"
 "  return float3(ndc * scl.xy * z, z); }\n"
 "float ao(float4 sp, bool ms) {\n"
-"  int2 c = int2(sp.xy);\n"
+"  int2 c = int2(sp.xy) * 2;\n"                                  /* half resolution: one sample per 2x2 */
 "  float d0 = D(c, ms);\n"
 "  if (d0 >= 1.0) return 1.0;\n"
 "  float3 P = vp(c, ms);\n"
-"  float3 dx1 = vp(c + int2(1, 0), ms) - P, dx2 = P - vp(c - int2(1, 0), ms);\n"
-"  float3 dy1 = vp(c + int2(0, 1), ms) - P, dy2 = P - vp(c - int2(0, 1), ms);\n"
+"  float3 dx1 = vp(c + int2(2, 0), ms) - P, dx2 = P - vp(c - int2(2, 0), ms);\n"
+"  float3 dy1 = vp(c + int2(0, 2), ms) - P, dy2 = P - vp(c - int2(0, 2), ms);\n"
 "  float3 dx = abs(dx1.z) < abs(dx2.z) ? dx1 : dx2, dy = abs(dy1.z) < abs(dy2.z) ? dy1 : dy2;\n"
 "  float3 N = normalize(cross(dx, dy));\n"
 "  if (dot(N, P) > 0.0) N = -N;\n"
 "  float R = prm.x, R2 = R * R;\n"
-"  float rpx = clamp(R * scl.w * 0.5 / (scl.y * P.z), 2.0, prm.w);\n"
+"  float rpx = clamp(R * scl.w * 0.5 / (scl.y * P.z), 3.0, prm.w);\n"
 "  uint2 q = uint2(sp.xy) & 3u; static const float bay[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };\n"
 "  float noise = bay[q.y * 4 + q.x] / 16.0;\n"
 "  float sum = 0.0;\n"
@@ -3661,43 +3688,98 @@ static const char k_hlsl_ao[] =
 "float4 dbgv(float4 sp, bool ms) { int2 c = int2(sp.xy); float z = lin(D(c, ms));\n"
 "  if (dbg.x > 2.5) { float3 P = vp(c, ms); float3 N = normalize(cross(vp(c + int2(1, 0), ms) - P, vp(c + int2(0, 1), ms) - P)); return float4(N * 0.5 + 0.5, 1); }\n"
 "  float b = frac(z / 10.0), q = frac(z / 100.0); return float4(b, q, D(c, ms) >= 1.0 ? 1.0 : 0.0, 1); }\n"
-"float4 ps_ao_ms(float4 sp : SV_Position) : SV_Target { if (dbg.x > 1.5) return dbgv(sp, true); float a = ao(sp, true); return float4(a, a, a, 1); }\n"
-"float4 ps_ao(float4 sp : SV_Position) : SV_Target { if (dbg.x > 1.5) return dbgv(sp, false); float a = ao(sp, false); return float4(a, a, a, 1); }\n"
-"Texture2D<float> at : register(t2);\n"
-"Texture2DMS<uint2> sm : register(t3);\n"
-"Texture2D<uint2> ss : register(t4);\n"
+"float4 ps_ao_ms(float4 sp : SV_Position) : SV_Target { float a = ao(sp, true); return float4(a, a, a, 1); }\n"
+"float4 ps_ao(float4 sp : SV_Position) : SV_Target { float a = ao(sp, false); return float4(a, a, a, 1); }\n"
+"float4 ps_dbg_ms(float4 sp : SV_Position) : SV_Target { return dbgv(sp, true); }\n"
+"float4 ps_dbg(float4 sp : SV_Position) : SV_Target { return dbgv(sp, false); }\n"
 "bool player(int2 p, bool ms) { uint st = ms ? sm.Load(p, 0).g : ss.Load(int3(p, 0)).g; return (st & 0x80u) != 0u; }\n"
-"float blur(float4 sp, bool ms) {\n"
-"  int2 c = int2(sp.xy), b = c & ~3; float zc = lin(D(c, ms)), s = 0.0, w = 0.0;\n"
+"float upblur(int2 c, float zc, bool ms) {\n"                  /* depth-aware 4x4 over the half-size AO */
+"  int2 h = c >> 1, hs = int2(scl.zw) / 2 - 1; float s = 0.0, w = 0.0;\n"
 "  [unroll] for (int y = -1; y < 3; y++) [unroll] for (int x = -1; x < 3; x++) {\n"
-"    int2 p = c + int2(x, y); float z = lin(D(p, ms));\n"
-"    float k = saturate(1.0 - abs(z - zc) / (0.03 * zc));\n"
-"    s += at.Load(int3(clamp(p, int2(0, 0), int2(scl.zw) - 1), 0)) * k; w += k; }\n"
-"  return w > 0.0 ? s / w : 1.0; }\n"
-"float4 ps_blur_ms(float4 sp : SV_Position) : SV_Target { float a = blur(sp, true); if (player(int2(sp.xy), true)) a = lerp(1.0, a, dbg.z); return float4(a, a, a, 1); }\n"
-"float4 ps_blur(float4 sp : SV_Position) : SV_Target { float a = blur(sp, false); if (player(int2(sp.xy), false)) a = lerp(1.0, a, dbg.z); return float4(a, a, a, 1); }\n";
+"    int2 p = clamp(h + int2(x, y), int2(0, 0), hs); float z = lin(D(p * 2, ms));\n"
+"    float k = saturate(1.0 - abs(z - zc) / (0.03 * zc)) + 1e-4;\n"
+"    s += at.Load(int3(p, 0)) * k; w += k; }\n"
+"  return s / w; }\n"
+/* the composite: picture * ao * (1 - haze) + haze colour * haze  (blend: src + dest * src.a) */
+"float4 comp(float4 sp, bool ms) {\n"
+"  int2 c = int2(sp.xy); float d = D(c, ms); float zc = lin(d);\n"
+"  float a = dbg.w > 0.5 ? upblur(c, zc, ms) : 1.0;\n"
+"  if (dbg.w > 0.5 && player(c, ms)) a = lerp(1.0, a, dbg.z);\n"
+"  float f = (hz.z > 0.0 && d < 1.0) ? hz.z * smoothstep(hz.x, hz.y, zc) : 0.0;\n"
+"  if (dbg.x > 0.5) return float4(a, a, a, 0.0);\n"            /* debug 1: the AO alone (replace) */
+"  return float4(hc.rgb * f, a * (1.0 - f)); }\n"
+"float4 ps_comp_ms(float4 sp : SV_Position) : SV_Target { return comp(sp, true); }\n"
+"float4 ps_comp(float4 sp : SV_Position) : SV_Target { return comp(sp, false); }\n"
+/* bloom: bright pass into a quarter-size image, 9-tap blur each way, added back */
+"float4 ps_bright(float4 sp : SV_Position) : SV_Target {\n"
+"  float2 uv = sp.xy * 4.0 / scl.zw, px = 1.0 / scl.zw;\n"
+"  float3 c = 0.25 * (ct.SampleLevel(lin_s, uv + px * float2(-1, -1), 0).rgb + ct.SampleLevel(lin_s, uv + px * float2(1, -1), 0).rgb\n"
+"                  + ct.SampleLevel(lin_s, uv + px * float2(-1, 1), 0).rgb + ct.SampleLevel(lin_s, uv + px * float2(1, 1), 0).rgb);\n"
+"  float l = max(c.r, max(c.g, c.b));\n"
+"  float k = saturate((l - hz.w) / max(1.0 - hz.w, 1e-3));\n"
+"  return float4(c * k * k, 1); }\n"
+"float4 blur9(float2 uv, float2 dir) {\n"
+"  static const float w[5] = { 0.2270270, 0.1945946, 0.1216216, 0.0540541, 0.0162162 };\n"
+"  float4 s = ct.SampleLevel(lin_s, uv, 0) * w[0];\n"
+"  [unroll] for (int i = 1; i < 5; i++) s += (ct.SampleLevel(lin_s, uv + dir * i, 0) + ct.SampleLevel(lin_s, uv - dir * i, 0)) * w[i];\n"
+"  return s; }\n"
+"float4 ps_blur_h(float4 sp : SV_Position) : SV_Target { float2 q = scl.zw / 4.0; return blur9(sp.xy / q, float2(1.5 / q.x, 0)); }\n"
+"float4 ps_blur_v(float4 sp : SV_Position) : SV_Target { float2 q = scl.zw / 4.0; return blur9(sp.xy / q, float2(0, 1.5 / q.y)); }\n"
+"float4 ps_bloom(float4 sp : SV_Position) : SV_Target { return float4(ct.SampleLevel(lin_s, sp.xy / scl.zw, 0).rgb * hc.w, 0); }\n";
 
+enum { AOPS_AO, AOPS_AO_MS, AOPS_DBG, AOPS_DBG_MS, AOPS_COMP, AOPS_COMP_MS, AOPS_BRIGHT, AOPS_BLUR_H, AOPS_BLUR_V, AOPS_BLOOM, AOPS_N };
+static const char *const k_aops_entry[AOPS_N] = { "ps_ao", "ps_ao_ms", "ps_dbg", "ps_dbg_ms", "ps_comp", "ps_comp_ms",
+                                                  "ps_bright", "ps_blur_h", "ps_blur_v", "ps_bloom" };
 static ID3D11VertexShader *s_ao_vs;
-static ID3D11PixelShader *s_ao_ps[2];          /* [multisampled depth] */
-static ID3D11PixelShader *s_ao_blur[2];
-static ID3D11Texture2D *s_ao_tex;              /* the raw AO, one channel, the target's size */
-static ID3D11RenderTargetView *s_ao_rtv;
-static ID3D11ShaderResourceView *s_ao_tsrv;
-static UINT s_ao_tw, s_ao_th;
+static ID3D11PixelShader *s_ao_ps[AOPS_N];
+typedef struct { ID3D11Texture2D *tex; ID3D11RenderTargetView *rtv; ID3D11ShaderResourceView *srv; UINT w, h; } PostTarget;
+static PostTarget s_ao_half, s_bl_a, s_bl_b;    /* AO (half size, R8), bloom ping-pong (quarter size) */
 static ID3D11Buffer *s_ao_cb;
-static ID3D11BlendState *s_ao_blend[2];        /* multiply, replace (RECOMP_SSAO_DEBUG) */
+enum { AOB_REPLACE, AOB_COMP, AOB_ADD, AOB_N };
+static ID3D11BlendState *s_ao_blend[AOB_N];
 static ID3D11DepthStencilState *s_ao_ds;
 static ID3D11RasterizerState *s_ao_rs;
+static ID3D11SamplerState *s_ao_smp;
 static int s_ao_fail;
 static struct { ID3D11Texture2D *dtex; ID3D11ShaderResourceView *srv, *ssrv; } s_ao_srv[4];
+static struct { ID3D11Texture2D *tex; ID3D11ShaderResourceView *srv; } s_ct_srv[4];   /* the picture, for bloom */
 static uint32_t s_ao_flip = 0xFFFFFFFFu;
 static int s_ao_seen, s_ao_done;
 static RenderTarget *s_ao_rt;
-static float s_ao_tune[3] = { -1, -1, -1 };
-unsigned s_ao_why[6];
+static float s_ao_tune[5] = { -1, -1, -1, -1, -1 };   /* RECOMP_SSAO_CTL: strength, fade, players, haze, bloom */
 /* the projection as it was while the 3D was drawn: the game rewrites its copy for later passes */
 static float s_ao_m[16];
-static int s_ao_m_ok;   /* diagnostics: setup, camera, depth view, drawn */   /* RECOMP_SSAO_CTL overrides: strength, fade distance */
+static int s_ao_m_ok;
+
+static int post3d_on(void) { return s_ssao || s_bloom || s_haze; }
+
+static void post_target_free(PostTarget *t)
+{
+    if (t->srv) ID3D11ShaderResourceView_Release(t->srv);
+    if (t->rtv) ID3D11RenderTargetView_Release(t->rtv);
+    if (t->tex) ID3D11Texture2D_Release(t->tex);
+    memset(t, 0, sizeof *t);
+}
+
+static int post_target(PostTarget *t, UINT w, UINT h, DXGI_FORMAT fmt)
+{
+    D3D11_TEXTURE2D_DESC td;
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+    if (t->tex && t->w == w && t->h == h) return 1;
+    post_target_free(t);
+    memset(&td, 0, sizeof td);
+    td.Width = w; td.Height = h; td.MipLevels = 1; td.ArraySize = 1; td.Format = fmt;
+    td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &td, NULL, &t->tex)) ||
+        FAILED(ID3D11Device_CreateRenderTargetView(g.dev, (ID3D11Resource *)t->tex, NULL, &t->rtv)) ||
+        FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)t->tex, NULL, &t->srv))) {
+        post_target_free(t);
+        return 0;
+    }
+    t->w = w; t->h = h;
+    return 1;
+}
 
 static void ssao_reset(void)
 {
@@ -3706,13 +3788,13 @@ static void ssao_reset(void)
         if (s_ao_srv[i].srv) ID3D11ShaderResourceView_Release(s_ao_srv[i].srv);
         if (s_ao_srv[i].ssrv) ID3D11ShaderResourceView_Release(s_ao_srv[i].ssrv);
         if (s_ao_srv[i].dtex) ID3D11Texture2D_Release(s_ao_srv[i].dtex);
-        s_ao_srv[i].srv = NULL; s_ao_srv[i].ssrv = NULL; s_ao_srv[i].dtex = NULL;
+        if (s_ct_srv[i].srv) ID3D11ShaderResourceView_Release(s_ct_srv[i].srv);
+        if (s_ct_srv[i].tex) ID3D11Texture2D_Release(s_ct_srv[i].tex);
     }
+    memset(s_ao_srv, 0, sizeof s_ao_srv);
+    memset(s_ct_srv, 0, sizeof s_ct_srv);
     s_ao_rt = NULL; s_ao_seen = 0;
-    if (s_ao_tsrv) ID3D11ShaderResourceView_Release(s_ao_tsrv);
-    if (s_ao_rtv) ID3D11RenderTargetView_Release(s_ao_rtv);
-    if (s_ao_tex) ID3D11Texture2D_Release(s_ao_tex);
-    s_ao_tsrv = NULL; s_ao_rtv = NULL; s_ao_tex = NULL; s_ao_tw = s_ao_th = 0;
+    post_target_free(&s_ao_half); post_target_free(&s_bl_a); post_target_free(&s_bl_b);
 }
 
 static ID3D11ShaderResourceView *ssao_depth_srv(RenderTarget *r, ID3D11ShaderResourceView **stencil)
@@ -3726,7 +3808,7 @@ static ID3D11ShaderResourceView *ssao_depth_srv(RenderTarget *r, ID3D11ShaderRes
         if (s_ao_srv[0].ssrv) ID3D11ShaderResourceView_Release(s_ao_srv[0].ssrv);
         if (s_ao_srv[0].dtex) ID3D11Texture2D_Release(s_ao_srv[0].dtex);
         memmove(&s_ao_srv[0], &s_ao_srv[1], sizeof s_ao_srv[0] * 3);
-        k = 3; s_ao_srv[3].srv = NULL; s_ao_srv[3].ssrv = NULL; s_ao_srv[3].dtex = NULL;
+        k = 3; memset(&s_ao_srv[3], 0, sizeof s_ao_srv[3]);
     }
     memset(&sd, 0, sizeof sd);
     sd.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
@@ -3745,28 +3827,40 @@ static ID3D11ShaderResourceView *ssao_depth_srv(RenderTarget *r, ID3D11ShaderRes
     return s_ao_srv[k].srv;
 }
 
-static int ssao_target(UINT w, UINT h)
+/* the single-sample picture of r, readable (bloom): r->tex, resolved from the multisampled surface first */
+static ID3D11ShaderResourceView *post_color_srv(RenderTarget *r)
 {
+    int i, k = -1;
     D3D11_TEXTURE2D_DESC td;
-    if (s_ao_tex && s_ao_tw == w && s_ao_th == h) return 1;
-    if (s_ao_tsrv) ID3D11ShaderResourceView_Release(s_ao_tsrv);
-    if (s_ao_rtv) ID3D11RenderTargetView_Release(s_ao_rtv);
-    if (s_ao_tex) ID3D11Texture2D_Release(s_ao_tex);
-    s_ao_tsrv = NULL; s_ao_rtv = NULL; s_ao_tex = NULL;
-    memset(&td, 0, sizeof td);
-    td.Width = w; td.Height = h; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_R8_UNORM;
-    td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-    if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &td, NULL, &s_ao_tex)) ||
-        FAILED(ID3D11Device_CreateRenderTargetView(g.dev, (ID3D11Resource *)s_ao_tex, NULL, &s_ao_rtv)) ||
-        FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)s_ao_tex, NULL, &s_ao_tsrv))) {
-        if (s_ao_tsrv) ID3D11ShaderResourceView_Release(s_ao_tsrv);
-        if (s_ao_rtv) ID3D11RenderTargetView_Release(s_ao_rtv);
-        if (s_ao_tex) ID3D11Texture2D_Release(s_ao_tex);
-        s_ao_tsrv = NULL; s_ao_rtv = NULL; s_ao_tex = NULL;
-        return 0;
+    D3D11_SHADER_RESOURCE_VIEW_DESC sd;
+    if (!r->tex) return NULL;
+    ID3D11Texture2D_GetDesc(r->tex, &td);
+    if (!(td.BindFlags & D3D11_BIND_SHADER_RESOURCE)) return NULL;
+    {
+        DXGI_FORMAT f = td.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS ? DXGI_FORMAT_B8G8R8A8_UNORM
+                      : td.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS ? DXGI_FORMAT_R8G8B8A8_UNORM : td.Format;
+        if (r->ms && r->mtex) ID3D11DeviceContext_ResolveSubresource(g.ctx, (ID3D11Resource *)r->tex, 0, (ID3D11Resource *)r->mtex, 0, f);
     }
-    s_ao_tw = w; s_ao_th = h;
-    return 1;
+    for (i = 0; i < 4; i++) if (s_ct_srv[i].tex == r->tex) return s_ct_srv[i].srv;
+    for (i = 0; i < 4; i++) if (!s_ct_srv[i].tex) { k = i; break; }
+    if (k < 0) {
+        if (s_ct_srv[0].srv) ID3D11ShaderResourceView_Release(s_ct_srv[0].srv);
+        if (s_ct_srv[0].tex) ID3D11Texture2D_Release(s_ct_srv[0].tex);
+        memmove(&s_ct_srv[0], &s_ct_srv[1], sizeof s_ct_srv[0] * 3);
+        k = 3; memset(&s_ct_srv[3], 0, sizeof s_ct_srv[3]);
+    }
+    memset(&sd, 0, sizeof sd);
+    sd.Format = td.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS ? DXGI_FORMAT_B8G8R8A8_UNORM
+              : td.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS ? DXGI_FORMAT_R8G8B8A8_UNORM : td.Format;
+    sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+    sd.Texture2D.MipLevels = 1;
+    if (FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)r->tex, &sd, &s_ct_srv[k].srv))) {
+        s_ct_srv[k].srv = NULL;
+        return NULL;
+    }
+    s_ct_srv[k].tex = r->tex;
+    ID3D11Texture2D_AddRef(r->tex);
+    return s_ct_srv[k].srv;
 }
 
 static int ssao_setup(void)
@@ -3775,134 +3869,166 @@ static int ssao_setup(void)
     D3D11_BLEND_DESC bl;
     D3D11_DEPTH_STENCIL_DESC dd;
     D3D11_RASTERIZER_DESC rd;
-    ID3DBlob *b0, *b1, *b2, *b3, *b4;
+    D3D11_SAMPLER_DESC sm;
+    ID3DBlob *b;
     int k;
     if (s_ao_fail) return 0;
     if (s_ao_vs) return 1;
-    b0 = compile_hlsl_src(k_hlsl_ao, sizeof k_hlsl_ao - 1, "vs_ao", "vs_4_1");
-    b1 = compile_hlsl_src(k_hlsl_ao, sizeof k_hlsl_ao - 1, "ps_ao", "ps_4_1");
-    b2 = compile_hlsl_src(k_hlsl_ao, sizeof k_hlsl_ao - 1, "ps_ao_ms", "ps_4_1");
-    b3 = compile_hlsl_src(k_hlsl_ao, sizeof k_hlsl_ao - 1, "ps_blur", "ps_4_1");
-    b4 = compile_hlsl_src(k_hlsl_ao, sizeof k_hlsl_ao - 1, "ps_blur_ms", "ps_4_1");
+    b = compile_hlsl_src(k_hlsl_ao, sizeof k_hlsl_ao - 1, "vs_ao", "vs_4_1");
+    if (!b || FAILED(shader_create_vs(b, &s_ao_vs))) s_ao_fail = 1;
+    if (b) ID3D10Blob_Release(b);
+    for (k = 0; k < AOPS_N && !s_ao_fail; k++) {
+        b = compile_hlsl_src(k_hlsl_ao, sizeof k_hlsl_ao - 1, k_aops_entry[k], "ps_4_1");
+        if (!b || FAILED(shader_create_ps(b, &s_ao_ps[k]))) s_ao_fail = 1;
+        if (b) ID3D10Blob_Release(b);
+    }
     memset(&bd, 0, sizeof bd);
-    bd.ByteWidth = 64; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    bd.ByteWidth = 96; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
     memset(&dd, 0, sizeof dd);                     /* no depth test or write */
     memset(&rd, 0, sizeof rd);
     rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
-    if (!b0 || !b1 || !b2 || FAILED(shader_create_vs(b0, &s_ao_vs)) || FAILED(shader_create_ps(b1, &s_ao_ps[0])) ||
-        FAILED(shader_create_ps(b2, &s_ao_ps[1])) || !b3 || !b4 || FAILED(shader_create_ps(b3, &s_ao_blur[0])) ||
-        FAILED(shader_create_ps(b4, &s_ao_blur[1])) || FAILED(ID3D11Device_CreateBuffer(g.dev, &bd, NULL, &s_ao_cb)) ||
+    memset(&sm, 0, sizeof sm);
+    sm.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sm.AddressU = sm.AddressV = sm.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sm.MaxLOD = D3D11_FLOAT32_MAX;
+    if (!s_ao_fail && (FAILED(ID3D11Device_CreateBuffer(g.dev, &bd, NULL, &s_ao_cb)) ||
         FAILED(ID3D11Device_CreateDepthStencilState(g.dev, &dd, &s_ao_ds)) ||
-        FAILED(ID3D11Device_CreateRasterizerState(g.dev, &rd, &s_ao_rs)))
+        FAILED(ID3D11Device_CreateRasterizerState(g.dev, &rd, &s_ao_rs)) ||
+        FAILED(ID3D11Device_CreateSamplerState(g.dev, &sm, &s_ao_smp))))
         s_ao_fail = 1;
-    for (k = 0; k < 2 && !s_ao_fail; k++) {
+    for (k = 0; k < AOB_N && !s_ao_fail; k++) {
+        D3D11_RENDER_TARGET_BLEND_DESC *t = &bl.RenderTarget[0];
         memset(&bl, 0, sizeof bl);
-        bl.RenderTarget[0].BlendEnable = k == 0;
-        bl.RenderTarget[0].SrcBlend = D3D11_BLEND_ZERO; bl.RenderTarget[0].DestBlend = D3D11_BLEND_SRC_COLOR;
-        bl.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
-        bl.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO; bl.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
-        bl.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-        bl.RenderTarget[0].RenderTargetWriteMask = k == 0 ? D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN
-                                                            | D3D11_COLOR_WRITE_ENABLE_BLUE : D3D11_COLOR_WRITE_ENABLE_ALL;
+        t->BlendEnable = k != AOB_REPLACE;
+        t->SrcBlend = D3D11_BLEND_ONE;
+        t->DestBlend = k == AOB_COMP ? D3D11_BLEND_SRC_ALPHA : D3D11_BLEND_ONE;   /* comp: src + dest * src.a */
+        t->BlendOp = D3D11_BLEND_OP_ADD;
+        t->SrcBlendAlpha = D3D11_BLEND_ZERO; t->DestBlendAlpha = D3D11_BLEND_ONE; t->BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        t->RenderTargetWriteMask = k == AOB_REPLACE ? D3D11_COLOR_WRITE_ENABLE_ALL
+                                 : D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN | D3D11_COLOR_WRITE_ENABLE_BLUE;
         if (FAILED(ID3D11Device_CreateBlendState(g.dev, &bl, &s_ao_blend[k]))) s_ao_fail = 1;
     }
-    if (b0) ID3D10Blob_Release(b0);
-    if (b1) ID3D10Blob_Release(b1);
-    if (b2) ID3D10Blob_Release(b2);
-    if (b3) ID3D10Blob_Release(b3);
-    if (b4) ID3D10Blob_Release(b4);
-    if (s_ao_fail) { logf_("ambient occlusion: shader setup failed, disabled\n"); fprintf(stderr, "[SSAO] setup failed\n"); }
+    if (s_ao_fail) { logf_("3D post-processing: shader setup failed, disabled\n"); fprintf(stderr, "[POST3D] setup failed\n"); }
     return !s_ao_fail;
+}
+
+static void post_pass(ID3D11RenderTargetView *rtv, UINT w, UINT h, int ps, int blend)
+{
+    D3D11_VIEWPORT vp;
+    vp.TopLeftX = 0; vp.TopLeftY = 0; vp.Width = (float)w; vp.Height = (float)h; vp.MinDepth = 0; vp.MaxDepth = 1;
+    ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 1, &rtv, NULL);
+    ID3D11DeviceContext_RSSetViewports(g.ctx, 1, &vp);
+    ID3D11DeviceContext_OMSetBlendState(g.ctx, s_ao_blend[blend], NULL, 0xFFFFFFFFu);
+    ID3D11DeviceContext_PSSetShader(g.ctx, s_ao_ps[ps], NULL, 0);
+    ID3D11DeviceContext_Draw(g.ctx, 3, 0);
 }
 
 static void ssao_run(RenderTarget *r)
 {
     const float *m = s_ao_m;
     D3D11_MAPPED_SUBRESOURCE mp;
-    D3D11_VIEWPORT vp;
-    ID3D11ShaderResourceView *srv, *ssrv = NULL, *none[2] = { NULL, NULL };
+    ID3D11ShaderResourceView *srv, *ssrv = NULL, *none[6] = { NULL, NULL, NULL, NULL, NULL, NULL };
     ID3D11RenderTargetView *rtv = r->ms ? r->mrtv : r->rtv;
     UINT w = rt_phys_w(r->w, r->h), h = rt_phys_h(r->h);
-    float k[16];
+    float k[24];
+    int ms = r->ms ? 1 : 0, ao_on, haze_on, bloom_on;
     static int dbg = -1, logged;
-    static float radius = -1, maxpx;
-    extern unsigned s_ao_why[6];
-    if (!s_ssao || !r || !r->dtex || !rtv || !ssao_setup()) { s_ao_why[0]++; return; }
-    if (!s_ao_m_ok) { s_ao_why[1]++; return; }                               /* no perspective camera */
+    static float radius = -1;
+    if (!post3d_on() || !r || !r->dtex || !rtv || !ssao_setup() || !s_ao_m_ok) return;
     if (dbg < 0) {
         const char *e = getenv("RECOMP_SSAO_RADIUS");
         dbg = getenv("RECOMP_SSAO_DEBUG") ? atoi(getenv("RECOMP_SSAO_DEBUG")) : 0;
         radius = e ? (float)atof(e) : 0.09f;         /* in the units of the projection copy (calibrated in matches) */
-        maxpx = 0;
     }
-    {   /* RECOMP_SSAO_CTL=<file>: "<debug view> <radius> <strength> <fade distance>", re-read every second */
+    {   /* RECOMP_SSAO_CTL: live tuning */
         static const char *ctl = (const char *)-1;
         if (ctl == (const char *)-1) ctl = getenv("RECOMP_SSAO_CTL");
         if (ctl && (g.flips % 60u) == 0) {
             FILE *f = fopen(ctl, "r");
             if (f) {
-                int d; float rr, st, fd, pl = -1;
-                if (fscanf(f, "%d %f %f %f %f", &d, &rr, &st, &fd, &pl) >= 4) {
-                    dbg = d; radius = rr; s_ao_tune[0] = st; s_ao_tune[1] = fd; s_ao_tune[2] = pl;
+                int d; float v[6] = { -1, -1, -1, -1, -1, -1 };
+                if (fscanf(f, "%d %f %f %f %f %f %f", &d, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) >= 4) {
+                    dbg = d; radius = v[0]; s_ao_tune[0] = v[1]; s_ao_tune[1] = v[2];
+                    s_ao_tune[2] = v[3]; s_ao_tune[3] = v[4]; s_ao_tune[4] = v[5];
                 }
                 fclose(f);
             }
         }
     }
-    if (!logged++) fprintf(stderr, "[SSAO] projection m0 %g m5 %g m10 %g m11 %g m14 %g m15 %g\n",
-                           m[0], m[5], m[10], m[11], m[14], m[15]);
+    if (!logged++) fprintf(stderr, "[POST3D] projection m0 %g m5 %g m10 %g m11 %g m14 %g\n", m[0], m[5], m[10], m[11], m[14]);
     srv = ssao_depth_srv(r, &ssrv);
-    if (!srv) { s_ao_why[2]++; return; }
-    maxpx = (float)h * 0.06f;
+    if (!srv) return;
+    ao_on = s_ssao != 0; haze_on = s_haze != 0; bloom_on = s_bloom != 0 && dbg == 0;
     k[0] = m[10]; k[1] = m[11]; k[2] = m[14]; k[3] = 0;
     k[4] = 1.0f / m[0]; k[5] = 1.0f / fabsf(m[5]); k[6] = (float)w; k[7] = (float)h;
-    k[8] = radius; k[9] = s_ao_tune[0] > 0 ? s_ao_tune[0] : s_ssao == 2 ? 1.6f : 1.1f; k[10] = 0.002f; k[11] = maxpx;
+    k[8] = radius; k[9] = s_ao_tune[0] > 0 ? s_ao_tune[0] : s_ssao == 2 ? 1.6f : 1.1f; k[10] = 0.002f; k[11] = (float)h * 0.06f;
     k[12] = (float)dbg; k[13] = s_ao_tune[1] > 0 ? s_ao_tune[1] : 30.0f;
     k[14] = s_ao_tune[2] >= 0 ? s_ao_tune[2] : 0.25f;   /* how much of it the players keep */
-    k[15] = 0;
+    k[15] = ao_on ? 1.0f : 0.0f;
+    k[16] = 3.5f; k[17] = 9.0f;                           /* haze from the far boards out to the rafters */
+    k[18] = haze_on ? (s_ao_tune[3] >= 0 ? s_ao_tune[3] : 0.20f) : 0.0f;
+    k[19] = 0.90f;                                        /* bloom threshold: lights and glare, not the white ice */
+    k[20] = 0.60f; k[21] = 0.62f; k[22] = 0.66f;          /* haze colour: arena air */
+    k[23] = s_ao_tune[4] >= 0 ? s_ao_tune[4] : 0.80f;     /* bloom strength (low) */
     batch_flush();
     if (FAILED(ID3D11DeviceContext_Map(g.ctx, (ID3D11Resource *)s_ao_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return;
     memcpy(mp.pData, k, sizeof k);
     ID3D11DeviceContext_Unmap(g.ctx, (ID3D11Resource *)s_ao_cb, 0);
-    if (dbg < 2 && !ssao_target(w, h)) { s_ao_why[2]++; return; }
-    if (dbg >= 2) ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 1, &rtv, NULL);   /* the debug views go straight on */
-    else ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 1, &s_ao_rtv, NULL);       /* depth unbound: it is read */
-    vp.TopLeftX = 0; vp.TopLeftY = 0; vp.Width = (float)w; vp.Height = (float)h; vp.MinDepth = 0; vp.MaxDepth = 1;
-    ID3D11DeviceContext_RSSetViewports(g.ctx, 1, &vp);
     ID3D11DeviceContext_RSSetState(g.ctx, s_ao_rs);
     ID3D11DeviceContext_OMSetDepthStencilState(g.ctx, s_ao_ds, 0);
-    ID3D11DeviceContext_OMSetBlendState(g.ctx, s_ao_blend[1], NULL, 0xFFFFFFFFu);
     ID3D11DeviceContext_IASetInputLayout(g.ctx, NULL);
     ID3D11DeviceContext_IASetPrimitiveTopology(g.ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ID3D11DeviceContext_VSSetShader(g.ctx, s_ao_vs, NULL, 0);
-    ID3D11DeviceContext_PSSetShader(g.ctx, s_ao_ps[r->ms ? 1 : 0], NULL, 0);
     ID3D11DeviceContext_PSSetConstantBuffers(g.ctx, 0, 1, &s_ao_cb);
-    if (r->ms) ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &srv);
-    else ID3D11DeviceContext_PSSetShaderResources(g.ctx, 1, 1, &srv);
-    ID3D11DeviceContext_Draw(g.ctx, 3, 0);
-    if (dbg < 2) {                                 /* blur (depth-aware 4x4) and multiply in -- or show it (debug 1) */
-        ID3D11ShaderResourceView *none1 = NULL;
-        ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 1, &rtv, NULL);
-        ID3D11DeviceContext_OMSetBlendState(g.ctx, s_ao_blend[dbg ? 1 : 0], NULL, 0xFFFFFFFFu);
-        ID3D11DeviceContext_PSSetShader(g.ctx, s_ao_blur[r->ms ? 1 : 0], NULL, 0);
-        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 2, 1, &s_ao_tsrv);
-        if (ssrv) ID3D11DeviceContext_PSSetShaderResources(g.ctx, r->ms ? 3 : 4, 1, &ssrv);
-        ID3D11DeviceContext_Draw(g.ctx, 3, 0);
-        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 2, 1, &none1);
-        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 3, 1, &none1);
-        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 4, 1, &none1);
+    ID3D11DeviceContext_PSSetSamplers(g.ctx, 0, 1, &s_ao_smp);
+    ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);                 /* depth unbound: it is read */
+    ID3D11DeviceContext_PSSetShaderResources(g.ctx, ms ? 0 : 1, 1, &srv);
+    if (ssrv) ID3D11DeviceContext_PSSetShaderResources(g.ctx, ms ? 3 : 4, 1, &ssrv);
+
+    if (dbg >= 2) post_pass(rtv, w, h, ms ? AOPS_DBG_MS : AOPS_DBG, AOB_REPLACE);    /* depth bands / normals */
+    else if (ao_on || haze_on) {
+        if (ao_on) {
+            if (!post_target(&s_ao_half, (w + 1) / 2, (h + 1) / 2, DXGI_FORMAT_R8_UNORM)) ao_on = 0;
+            else {
+                post_pass(s_ao_half.rtv, s_ao_half.w, s_ao_half.h, ms ? AOPS_AO_MS : AOPS_AO, AOB_REPLACE);
+                ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+                ID3D11DeviceContext_PSSetShaderResources(g.ctx, 2, 1, &s_ao_half.srv);
+            }
+        }
+        post_pass(rtv, w, h, ms ? AOPS_COMP_MS : AOPS_COMP, dbg == 1 ? AOB_REPLACE : AOB_COMP);
     }
-    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 2, none);
-    if (r->dsv) ID3D11DeviceContext_ClearDepthStencilView(g.ctx, r->dsv, D3D11_CLEAR_STENCIL, 1.0f, 0);   /* marks done with */
-    s_ao_why[3]++;
-    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 2, none);
+    ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 6, none);
+
+    if (bloom_on) {                                /* the picture (with AO and haze) -> bright -> blur -> add */
+        ID3D11ShaderResourceView *cs = post_color_srv(r);
+        UINT qw = (w + 3) / 4, qh = (h + 3) / 4;
+        static int told;
+        if (!told++) fprintf(stderr, "[POST3D] bloom: picture %s (multisampled %d)\n", cs ? "readable" : "NOT readable", ms);
+        if (cs && post_target(&s_bl_a, qw, qh, DXGI_FORMAT_R8G8B8A8_UNORM) && post_target(&s_bl_b, qw, qh, DXGI_FORMAT_R8G8B8A8_UNORM)) {
+            ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &cs);
+            post_pass(s_bl_a.rtv, qw, qh, AOPS_BRIGHT, AOB_REPLACE);
+            ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+            ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &s_bl_a.srv);
+            post_pass(s_bl_b.rtv, qw, qh, AOPS_BLUR_H, AOB_REPLACE);
+            ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+            ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &s_bl_b.srv);
+            post_pass(s_bl_a.rtv, qw, qh, AOPS_BLUR_V, AOB_REPLACE);
+            ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+            ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &s_bl_a.srv);
+            post_pass(rtv, w, h, AOPS_BLOOM, AOB_ADD);
+            ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+            ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, none);
+        }
+    }
+    if (r->dsv) ID3D11DeviceContext_ClearDepthStencilView(g.ctx, r->dsv, D3D11_CLEAR_STENCIL, 1.0f, 0);   /* player marks done with */
     r->dirty = 1;
     bind_invalidate();
     constants_invalidate();
 }
 
-/* Per draw on a full-size target: note 3D, and run the pass at the first 2D draw after it. */
+/* Per draw on a full-size target: note 3D, and run the passes at the first 2D draw after it. */
 static int draw_is_3d(const Nv2aBatch *b, int gpu)
 {
     uint32_t i;
@@ -3920,32 +4046,10 @@ static int draw_is_3d(const Nv2aBatch *b, int gpu)
     return 0;
 }
 
-static unsigned s_ao_stat[6], s_ao_vp, s_ao_ff, s_ao_cpu, s_ao_sten, s_ao_stmask, s_ao_stref;                 /* RECOMP_SSAO_CTL diagnostics: draws seen per kind */
 static void ssao_note_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs, int gpu)
 {
-    if (!s_ssao || s_ao_fail) return;
-    if (s_ao_flip != g.flips) {
-        if (getenv("RECOMP_SSAO_CTL") && (g.flips % 300u) == 0) {
-            volatile const float *m = (volatile const float *)((uintptr_t)xbox_GetMemoryOffset() + 0x00359720u);
-            fprintf(stderr, "[SSAO] runs: nosetup %u nocam %u nosrv %u drawn %u | flip %u: small-rt %u nodepth %u 3d %u 3d-noz %u 2d %u 2d-other-rt %u | m0 %g m5 %g m10 %g m11 %g m14 %g\n",
-                    s_ao_why[0], s_ao_why[1], s_ao_why[2], s_ao_why[3], g.flips, s_ao_stat[0], s_ao_stat[1], s_ao_stat[2], s_ao_stat[3], s_ao_stat[4], s_ao_stat[5],
-                    m[0], m[5], m[10], m[11], m[14]);
-            fprintf(stderr, "[SSAO]   3d kinds: vertex-program %u fixed-function %u cpu %u | stencil draws %u write-mask-or 0x%02X ref-or 0x%02X\n",
-                    s_ao_vp, s_ao_ff, s_ao_cpu, s_ao_sten, s_ao_stmask, s_ao_stref);
-            memset(s_ao_stat, 0, sizeof s_ao_stat);
-            s_ao_vp = s_ao_ff = s_ao_cpu = s_ao_sten = s_ao_stmask = s_ao_stref = 0;
-        }
-        s_ao_flip = g.flips; s_ao_seen = 0; s_ao_done = 0; s_ao_rt = NULL; s_ao_m_ok = 0;
-    }
-    if (r->w < 600) s_ao_stat[0]++;
-    else if (!r->dtex) s_ao_stat[1]++;
-    else if (draw_is_3d(b, gpu)) {
-        s_ao_stat[rs->depth_test_enable ? 2 : 3]++;
-        if (!gpu) s_ao_cpu++;
-        else { const Nv2aBatchExt *xx = nv2a_pbx_current(); if (xx && xx->gpu && !xx->gpu->fixed_function) s_ao_vp++; else s_ao_ff++; }
-    }
-    if (rs->stencil_enable) { s_ao_sten++; s_ao_stmask |= rs->stencil_write_mask & 0xFF; s_ao_stref |= rs->stencil_ref & 0xFF; }
-    else s_ao_stat[s_ao_seen && r == s_ao_rt ? 4 : 5]++;
+    if (!post3d_on() || s_ao_fail) return;
+    if (s_ao_flip != g.flips) { s_ao_flip = g.flips; s_ao_seen = 0; s_ao_done = 0; s_ao_rt = NULL; s_ao_m_ok = 0; }
     if (s_ao_done || r->w < 600 || !r->dtex) return;
     if (draw_is_3d(b, gpu)) {
         if (rs->depth_test_enable) {
@@ -5523,7 +5627,7 @@ static void be_flip(void)
             best = r;
     }
     s_asp_last = NULL;
-    if (s_ssao && s_ao_flip == g.flips && s_ao_seen && !s_ao_done && s_ao_rt) { ssao_run(s_ao_rt); s_ao_done = 1; }
+    if (post3d_on() && s_ao_flip == g.flips && s_ao_seen && !s_ao_done && s_ao_rt) { ssao_run(s_ao_rt); s_ao_done = 1; }
     rt_resolve(best);
     capture_requested_frame(best);
 #ifdef XRDBG
