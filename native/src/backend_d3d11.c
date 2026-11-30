@@ -2088,6 +2088,7 @@ static ID3D11BlendState *get_blend(const Nv2aRenderState *rs, uint32_t color_for
     return o;
 }
 
+static int s_ao_mark;   /* the current draw is a player (vertex-program model): mark its pixels for the AO pass */
 static ID3D11DepthStencilState *get_depth(const Nv2aRenderState *rs, int has_depth)
 {
     uint32_t key[11] = { 0 };
@@ -2104,7 +2105,7 @@ static ID3D11DepthStencilState *get_depth(const Nv2aRenderState *rs, int has_dep
             key[5] = rs->stencil_func; key[6] = rs->stencil_func_mask & 0xFF;
             key[7] = rs->stencil_write_mask & 0xFF; key[8] = rs->stencil_fail;
             key[9] = rs->stencil_zfail; key[10] = rs->stencil_zpass;
-        }
+        } else if (s_ao_mark) key[5] = 0xA0A0u;    /* the title leaves stencil alone: ours to mark */
     }
     o = (ID3D11DepthStencilState *)cache_get(&g.depth, key, sizeof key);
     if (o) return o;
@@ -2128,6 +2129,10 @@ static ID3D11DepthStencilState *get_depth(const Nv2aRenderState *rs, int has_dep
         d.FrontFace.StencilFailOp = d.BackFace.StencilFailOp = D3D11_STENCIL_OP_KEEP;
         d.FrontFace.StencilDepthFailOp = d.BackFace.StencilDepthFailOp = D3D11_STENCIL_OP_KEEP;
         d.FrontFace.StencilPassOp = d.BackFace.StencilPassOp = D3D11_STENCIL_OP_KEEP;
+        if (key[5] == 0xA0A0u) {                   /* AO player mark: bit 0x80 where it passes depth */
+            d.StencilEnable = TRUE; d.StencilReadMask = 0xFF; d.StencilWriteMask = 0x80;
+            d.FrontFace.StencilPassOp = d.BackFace.StencilPassOp = D3D11_STENCIL_OP_REPLACE;
+        }
     }
     if (FAILED(ID3D11Device_CreateDepthStencilState(g.dev, &d, &o))) { logf_("CreateDepthStencilState failed\n"); return NULL; }
     cache_put(&g.depth, key, sizeof key, o);
@@ -3659,6 +3664,9 @@ static const char k_hlsl_ao[] =
 "float4 ps_ao_ms(float4 sp : SV_Position) : SV_Target { if (dbg.x > 1.5) return dbgv(sp, true); float a = ao(sp, true); return float4(a, a, a, 1); }\n"
 "float4 ps_ao(float4 sp : SV_Position) : SV_Target { if (dbg.x > 1.5) return dbgv(sp, false); float a = ao(sp, false); return float4(a, a, a, 1); }\n"
 "Texture2D<float> at : register(t2);\n"
+"Texture2DMS<uint2> sm : register(t3);\n"
+"Texture2D<uint2> ss : register(t4);\n"
+"bool player(int2 p, bool ms) { uint st = ms ? sm.Load(p, 0).g : ss.Load(int3(p, 0)).g; return (st & 0x80u) != 0u; }\n"
 "float blur(float4 sp, bool ms) {\n"
 "  int2 c = int2(sp.xy), b = c & ~3; float zc = lin(D(c, ms)), s = 0.0, w = 0.0;\n"
 "  [unroll] for (int y = -1; y < 3; y++) [unroll] for (int x = -1; x < 3; x++) {\n"
@@ -3666,8 +3674,8 @@ static const char k_hlsl_ao[] =
 "    float k = saturate(1.0 - abs(z - zc) / (0.03 * zc));\n"
 "    s += at.Load(int3(clamp(p, int2(0, 0), int2(scl.zw) - 1), 0)) * k; w += k; }\n"
 "  return w > 0.0 ? s / w : 1.0; }\n"
-"float4 ps_blur_ms(float4 sp : SV_Position) : SV_Target { float a = blur(sp, true); return float4(a, a, a, 1); }\n"
-"float4 ps_blur(float4 sp : SV_Position) : SV_Target { float a = blur(sp, false); return float4(a, a, a, 1); }\n";
+"float4 ps_blur_ms(float4 sp : SV_Position) : SV_Target { float a = blur(sp, true); if (player(int2(sp.xy), true)) a = lerp(1.0, a, dbg.z); return float4(a, a, a, 1); }\n"
+"float4 ps_blur(float4 sp : SV_Position) : SV_Target { float a = blur(sp, false); if (player(int2(sp.xy), false)) a = lerp(1.0, a, dbg.z); return float4(a, a, a, 1); }\n";
 
 static ID3D11VertexShader *s_ao_vs;
 static ID3D11PixelShader *s_ao_ps[2];          /* [multisampled depth] */
@@ -3681,11 +3689,11 @@ static ID3D11BlendState *s_ao_blend[2];        /* multiply, replace (RECOMP_SSAO
 static ID3D11DepthStencilState *s_ao_ds;
 static ID3D11RasterizerState *s_ao_rs;
 static int s_ao_fail;
-static struct { ID3D11Texture2D *dtex; ID3D11ShaderResourceView *srv; } s_ao_srv[4];
+static struct { ID3D11Texture2D *dtex; ID3D11ShaderResourceView *srv, *ssrv; } s_ao_srv[4];
 static uint32_t s_ao_flip = 0xFFFFFFFFu;
 static int s_ao_seen, s_ao_done;
 static RenderTarget *s_ao_rt;
-static float s_ao_tune[2] = { -1, -1 };
+static float s_ao_tune[3] = { -1, -1, -1 };
 unsigned s_ao_why[6];
 /* the projection as it was while the 3D was drawn: the game rewrites its copy for later passes */
 static float s_ao_m[16];
@@ -3696,8 +3704,9 @@ static void ssao_reset(void)
     int i;
     for (i = 0; i < 4; i++) {
         if (s_ao_srv[i].srv) ID3D11ShaderResourceView_Release(s_ao_srv[i].srv);
+        if (s_ao_srv[i].ssrv) ID3D11ShaderResourceView_Release(s_ao_srv[i].ssrv);
         if (s_ao_srv[i].dtex) ID3D11Texture2D_Release(s_ao_srv[i].dtex);
-        s_ao_srv[i].srv = NULL; s_ao_srv[i].dtex = NULL;
+        s_ao_srv[i].srv = NULL; s_ao_srv[i].ssrv = NULL; s_ao_srv[i].dtex = NULL;
     }
     s_ao_rt = NULL; s_ao_seen = 0;
     if (s_ao_tsrv) ID3D11ShaderResourceView_Release(s_ao_tsrv);
@@ -3706,17 +3715,18 @@ static void ssao_reset(void)
     s_ao_tsrv = NULL; s_ao_rtv = NULL; s_ao_tex = NULL; s_ao_tw = s_ao_th = 0;
 }
 
-static ID3D11ShaderResourceView *ssao_depth_srv(RenderTarget *r)
+static ID3D11ShaderResourceView *ssao_depth_srv(RenderTarget *r, ID3D11ShaderResourceView **stencil)
 {
     int i, k = -1;
     D3D11_SHADER_RESOURCE_VIEW_DESC sd;
-    for (i = 0; i < 4; i++) if (s_ao_srv[i].dtex == r->dtex) return s_ao_srv[i].srv;
+    for (i = 0; i < 4; i++) if (s_ao_srv[i].dtex == r->dtex) { *stencil = s_ao_srv[i].ssrv; return s_ao_srv[i].srv; }
     for (i = 0; i < 4; i++) if (!s_ao_srv[i].dtex) { k = i; break; }
     if (k < 0) {                                   /* full: the oldest goes */
         if (s_ao_srv[0].srv) ID3D11ShaderResourceView_Release(s_ao_srv[0].srv);
+        if (s_ao_srv[0].ssrv) ID3D11ShaderResourceView_Release(s_ao_srv[0].ssrv);
         if (s_ao_srv[0].dtex) ID3D11Texture2D_Release(s_ao_srv[0].dtex);
         memmove(&s_ao_srv[0], &s_ao_srv[1], sizeof s_ao_srv[0] * 3);
-        k = 3; s_ao_srv[3].srv = NULL; s_ao_srv[3].dtex = NULL;
+        k = 3; s_ao_srv[3].srv = NULL; s_ao_srv[3].ssrv = NULL; s_ao_srv[3].dtex = NULL;
     }
     memset(&sd, 0, sizeof sd);
     sd.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
@@ -3726,8 +3736,12 @@ static ID3D11ShaderResourceView *ssao_depth_srv(RenderTarget *r)
         s_ao_srv[k].srv = NULL;
         return NULL;
     }
+    sd.Format = DXGI_FORMAT_X24_TYPELESS_G8_UINT;
+    if (FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)r->dtex, &sd, &s_ao_srv[k].ssrv)))
+        s_ao_srv[k].ssrv = NULL;                   /* without it, players get AO like the rest */
     s_ao_srv[k].dtex = r->dtex;
     ID3D11Texture2D_AddRef(r->dtex);
+    *stencil = s_ao_srv[k].ssrv;
     return s_ao_srv[k].srv;
 }
 
@@ -3807,7 +3821,7 @@ static void ssao_run(RenderTarget *r)
     const float *m = s_ao_m;
     D3D11_MAPPED_SUBRESOURCE mp;
     D3D11_VIEWPORT vp;
-    ID3D11ShaderResourceView *srv, *none[2] = { NULL, NULL };
+    ID3D11ShaderResourceView *srv, *ssrv = NULL, *none[2] = { NULL, NULL };
     ID3D11RenderTargetView *rtv = r->ms ? r->mrtv : r->rtv;
     UINT w = rt_phys_w(r->w, r->h), h = rt_phys_h(r->h);
     float k[16];
@@ -3819,7 +3833,7 @@ static void ssao_run(RenderTarget *r)
     if (dbg < 0) {
         const char *e = getenv("RECOMP_SSAO_RADIUS");
         dbg = getenv("RECOMP_SSAO_DEBUG") ? atoi(getenv("RECOMP_SSAO_DEBUG")) : 0;
-        radius = e ? (float)atof(e) : 0.16f;         /* in the units of the projection copy (calibrated in matches) */
+        radius = e ? (float)atof(e) : 0.09f;         /* in the units of the projection copy (calibrated in matches) */
         maxpx = 0;
     }
     {   /* RECOMP_SSAO_CTL=<file>: "<debug view> <radius> <strength> <fade distance>", re-read every second */
@@ -3828,9 +3842,9 @@ static void ssao_run(RenderTarget *r)
         if (ctl && (g.flips % 60u) == 0) {
             FILE *f = fopen(ctl, "r");
             if (f) {
-                int d; float rr, st, fd;
-                if (fscanf(f, "%d %f %f %f", &d, &rr, &st, &fd) == 4) {
-                    dbg = d; radius = rr; s_ao_tune[0] = st; s_ao_tune[1] = fd;
+                int d; float rr, st, fd, pl = -1;
+                if (fscanf(f, "%d %f %f %f %f", &d, &rr, &st, &fd, &pl) >= 4) {
+                    dbg = d; radius = rr; s_ao_tune[0] = st; s_ao_tune[1] = fd; s_ao_tune[2] = pl;
                 }
                 fclose(f);
             }
@@ -3838,13 +3852,15 @@ static void ssao_run(RenderTarget *r)
     }
     if (!logged++) fprintf(stderr, "[SSAO] projection m0 %g m5 %g m10 %g m11 %g m14 %g m15 %g\n",
                            m[0], m[5], m[10], m[11], m[14], m[15]);
-    srv = ssao_depth_srv(r);
+    srv = ssao_depth_srv(r, &ssrv);
     if (!srv) { s_ao_why[2]++; return; }
     maxpx = (float)h * 0.06f;
     k[0] = m[10]; k[1] = m[11]; k[2] = m[14]; k[3] = 0;
     k[4] = 1.0f / m[0]; k[5] = 1.0f / fabsf(m[5]); k[6] = (float)w; k[7] = (float)h;
-    k[8] = radius; k[9] = s_ao_tune[0] > 0 ? s_ao_tune[0] : s_ssao == 2 ? 1.8f : 1.2f; k[10] = 0.002f; k[11] = maxpx;
-    k[12] = (float)dbg; k[13] = s_ao_tune[1] > 0 ? s_ao_tune[1] : 30.0f; k[14] = 0; k[15] = 0;
+    k[8] = radius; k[9] = s_ao_tune[0] > 0 ? s_ao_tune[0] : s_ssao == 2 ? 1.6f : 1.1f; k[10] = 0.002f; k[11] = maxpx;
+    k[12] = (float)dbg; k[13] = s_ao_tune[1] > 0 ? s_ao_tune[1] : 30.0f;
+    k[14] = s_ao_tune[2] >= 0 ? s_ao_tune[2] : 0.25f;   /* how much of it the players keep */
+    k[15] = 0;
     batch_flush();
     if (FAILED(ID3D11DeviceContext_Map(g.ctx, (ID3D11Resource *)s_ao_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return;
     memcpy(mp.pData, k, sizeof k);
@@ -3871,9 +3887,14 @@ static void ssao_run(RenderTarget *r)
         ID3D11DeviceContext_OMSetBlendState(g.ctx, s_ao_blend[dbg ? 1 : 0], NULL, 0xFFFFFFFFu);
         ID3D11DeviceContext_PSSetShader(g.ctx, s_ao_blur[r->ms ? 1 : 0], NULL, 0);
         ID3D11DeviceContext_PSSetShaderResources(g.ctx, 2, 1, &s_ao_tsrv);
+        if (ssrv) ID3D11DeviceContext_PSSetShaderResources(g.ctx, r->ms ? 3 : 4, 1, &ssrv);
         ID3D11DeviceContext_Draw(g.ctx, 3, 0);
         ID3D11DeviceContext_PSSetShaderResources(g.ctx, 2, 1, &none1);
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 3, 1, &none1);
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 4, 1, &none1);
     }
+    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 2, none);
+    if (r->dsv) ID3D11DeviceContext_ClearDepthStencilView(g.ctx, r->dsv, D3D11_CLEAR_STENCIL, 1.0f, 0);   /* marks done with */
     s_ao_why[3]++;
     ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 2, none);
     r->dirty = 1;
@@ -3899,7 +3920,7 @@ static int draw_is_3d(const Nv2aBatch *b, int gpu)
     return 0;
 }
 
-static unsigned s_ao_stat[6];                 /* RECOMP_SSAO_CTL diagnostics: draws seen per kind */
+static unsigned s_ao_stat[6], s_ao_vp, s_ao_ff, s_ao_cpu, s_ao_sten, s_ao_stmask, s_ao_stref;                 /* RECOMP_SSAO_CTL diagnostics: draws seen per kind */
 static void ssao_note_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs, int gpu)
 {
     if (!s_ssao || s_ao_fail) return;
@@ -3909,13 +3930,21 @@ static void ssao_note_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRender
             fprintf(stderr, "[SSAO] runs: nosetup %u nocam %u nosrv %u drawn %u | flip %u: small-rt %u nodepth %u 3d %u 3d-noz %u 2d %u 2d-other-rt %u | m0 %g m5 %g m10 %g m11 %g m14 %g\n",
                     s_ao_why[0], s_ao_why[1], s_ao_why[2], s_ao_why[3], g.flips, s_ao_stat[0], s_ao_stat[1], s_ao_stat[2], s_ao_stat[3], s_ao_stat[4], s_ao_stat[5],
                     m[0], m[5], m[10], m[11], m[14]);
+            fprintf(stderr, "[SSAO]   3d kinds: vertex-program %u fixed-function %u cpu %u | stencil draws %u write-mask-or 0x%02X ref-or 0x%02X\n",
+                    s_ao_vp, s_ao_ff, s_ao_cpu, s_ao_sten, s_ao_stmask, s_ao_stref);
             memset(s_ao_stat, 0, sizeof s_ao_stat);
+            s_ao_vp = s_ao_ff = s_ao_cpu = s_ao_sten = s_ao_stmask = s_ao_stref = 0;
         }
         s_ao_flip = g.flips; s_ao_seen = 0; s_ao_done = 0; s_ao_rt = NULL; s_ao_m_ok = 0;
     }
     if (r->w < 600) s_ao_stat[0]++;
     else if (!r->dtex) s_ao_stat[1]++;
-    else if (draw_is_3d(b, gpu)) s_ao_stat[rs->depth_test_enable ? 2 : 3]++;
+    else if (draw_is_3d(b, gpu)) {
+        s_ao_stat[rs->depth_test_enable ? 2 : 3]++;
+        if (!gpu) s_ao_cpu++;
+        else { const Nv2aBatchExt *xx = nv2a_pbx_current(); if (xx && xx->gpu && !xx->gpu->fixed_function) s_ao_vp++; else s_ao_ff++; }
+    }
+    if (rs->stencil_enable) { s_ao_sten++; s_ao_stmask |= rs->stencil_write_mask & 0xFF; s_ao_stref |= rs->stencil_ref & 0xFF; }
     else s_ao_stat[s_ao_seen && r == s_ao_rt ? 4 : 5]++;
     if (s_ao_done || r->w < 600 || !r->dtex) return;
     if (draw_is_3d(b, gpu)) {
@@ -4137,6 +4166,11 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     r->uses++;
     ensure_depth(r, rs);
     ssao_note_draw(r, b, rs, gpu);       /* ambient occlusion before the first 2D draw */
+    {
+        const Nv2aBatchExt *xm = gpu ? nv2a_pbx_current() : NULL;
+        s_ao_mark = s_ssao && !s_ao_done && xm && xm->gpu && !xm->gpu->fixed_function && rs->depth_write
+                    && rs->depth_test_enable && !rs->stencil_enable && r->w >= 600;
+    }
 
     count = b->count - b->count % 3;
     if (count > (VB_BYTES / stride) / 3 * 3) count = (VB_BYTES / stride) / 3 * 3;
@@ -4384,7 +4418,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
         }
         bind_targets(g.ctx, 1, &rtv, usez ? r->dsv : NULL);
         bind_blend(g.ctx, get_blend(rs, r->color_format), bf, 0xFFFFFFFFu);
-        bind_depth(g.ctx, get_depth(rs, usez), rs->stencil_ref & 0xFF);
+        bind_depth(g.ctx, get_depth(rs, usez), s_ao_mark && !rs->stencil_enable ? 0x80u : rs->stencil_ref & 0xFF);
     }
     bind_raster(g.ctx, get_raster(rs, gpu));
     vp.TopLeftX = vp.TopLeftY = 0.0f;
