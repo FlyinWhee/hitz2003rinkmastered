@@ -74,7 +74,7 @@ void xbox_host_pause_end(void)
  * (kernel_file.c), or after 20 s of real time, and the time it gained stays added, so clocks
  * remain monotonic. Returned in QPC counts to ADD to a reading taken at `now`; the pause
  * offsets here and in kernel_hal.c subtract it. */
-static volatile LONG s_ff_state;            /* 0 never, 1 running, 2 ended */
+static volatile LONG s_ff_state;            /* 0 never, 1 running, 2 ended, 3 paused (USB bring-up) */
 static LONGLONG s_ff_start, s_ff_gained;
 static LONGLONG s_ff_k = 1, s_ff_limit;
 void xbox_time_ff_end(void);
@@ -86,20 +86,43 @@ void xbox_time_ff_begin(int k)
     s_ff_start = n.QuadPart; s_ff_k = k; s_ff_limit = f.QuadPart * 20;
     InterlockedExchange(&s_ff_state, 1);
 }
+/* s_ff_gained holds what earlier running stretches gained; a running stretch adds its own */
 LONGLONG xbox_time_ff_counts(LONGLONG now)
 {
     LONG st = s_ff_state;
-    if (st == 2) return s_ff_gained;
+    if (st == 2 || st == 3) return s_ff_gained;
     if (st != 1) return 0;
     if (now - s_ff_start > s_ff_limit) { xbox_time_ff_end(); return s_ff_gained; }
-    return (now - s_ff_start) * (s_ff_k - 1);
+    return s_ff_gained + (now - s_ff_start) * (s_ff_k - 1);
 }
-void xbox_time_ff_end(void)
+/* Paused while the title's USB driver brings the controller up (ohci.c): its resets, settle
+ * delays and enumeration timeouts must run in real time, or it never takes the pad. */
+void xbox_time_ff_pause(void)
 {
     LARGE_INTEGER n;
     if (s_ff_state != 1) return;
     QueryPerformanceCounter(&n);
-    s_ff_gained = (n.QuadPart - s_ff_start) * (s_ff_k - 1);
+    s_ff_gained += (n.QuadPart - s_ff_start) * (s_ff_k - 1);
+    InterlockedExchange(&s_ff_state, 3);
+    fprintf(stderr, "[TIME] start-up fast-forward paused: the USB driver is starting\n");
+}
+void xbox_time_ff_resume(void)
+{
+    LARGE_INTEGER n;
+    if (s_ff_state != 3) return;
+    QueryPerformanceCounter(&n);
+    s_ff_start = n.QuadPart;
+    InterlockedExchange(&s_ff_state, 1);
+    fprintf(stderr, "[TIME] start-up fast-forward resumed\n");
+}
+int xbox_time_ff_paused(void) { return s_ff_state == 3; }
+void xbox_time_ff_end(void)
+{
+    LARGE_INTEGER n;
+    if (s_ff_state == 3) { InterlockedExchange(&s_ff_state, 2); fprintf(stderr, "[TIME] start-up fast-forward ended (while paused)\n"); return; }
+    if (s_ff_state != 1) return;
+    QueryPerformanceCounter(&n);
+    s_ff_gained += (n.QuadPart - s_ff_start) * (s_ff_k - 1);
     if (InterlockedCompareExchange(&s_ff_state, 2, 1) == 1)
         fprintf(stderr, "[TIME] start-up fast-forward ended after %.2f s (x%lld)\n",
                 (double)(n.QuadPart - s_ff_start) / (double)(s_ff_limit / 20), (long long)s_ff_k);

@@ -4300,7 +4300,8 @@ static NTSTATUS bridge_create_file_impl(
             for (k = 0; gpath[k] && k < sizeof low - 1; k++)
                 low[k] = (char)((gpath[k] >= 'A' && gpath[k] <= 'Z') ? gpath[k] + 32 : gpath[k]);
             low[k] = 0;
-            if (xbox_time_ff_active() && (strstr(low, "movies\\") || strstr(low, "movies/")))
+            extern int xbox_time_ff_paused(void);
+            if ((xbox_time_ff_active() || xbox_time_ff_paused()) && (strstr(low, "movies\\") || strstr(low, "movies/")))
                 xbox_time_ff_end();
             /* Widescreen match session: the arena loads Stadium\Global.sfx; the front end
              * coming back reloads its menu background movie and animations. */

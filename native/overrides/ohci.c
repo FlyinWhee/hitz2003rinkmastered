@@ -231,12 +231,29 @@ static uint64_t ohci_read(void *dev, uint32_t off, int size)
     return v;
 }
 
+static DWORD s_ff_paused_at;   /* when the USB bring-up paused the start-up fast-forward */
+static void ohci_ff_resume(void)
+{
+    extern void xbox_time_ff_resume(void);
+    if (s_ff_paused_at) { s_ff_paused_at = 0; xbox_time_ff_resume(); }
+}
+
 static void ohci_write(void *dev, uint32_t off, uint64_t val, int size)
 {
     OhciController *hc = (OhciController *)dev;
     uint32_t aligned = off & ~3u;
     uint32_t *r = reg_of(hc, aligned);
     uint32_t v = (uint32_t)val;
+    {   /* The start-up fast-forward (host_time.c: boot screens at x6) pauses when the title's USB
+         * driver first touches the controller, and resumes once the pad is taken (its interrupt
+         * endpoint is scheduled, below) or after 6 s. The bring-up (resets, settle delays,
+         * enumeration timeouts) run at x6 left the driver never taking the pad: warm starts reach
+         * USB set-up inside the fast-forward, and their controller was dead for the session. */
+        extern int xbox_time_ff_active(void);
+        extern void xbox_time_ff_pause(void);
+        static int once;
+        if (!once && xbox_time_ff_active()) { once = 1; xbox_time_ff_pause(); s_ff_paused_at = GetTickCount() | 1u; }
+    }
 
     hc->writes++;
     if (!r)
@@ -932,6 +949,7 @@ static int ohci_run_periodic_list(OhciController *hc, uint32_t *done_head)
          * problem from a pad nobody serviced. */
         if (!hc->periodic_seen) {
             hc->periodic_seen = 1;
+            ohci_ff_resume();                         /* the pad is taken: fast-forward on */
             fprintf(stderr, "  [OHCI%d] periodic slot %u -> ED %08X "
                     "info=%08X\n", hc->index, slot, ed, rd32(ed));
             fflush(stderr);
@@ -1226,7 +1244,15 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
          * change during its own bring-up scan, and a reset clears interrupt
          * status, so a device that was always there is one that never
          * arrives. */
-        if (!plugged && (enable & INTR_RHSC)) {
+        /* ...and not while the start-up fast-forward runs (host_time.c: the boot screens with
+         * every guest clock at x6): the driver's enumeration timeouts then expire six times too
+         * soon, it gives up on the device and the pad stays dead for the session. A warm start
+         * reached this point inside the fast-forward (play.bat runs, mostly); a slower one did
+         * not, which is why it looked like a launch-method problem. The pad arrives as soon as
+         * the fast-forward ends (the first movie opens), like a hot-plug. */
+        extern int xbox_time_ff_active(void);
+        if (s_ff_paused_at && GetTickCount() - s_ff_paused_at > 6000u) ohci_ff_resume();   /* no pad taken */
+        if (!plugged && (enable & INTR_RHSC) && !xbox_time_ff_active()) {
             /* Which port the device appears on decides which controller slot
              * XAPI assigns it, and a title that reads "player 1" without
              * asking which port pressed Start looks at slot 0. The default is
