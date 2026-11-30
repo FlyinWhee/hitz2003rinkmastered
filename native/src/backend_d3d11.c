@@ -271,8 +271,8 @@ static int msaa_effective(void)
     return cache[want];
 }
 
-#define SET_ITEMS 19
-enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_HIRES, IT_INTRO, IT_CLOSE, IT_QUIT };
+#define SET_ITEMS 20
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_HIRES, IT_INTRO, IT_CLOSE, IT_QUIT };
 
 static int cfg_path(char *out, size_t n)
 {
@@ -328,7 +328,7 @@ static int s_wide = 1;
  * (sharpen 0 off, 1 low, 2 medium, 3 high) and a subtle grade (color 0 original, 1 vivid). */
 static int s_pp_fxaa = 1, s_pp_sharp = 0, s_pp_color = 0;
 static int s_ssao = 1;   /* ambient occlusion: 0 off, 1 low, 2 high */
-static int s_bloom = 1, s_haze = 1;   /* bloom: 0 off, 1 low; arena haze: 0 off, 1 on */
+static int s_bloom = 1, s_haze = 1, s_sheen = 1;   /* bloom: 0 off, 1 low; arena haze: 0 off, 1 on */
 static int post_any(void) { return s_pp_fxaa || s_pp_sharp || s_pp_color; }
 /* Enhanced ice, settings.ini [ice] mode (0 original, 1 enhanced). Strength and scale are tuning
  * values (RECOMP_ICE_STRENGTH, RECOMP_ICE_SCALE). */
@@ -456,6 +456,7 @@ static void settings_load(void)
     s_ssao = clampi(cfg_get_s("post", "ssao", 1), 0, 2);
     s_bloom = clampi(cfg_get_s("post", "bloom", 1), 0, 1);
     s_haze = clampi(cfg_get_s("post", "haze", 1), 0, 1);
+    s_sheen = clampi(cfg_get_s("post", "sheen", 1), 0, 1);
     s_ice_mode = cfg_get_s("ice", "mode", 0) != 0;
     if (getenv("RECOMP_ICE_STRENGTH")) s_ice_strength = (float)atof(getenv("RECOMP_ICE_STRENGTH"));
     if (getenv("RECOMP_ICE_SCALE")) s_ice_scale = (float)atof(getenv("RECOMP_ICE_SCALE"));
@@ -485,7 +486,7 @@ static void settings_load(void)
 }
 
 static const char *const SET_LABEL[SET_ITEMS] = {
-    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Ambient occlusion", "Bloom", "Arena haze", "Hi-res textures", "Fast boot screens", "Close menu", "Quit game" };
+    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Ambient occlusion", "Bloom", "Arena haze", "Ice sheen", "Hi-res textures", "Fast boot screens", "Close menu", "Quit game" };
 static const char *const SET_RES[6] = {
     "Match display", "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440",
     "4x  2560x1920", "5x  3200x2400" };
@@ -515,7 +516,7 @@ static int set_count(int i)
     case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_INTRO: case IT_PAA: case IT_COLOR: case IT_ICE: return 2;
     case IT_SHARP: return 4;
     case IT_SSAO: return 3;
-    case IT_BLOOM: case IT_HAZE: return 2;
+    case IT_BLOOM: case IT_HAZE: case IT_SHEEN: return 2;
     case IT_HIRES: return set_disabled(IT_HIRES) ? 0 : 2;
     }
     return 0;
@@ -534,6 +535,7 @@ static int set_get(int i)
     case IT_SSAO: return s_ssao;
     case IT_BLOOM: return s_bloom;
     case IT_HAZE: return s_haze;
+    case IT_SHEEN: return s_sheen;
     case IT_INTRO: return cfg_get_s("startup", "fast_intro", 1) != 0;
     case IT_STRETCH: return s_stretch ? 1 : 0;
     case IT_VSYNC: return g.vsync ? 1 : 0;
@@ -559,6 +561,7 @@ static const char *set_text(int i)
     case IT_SSAO: return v == 2 ? "High" : v ? "Low" : "Off";
     case IT_BLOOM: return v ? "Low" : "Off";
     case IT_HAZE: return v ? "On" : "Off";
+    case IT_SHEEN: return v ? "On" : "Off";
     case IT_ICE: return SET_ICE[v];
     case IT_STRETCH: return SET_STRETCH[v];
     case IT_FPS: return SET_FPS[v];
@@ -616,6 +619,7 @@ static void set_put(int i, int v)
     case IT_SSAO: s_ssao = v; cfg_put_s("post", "ssao", v); break;
     case IT_BLOOM: s_bloom = v; cfg_put_s("post", "bloom", v); break;
     case IT_HAZE: s_haze = v; cfg_put_s("post", "haze", v); break;
+    case IT_SHEEN: s_sheen = v; cfg_put_s("post", "sheen", v); break;
     case IT_FPS: s_fpsi = v; s_present_override = -1; cfg_put("frame_rate", (int)SET_FPS_HZ[v]); xbox_set_vblank_hz(SET_FPS_HZ[v] ? SET_FPS_HZ[v] : 60); break;
     case IT_AA: s_msaa = v ? 1 << v : 1; cfg_put("msaa", s_msaa); break;       /* applied by the next draw */
     case IT_ANISO: s_aniso = v ? 1 << v : 1; cfg_put("anisotropy", s_aniso); break;
@@ -632,7 +636,7 @@ static void quit_draw(void);
  * Opened from Pause > Options > RECOMP SETTINGS (FE package patch + pause hook); F1 stays as it was. */
 #define IT_CLEAR 100                         /* the in-game screen only: delete the saves */
 static const int GM_ITEMS[] = { IT_RES, IT_WIDE, IT_FS, IT_STRETCH, IT_FPS, IT_VSYNC, IT_AA, IT_ANISO, IT_PAA,
-                                IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_INTRO, IT_CLEAR, IT_QUIT };
+                                IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_INTRO, IT_CLEAR, IT_QUIT };
 static int s_q_mode;                         /* the confirm prompt: 0 exit game, 1 clear progress */
 #define GM_COUNT ((int)(sizeof GM_ITEMS / sizeof GM_ITEMS[0]))
 
@@ -648,6 +652,7 @@ static const char *gm_label(int it)
     case IT_SSAO: return "AMBIENT OCCLUSION:";
     case IT_BLOOM: return "BLOOM:";
     case IT_HAZE: return "ARENA HAZE:";
+    case IT_SHEEN: return "ICE SHEEN:";
     case IT_QUIT: return "EXIT GAME";
     case IT_CLEAR: return "CLEAR PROGRESS";
     }
@@ -672,6 +677,7 @@ static const char *gm_help(int it)
     case IT_SSAO: return "SOFT CONTACT SHADING ON THE ICE, BOARDS AND CROWD";
     case IT_BLOOM: return "A SOFT GLOW ON THE GOAL LIGHT AND ARENA LIGHTS";
     case IT_HAZE: return "A FAINT HAZE OVER THE FAR STANDS AND RAFTERS";
+    case IT_SHEEN: return "THE ARENA LIGHTS GLINT ON FRESH ICE";
     case IT_QUIT: return "CLOSE NHL HITZ 2003";
     case IT_CLEAR: return "DELETE SAVED SETTINGS, RECORDS AND SEASONS";
     }
@@ -2103,7 +2109,7 @@ static ID3D11BlendState *get_blend(const Nv2aRenderState *rs, uint32_t color_for
     return o;
 }
 
-static int s_ao_mark;   /* the current draw is a player (vertex-program model): mark its pixels for the AO pass */
+static int s_ao_mark;   /* stencil bit the current draw marks for the 3D post passes: 0x80 player, 0x40 ice */
 static ID3D11DepthStencilState *get_depth(const Nv2aRenderState *rs, int has_depth)
 {
     uint32_t key[11] = { 0 };
@@ -2120,7 +2126,7 @@ static ID3D11DepthStencilState *get_depth(const Nv2aRenderState *rs, int has_dep
             key[5] = rs->stencil_func; key[6] = rs->stencil_func_mask & 0xFF;
             key[7] = rs->stencil_write_mask & 0xFF; key[8] = rs->stencil_fail;
             key[9] = rs->stencil_zfail; key[10] = rs->stencil_zpass;
-        } else if (s_ao_mark) key[5] = 0xA0A0u;    /* the title leaves stencil alone: ours to mark */
+        } else if (s_ao_mark) key[5] = 0xA000u | (uint32_t)s_ao_mark;   /* the title leaves stencil alone: ours */
     }
     o = (ID3D11DepthStencilState *)cache_get(&g.depth, key, sizeof key);
     if (o) return o;
@@ -2144,8 +2150,8 @@ static ID3D11DepthStencilState *get_depth(const Nv2aRenderState *rs, int has_dep
         d.FrontFace.StencilFailOp = d.BackFace.StencilFailOp = D3D11_STENCIL_OP_KEEP;
         d.FrontFace.StencilDepthFailOp = d.BackFace.StencilDepthFailOp = D3D11_STENCIL_OP_KEEP;
         d.FrontFace.StencilPassOp = d.BackFace.StencilPassOp = D3D11_STENCIL_OP_KEEP;
-        if (key[5] == 0xA0A0u) {                   /* AO player mark: bit 0x80 where it passes depth */
-            d.StencilEnable = TRUE; d.StencilReadMask = 0xFF; d.StencilWriteMask = 0x80;
+        if ((key[5] & 0xFF00u) == 0xA000u) {       /* post mark: its bit where the draw passes depth */
+            d.StencilEnable = TRUE; d.StencilReadMask = 0xFF; d.StencilWriteMask = (UINT8)(key[5] & 0xFFu);
             d.FrontFace.StencilPassOp = d.BackFace.StencilPassOp = D3D11_STENCIL_OP_REPLACE;
         }
     }
@@ -3649,7 +3655,7 @@ static const char k_hlsl_ao[] =
 "Texture2D<uint2> ss : register(t4);\n"
 "Texture2D<float4> ct : register(t5);\n"
 "SamplerState lin_s : register(s0);\n"
-"cbuffer A : register(b0) { float4 proj; float4 scl; float4 prm; float4 dbg; float4 hz; float4 hc; };\n"
+"cbuffer A : register(b0) { float4 proj; float4 scl; float4 prm; float4 dbg; float4 hz; float4 hc; float4 vr0; float4 vr1; float4 vr2; float4 vt; float4 sh; float4 sh2; };\n"
 "float4 vs_ao(uint id : SV_VertexID) : SV_Position {\n"
 "  float2 p = float2((id << 1) & 2, id & 2);\n"
 "  return float4(p * float2(2, -2) + float2(-1, 1), 0, 1); }\n"
@@ -3692,7 +3698,24 @@ static const char k_hlsl_ao[] =
 "float4 ps_ao(float4 sp : SV_Position) : SV_Target { float a = ao(sp, false); return float4(a, a, a, 1); }\n"
 "float4 ps_dbg_ms(float4 sp : SV_Position) : SV_Target { return dbgv(sp, true); }\n"
 "float4 ps_dbg(float4 sp : SV_Position) : SV_Target { return dbgv(sp, false); }\n"
-"bool player(int2 p, bool ms) { uint st = ms ? sm.Load(p, 0).g : ss.Load(int3(p, 0)).g; return (st & 0x80u) != 0u; }\n"
+"uint stn(int2 p, bool ms) { return ms ? sm.Load(p, 0).g : ss.Load(int3(p, 0)).g; }\n"
+"bool player(int2 p, bool ms) { return (stn(p, ms) & 0x80u) != 0u; }\n"
+"float3 iceworld(int2 c, out float3 V) {\n"
+"  float2 ndc = ((float2(c) + 0.5) / scl.zw) * float2(2, -2) + float2(-1, 1);\n"
+"  float3 dv = normalize(float3(ndc.x * scl.x, -ndc.y * scl.y, 1.0));   // the projection flips y (m5 < 0)\n"
+"  float3 dw = float3(dot(dv, vr0.xyz), dot(dv, vr1.xyz), dot(dv, vr2.xyz));\n"
+"  float3 C = -float3(dot(vt.xyz, vr0.xyz), dot(vt.xyz, vr1.xyz), dot(vt.xyz, vr2.xyz));\n"
+"  float t = dw.z < -1e-4 ? -C.z / dw.z : 0.0;\n"
+"  V = -dw; return C + dw * t; }\n"
+"float3 sheen(int2 c) {\n"
+"  float3 V; float3 W = iceworld(c, V);\n"
+"  float s = 0.0;\n"
+"  [unroll] for (int i = -1; i <= 1; i++) [unroll] for (int j = -2; j <= 2; j++) {\n"
+"    float3 L = normalize(float3(i * sh.z, j * sh.w, sh.y) - W);\n"
+"    float3 H = normalize(L + V);\n"
+"    s += pow(saturate(H.z), sh2.x); }\n"
+"  float F = sh2.y + (1.0 - sh2.y) * pow(1.0 - saturate(V.z), 5.0);\n"
+"  return float3(1.0, 1.0, 1.02) * (s * sh.x + F * sh2.z); }\n"
 "float upblur(int2 c, float zc, bool ms) {\n"                  /* depth-aware 4x4 over the half-size AO */
 "  int2 h = c >> 1, hs = int2(scl.zw) / 2 - 1; float s = 0.0, w = 0.0;\n"
 "  [unroll] for (int y = -1; y < 3; y++) [unroll] for (int x = -1; x < 3; x++) {\n"
@@ -3706,8 +3729,12 @@ static const char k_hlsl_ao[] =
 "  float a = dbg.w > 0.5 ? upblur(c, zc, ms) : 1.0;\n"
 "  if (dbg.w > 0.5 && player(c, ms)) a = lerp(1.0, a, dbg.z);\n"
 "  float f = (hz.z > 0.0 && d < 1.0) ? hz.z * smoothstep(hz.x, hz.y, zc) : 0.0;\n"
-"  if (dbg.x > 0.5) return float4(a, a, a, 0.0);\n"            /* debug 1: the AO alone (replace) */
-"  return float4(hc.rgb * f, a * (1.0 - f)); }\n"
+"  uint st = (sh.x > 0.0 || dbg.x > 3.5) ? stn(c, ms) : 0u;\n"
+"  bool ice = (st & 0x40u) != 0u && (st & 0x80u) == 0u;\n"
+"  if (dbg.x > 3.5) { float3 V; float3 W = iceworld(c, V); return ice ? float4(frac(W.x / 4.0), frac(W.y / 4.0), 0.5, 0.0) : float4(a, a, a, 0.0); }\n"
+"  if (dbg.x > 0.5) return float4(a, a, a, 0.0);\n"
+"  float3 add = (ice && sh.x > 0.0) ? sheen(c) * a : float3(0, 0, 0);\n"            /* debug 1: the AO alone (replace) */
+"  return float4(hc.rgb * f + add * (1.0 - f), a * (1.0 - f)); }\n"
 "float4 ps_comp_ms(float4 sp : SV_Position) : SV_Target { return comp(sp, true); }\n"
 "float4 ps_comp(float4 sp : SV_Position) : SV_Target { return comp(sp, false); }\n"
 /* bloom: bright pass into a quarter-size image, 9-tap blur each way, added back */
@@ -3746,12 +3773,16 @@ static struct { ID3D11Texture2D *tex; ID3D11ShaderResourceView *srv; } s_ct_srv[
 static uint32_t s_ao_flip = 0xFFFFFFFFu;
 static int s_ao_seen, s_ao_done;
 static RenderTarget *s_ao_rt;
-static float s_ao_tune[5] = { -1, -1, -1, -1, -1 };   /* RECOMP_SSAO_CTL: strength, fade, players, haze, bloom */
+static float s_ao_tune[10] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };   /* + sheen height, spacing x/y, shininess */   /* RECOMP_SSAO_CTL: strength, fade, players, haze, bloom */
 /* the projection as it was while the 3D was drawn: the game rewrites its copy for later passes */
-static float s_ao_m[16];
+static float s_ao_m[16], s_ao_v[16];   /* projection and view (0x359760) */
 static int s_ao_m_ok;
+/* the view while the ice was drawn: the game reflects players with a mirrored camera (below the ice),
+ * and that view shares the slot, so a snapshot from any 3D draw is sometimes the mirror */
+static float s_ice_v[16];
+static int s_ice_v_ok;
 
-static int post3d_on(void) { return s_ssao || s_bloom || s_haze; }
+static int post3d_on(void) { return s_ssao || s_bloom || s_haze || s_sheen; }
 
 static void post_target_free(PostTarget *t)
 {
@@ -3883,7 +3914,7 @@ static int ssao_setup(void)
         if (b) ID3D10Blob_Release(b);
     }
     memset(&bd, 0, sizeof bd);
-    bd.ByteWidth = 96; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    bd.ByteWidth = 192; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
     memset(&dd, 0, sizeof dd);                     /* no depth test or write */
     memset(&rd, 0, sizeof rd);
@@ -3931,8 +3962,8 @@ static void ssao_run(RenderTarget *r)
     ID3D11ShaderResourceView *srv, *ssrv = NULL, *none[6] = { NULL, NULL, NULL, NULL, NULL, NULL };
     ID3D11RenderTargetView *rtv = r->ms ? r->mrtv : r->rtv;
     UINT w = rt_phys_w(r->w, r->h), h = rt_phys_h(r->h);
-    float k[24];
-    int ms = r->ms ? 1 : 0, ao_on, haze_on, bloom_on;
+    float k[48];
+    int ms = r->ms ? 1 : 0, ao_on, haze_on, bloom_on, sheen_on;
     static int dbg = -1, logged;
     static float radius = -1;
     if (!post3d_on() || !r || !r->dtex || !rtv || !ssao_setup() || !s_ao_m_ok) return;
@@ -3947,19 +3978,27 @@ static void ssao_run(RenderTarget *r)
         if (ctl && (g.flips % 60u) == 0) {
             FILE *f = fopen(ctl, "r");
             if (f) {
-                int d; float v[6] = { -1, -1, -1, -1, -1, -1 };
-                if (fscanf(f, "%d %f %f %f %f %f %f", &d, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) >= 4) {
-                    dbg = d; radius = v[0]; s_ao_tune[0] = v[1]; s_ao_tune[1] = v[2];
-                    s_ao_tune[2] = v[3]; s_ao_tune[3] = v[4]; s_ao_tune[4] = v[5];
+                int d, n, i; float v[11];
+                for (i = 0; i < 11; i++) v[i] = -1;
+                n = fscanf(f, "%d %f %f %f %f %f %f %f %f %f %f %f", &d, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6],
+                           &v[7], &v[8], &v[9], &v[10]);
+                if (n >= 4) {
+                    dbg = d; radius = v[0];
+                    for (i = 0; i < 10; i++) s_ao_tune[i] = v[i + 1];
                 }
                 fclose(f);
             }
         }
     }
     if (!logged++) fprintf(stderr, "[POST3D] projection m0 %g m5 %g m10 %g m11 %g m14 %g\n", m[0], m[5], m[10], m[11], m[14]);
+    if (getenv("RECOMP_SSAO_CTL") && (g.flips % 120u) == 0) {
+        const float *v = s_ao_v;
+        fprintf(stderr, "[POST3D] view %g %g %g %g | %g %g %g %g | %g %g %g %g | %g %g %g %g\n",
+                v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15]);
+    }
     srv = ssao_depth_srv(r, &ssrv);
     if (!srv) return;
-    ao_on = s_ssao != 0; haze_on = s_haze != 0; bloom_on = s_bloom != 0 && dbg == 0;
+    ao_on = s_ssao != 0; haze_on = s_haze != 0; bloom_on = s_bloom != 0 && dbg == 0; sheen_on = s_sheen != 0 && ssrv;
     k[0] = m[10]; k[1] = m[11]; k[2] = m[14]; k[3] = 0;
     k[4] = 1.0f / m[0]; k[5] = 1.0f / fabsf(m[5]); k[6] = (float)w; k[7] = (float)h;
     k[8] = radius; k[9] = s_ao_tune[0] > 0 ? s_ao_tune[0] : s_ssao == 2 ? 1.6f : 1.1f; k[10] = 0.002f; k[11] = (float)h * 0.06f;
@@ -3971,6 +4010,20 @@ static void ssao_run(RenderTarget *r)
     k[19] = 0.90f;                                        /* bloom threshold: lights and glare, not the white ice */
     k[20] = 0.60f; k[21] = 0.62f; k[22] = 0.66f;          /* haze colour: arena air */
     k[23] = s_ao_tune[4] >= 0 ? s_ao_tune[4] : 0.80f;     /* bloom strength (low) */
+    {   /* the view (rows: world x, y, z in view space; then the translation) and the light banks */
+        int i;
+        const float *v = s_ice_v_ok ? s_ice_v : s_ao_v;
+        for (i = 0; i < 3; i++) { k[24 + i] = v[i]; k[28 + i] = v[4 + i]; k[32 + i] = v[8 + i]; k[36 + i] = v[12 + i]; }
+        k[27] = k[31] = k[35] = k[39] = 0;
+        /* the light banks sit low and wide: a light's image lands between the camera and the point under it
+         * (camera height / (camera + light height) of the way), so high banks bunch up near the camera */
+        k[40] = sheen_on && s_ice_v_ok ? (s_ao_tune[5] >= 0 ? s_ao_tune[5] : 0.20f) : 0.0f;   /* sheen strength */
+        k[41] = s_ao_tune[6] > 0 ? s_ao_tune[6] : 16.0f;                        /* bank height */
+        k[42] = s_ao_tune[7] > 0 ? s_ao_tune[7] : 13.0f;                        /* spacing across */
+        k[43] = s_ao_tune[8] > 0 ? s_ao_tune[8] : 15.0f;                        /* spacing along */
+        k[44] = s_ao_tune[9] > 0 ? s_ao_tune[9] : 300.0f;                       /* shininess: broad, soft pools */
+        k[45] = 0.02f; k[46] = 0.05f; k[47] = 0;                                 /* F0, grazing gloss */
+    }
     batch_flush();
     if (FAILED(ID3D11DeviceContext_Map(g.ctx, (ID3D11Resource *)s_ao_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return;
     memcpy(mp.pData, k, sizeof k);
@@ -3986,8 +4039,8 @@ static void ssao_run(RenderTarget *r)
     ID3D11DeviceContext_PSSetShaderResources(g.ctx, ms ? 0 : 1, 1, &srv);
     if (ssrv) ID3D11DeviceContext_PSSetShaderResources(g.ctx, ms ? 3 : 4, 1, &ssrv);
 
-    if (dbg >= 2) post_pass(rtv, w, h, ms ? AOPS_DBG_MS : AOPS_DBG, AOB_REPLACE);    /* depth bands / normals */
-    else if (ao_on || haze_on) {
+    if (dbg == 2 || dbg == 3) post_pass(rtv, w, h, ms ? AOPS_DBG_MS : AOPS_DBG, AOB_REPLACE);    /* depth bands / normals */
+    else if (ao_on || haze_on || sheen_on) {
         if (ao_on) {
             if (!post_target(&s_ao_half, (w + 1) / 2, (h + 1) / 2, DXGI_FORMAT_R8_UNORM)) ao_on = 0;
             else {
@@ -3996,7 +4049,7 @@ static void ssao_run(RenderTarget *r)
                 ID3D11DeviceContext_PSSetShaderResources(g.ctx, 2, 1, &s_ao_half.srv);
             }
         }
-        post_pass(rtv, w, h, ms ? AOPS_COMP_MS : AOPS_COMP, dbg == 1 ? AOB_REPLACE : AOB_COMP);
+        post_pass(rtv, w, h, ms ? AOPS_COMP_MS : AOPS_COMP, dbg == 1 || dbg == 4 ? AOB_REPLACE : AOB_COMP);
     }
     ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
     ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 6, none);
@@ -4049,14 +4102,14 @@ static int draw_is_3d(const Nv2aBatch *b, int gpu)
 static void ssao_note_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs, int gpu)
 {
     if (!post3d_on() || s_ao_fail) return;
-    if (s_ao_flip != g.flips) { s_ao_flip = g.flips; s_ao_seen = 0; s_ao_done = 0; s_ao_rt = NULL; s_ao_m_ok = 0; }
+    if (s_ao_flip != g.flips) { s_ao_flip = g.flips; s_ao_seen = 0; s_ao_done = 0; s_ao_rt = NULL; s_ao_m_ok = 0; s_ice_v_ok = 0; }
     if (s_ao_done || r->w < 600 || !r->dtex) return;
     if (draw_is_3d(b, gpu)) {
         if (rs->depth_test_enable) {
             volatile const float *gm = (volatile const float *)((uintptr_t)xbox_GetMemoryOffset() + 0x00359720u);
             if (gm[0] > 0.0f && gm[5] != 0.0f && gm[11] != 0.0f && gm[14] != 0.0f) {
                 int i;
-                for (i = 0; i < 16; i++) s_ao_m[i] = gm[i];
+                for (i = 0; i < 16; i++) { s_ao_m[i] = gm[i]; s_ao_v[i] = gm[16 + i]; }   /* view follows at 0x359760 */
                 s_ao_m_ok = 1;
             }
             s_ao_seen = 1; s_ao_rt = r;
@@ -4272,8 +4325,23 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     ssao_note_draw(r, b, rs, gpu);       /* ambient occlusion before the first 2D draw */
     {
         const Nv2aBatchExt *xm = gpu ? nv2a_pbx_current() : NULL;
-        s_ao_mark = s_ssao && !s_ao_done && xm && xm->gpu && !xm->gpu->fixed_function && rs->depth_write
-                    && rs->depth_test_enable && !rs->stencil_enable && r->w >= 600;
+        int ok = !s_ao_done && rs->depth_test_enable && !rs->stencil_enable && r->w >= 600;
+        s_ao_mark = 0;
+        if (ok && (s_ssao || s_sheen) && xm && xm->gpu && !xm->gpu->fixed_function && rs->depth_write)
+            s_ao_mark = 0x80;                                      /* a player model */
+        else if (ok && s_sheen) {
+            const Nv2aBatchExt *xi = nv2a_pbx_current();
+            if (tex_mat(xi && xi->tex_valid[0] ? &xi->tex[0] : b->texture) == 1) {
+                volatile const float *gv = (volatile const float *)((uintptr_t)xbox_GetMemoryOffset() + 0x00359760u);
+                float cz = -(gv[12] * gv[8] + gv[13] * gv[9] + gv[14] * gv[10]);   /* camera height (world z) */
+                s_ao_mark = 0x40;                                  /* the ice */
+                if (!s_ice_v_ok && cz > 0.0f) {
+                    int i;
+                    for (i = 0; i < 16; i++) s_ice_v[i] = gv[i];
+                    s_ice_v_ok = 1;
+                }
+            }
+        }
     }
 
     count = b->count - b->count % 3;
@@ -4522,7 +4590,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
         }
         bind_targets(g.ctx, 1, &rtv, usez ? r->dsv : NULL);
         bind_blend(g.ctx, get_blend(rs, r->color_format), bf, 0xFFFFFFFFu);
-        bind_depth(g.ctx, get_depth(rs, usez), s_ao_mark && !rs->stencil_enable ? 0x80u : rs->stencil_ref & 0xFF);
+        bind_depth(g.ctx, get_depth(rs, usez), s_ao_mark && !rs->stencil_enable ? (UINT)s_ao_mark : rs->stencil_ref & 0xFF);
     }
     bind_raster(g.ctx, get_raster(rs, gpu));
     vp.TopLeftX = vp.TopLeftY = 0.0f;
