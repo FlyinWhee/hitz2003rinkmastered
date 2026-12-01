@@ -145,7 +145,8 @@ def _operand(xbe, va, kind, old, new, why):
 
 # --- players8: the controller layer and the choose-teams screen, 4 -> 8 controllers -------------
 # The game caps a team at 3 humans, so this gives 3v3 (6 players); the FE packages and much of the
-# shared code are already 8 wide (docs/SIX_PLAYER.md). Opt-in (HITZ_PLAYERS8=1) until it is proven.
+# shared code are already 8 wide (docs/SIX_PLAYER.md). On by default (HITZ_PLAYERS8=0 leaves it out); the
+# player count is capped at run time by [input] players (hitz_pads.c).
 
 # loops and guards over controllers: `cmp x, 4` (or a 4 counter) -> 8
 CONTROLLER_LOOPS = {
@@ -348,6 +349,15 @@ def players8(xbe):
     # so an 8-entry table (hitz_pads.c, COLOUR_EVENTS_VA, filled at the first pad call) replaces it
     for va, kind in ((0x0D832E, 'imm'), (0x0D8D08, 'disp'), (0x0D8F7F, 'disp'), (0x11C950, 'disp')):
         p.append(_operand(xbe, va, kind, 0x2F35E0, 0x601600, 'choose players: 8 colour events'))
+    # match stats (sub_001909D0, the event handler): every `cmp <pad>, 4 / jae` guards a write to the
+    # pad's user slot ([setup] + pad * 0x68, 8 wide here), so pads 5-6 get their stats; the `cmp .., 4 /
+    # jne` there compare an event type and stay. 190F13: credit a team stat to its users, 8 pads (the
+    # team read goes to the extension: gen_patches.py)
+    stats = list(_sweep(xbe, 0x1909D0, 0x191E00))
+    for k, ins in enumerate(stats[:-1]):
+        if ins.mnemonic == 'cmp' and ins.op_str in ('al, 4', 'bl, 4', 'cl, 4', 'dl, 4') and stats[k + 1].mnemonic == 'jae':
+            p.append(_operand(xbe, ins.address, 'imm', 4, 8, 'match stats: pad has a user slot'))
+    p.append(_operand(xbe, 0x190F13, 'imm', 0x24, 0x34, 'match stats: team stat to its users, 8 pads'))
     # pause > controllers lists one CTRn entry per pad's control config (0x44 each, 8 in the options block)
     p.append(_operand(xbe, 0x0E0C91, 'imm', 0x110, 0x220, 'pause > controllers: 8 control configs'))
     return p
@@ -360,7 +370,7 @@ OPTIONAL = {'players8': players8}
 def collect(xbe):
     out = []
     sets = dict(SETS)
-    if os.environ.get('HITZ_PLAYERS8') == '1':
+    if os.environ.get('HITZ_PLAYERS8', '1') != '0':   # 6 players by default; HITZ_PLAYERS8=0 builds the original 4
         sets.update(OPTIONAL)
     for name, fn in sets.items():
         for p in fn(xbe):

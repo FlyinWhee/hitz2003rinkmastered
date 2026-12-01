@@ -26,7 +26,7 @@ at the end ("Keeping the docs current").
 | Build and play | `play.bat` (configures once, builds Release, starts the game from `native/`) |
 | Build only | `play.bat --build-only`, or `cmake --build native\build --config Release --target nhl_hitz_2003_recomp` |
 | After adding/removing a `sub_XXXXXXXX_enter` hook | `.venv\Scripts\python scripts\prepare.py --from-stage recompile` (~2.5 min), then build |
-| 6-player work-in-progress build | `set HITZ_PLAYERS8=1` then `prepare.py --from-stage recompile` and build (docs/SIX_PLAYER.md); unset it and redo for the normal game |
+| original 4-player code (no 6-player patches) | `set HITZ_PLAYERS8=0` then `prepare.py --from-stage recompile` and build; the default build has them (docs/SIX_PLAYER.md) |
 | List / check the XBE patches | `.venv\Scripts\python scripts\xbe_patches.py` (writes `analysis/patched/default.xbe`) |
 | Mod Studio | `modstudio.bat` |
 
@@ -71,6 +71,7 @@ at the end ("Keeping the docs current").
 | `[textures] enabled` | upstream hi-res texture pack switch (plus per-category keys) |
 | `[input] native_pads` | 1 native controllers (default), 0 through the emulated USB |
 | `[input] backend` | sdl (default: SDL3, up to 8 controllers) / xinput (4) |
+| `[input] players` | 6 (default, 3v3) / 4 (the original game) / up to 8: controllers past it never connect |
 | `[mods] active` | mod folder name under `%LOCALAPPDATA%\NHLHitz2003\mods`, empty = none |
 | `[keys] ...` | upstream keyboard remapping (`keyboard.c`) |
 
@@ -87,6 +88,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_FAST_INTRO=<factor>` | boot fast-forward clock factor (0/1 off) |
 | `RECOMP_NATIVE_PADS=0/1` | overrides `[input] native_pads` |
 | `RECOMP_INPUT_BACKEND=sdl/xinput` | overrides `[input] backend` |
+| `RECOMP_PLAYERS=<n>` | overrides `[input] players` |
 | `RECOMP_USB_HOTPLUG=0` | turns controller hot-plug off (on by default) |
 | `RECOMP_MENU_AT=<frame>` | opens the settings menu at frame N (scripted testing) |
 | `RECOMP_NO_PATCHES=1` | ignore the `patches\` layer (original menus) |

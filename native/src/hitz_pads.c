@@ -69,6 +69,30 @@ int hitz_pads_native(void)
     return on;
 }
 
+/* How many players the game is offered: [input] players (default 6, the 3v3 build; 4 is the original
+ * game; up to 8), RECOMP_PLAYERS overrides. Pads past it are never reported connected. */
+static unsigned player_cap(void)
+{
+    static int cap = -1;
+    if (cap < 0) {
+        const char *e = getenv("RECOMP_PLAYERS");
+        cap = 6;
+        if (e && *e) cap = atoi(e);
+        else {
+            char ini[MAX_PATH];
+            DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", ini, MAX_PATH);
+            if (n && n < MAX_PATH - 40) {
+                strcat(ini, "\\NHLHitz2003\\settings.ini");
+                cap = (int)GetPrivateProfileIntA("input", "players", 6, ini);
+            }
+        }
+        if (cap < 1) cap = 1;
+        if (cap > HITZ_PADS_MAX) cap = HITZ_PADS_MAX;
+        fprintf(stderr, "[PADS] up to %d players\n", cap);
+    }
+    return (unsigned)cap;
+}
+
 /* Which pads are there: pad 1 always (the keyboard drives it), others while a host controller is
  * connected or a script presses buttons on them. Checking a missing XInput controller is slow, so
  * the scan runs every 500 ms, not every frame. */
@@ -81,6 +105,7 @@ static uint32_t present_mask(void)
         unsigned p;
         for (p = 1; p < HOST_PADS && p < HITZ_PADS_MAX; p++)
             if (xbox_InputHostPresent(p)) m |= 1u << p;
+        m &= (1u << player_cap()) - 1u;
         if (m != s_present && s_present_at)
             fprintf(stderr, "[PADS] controllers: %08X -> %08X\n", s_present, m);
         s_present = m;

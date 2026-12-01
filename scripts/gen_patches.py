@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GEN = os.path.join(ROOT, 'native', 'src', 'recomp', 'gen')
 LF, CRLF = chr(10), chr(13) + chr(10)   # the generated files are CRLF; patches are written with LF
 
-# --- players8 (with xbe_patches.py players8; opt-in HITZ_PLAYERS8=1) -----------------------------
+# --- players8 (with xbe_patches.py players8; on by default, HITZ_PLAYERS8=0 leaves it out) ---------
 # choose teams: per-pad arrays moved to connected[8] +0xB58, flag[8] +0xB60, state[8] +0xB68
 
 # sub_000DC220(side): how many pads are on `side` (session +0x14[i]) and not flagged / not in a
@@ -224,6 +224,12 @@ for _a in TEAM_FUNCS:
 # FDEC0 walks the teams and also writes the settings at +0x24 itself: only its team reads move
 PLAYERS8.append(('sub_000FDEC0', 'MEM32(eax + edi)', 'MEM32_T(eax + edi)', None))
 
+# match stats: 190EE1 walks session + 0x14 + 4i (teams; bound 0x34 in xbe_patches.py) -- pads 5-8's
+# teams are in the extension. (The function also copies teams into +0x24 itself: no WRAP.)
+PLAYERS8.append(('sub_001909D0',
+                 '_fa = (uint32_t)(ecx) & 0xFFFFFFFFu; _fb = (uint32_t)(MEM32(esi + eax)) & 0xFFFFFFFFu;',
+                 '_fa = (uint32_t)(ecx) & 0xFFFFFFFFu; _fb = (uint32_t)(esi < 0x24u ? MEM32(esi + eax) : MEM32(0x601140u + esi - 0x24u)) & 0xFFFFFFFFu;', 1))
+
 # choose sides (the mini games' screens, base class 0C9xxx): mini games take 2-4 players. C93E0 sets
 # up PAD 1-8 (xbe_patches.py lets it write all 8 "connected" bytes at +0x12C, which other 8-wide code
 # reads) but reports pads 5-8 absent, so they stay hidden and never hold up the start.
@@ -335,7 +341,7 @@ def _find_function(text, name):
 
 def apply(gen=GEN, verbose=False):
     sets = dict(SETS)
-    if os.environ.get('HITZ_PLAYERS8') == '1':
+    if os.environ.get('HITZ_PLAYERS8', '1') != '0':   # 6 players by default; HITZ_PLAYERS8=0 builds the original 4
         sets.update(OPTIONAL)
     todo = [(name,) + p for name, ps in sets.items() for p in ps]
     if not todo:

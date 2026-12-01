@@ -256,6 +256,13 @@ screen never finished) and `C93E0` reports pads 5-8 absent (gen_patches.py), so 
 Starting a mini game from this screen is unreliable with scripted pads (also with 4 pads, also on
 the previous build); the user started one with a real pad (Start on pad 1).
 
+Round 16: the default. The players8 sets apply unless `HITZ_PLAYERS8=0`; `[input] players` (default
+6, `RECOMP_PLAYERS`) caps the controllers reported connected (4 = the original game). Match stats
+(`1909D0`): 25 `cmp <pad>, 4 / jae` guards on the pad's user slot widened, and its team-to-users walk
+(`190F13`, team read from the extension), so pads 5-6 get stats. `191186` loops a team's players by
+count: fine. (Mini-game start: it starts as soon as the last side readies; the earlier scripted
+stalls came from pressing both pads within a second.)
+
 Done (kept for reference), was:
 1. teams for pads 5-8 in the extension (`0x601140`): 53 indexed accesses in 32 functions (scan:
    session pointer tracking, `[base + idx*4 + 0x14]`), the 16 offset walks (keep the `0x34` bounds,
