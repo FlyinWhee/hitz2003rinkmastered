@@ -835,6 +835,96 @@ int hitz_rings_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const w
     fprintf(stderr, "[PATCH] rings: built %S (pads 5-8)\n", dst);
     return 1;
 }
+
+/* ------------------------------------------------------------------ controller icons for pads 5-8 */
+/* FE/images.cmn: "RLTE", u32 0x1698, u32 count, 0x14 zero bytes, then count entries (u32 hash,
+ * offset, size, 0), then the 'gmIX' chunks back to back (size = chunk + 8). The disc carries
+ * controller_5..8.tga as 8x8 placeholders; the new icons (scripts/make_pad_icons.py) are appended
+ * as 8888 chunks and their entries pointed at them. The index hash is not the name's, so entries are
+ * found by the name in the chunk they point to. */
+#include "hitz_pad_icons_data.h"
+#define PAD_ICONS_VERSION 1
+
+int hitz_pad_icons_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const wchar_t *mod_dir)
+{
+    wchar_t src[MAX_PATH], dir[MAX_PATH], dst[MAX_PATH], tmp[MAX_PATH], stamp_path[MAX_PATH];
+    char want[3 * MAX_PATH + 64], have[3 * MAX_PATH + 64];
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    uint8_t *in, *old;
+    size_t n = 0, hn = 0;
+    uint32_t cnt, e, found = 0;
+    Buf out = { 0 };
+    int i, k;
+    src[0] = 0;
+    if (mod_dir && mod_dir[0]) {
+        swprintf_s(src, MAX_PATH, L"%s\\FE\\images.cmn", mod_dir);
+        if (GetFileAttributesW(src) == INVALID_FILE_ATTRIBUTES) src[0] = 0;
+    }
+    if (!src[0]) swprintf_s(src, MAX_PATH, L"%s\\FE\\images.cmn", game_dir);
+    swprintf_s(dir, MAX_PATH, L"%s\\FE", patch_dir);
+    swprintf_s(dst, MAX_PATH, L"%s\\images.cmn", dir);
+    swprintf_s(tmp, MAX_PATH, L"%s\\images.cmn.tmp", dir);
+    swprintf_s(stamp_path, MAX_PATH, L"%s\\icons.stamp", patch_dir);
+    if (!GetFileAttributesExW(src, GetFileExInfoStandard, &fa)) return 0;
+    snprintf(want, sizeof want, "hitz-pad-icons %d\n%S\n%lu %lu %lu %lu\n", PAD_ICONS_VERSION, src,
+             fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
+    old = read_all(stamp_path, &hn);
+    if (old && hn < sizeof have) { memcpy(have, old, hn); have[hn] = 0; } else have[0] = 0;
+    free(old);
+    if (!strcmp(want, have) && GetFileAttributesW(dst) != INVALID_FILE_ATTRIBUTES) return 1;
+    DeleteFileW(stamp_path);
+    DeleteFileW(dst);
+    in = read_all(src, &n);
+    if (!in || n < 0x20 || memcmp(in, "RLTE", 4) || (cnt = rd32(in + 8)) == 0 || 0x20 + (size_t)cnt * 16 > n) {
+        free(in);
+        return 0;
+    }
+    b_put(&out, in, n);
+    free(in);
+    for (i = 0; i < HITZ_PAD_ICON_COUNT; i++) {
+        const char *name = k_pad_icon_names[i];
+        uint32_t nl = (uint32_t)strlen(name) + 1, at = (uint32_t)out.n;
+        Buf body = { 0 };
+        for (e = 0; e < cnt; e++) {   /* the entry whose chunk carries this name */
+            uint8_t *ent = out.p + 0x20 + e * 16;
+            uint32_t off = rd32(ent + 4);
+            if (off + 12 + nl <= n && !memcmp(out.p + off, "gmIX", 4) && rd32(out.p + off + 8) == nl
+                && !memcmp(out.p + off + 12, name, nl))
+                break;
+        }
+        if (e == cnt) continue;
+        b_u32(&body, nl); b_put(&body, name, nl);
+        b_u32(&body, name_hash(name)); b_u32(&body, 128); b_u32(&body, 128);
+        b_put(&body, "8888", 4);
+        { static const uint8_t tail[4] = { 0xFF, 2, 0, 0 }; b_put(&body, tail, 4); }
+        for (k = 0; k < 128 * 128; k++) {        /* RGBA -> B G R A */
+            const unsigned char *p = &k_pad_icon_rgba[i][k * 4];
+            uint8_t px[4] = { p[2], p[1], p[0], p[3] };
+            b_put(&body, px, 4);
+        }
+        while ((body.n + 8) % 4) { static const uint8_t z = 0; b_put(&body, &z, 1); }
+        b_put(&out, "gmIX", 4); b_u32(&out, (uint32_t)body.n); b_put(&out, body.p, body.n);
+        wr32(out.p + 0x20 + e * 16 + 4, at);
+        wr32(out.p + 0x20 + e * 16 + 8, (uint32_t)body.n + 8);
+        b_free(&body);
+        found++;
+    }
+    if (found != HITZ_PAD_ICON_COUNT) {
+        fprintf(stderr, "[PATCH] pad icons: %u of %d placeholders found in %S; not patched\n", found, HITZ_PAD_ICON_COUNT, src);
+        b_free(&out);
+        return 0;
+    }
+    CreateDirectoryW(patch_dir, NULL);
+    CreateDirectoryW(dir, NULL);
+    if (!write_all(tmp, out.p, out.n) || !MoveFileExW(tmp, dst, MOVEFILE_REPLACE_EXISTING) ||
+        !write_all(stamp_path, want, strlen(want))) {
+        DeleteFileW(tmp); DeleteFileW(dst); b_free(&out);
+        return 0;
+    }
+    b_free(&out);
+    fprintf(stderr, "[PATCH] pad icons: built %S (pads 5-8)\n", dst);
+    return 1;
+}
 #endif
 
 #ifdef HITZ_FE_PATCH_TEST   /* cl /DHITZ_FE_PATCH_TEST hitz_fe_patch.c: patch <in> <out> */

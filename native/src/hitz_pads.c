@@ -33,6 +33,7 @@ extern unsigned usb_gamepad_script_pads(void);                     /* usb_gamepa
 #include "input/xinput_xbox.h"   /* xbox_InputSetState */
 extern BOOL xbox_InputHostPresent(DWORD port);   /* overrides/xinput_device.c: SDL3 or XInput */
 
+#define COLOUR_EVENTS_VA 0x601600u   /* 8 pointers, then the strings (to 0x6016A0); docs/SIX_PLAYER.md memory map */
 #define HANDLE_BASE 0x7F504100u   /* handles are HANDLE_BASE + port: nonzero, never a guest pointer */
 #define HOST_PADS 8               /* host controllers: 8 with SDL3, 4 with XInput (the rest report absent) */
 
@@ -100,6 +101,20 @@ static void check_slots(void)
     if (g_xbox_image_hi > HITZ_PAD_SLOTS_VA || g_xbox_region_base < end)
         fprintf(stderr, "[PADS] ERROR: pad slots %08X-%08X overlap the image (ends %08X) or the toolkit "
                 "region (%08X)\n", HITZ_PAD_SLOTS_VA, end, g_xbox_image_hi, g_xbox_region_base);
+    {   /* players8: the per-controller colour events for the choose-players frames, 8 entries (the
+         * game's table at 0x2F35E0 has 4; xbe_patches.py points its readers here). The packages
+         * answer all eight; the order follows the player colours (0x2F65A0). */
+        static const char *const ev[8] = { "SET BLUE", "SET RED", "SET GREEN", "SET YELLOW",
+                                           "SET ORANGE", "SET PURPLE", "SET CYAN", "SET MAGENTA" };
+        uint32_t s = COLOUR_EVENTS_VA + 0x40;
+        int i;
+        for (i = 0; i < 8; i++) {
+            size_t n = strlen(ev[i]) + 1;
+            memcpy(GUEST(s), ev[i], n);
+            memcpy(GUEST(COLOUR_EVENTS_VA + 4 * i), &s, 4);
+            s += (uint32_t)((n + 3) & ~3u);
+        }
+    }
 }
 
 uint32_t hitz_pads_get_devices(void)

@@ -211,6 +211,18 @@ Round 11: host controllers through SDL3 (`overrides/sdl3_pads.c`, ENHANCEMENTS.m
 controllers"): up to 8 real pads of any kind, Steam Input included, instead of XInput's 4.
 Scripted 3v3 runs on it; real pads 5-6 still to be tested by the user.
 
+Round 12: choose-teams icons and choose-players frames for pads 5-8. The frames are one grey/white
+image tinted by FE script events sent per controller from a 4-entry table at `0x2F35E0` ("SET BLUE"
+.."SET YELLOW"); past it, pads 5-6 sent junk and their frames stayed hidden. The packages already
+answer SET ORANGE / PURPLE / CYAN / MAGENTA (PS2 shared code), so `hitz_pads.c` writes an 8-entry
+table at `0x601600` (strings after it, to `0x6016A0`) and xbe_patches.py points the four readers
+(`D832E`, `D8D08`, `D8F7F`, `11C950`) at it. The icons: FE/images.cmn holds `controller_5..8.tga` as
+8x8 placeholders; `scripts/make_pad_icons.py` recolours icon 1's outline (orange, purple, cyan,
+magenta) into `native/src/hitz_pad_icons_data.h` and the exe appends them to `patches\FE\images.cmn`
+(`hitz_pad_icons_ensure`; the file is an `RLTE` index of (hash, offset, size, 0) entries, then the
+chunks). The CE350 "reuse 1-4" patch is gone. **Result (scripted 3v3): USER5/USER6 orange and
+purple controllers; pad 5's and 6's frames orange and purple.**
+
 Done (kept for reference), was:
 1. teams for pads 5-8 in the extension (`0x601140`): 53 indexed accesses in 32 functions (scan:
    session pointer tracking, `[base + idx*4 + 0x14]`), the 16 offset walks (keep the `0x34` bounds,

@@ -397,6 +397,7 @@ static WCHAR s_mod_name[64];
 static WCHAR s_patch_dir[MAX_PATH];
 extern int hitz_fe_patch_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 extern int hitz_rings_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
+extern int hitz_pad_icons_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 const WCHAR *hitz_active_mod(void) { return s_mod_name[0] ? s_mod_name : NULL; }
 
 static void mod_pick(const WCHAR *base);
@@ -413,6 +414,7 @@ static void mod_init(void)
          * the file is gone and the original menus are used */
         hitz_fe_patch_ensure(s_patch_dir, s_game_dir, s_mod_dir);
         hitz_rings_ensure(s_patch_dir, s_game_dir, s_mod_dir);   /* on-ice rings for pads 5-8 */
+        hitz_pad_icons_ensure(s_patch_dir, s_game_dir, s_mod_dir);   /* choose-teams controller icons 5-8 */
         fprintf(stderr, "[PATCH] recomp patches: %S\n", s_patch_dir);
     }
 }

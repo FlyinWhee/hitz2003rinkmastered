@@ -77,13 +77,9 @@ PLAYERS8.append(
     # pads 5-8 too (the block grows to 0x400 in xbe_patches.py)
     ('sub_0018F010', RESET_TAIL, RESET_DEFAULTS_5_8 + RESET_TAIL, 1))
 
-PLAYERS8.append(
-    # the controller icons: the Xbox packages carry controller_1..4.tga only. Until pads 5-8 get their
-    # own icons (the de-Xbox work), they reuse 1-4.
-    ('sub_000CE350',
-     'loc_000CE394: ;\n    PUSH32(esp, edi);\n    eax = esp + 0xC;\n    PUSH32(esp, 0x2C0D08);\n',
-     'loc_000CE394: ;\n    PUSH32(esp, edi > 4 ? edi - 4 : edi);   /* players8: icons 5-8 reuse 1-4 for now */\n'
-     '    eax = esp + 0xC;\n    PUSH32(esp, 0x2C0D08);\n', 1))
+# the controller icons controller_5..8.tga: the disc's are 8x8 placeholders; the exe puts generated
+# ones in FE/images.cmn (hitz_pad_icons_ensure, scripts/make_pad_icons.py), so sub_000CE350 asks for
+# them as the game wrote it.
 
 PLAYERS8.append(
     # the setup reset clears 4 user slots (0x68 dwords; xbe_patches widens it to 8) and sets each to

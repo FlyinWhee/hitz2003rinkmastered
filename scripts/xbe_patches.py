@@ -297,6 +297,11 @@ def players8(xbe):
     p.append(_operand(xbe, 0x192324, 'imm', 0x2F0, 0x400, 'setup: options backup (+0x78) with 8 control configs'))
     for va, (old, new) in sorted(CT_RELATIVE.items()):
         p.append(_operand(xbe, va, 'disp', old, new, 'choose teams: state[] to the next array, 8 apart'))
+    # the per-controller colour events ("SET BLUE" .. "SET YELLOW", 4 entries at 0x2F35E0) sent to the
+    # choose-players frames and locks: the packages already answer SET ORANGE / PURPLE / CYAN / MAGENTA,
+    # so an 8-entry table (hitz_pads.c, COLOUR_EVENTS_VA, filled at the first pad call) replaces it
+    for va, kind in ((0x0D832E, 'imm'), (0x0D8D08, 'disp'), (0x0D8F7F, 'disp'), (0x11C950, 'disp')):
+        p.append(_operand(xbe, va, kind, 0x2F35E0, 0x601600, 'choose players: 8 colour events'))
     return p
 
 
