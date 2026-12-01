@@ -452,7 +452,7 @@ static int     g_ctrl_sent_[USB_GAMEPAD_MAX];
 #define g_ctrl_sent g_ctrl_sent_[pad]
 
 /* PROJECT OVERRIDE (NHL Hitz 2003, controller hot-plug): which pads are plugged in, as
- * a bit mask (bit n = pad n). With RECOMP_USB_HOTPLUG=1 pad 0 is always there (the
+ * a bit mask (bit n = pad n). With hot-plug (the default; RECOMP_USB_HOTPLUG=0 turns it off) pad 0 is always there (the
  * keyboard drives it) and pads 1-3 follow the connected XInput controllers: plugged in
  * when one appears, unplugged when it goes. Without it, the first RECOMP_USB_PADS pads
  * are plugged in one after another, as before. */
@@ -1251,18 +1251,15 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
          * not, which is why it looked like a launch-method problem. The pad arrives as soon as
          * the fast-forward ends (the first movie opens), like a hot-plug. */
         extern int xbox_time_ff_active(void);
-        /* the fast-forward stays paused until the pad is taken (the periodic list, above); without
-         * a pad on the host it resumes once the controller is up, and a pad not taken 8 s after
-         * it was plugged in does not hold the boot screens any longer */
+        /* the fast-forward stays paused until the pad is taken (the periodic list, above), and a
+         * pad not taken 8 s after it was plugged in does not hold the boot screens any longer.
+         * Pad 1 is plugged in whether or not a controller is connected (the keyboard drives it),
+         * so there is always one to wait for: an early resume on "no XInput pad" (a wireless
+         * pad still waking) left the plug-in to land mid-boot, and the pad was never taken. */
         {
             static DWORD plugged_at;
             if (plugged && !plugged_at) plugged_at = GetTickCount() | 1u;
             if (s_ff_paused_at && plugged_at && GetTickCount() - plugged_at > 8000u) ohci_ff_resume();
-            if (s_ff_paused_at && !plugged) {
-                extern DWORD WINAPI XInputGetState(DWORD user, void *state);
-                unsigned char xs[16];
-                if (XInputGetState(0, xs) != 0) ohci_ff_resume();       /* no pad to wait for */
-            }
         }
         if (!plugged && (enable & INTR_RHSC) && !xbox_time_ff_active()) {
             /* Which port the device appears on decides which controller slot
@@ -1560,7 +1557,7 @@ void xbox_OhciInit(void)
             int n = atoi(padspec);
             if (n >= 1 && n <= USB_GAMEPAD_MAX) s_npads = n;
         }
-        s_hotplug = getenv("RECOMP_USB_HOTPLUG") != NULL;
+        { const char *hp = getenv("RECOMP_USB_HOTPLUG"); s_hotplug = !(hp && hp[0] == '0'); }   /* on by default; =0 turns it off */
         if (s_hotplug) {
             s_npads = 4;
             s_ndp = 4;
