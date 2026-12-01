@@ -271,8 +271,8 @@ static int msaa_effective(void)
     return cache[want];
 }
 
-#define SET_ITEMS 21
-enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_HIRES, IT_INTRO, IT_CLOSE, IT_QUIT };
+#define SET_ITEMS 22
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_CLOSE, IT_QUIT };
 
 static int cfg_path(char *out, size_t n)
 {
@@ -328,7 +328,7 @@ static int s_wide = 1;
  * (sharpen 0 off, 1 low, 2 medium, 3 high) and a subtle grade (color 0 original, 1 vivid). */
 static int s_pp_fxaa = 1, s_pp_sharp = 0, s_pp_color = 0;
 static int s_ssao = 1;   /* ambient occlusion: 0 off, 1 low, 2 high */
-static int s_bloom = 1, s_haze = 1, s_sheen = 1, s_scratches = 1;   /* bloom: 0 off, 1 low; arena haze: 0 off, 1 on */
+static int s_bloom = 1, s_haze = 1, s_sheen = 1, s_scratches = 1, s_rblur = 1;   /* reflections: 0 sharp, 1 soft, 2 softer */   /* bloom: 0 off, 1 low; arena haze: 0 off, 1 on */
 static int post_any(void) { return s_pp_fxaa || s_pp_sharp || s_pp_color; }
 /* Enhanced ice, settings.ini [ice] mode (0 original, 1 enhanced). Strength and scale are tuning
  * values (RECOMP_ICE_STRENGTH, RECOMP_ICE_SCALE). */
@@ -458,6 +458,7 @@ static void settings_load(void)
     s_haze = clampi(cfg_get_s("post", "haze", 1), 0, 1);
     s_sheen = clampi(cfg_get_s("post", "sheen", 1), 0, 1);
     s_scratches = clampi(cfg_get_s("post", "scratches", 1), 0, 1);
+    s_rblur = clampi(cfg_get_s("post", "reflections", 1), 0, 2);
     s_ice_mode = cfg_get_s("ice", "mode", 0) != 0;
     if (getenv("RECOMP_ICE_STRENGTH")) s_ice_strength = (float)atof(getenv("RECOMP_ICE_STRENGTH"));
     if (getenv("RECOMP_ICE_SCALE")) s_ice_scale = (float)atof(getenv("RECOMP_ICE_SCALE"));
@@ -487,7 +488,7 @@ static void settings_load(void)
 }
 
 static const char *const SET_LABEL[SET_ITEMS] = {
-    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Ambient occlusion", "Bloom", "Arena haze", "Ice sheen", "Ice scratches", "Hi-res textures", "Fast boot screens", "Close menu", "Quit game" };
+    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Ambient occlusion", "Bloom", "Arena haze", "Ice sheen", "Ice scratches", "Reflections", "Hi-res textures", "Fast boot screens", "Close menu", "Quit game" };
 static const char *const SET_RES[6] = {
     "Match display", "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440",
     "4x  2560x1920", "5x  3200x2400" };
@@ -518,6 +519,7 @@ static int set_count(int i)
     case IT_SHARP: return 4;
     case IT_SSAO: return 3;
     case IT_BLOOM: case IT_HAZE: case IT_SHEEN: case IT_SCRATCH: return 2;
+    case IT_RBLUR: return 3;
     case IT_HIRES: return set_disabled(IT_HIRES) ? 0 : 2;
     }
     return 0;
@@ -538,6 +540,7 @@ static int set_get(int i)
     case IT_HAZE: return s_haze;
     case IT_SHEEN: return s_sheen;
     case IT_SCRATCH: return s_scratches;
+    case IT_RBLUR: return s_rblur;
     case IT_INTRO: return cfg_get_s("startup", "fast_intro", 1) != 0;
     case IT_STRETCH: return s_stretch ? 1 : 0;
     case IT_VSYNC: return g.vsync ? 1 : 0;
@@ -565,6 +568,7 @@ static const char *set_text(int i)
     case IT_HAZE: return v ? "On" : "Off";
     case IT_SHEEN: return v ? "On" : "Off";
     case IT_SCRATCH: return v ? "On" : "Off";
+    case IT_RBLUR: return v == 2 ? "Softer" : v ? "Soft" : "Sharp";
     case IT_ICE: return SET_ICE[v];
     case IT_STRETCH: return SET_STRETCH[v];
     case IT_FPS: return SET_FPS[v];
@@ -624,6 +628,7 @@ static void set_put(int i, int v)
     case IT_HAZE: s_haze = v; cfg_put_s("post", "haze", v); break;
     case IT_SHEEN: s_sheen = v; cfg_put_s("post", "sheen", v); break;
     case IT_SCRATCH: s_scratches = v; cfg_put_s("post", "scratches", v); break;
+    case IT_RBLUR: s_rblur = v; cfg_put_s("post", "reflections", v); break;
     case IT_FPS: s_fpsi = v; s_present_override = -1; cfg_put("frame_rate", (int)SET_FPS_HZ[v]); xbox_set_vblank_hz(SET_FPS_HZ[v] ? SET_FPS_HZ[v] : 60); break;
     case IT_AA: s_msaa = v ? 1 << v : 1; cfg_put("msaa", s_msaa); break;       /* applied by the next draw */
     case IT_ANISO: s_aniso = v ? 1 << v : 1; cfg_put("anisotropy", s_aniso); break;
@@ -640,7 +645,7 @@ static void quit_draw(void);
  * Opened from Pause > Options > RECOMP SETTINGS (FE package patch + pause hook); F1 stays as it was. */
 #define IT_CLEAR 100                         /* the in-game screen only: delete the saves */
 static const int GM_ITEMS[] = { IT_RES, IT_WIDE, IT_FS, IT_STRETCH, IT_FPS, IT_VSYNC, IT_AA, IT_ANISO, IT_PAA,
-                                IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_INTRO, IT_CLEAR, IT_QUIT };
+                                IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_INTRO, IT_CLEAR, IT_QUIT };
 static int s_q_mode;                         /* the confirm prompt: 0 exit game, 1 clear progress */
 #define GM_COUNT ((int)(sizeof GM_ITEMS / sizeof GM_ITEMS[0]))
 
@@ -658,6 +663,7 @@ static const char *gm_label(int it)
     case IT_HAZE: return "ARENA HAZE:";
     case IT_SHEEN: return "ICE SHEEN:";
     case IT_SCRATCH: return "ICE SCRATCHES:";
+    case IT_RBLUR: return "REFLECTIONS:";
     case IT_QUIT: return "EXIT GAME";
     case IT_CLEAR: return "CLEAR PROGRESS";
     }
@@ -684,6 +690,7 @@ static const char *gm_help(int it)
     case IT_HAZE: return "A FAINT HAZE OVER THE FAR STANDS AND RAFTERS";
     case IT_SHEEN: return "THE ARENA LIGHTS GLINT ON FRESH ICE";
     case IT_SCRATCH: return "SKATE MARKS IN THE ICE, CATCHING THE LIGHT";
+    case IT_RBLUR: return "HOW SHARP PLAYERS AND BOARDS REFLECT IN THE ICE";
     case IT_QUIT: return "CLOSE NHL HITZ 2003";
     case IT_CLEAR: return "DELETE SAVED SETTINGS, RECORDS AND SEASONS";
     }
@@ -707,6 +714,7 @@ static void gm_value(int it, char *out, size_t n)
     case IT_SHARP: { static const char *const a[4] = { "OFF", "LOW", "MEDIUM", "HIGH" }; snprintf(out, n, "%s", a[v]); return; }
     case IT_COLOR: snprintf(out, n, "%s", v ? "VIVID" : "ORIGINAL"); return;
     case IT_SSAO: snprintf(out, n, "%s", v == 2 ? "HIGH" : v ? "LOW" : "OFF"); return;
+    case IT_RBLUR: snprintf(out, n, "%s", v == 2 ? "SOFTER" : v ? "SOFT" : "SHARP"); return;
     case IT_BLOOM: snprintf(out, n, "%s", v ? "LOW" : "OFF"); return;
     }
     snprintf(out, n, "%s", v ? "ON" : "OFF");
@@ -2116,6 +2124,7 @@ static ID3D11BlendState *get_blend(const Nv2aRenderState *rs, uint32_t color_for
 }
 
 static int s_ao_mark;   /* stencil bit the current draw marks for the 3D post passes: 0x80 player, 0x40 ice */
+static int s_rf_draw;   /* the current draw is the translucent ice layer, blended with the soft reflections */
 static ID3D11DepthStencilState *get_depth(const Nv2aRenderState *rs, int has_depth)
 {
     uint32_t key[11] = { 0 };
@@ -3787,15 +3796,20 @@ static const char k_hlsl_ao[] =
 "  return s; }\n"
 "float4 ps_blur_h(float4 sp : SV_Position) : SV_Target { float2 q = scl.zw / 4.0; return blur9(sp.xy / q, float2(1.5 / q.x, 0)); }\n"
 "float4 ps_blur_v(float4 sp : SV_Position) : SV_Target { float2 q = scl.zw / 4.0; return blur9(sp.xy / q, float2(0, 1.5 / q.y)); }\n"
-"float4 ps_bloom(float4 sp : SV_Position) : SV_Target { return float4(ct.SampleLevel(lin_s, sp.xy / scl.zw, 0).rgb * hc.w, 0); }\n";
+"float4 ps_bloom(float4 sp : SV_Position) : SV_Target { return float4(ct.SampleLevel(lin_s, sp.xy / scl.zw, 0).rgb * hc.w, 0); }\n"
+"float4 ps_down2(float4 sp : SV_Position) : SV_Target { return float4(ct.SampleLevel(lin_s, sp.xy * 2.0 / scl.zw, 0).rgb, 1); }\n"
+"float4 ps_rblur_h(float4 sp : SV_Position) : SV_Target { float2 q = scl.zw / 2.0; return blur9(sp.xy / q, float2(prm.x / q.x, 0)); }\n"
+"float4 ps_rblur_v(float4 sp : SV_Position) : SV_Target { float2 q = scl.zw / 2.0; return blur9(sp.xy / q, float2(0, prm.x / q.y)); }\n";
 
-enum { AOPS_AO, AOPS_AO_MS, AOPS_DBG, AOPS_DBG_MS, AOPS_COMP, AOPS_COMP_MS, AOPS_BRIGHT, AOPS_BLUR_H, AOPS_BLUR_V, AOPS_BLOOM, AOPS_N };
+enum { AOPS_AO, AOPS_AO_MS, AOPS_DBG, AOPS_DBG_MS, AOPS_COMP, AOPS_COMP_MS, AOPS_BRIGHT, AOPS_BLUR_H, AOPS_BLUR_V, AOPS_BLOOM,
+       AOPS_DOWN2, AOPS_RBLUR_H, AOPS_RBLUR_V, AOPS_N };
 static const char *const k_aops_entry[AOPS_N] = { "ps_ao", "ps_ao_ms", "ps_dbg", "ps_dbg_ms", "ps_comp", "ps_comp_ms",
-                                                  "ps_bright", "ps_blur_h", "ps_blur_v", "ps_bloom" };
+                                                  "ps_bright", "ps_blur_h", "ps_blur_v", "ps_bloom",
+                                                  "ps_down2", "ps_rblur_h", "ps_rblur_v" };
 static ID3D11VertexShader *s_ao_vs;
 static ID3D11PixelShader *s_ao_ps[AOPS_N];
 typedef struct { ID3D11Texture2D *tex; ID3D11RenderTargetView *rtv; ID3D11ShaderResourceView *srv; UINT w, h; } PostTarget;
-static PostTarget s_ao_half, s_bl_a, s_bl_b;    /* AO (half size, R8), bloom ping-pong (quarter size) */
+static PostTarget s_ao_half, s_bl_a, s_bl_b, s_rf_a, s_rf_b;   /* + soft reflections (half size) */    /* AO (half size, R8), bloom ping-pong (quarter size) */
 static ID3D11Buffer *s_ao_cb;
 enum { AOB_REPLACE, AOB_COMP, AOB_ADD, AOB_N };
 static ID3D11BlendState *s_ao_blend[AOB_N];
@@ -3861,6 +3875,7 @@ static void ssao_reset(void)
     memset(s_ct_srv, 0, sizeof s_ct_srv);
     s_ao_rt = NULL; s_ao_seen = 0;
     post_target_free(&s_ao_half); post_target_free(&s_bl_a); post_target_free(&s_bl_b);
+    post_target_free(&s_rf_a); post_target_free(&s_rf_b);
 }
 
 static ID3D11ShaderResourceView *ssao_depth_srv(RenderTarget *r, ID3D11ShaderResourceView **stencil)
@@ -4121,6 +4136,78 @@ static void ssao_run(RenderTarget *r)
     constants_invalidate();
 }
 
+/* Soft reflections. The game draws the ice twice: an opaque base, then the mirrored scene (players,
+ * boards, glass below the ice), then the ice again, translucent (src alpha / 1 - src alpha, with
+ * depth), so the reflections show through it. At the first translucent ice draw of a frame the
+ * picture so far is copied, halved and blurred; those draws then blend with the blurred copy in the
+ * combiner shader (irf.x) instead of the sharp picture, with the hardware blend off. Only what the
+ * ice is laid over softens: its own lines and logos, and everything drawn after it, stay sharp. */
+static ID3D11ShaderResourceView *s_rf_srv;   /* this frame's blurred copy, or NULL */
+static uint32_t s_rf_flip = 0xFFFFFFFFu;
+static ID3D11BlendState *s_rf_opaque;
+static ID3D11SamplerState *s_rf_smp;
+static int refl_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs)
+{
+    const Nv2aBatchExt *xi;
+    if (!s_rblur || r->w < 600 || !rs->blend_enable || !rs->depth_write || !rs->depth_test_enable) return 0;
+    if (rs->blend_src != 0x302u || rs->blend_dst != 0x303u) return 0;      /* the plain alpha blend only */
+    xi = nv2a_pbx_current();
+    return tex_mat(xi && xi->tex_valid[0] ? &xi->tex[0] : b->texture) == 1;
+}
+static void refl_prepass(RenderTarget *r)
+{
+    ID3D11ShaderResourceView *cs, *none = NULL;
+    D3D11_MAPPED_SUBRESOURCE mp;
+    UINT w = rt_phys_w(r->w, r->h), h = rt_phys_h(r->h), hw = (w + 1) / 2, hh = (h + 1) / 2;
+    float k[56];
+    if (s_rf_flip == g.flips) return;
+    s_rf_flip = g.flips; s_rf_srv = NULL;
+    if (!ssao_setup()) return;
+    if (!s_rf_opaque) {
+        D3D11_BLEND_DESC bl;
+        D3D11_SAMPLER_DESC sm;
+        memset(&bl, 0, sizeof bl);
+        bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+        memset(&sm, 0, sizeof sm);
+        sm.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+        sm.AddressU = sm.AddressV = sm.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sm.MaxLOD = D3D11_FLOAT32_MAX;
+        if (FAILED(ID3D11Device_CreateBlendState(g.dev, &bl, &s_rf_opaque)) ||
+            FAILED(ID3D11Device_CreateSamplerState(g.dev, &sm, &s_rf_smp))) return;
+    }
+    batch_flush();
+    cs = post_color_srv(r);                          /* resolved, single-sample */
+    if (!cs || !post_target(&s_rf_a, hw, hh, DXGI_FORMAT_R8G8B8A8_UNORM) || !post_target(&s_rf_b, hw, hh, DXGI_FORMAT_R8G8B8A8_UNORM))
+        return;
+    memset(k, 0, sizeof k);
+    k[6] = (float)w; k[7] = (float)h;
+    k[8] = s_rblur == 2 ? 2.4f : 1.3f;               /* tap spacing, half-size pixels */
+    if (FAILED(ID3D11DeviceContext_Map(g.ctx, (ID3D11Resource *)s_ao_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return;
+    memcpy(mp.pData, k, sizeof k);
+    ID3D11DeviceContext_Unmap(g.ctx, (ID3D11Resource *)s_ao_cb, 0);
+    ID3D11DeviceContext_RSSetState(g.ctx, s_ao_rs);
+    ID3D11DeviceContext_OMSetDepthStencilState(g.ctx, s_ao_ds, 0);
+    ID3D11DeviceContext_IASetInputLayout(g.ctx, NULL);
+    ID3D11DeviceContext_IASetPrimitiveTopology(g.ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ID3D11DeviceContext_VSSetShader(g.ctx, s_ao_vs, NULL, 0);
+    ID3D11DeviceContext_PSSetConstantBuffers(g.ctx, 0, 1, &s_ao_cb);
+    ID3D11DeviceContext_PSSetSamplers(g.ctx, 0, 1, &s_ao_smp);
+    ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &cs);
+    post_pass(s_rf_a.rtv, hw, hh, AOPS_DOWN2, AOB_REPLACE);
+    ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &s_rf_a.srv);
+    post_pass(s_rf_b.rtv, hw, hh, AOPS_RBLUR_H, AOB_REPLACE);
+    ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &s_rf_b.srv);
+    post_pass(s_rf_a.rtv, hw, hh, AOPS_RBLUR_V, AOB_REPLACE);
+    ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &none);
+    s_rf_srv = s_rf_a.srv;
+    bind_invalidate();
+    constants_invalidate();
+}
+
 /* Per draw on a full-size target: note 3D, and run the passes at the first 2D draw after it. */
 static int draw_is_3d(const Nv2aBatch *b, int gpu)
 {
@@ -4139,8 +4226,52 @@ static int draw_is_3d(const Nv2aBatch *b, int gpu)
     return 0;
 }
 
+static char s_rt_seq[4096];
+static int s_rt_n;
+static void refl_trace(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs, int gpu)
+{
+    static int on = -1;
+    char k;
+    if (on < 0) on = getenv("RECOMP_REFL_TRACE") != NULL;
+    if (!on || r->w < 600) return;
+    if ((g.flips % 600u) == 1u && s_rt_n) {                       /* the previous frame's sequence */
+        int i = 0, n = 0;
+        char out[2048];
+        size_t o = 0;
+        while (i < s_rt_n && o < sizeof out - 16) {
+            int j = i;
+            while (j < s_rt_n && s_rt_seq[j] == s_rt_seq[i]) j++;
+            o += (size_t)snprintf(out + o, sizeof out - o, "%c%d ", s_rt_seq[i], j - i);
+            i = j; n++;
+        }
+        fprintf(stderr, "[REFL] flip %u draws %d: %s\n", g.flips, s_rt_n, out);
+        s_rt_n = 0;
+    }
+    if ((g.flips % 600u) != 0u) return;
+    if (!draw_is_3d(b, gpu)) k = '2';
+    else {
+        const Nv2aBatchExt *xi = nv2a_pbx_current();
+        volatile const float *gv = (volatile const float *)((uintptr_t)xbox_GetMemoryOffset() + 0x00359760u);
+        float cz = -(gv[12] * gv[8] + gv[13] * gv[9] + gv[14] * gv[10]);
+        if (tex_mat(xi && xi->tex_valid[0] ? &xi->tex[0] : b->texture) == 1) k = 'I';
+        else if (cz < 0.0f) k = 'M';
+        else k = 'O';
+        if (!rs->depth_write) k = (char)(k + 32);
+        if (k == 'I' || k == 'i') {
+            static int told[2];
+            if (told[k == 'I'] < 2) {
+                told[k == 'I']++;
+                fprintf(stderr, "[REFL] %c draw: blend %u src 0x%X dst 0x%X ztest %u zfunc 0x%X zwrite %u\n", k,
+                        rs->blend_enable, rs->blend_src, rs->blend_dst, rs->depth_test_enable, rs->depth_func, rs->depth_write);
+            }
+        }
+    }
+    if (s_rt_n < (int)sizeof s_rt_seq) s_rt_seq[s_rt_n++] = k;
+}
+
 static void ssao_note_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs, int gpu)
 {
+    refl_trace(r, b, rs, gpu);
     if (!post3d_on() || s_ao_fail) return;
     if (s_ao_flip != g.flips) { s_ao_flip = g.flips; s_ao_seen = 0; s_ao_done = 0; s_ao_rt = NULL; s_ao_m_ok = 0; s_ice_v_ok = 0; }
     if (s_ao_done || r->w < 600 || !r->dtex) return;
@@ -4363,6 +4494,8 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     r->uses++;
     ensure_depth(r, rs);
     ssao_note_draw(r, b, rs, gpu);       /* ambient occlusion before the first 2D draw */
+    s_rf_draw = refl_draw(r, b, rs);     /* soft reflections: the translucent ice layer */
+    if (s_rf_draw) { refl_prepass(r); if (!s_rf_srv) s_rf_draw = 0; }
     {
         const Nv2aBatchExt *xm = gpu ? nv2a_pbx_current() : NULL;
         int ok = !s_ao_done && rs->depth_test_enable && !rs->stencil_enable && r->w >= 600;
@@ -4502,8 +4635,12 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
         static uint32_t last_flip = 0xFFFFFFFFu;
         const Nv2aBatchExt *xi = x ? x : nv2a_pbx_current();
         const Nv2aTexture *ti = (xi && xi->tex_valid[0]) ? &xi->tex[0] : b->texture;
-        float ic[32];
+        float ic[36];
         memset(ic, 0, sizeof ic);
+        if (s_rf_draw) {                              /* soft reflections: the shader blends */
+            ic[24] = (float)rt_phys_w(r->w, r->h); ic[25] = (float)rt_phys_h(r->h);
+            ic[32] = 1.0f;
+        }
         if (s_ice_mode && tex_mat(ti) == 1) {
             int have = 0;
             if (gpu && xi && xi->gpu && xi->gpu->fixed_function) {
@@ -4629,7 +4766,11 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
             if (strstr(nz, hx)) usez = 0;
         }
         bind_targets(g.ctx, 1, &rtv, usez ? r->dsv : NULL);
-        bind_blend(g.ctx, get_blend(rs, r->color_format), bf, 0xFFFFFFFFu);
+        bind_blend(g.ctx, s_rf_draw ? s_rf_opaque : get_blend(rs, r->color_format), bf, 0xFFFFFFFFu);
+        if (s_rf_draw) {                              /* the blurred picture for the combiner shader */
+            ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &s_rf_srv);
+            ID3D11DeviceContext_PSSetSamplers(g.ctx, 5, 1, &s_rf_smp);
+        }
         bind_depth(g.ctx, get_depth(rs, usez), s_ao_mark && !rs->stencil_enable ? (UINT)s_ao_mark : rs->stencil_ref & 0xFF);
     }
     bind_raster(g.ctx, get_raster(rs, gpu));
