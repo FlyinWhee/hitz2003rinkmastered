@@ -188,7 +188,11 @@ static void hexdump_poll(void)
     for (tok = strtok_s(buf, ",", &ctx); tok && k < 16; tok = strtok_s(NULL, ",", &ctx), k++) {
         char *p;
         uint32_t va = (uint32_t)strtoul(tok, &p, 0), n, i;
-        if (*p == '*') { va = *(uint32_t *)GUEST(va); p++; }
+        while (*p == '*') {   /* <va>*[*...][+<off>]: follow pointers, then add off */
+            va = *(uint32_t *)GUEST(va); p++;
+            if (va < 0x10000u || va >= 0x04000000u) break;
+        }
+        if (*p == '+') va += (uint32_t)strtoul(p + 1, &p, 0);
         n = *p == ':' ? (uint32_t)strtoul(p + 1, NULL, 0) : 16u;
         if (n > 512u) n = 512u;
         if (va < 0x10000u || va + n > 0x04000000u) continue;

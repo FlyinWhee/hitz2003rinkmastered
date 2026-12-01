@@ -116,12 +116,157 @@ def pads8(xbe):
     return patches
 
 
+FMT = {1: '<B', 2: '<H', 4: '<I'}
+
+
+def _decode(xbe, va):
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
+    md.detail = True
+    r = xbe.raw(va)
+    for ins in md.disasm(bytes(xbe.b[r:r + 16]), va):
+        return ins
+    raise ValueError('cannot decode %08X' % va)
+
+
+def _operand(xbe, va, kind, old, new, why):
+    """patch the immediate (kind 'imm') or displacement ('disp') of the instruction at va"""
+    ins = _decode(xbe, va)
+    off, size = (ins.imm_offset, ins.imm_size) if kind == 'imm' else (ins.disp_offset, ins.disp_size)
+    if size not in FMT:
+        raise RuntimeError('%08X %s %s: %s field of size %d' % (va, ins.mnemonic, ins.op_str, kind, size))
+    mask = (1 << (8 * size)) - 1
+    cur = struct.unpack_from(FMT[size], ins.bytes, off)[0]
+    if cur != (old & mask):
+        raise RuntimeError('%08X %s %s: expected %s %X, found %X' % (va, ins.mnemonic, ins.op_str, kind, old, cur))
+    if new & mask != new:
+        raise RuntimeError('%08X %s %s: %X does not fit the %d-byte field' % (va, ins.mnemonic, ins.op_str, new, size))
+    return (va, off, cur, new, size, why)
+
+
+# --- players8: the controller layer and the choose-teams screen, 4 -> 8 controllers -------------
+# The game caps a team at 3 humans, so this gives 3v3 (6 players); the FE packages and much of the
+# shared code are already 8 wide (docs/SIX_PLAYER.md). Opt-in (HITZ_PLAYERS8=1) until it is proven.
+
+# loops and guards over controllers: `cmp x, 4` (or a 4 counter) -> 8
+CONTROLLER_LOOPS = {
+    0x139CB2: 'controller factory: create 8',
+    0x1802FC: 'first active controller', 0x1805EC: 'first active controller',
+    0x18067C: 'controller scan', 0x1806FC: 'controller scan', 0x18077C: 'controller scan',
+    0x1807FC: 'controller scan', 0x18087C: 'controller scan', 0x18093C: 'controller scan',
+    0x1809EC: 'controller scan', 0x180A9C: 'controller scan', 0x1812DC: 'controller scan',
+    0x181520: 'controller scan', 0x181C40: 'controller scan', 0x181DF0: 'controller scan',
+    0x0D9154: 'session teams vs controllers', 0x0D916A: 'session teams: any assigned',
+    0x0D9170: 'session teams: any assigned (bound)',
+    0x0C942F: 'pause overlay: slot has a controller', 0x0C96BA: 'pause overlay: connected count',
+    0x11F55A: 'controller overlay: connected count',
+    0x07D2ED: 'team update: bind every controller on this team',
+    # choose teams (0xDB8F0-0xDF0F0)
+    0x0DBB4E: 'choose teams: session teams per controller', 0x0DBB55: 'choose teams: (bound)',
+    0x0DBBBA: 'choose teams: controllers', 0x0DBC34: 'choose teams: slot has a controller',
+    0x0DC319: 'choose teams: per-pad records', 0x0DC529: 'choose teams: pad mask',
+    0x0DCD3F: 'choose teams: per pad', 0x0DD72A: 'choose teams: per pad', 0x0DD892: 'choose teams: per pad',
+    0x0DDB89: 'choose teams: per pad', 0x0DDBF1: 'choose teams: pads ready', 0x0DDE8A: 'choose teams: per pad',
+    0x0DE429: 'choose teams: per pad', 0x0DE4DF: 'choose teams: per pad', 0x0DE514: 'choose teams: per pad',
+    0x0DE592: 'choose teams: per pad', 0x0DE65C: 'choose teams: per pad',
+    0x0DE731: 'choose teams ctor: per-pad entries', 0x0DE81C: 'choose teams ctor: per pad',
+    0x0DE839: 'choose teams ctor: per pad', 0x0DE8B2: 'choose teams ctor: session teams = none',
+    0x0DD252: 'choose teams: per-pad update (stack counter)', 0x0DDF26: 'choose teams: per pad (stack counter)',
+    0x0DF068: 'choose teams: pad mask (stack counter)',
+    0x0DE6CE: 'choose teams ctor: per-pad records (vector count)',
+    0x0DE704: 'choose teams ctor: per-pad groups (vector count)',
+}
+
+CT_LO, CT_HI = 0xDB8F0, 0xDF0F0          # the choose-teams screen's code
+CT_SKIP = {0xDDC46}                        # add ebp, 0x5c8 on the user records, not the screen
+CT_OLD_SIZE, CT_NEW_SIZE = 0xB58, 0x1670
+# its 4-wide per-pad fields move past the old end, 8 wide (the connected flags at +0x5BC were
+# already 8 wide but overlapped the next array)
+CT_MOVES = [  # (old start, old end, new start)
+    (0x5BC, 0x5C0, 0xB58),    # connected[8] (only its base is named)
+    (0x5C0, 0x5C4, 0xB60),    # flag[8]
+    (0x5C4, 0x5C8, 0xB68),    # state[8]
+    (0x5C8, 0x628, 0xB70),    # records 8 x 0x18
+    (0x628, 0xAD8, 0xC30),    # UI groups 8 x 0x12C
+    (0xAE0, 0xB20, 0x1590),   # names 8 x 0x10
+    (0xB24, 0xB54, 0x1610),   # entries 8 x 0xC
+]
+
+
+# code walking the state[] array reaches connected[] and flag[] at fixed distances, which were 4 apart
+CT_RELATIVE = {0x0DD270: (0xF8, 0xF0), 0x0DD293: (0xF8, 0xF0), 0x0DDF34: (0xF8, 0xF0),   # [state - 8] -> -16
+               0x0DF082: (0xFC, 0xF8)}                                                     # [state - 4] -> -8
+
+
+def _ct_move(v):
+    for lo, hi, new in CT_MOVES:
+        if lo <= v < hi:
+            return new + (v - lo)
+    return None
+
+
+def players8(xbe):
+    p = []
+    # the controller manager: 4 pointers + a flag (+0x10) -> 8 pointers + the flag at +0x20
+    p.append(_operand(xbe, 0x08F2A5, 'imm', 0x14, 0x24, 'controller manager: 0x24 bytes'))
+    p.append(_operand(xbe, 0x139C7A, 'disp', 0x10, 0x20, 'controller manager: flag to +0x20'))
+    # loops that walk the controller pointers by byte offset: `cmp x, 0x10` -> 0x20
+    for va, why in ((0x131329, 'any controller: button (OR over all)'), (0x131369, 'any controller: button (OR over all)'),
+                    (0x1313A9, 'any controller: button (OR over all)'), (0x139C33, 'controller manager update (re-binds pads)'),
+                    (0x148271, 'controllers on a team')):
+        p.append(_operand(xbe, va, 'imm', 0x10, 0x20, why))
+    for va, why in sorted(CONTROLLER_LOOPS.items()):
+        ins = _decode(xbe, va)
+        p.append(_operand(xbe, va, 'imm', 4, 8, why))
+    # choose teams: the allocation and every reference to the moved fields
+    for ins in _sweep(xbe, 0x136D60, 0x136D80):
+        if ins.mnemonic == 'push' and ins.op_str == hex(CT_OLD_SIZE):
+            p.append(_operand(xbe, ins.address, 'imm', CT_OLD_SIZE, CT_NEW_SIZE, 'choose teams: allocation'))
+    for ins in _sweep(xbe, CT_LO, CT_HI):
+        if ins.address in CT_SKIP or ins.mnemonic == 'call' or ins.mnemonic.startswith(('j', 'loop')):
+            continue   # (branch encodings hold relative targets, not fields)
+        for off, v, kind in _fields(ins):
+            n = _ct_move(v)
+            if n is not None and not (kind == 'imm' and ins.mnemonic in ('cmp', 'push', 'mov') and v < 0x600 and 'ptr' not in ins.op_str):
+                p.append((ins.address, off, v, n, 4, 'choose teams: field %#x -> %#x' % (v, n)))
+            elif kind == 'imm' and v >= 0xFFFFF000:
+                # index tricks: `mov r, -(field) ; sub r, this` (index), or -(field - 1) (index + 1)
+                t = (-v) & 0xFFFFFFFF
+                if _ct_move(t) is not None:
+                    p.append((ins.address, off, v, (-_ct_move(t)) & 0xFFFFFFFF, 4, 'choose teams: index trick on %#x' % t))
+                elif _ct_move(t + 1) is not None:
+                    p.append((ins.address, off, v, (-(_ct_move(t + 1) - 1)) & 0xFFFFFFFF, 4, 'choose teams: index+1 trick on %#x' % (t + 1)))
+    # the destructor and the constructor's exception cleanup destroy the records and groups too
+    for va in (0x0DCFD4, 0x0DCFF1, 0x1F0E1D, 0x1F0E35, 0x1F0E70, 0x1F0E8B):
+        p.append(_operand(xbe, va, 'imm', 4, 8, 'choose teams: vector destructor count'))
+    for va, old in ((0x1F0E24, 0x5C8), (0x1F0E3F, 0x628), (0x1F0E7A, 0x5C8), (0x1F0E98, 0x628)):
+        p.append(_operand(xbe, va, 'imm', old, _ct_move(old), 'choose teams: cleanup field'))
+    # DBF70: a pad's default name is ((i + 0xAE) << 4) + this = names[i] at +0xAE0
+    p.append(_operand(xbe, 0x0DBF97, 'imm', 0xAE, _ct_move(0xAE0) >> 4, 'choose teams: default name (names[] base >> 4)'))
+    p.append(_operand(xbe, 0x0DBB7B, 'imm', 4, 8, 'choose teams: icon position (controller count)'))
+    # the setup's per-pad user slots: 4 x 0x68 -> 8 x 0x68
+    p.append(_operand(xbe, 0x192275, 'imm', 0x1A0, 0x340, 'setup: per-pad user slots, 8 x 0x68'))
+    p.append(_operand(xbe, 0x190339, 'imm', 0x1A0, 0x340, 'setup: apply user + controls per pad'))
+    p.append(_operand(xbe, 0x191402, 'imm', 0x1A0, 0x340, 'setup: per-pad user names'))
+    # the options block (setup +0x74, backup +0x78): per-pad control configs at +0x1E0, 4 x 0x44 to the
+    # end (0x2F0) -> room for 8 (0x400). Copies and saved profiles keep the first 0x2F0 bytes (4 pads);
+    # pads 5-8 use the default config (gen_patches.py extends the reset).
+    p.append(_operand(xbe, 0x192316, 'imm', 0x2F0, 0x400, 'setup: options block (+0x74) with 8 control configs'))
+    p.append(_operand(xbe, 0x192324, 'imm', 0x2F0, 0x400, 'setup: options backup (+0x78) with 8 control configs'))
+    for va, (old, new) in sorted(CT_RELATIVE.items()):
+        p.append(_operand(xbe, va, 'disp', old, new, 'choose teams: state[] to the next array, 8 apart'))
+    return p
+
+
 SETS = {'pads8': pads8}
+OPTIONAL = {'players8': players8}
 
 
 def collect(xbe):
     out = []
-    for name, fn in SETS.items():
+    sets = dict(SETS)
+    if os.environ.get('HITZ_PLAYERS8') == '1':
+        sets.update(OPTIONAL)
+    for name, fn in sets.items():
         for p in fn(xbe):
             out.append((name,) + p)
     return out
@@ -132,7 +277,7 @@ def apply(src=XBE, dst=PATCHED, verbose=False):
     patches = collect(xbe)
     for name, va, off, old, new, size, why in patches:
         r = xbe.raw(va) + off
-        fmt = '<I' if size == 4 else '<B'
+        fmt = FMT[size]
         cur = struct.unpack_from(fmt, xbe.b, r)[0]
         if cur != old:
             raise RuntimeError('%s patch at %08X+%d: expected %X, found %X' % (name, va, off, old, cur))

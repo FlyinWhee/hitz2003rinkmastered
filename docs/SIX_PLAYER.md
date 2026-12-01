@@ -130,6 +130,31 @@ Option under consideration: leave the choose-teams screen at 4 and let pads 5-8 
 small recomp overlay that writes their team into the (already 8-wide) session struct, if the
 match side builds bindings from it.
 
+### Round 3: the players8 patch set (2026-12-01)
+
+Build it with `HITZ_PLAYERS8=1 .venv\Scripts\python scripts\prepare.py --from-stage recompile`, then
+build as usual; without the variable the default 4-controller game is generated. Patches:
+`scripts/xbe_patches.py` (set `players8`, ~155 operand changes) and `scripts/gen_patches.py`
+(rewritten `DC220`/`DC380`, extended inits in `DE690`/`18F010`, icon reuse in `CE350`).
+
+Working (scripted pads): 8 controller objects; pads 5-6 are connected, get their own slots on
+choose teams (left of pad 1, from the menu file's PAD 5/6 positions), with up/down arrows; names
+USER1-4 shown. Lessons: some loops walk the controller list by byte offset (`cmp x, 0x10`); one
+address is hidden in arithmetic (`DBF70`: `(i + 0xAE) << 4`); code walking state[] reaches the
+other per-pad arrays at fixed distances (`[state - 8]`, `[state - 4]`); the Xbox build squeezed a
+4-wide array into the upper half of an 8-wide one (`+0x5BC`/`+0x5C0`).
+
+Still to do, in order:
+1. user slots 5-8 (`setup[0]`, now 8 x 0x68): initialise to "no user" (0xFF). The reset
+   `18EC80` zeroes 0x68 dwords (4 slots) and sets the slots one by one; `132590` saves/restores 4
+   slots in a 16-byte local.
+2. the session struct's other per-pad arrays are 4 wide: `+0x34` (0xFF), `+0x44`, `+0x68`
+   (100.0 each, probably handicap) - set in `18EC80`; find their users and move them.
+3. icons for pads 5-8: the Xbox packages carry `controller_1..4.tga` only (now reused); new icons
+   come with the de-Xbox work (player colours for 5-8: orange, purple, teal, magenta, `0x2F65A0`).
+4. drive 6 scripted pads into a 3v3 match; then the in-match per-controller data.
+5. SDL3 host input for real pads 5-6.
+
 ## Tools used (scratchpad, recreate as needed)
 
 XBE section map and string-to-address lookup, a capstone disassembler over function ranges taken

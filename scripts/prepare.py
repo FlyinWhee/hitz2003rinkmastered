@@ -64,6 +64,8 @@ def main():
             if missing:
                 raise RuntimeError(f'Discovery missed required seeds: {missing}')
         if name == 'recompile':
+            import gen_patches   # scripts/gen_patches.py: edits to the generated C
+            print(f'generated-C patches: {gen_patches.apply()} applied', flush=True)
             # The upstream writer rewrites every chunk. Preserve timestamps
             # only for byte-identical output so an instruction-hook change
             # does not unnecessarily recompile all 80 chunks.
