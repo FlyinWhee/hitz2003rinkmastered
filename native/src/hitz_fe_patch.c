@@ -761,6 +761,82 @@ int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, cons
 }
 #endif
 
+#ifdef _WIN32
+/* ------------------------------------------------------------------ rings for pads 5-8 */
+/* Textures.xbt is a run of 'gmIX' chunks (u32 size; u32 name length, name, u32 name hash
+ * h = -1, h = h * 33 + c; u32 width, height; format tag reversed; ff, alpha type, 0, extra mips;
+ * pixels). The game ships the on-ice rings indicatoron1..4 / indicatoroff1..4; the 6-player build
+ * also asks for 5..8 (generated art, scripts/make_rings.py), appended here as linear BGRA 8888. */
+#include "hitz_rings_data.h"
+#define RINGS_VERSION 2   /* 2: colours at half intensity (drawn x2) */
+
+static uint32_t name_hash(const char *s)
+{
+    uint32_t h = 0xFFFFFFFFu;
+    while (*s) h = h * 33u + (uint8_t)*s++;
+    return h;
+}
+
+int hitz_rings_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const wchar_t *mod_dir)
+{
+    wchar_t src[MAX_PATH], dst[MAX_PATH], tmp[MAX_PATH], stamp_path[MAX_PATH];
+    char want[3 * MAX_PATH + 64], have[3 * MAX_PATH + 64];
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    uint8_t *in, *old;
+    size_t n = 0, hn = 0;
+    Buf out = { 0 };
+    int i, k;
+    src[0] = 0;
+    if (mod_dir && mod_dir[0]) {
+        swprintf_s(src, MAX_PATH, L"%s\\Textures.xbt", mod_dir);
+        if (GetFileAttributesW(src) == INVALID_FILE_ATTRIBUTES) src[0] = 0;
+    }
+    if (!src[0]) swprintf_s(src, MAX_PATH, L"%s\\Textures.xbt", game_dir);
+    swprintf_s(dst, MAX_PATH, L"%s\\Textures.xbt", patch_dir);
+    swprintf_s(tmp, MAX_PATH, L"%s\\Textures.xbt.tmp", patch_dir);
+    swprintf_s(stamp_path, MAX_PATH, L"%s\\rings.stamp", patch_dir);
+    if (!GetFileAttributesExW(src, GetFileExInfoStandard, &fa)) return 0;
+    snprintf(want, sizeof want, "hitz-rings %d\n%S\n%lu %lu %lu %lu\n", RINGS_VERSION, src,
+             fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
+    old = read_all(stamp_path, &hn);
+    if (old && hn < sizeof have) { memcpy(have, old, hn); have[hn] = 0; } else have[0] = 0;
+    free(old);
+    if (!strcmp(want, have) && GetFileAttributesW(dst) != INVALID_FILE_ATTRIBUTES) return 1;
+    DeleteFileW(stamp_path);
+    DeleteFileW(dst);
+    in = read_all(src, &n);
+    if (!in || n < 8 || memcmp(in, "gmIX", 4)) { free(in); return 0; }
+    b_put(&out, in, n);
+    free(in);
+    for (i = 0; i < HITZ_RING_COUNT; i++) {
+        const char *name = k_ring_names[i];
+        uint32_t nl = (uint32_t)strlen(name) + 1;
+        Buf body = { 0 };
+        b_u32(&body, nl); b_put(&body, name, nl);
+        b_u32(&body, name_hash(name)); b_u32(&body, 64); b_u32(&body, 64);
+        b_put(&body, "8888", 4);
+        { static const uint8_t tail[4] = { 0xFF, 2, 0, 0 }; b_put(&body, tail, 4); }   /* full alpha, no mips */
+        for (k = 0; k < 64 * 64; k++) {          /* RGBA -> B G R A */
+            const unsigned char *p = &k_ring_rgba[i][k * 4];
+            uint8_t px[4] = { p[2], p[1], p[0], p[3] };
+            b_put(&body, px, 4);
+        }
+        while ((body.n + 8) % 4) { static const uint8_t z = 0; b_put(&body, &z, 1); }
+        b_put(&out, "gmIX", 4); b_u32(&out, (uint32_t)body.n); b_put(&out, body.p, body.n);
+        b_free(&body);
+    }
+    CreateDirectoryW(patch_dir, NULL);
+    if (!write_all(tmp, out.p, out.n) || !MoveFileExW(tmp, dst, MOVEFILE_REPLACE_EXISTING) ||
+        !write_all(stamp_path, want, strlen(want))) {
+        DeleteFileW(tmp); DeleteFileW(dst); b_free(&out);
+        return 0;
+    }
+    b_free(&out);
+    fprintf(stderr, "[PATCH] rings: built %S (pads 5-8)\n", dst);
+    return 1;
+}
+#endif
+
 #ifdef HITZ_FE_PATCH_TEST   /* cl /DHITZ_FE_PATCH_TEST hitz_fe_patch.c: patch <in> <out> */
 int main(int argc, char **argv)
 {

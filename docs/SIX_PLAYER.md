@@ -197,6 +197,15 @@ functions. **Result (scripted 3v3): teams 3 + 3 with the right controllers, and 
 move their players in the match.** Remaining: rings for pads 5-8 (`indicatoron5..8.tga` /
 `indicatoroff5..8.tga`, generated, plus the name table), the choose-players bars, other modes.
 
+Round 10: on-ice rings for pads 5-8. `scripts/make_rings.py` draws them (our art: a ring in the
+pad's colour, the number in Orbitron Bold, SIL OFL) into `native/src/hitz_rings_data.h`; the exe
+appends them to `patches\Textures.xbt` as 8888 chunks (`hitz_rings_ensure`, `hitz_fe_patch.c`,
+stamp `rings.stamp`). gen_patches.py `RING_LOAD` (replaces `sub_000B70D0`) builds a 17-entry ring
+table at `0x601200` (names at `0x601440`) and `RING_GET` (replaces `sub_000B7060`) maps pad bits
+1..0x80 to it. The rings are drawn as texture x white x 2 (combiner output shifted left by one;
+the originals are stored at full saturation and clip), so the generated pad colour is stored at
+half intensity. **Result (scripted 3v3): rings 5 and 6 in orange and purple.**
+
 Done (kept for reference), was:
 1. teams for pads 5-8 in the extension (`0x601140`): 53 indexed accesses in 32 functions (scan:
    session pointer tracking, `[base + idx*4 + 0x14]`), the 16 offset walks (keep the `0x34` bounds,

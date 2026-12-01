@@ -98,6 +98,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_ICE_LOG=1` | old enhanced ice: periodic log |
 | `RECOMP_ICE_SCALE`, `RECOMP_ICE_STRENGTH` | old enhanced ice tuning |
 | `RECOMP_HEXDUMP=<va>[*]:<n>,...` | every 2 s, print guest bytes that changed (`*` follows a pointer first); research tool in `hitz_pads.c` |
+| `RECOMP_P8_TRACE=1` | 6-player research: log each human-to-position assignment and the team's controller bindings (`hitz_pads.c`) |
 | `RECOMP_DEBUG_HIDE=<file>` | live draw hiding (re-read file of draw keys) — find which draw is what |
 
 Upstream variables we lean on for testing: `RECOMP_PAD_LIVE`, `RECOMP_PAD_PRESS`,

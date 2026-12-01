@@ -396,6 +396,7 @@ static WCHAR s_mod_name[64];
  * it has one, so the patches layer comes first. RECOMP_NO_PATCHES=1 turns the layer off. */
 static WCHAR s_patch_dir[MAX_PATH];
 extern int hitz_fe_patch_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
+extern int hitz_rings_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 const WCHAR *hitz_active_mod(void) { return s_mod_name[0] ? s_mod_name : NULL; }
 
 static void mod_pick(const WCHAR *base);
@@ -411,6 +412,7 @@ static void mod_init(void)
         /* (re)builds patches\FE\packages.cmn when the patch or the menus in use changed; on a failure
          * the file is gone and the original menus are used */
         hitz_fe_patch_ensure(s_patch_dir, s_game_dir, s_mod_dir);
+        hitz_rings_ensure(s_patch_dir, s_game_dir, s_mod_dir);   /* on-ice rings for pads 5-8 */
         fprintf(stderr, "[PATCH] recomp patches: %S\n", s_patch_dir);
     }
 }

@@ -4398,6 +4398,13 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
                         }
                         fprintf(stderr, " a0 x %.1f..%.1f y %.1f..%.1f w %.3g..%.3g", lx, hx, ly, hy, lw, hw);
                     } else fprintf(stderr, " a0 type %u", ad[2]);
+                    {   /* attribute 3 (diffuse): descriptor, immediate value, first fetched dword */
+                        const float *im = (const float *)(gv->block + GVS_OFF_IMM) + 3 * 4;
+                        fprintf(stderr, " | a3 %X/%u/%X/%u imm %.3g,%.3g,%.3g,%.3g", ad[12], ad[13], ad[14], ad[15], im[0], im[1], im[2], im[3]);
+                        if (!ad[15] && gv->nidx && (uint64_t)ad[12] + 4u <= gv->block_bytes) {
+                            uint32_t dv; memcpy(&dv, gv->block + ad[12], 4); fprintf(stderr, " v %08X", dv);
+                        }
+                    }
                 }
                 if (b->vertices) fprintf(stderr, " | v0 %.1f,%.1f z %g diff %08X", b->vertices[0].x, b->vertices[0].y, b->vertices[0].z, (unsigned)b->vertices[0].diffuse);
                 if (b->vertices) { uint32_t vi, mx[4] = {0, 0, 0, 0}; for (vi = 0; vi < b->count; vi++) { uint32_t dv = (uint32_t)b->vertices[vi].diffuse; int k; for (k = 0; k < 4; k++) if (((dv >> (8 * k)) & 0xFF) > mx[k]) mx[k] = (dv >> (8 * k)) & 0xFF; } fprintf(stderr, " dmax %02X%02X%02X%02X", mx[3], mx[2], mx[1], mx[0]); }
