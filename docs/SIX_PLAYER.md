@@ -144,12 +144,23 @@ address is hidden in arithmetic (`DBF70`: `(i + 0xAE) << 4`); code walking state
 other per-pad arrays at fixed distances (`[state - 8]`, `[state - 4]`); the Xbox build squeezed a
 4-wide array into the upper half of an 8-wide one (`+0x5BC`/`+0x5C0`).
 
+Round 4 (same day): user slots 5-8 initialised (USER5/USER6 named). Correction: the session
+struct is **not** 8 wide - the reset `18EC80` (unrolled for 4 pads) shows per-pad arrays at
+`+0x14` team, `+0x24` ?, `+0x34` user (0xFF), `+0x44` ?, `+0x64` bits, `+0x68` float (100.0),
+`+0x78` bytes, then team slots `+0x80..`. They are reached with 8-bit offsets (no room to grow
+in place), ~70 sites. Pads 5-6 still cannot steer: FEng's input took 4 pads (`134070`, now 8 as
+an experiment), and the game's input module (`0x131xxx`) keeps every per-pad table 4 wide:
+records 4 x 0x38 at `0x490DB8`, `0x490F78`, `0x491058`; bits `0x491138` (unrolled 1,2,4,8 in
+`1315C0`/`131610`); sticks `0x491148`, `0x491158`; button words `0x491168`, `0x491178`,
+`0x491188`, `0x491198` (cleared unrolled in `1313D0`), read by FEng through `134530`.
+
 Still to do, in order:
-1. user slots 5-8 (`setup[0]`, now 8 x 0x68): initialise to "no user" (0xFF). The reset
-   `18EC80` zeroes 0x68 dwords (4 slots) and sets the slots one by one; `132590` saves/restores 4
-   slots in a 16-byte local.
-2. the session struct's other per-pad arrays are 4 wide: `+0x34` (0xFF), `+0x44`, `+0x68`
-   (100.0 each, probably handicap) - set in `18EC80`; find their users and move them.
+1. the input module block `0x490DB8-0x4911A7`: move it 8 wide to free memory (absolute
+   addresses: operand patches) and rewrite the unrolled clear/bit setup (gen patches); widen its
+   per-pad loops (`131D60`, callers).
+2. the session struct's per-pad arrays (table above): generated-C rewrites of each access to a
+   8-wide copy, plus the reset.
+3. the FEng app object's per-pad bytes/dwords (`+0x38`, `+0x68`, `+0x78`, init loop `13408F`).
 3. icons for pads 5-8: the Xbox packages carry `controller_1..4.tga` only (now reused); new icons
    come with the de-Xbox work (player colours for 5-8: orange, purple, teal, magenta, `0x2F65A0`).
 4. drive 6 scripted pads into a 3v3 match; then the in-match per-controller data.

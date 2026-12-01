@@ -247,6 +247,9 @@ def players8(xbe):
     p.append(_operand(xbe, 0x192275, 'imm', 0x1A0, 0x340, 'setup: per-pad user slots, 8 x 0x68'))
     p.append(_operand(xbe, 0x190339, 'imm', 0x1A0, 0x340, 'setup: apply user + controls per pad'))
     p.append(_operand(xbe, 0x191402, 'imm', 0x1A0, 0x340, 'setup: per-pad user names'))
+    p.append(_operand(xbe, 0x18ECE6, 'imm', 0x68, 0xD0, 'setup reset: clear 8 user slots (dwords)'))
+    # the front end's input: pad count for FEng (per-pad states 0x88 each, allocated by count)
+    p.append(_operand(xbe, 0x134070, 'imm', 4, 8, 'FE input: 8 pads (EXPERIMENT: app object +0x38/+0x68/+0x78 still 4 wide)'))
     # the options block (setup +0x74, backup +0x78): per-pad control configs at +0x1E0, 4 x 0x44 to the
     # end (0x2F0) -> room for 8 (0x400). Copies and saved profiles keep the first 0x2F0 bytes (4 pads);
     # pads 5-8 use the default config (gen_patches.py extends the reset).

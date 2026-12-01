@@ -84,6 +84,15 @@ PLAYERS8.append(
      'loc_000CE394: ;\n    PUSH32(esp, edi > 4 ? edi - 4 : edi);   /* players8: icons 5-8 reuse 1-4 for now */\n'
      '    eax = esp + 0xC;\n    PUSH32(esp, 0x2C0D08);\n', 1))
 
+PLAYERS8.append(
+    # the setup reset clears 4 user slots (0x68 dwords; xbe_patches widens it to 8) and sets each to
+    # "no user" (0xFF) one by one: slots 5-8 too
+    ('sub_0018EC80',
+     'loc_0018EE6A: ;\n    POP32(esp, ebx);\n    esp += 4; return; /* ret */\n',
+     'loc_0018EE6A: ;\n    { uint32_t _s = MEM32(edx), _k;   /* players8: user slots 5-8 = no user */\n'
+     '      for (_k = 4; _k < 8; _k++) MEM32(_s + _k * 0x68) = 0xFF; }\n'
+     '    POP32(esp, ebx);\n    esp += 4; return; /* ret */\n', 1))
+
 SETS = {}
 OPTIONAL = {'players8': PLAYERS8}
 
