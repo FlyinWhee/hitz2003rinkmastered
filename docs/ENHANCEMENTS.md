@@ -47,6 +47,7 @@ away.
 | Controller hot-plug on the USB path (pads 2-4 follow XInput) | — | `ohci.c` (`s_hotplug`) | `RECOMP_USB_HOTPLUG=0` |
 | Controller Back = settings | — | `usb_gamepad.c` (Back hidden from the game), `backend_d3d11.c` `pad_open_poll` | — |
 | last_run.log | — | `main.c` | redirect stderr yourself |
+| 8 hardware pad slots (6/8-player groundwork) | — | `scripts/xbe_patches.py` (set `pads8`), `hitz_pads.h` (`HITZ_PAD_SLOTS_VA`) | — (4-player play unchanged) |
 
 The RECOMP SETTINGS rows (also the F1 screen): RENDER SCALE, WIDESCREEN, FULLSCREEN, STRETCH IMAGE,
 FRAME RATE, VSYNC, ANTI-ALIASING, TEXTURE FILTER, SMOOTH EDGES, SHARPENING, COLOR,

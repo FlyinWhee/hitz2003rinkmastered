@@ -30,8 +30,8 @@ Start here:
 Done: everything in the ENHANCEMENTS.md feature map.
 
 Next, in order:
-1. 6-player support: evaluated as feasible on this recomp (see docs/SIX_PLAYER.md); waiting on
-   the user's go-ahead.
+1. 6/8-player support (docs/SIX_PLAYER.md, "Progress"): native pads and the 8 hardware slots are
+   done; next is the controller layer (B2-B4) as an opt-in XBE patch set, then SDL3 for pads 5-8.
 2. Presets for the visual settings (Original / Enhanced / Custom).
 
 Open issues:

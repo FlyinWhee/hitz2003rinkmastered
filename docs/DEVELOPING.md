@@ -26,8 +26,12 @@ at the end ("Keeping the docs current").
 | Build and play | `play.bat` (configures once, builds Release, starts the game from `native/`) |
 | Build only | `play.bat --build-only`, or `cmake --build native\build --config Release --target nhl_hitz_2003_recomp` |
 | After adding/removing a `sub_XXXXXXXX_enter` hook | `.venv\Scripts\python scripts\prepare.py --from-stage recompile` (~2.5 min), then build |
+| List / check the XBE patches | `.venv\Scripts\python scripts¾_patches.py` (writes `analysis/patched/default.xbe`) |
 | Mod Studio | `modstudio.bat` |
 
+- **XBE patches**: the recompile stage reads `analysis/patched/default.xbe`, a copy of the game
+  with the operand changes listed in `scripts/xbe_patches.py` (each checks the original value).
+  Changing a patch means `prepare.py --from-stage recompile` again. Same-size changes only.
 - **Close the game before building** — the exe is locked while it runs.
 - The executable runs from `native/` (it loads `game\default.xbe` relative to it).
 - Only the renderer files (`backend_d3d11.c`, `hitz_menu.c`) are in the `hitz_renderer` object

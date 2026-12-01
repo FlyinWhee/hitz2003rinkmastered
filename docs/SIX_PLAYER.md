@@ -54,6 +54,40 @@ Rough size: steps 1-3 a session or two; steps 4-5 the bulk (careful reading of ~
 step 6 testing with real pads. Each step can land behind a setting (`[input] players=4|6`) so
 4-player stays the default until it is solid.
 
+## Progress
+
+- **A. Native controllers: done** (`hitz_pads.c`, XAPI wrappers; 8 slots; hot-plug confirmed with a
+  real pad). Host pads come from XInput for now (4 max); **SDL3** is the chosen library for 5-8
+  (Steam / Proton / Steam Input compatibility is the priority).
+- **B1. Hardware slots: done.** `scripts/xbe_patches.py` (set `pads8`, applied to the copy of the
+  XBE that only the recompile stage reads) moves the 4 slots at `0x43FF30` to 8 at `0x600000`
+  (free guest memory, checked at start-up) and widens the pad layer's bounds and open loop. The
+  game opens ports 0-7; a scripted pad 5 is opened; 4-player play is unchanged (scripted run into
+  a match).
+- **B2-B4. Controllers: in progress.** These patches change shared game code, and a compiled loop
+  bound is 8 for everyone, so they go in a separate, opt-in patch set until 6/8 players work end
+  to end; the default build keeps 4 controllers.
+
+### B2-B4 site survey (functions using the controller manager `[0x491420]`, compares with 4)
+
+Controller loops / guards to widen (index walks `[mgr + i*4]` or "slot < 4 has a controller"):
+`0C6C40`, `0C6CC0` (x2), `0C7620`, `0C9660`, `0CD690`, `0D90F0` @`0D9154`, `0DBB70`, `0E04A0`,
+`11D650`, `11F500`, `131690`, the `1802E0` family (`1802E0`, `1805D0`, `180660`, `1806E0`,
+`180760`, `1807E0`, `180860`, `1808E0`, `180990`, `180A40`, `1812B0`, `1814B0`, `181C20`,
+`181DD0`: "first active controller"), FE guards `0C93E0` @`0C942F`, `0DBBE0` @`0DBC34`,
+`11EE70` @`11EF1E`; the factory `139C60` (and its 0x14-byte allocation in `08F210`; nothing reads
+the manager's flag at `+0x10`, so it can move to `+0x20`).
+
+Fixed 4-wide per-controller data (must be moved or proven unused for 4-7 before widening):
+- `sub_000C7A20` @`0C7A81`: copies 4 bytes `0x44D88C` -> game setup `[0x4B4F7C] + 0x18`.
+- pause handler pad-mask scans over 4 bits @`0C80DC`, `0C8481` (PADMASK).
+- `0D90F0`: 4-entry arrays at `+0x14` and `+0x148` (stride by `[+0x11C]`).
+- `182481` / `18250E` (in `1821A0`) and `184DD0` loops: still to classify.
+
+Not controller counts (leave): `[0x440FF0]` compares (game mode: `059CCB`, `06B980`, `1808E0`..),
+`070D38` (state switch), `07CFB6` / `07D2ED` / `07D2FD` (4 players per team, array at `+0x18`),
+`059A8C`, `080393`, `0C8178` / `0C852D` (`[0x4911D4] + 0x18` state).
+
 ## Tools used (scratchpad, recreate as needed)
 
 XBE section map and string-to-address lookup, a capstone disassembler over function ranges taken
