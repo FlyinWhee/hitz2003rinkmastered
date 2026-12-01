@@ -1,4 +1,4 @@
-<!-- docs-reviewed-at: 564f2c7 (see scripts/docs_check.py --mark) -->
+<!-- docs-reviewed-at: 7c7d26e (see scripts/docs_check.py --mark) -->
 # Enhancements on this fork
 
 Everything on branch `enhancements/widescreen` after upstream commit `9e8968b`: what each
