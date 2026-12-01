@@ -244,6 +244,11 @@ def players8(xbe):
     p.append(_operand(xbe, 0x08F2A5, 'imm', 0x14, 0x24, 'controller manager: 0x24 bytes'))
     p.append(_operand(xbe, 0x139C7A, 'disp', 0x10, 0x20, 'controller manager: flag to +0x20'))
     p.append(_operand(xbe, 0x1399F5, 'disp', 0x10, 0x20, 'controller manager: flag read (sub_001399F0)'))
+    p.append(_operand(xbe, 0x0D9F48, 'imm', 0x64, 0x74, 'choose players: place 8 pads (offset walk 0x54 + 4 * pad)'))
+    # walks over the session's teams (8 wide at +0x14) with an offset register 0x14 .. 0x24 -> 0x34
+    for va in (0x0C86D7, 0x0C97EC, 0x0CB2C4, 0x0CB312, 0x0CD674, 0x0D965D, 0x0DC003, 0x0DE288,
+               0x0FB9E5, 0x0FE08B, 0x132D05, 0x1900A8, 0x1ABE74, 0x1ABEB4, 0x1ABF54, 0x1ABF94):
+        p.append(_operand(xbe, va, 'imm', 0x24, 0x34, 'session teams: walk 8 pads (+0x14 .. +0x33)'))
     # loops that walk the controller pointers by byte offset: `cmp x, 0x10` -> 0x20
     for va, why in ((0x131329, 'any controller: button (OR over all)'), (0x131369, 'any controller: button (OR over all)'),
                     (0x1313A9, 'any controller: button (OR over all)'), (0x139C33, 'controller manager update (re-binds pads)'),

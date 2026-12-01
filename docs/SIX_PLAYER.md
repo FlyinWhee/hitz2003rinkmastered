@@ -172,11 +172,23 @@ Round 6 findings (dumps with 6 scripted pads; research hook stores the choose-pl
   it walks pads with an offset register `0x54..0x64` (4 pads) and touches `+0x34/+0x44/+0x54`
   (`[edx + ebp - 0x20/-0x10/0]`). That is where pads 5-6 drop out.
 
+Round 7: session pads 5-8 split into an extension block (`0x601100`, gen_patches.py
+`SESSION_SITES`: pads 1-4 keep their place, every indexed access chooses by pad); 16 walks over the
+session teams `0x14..0x24` widened to `0x34` (this made pads 5-6 READY on choose teams); `D9E20`
+places 8 pads; the controller manager's team assignment `sub_00139AB0` (unrolled for 4) rewritten
+as an 8-controller loop. **Result (scripted): 3v3 READY on choose teams, pads 5-6 placed in
+positions on choose players, and in the match six turbo meters (blue, red, green / orange,
+magenta, yellow) and indicator markers for pads 5-6.** Pads 5-6's sticks do not move their
+players yet; their on-ice ring and choose-players bar have no art (Xbox package carries 1-4 only).
+Tools: `RECOMP_WATCH=<va>` found the team writer; `RECOMP_HEXDUMP` takes chains like
+`0x491420*+0x10*+0xD0:8`.
+
 Still to do, in order:
-1. the session per-pad arrays `+0x34`, `+0x44`, `+0x54`, `+0x68`, `+0x78`: the session is a
-   singleton (`setup + 0x6C`), so move them 8 wide to fixed free memory and rewrite each access
-   in the generated C (8-bit offsets leave no room in the struct); then `D9E20`'s bound and the
-   reset `18EC80` (unrolled 4).
+1. in-match input for controllers 5-6 (bound, but the stick does not drive the player): follow
+   the match's per-controller input path for a 4-wide piece.
+2. art for pads 5-8 (rings, bars, icons) with the de-Xbox work.
+3. `1909D0`, `191186` (setup loops over teams 0x14..0x24 with other offsets: check), choose-sides
+   init `CA200` (other modes), the pause controller overlay.
 2. the session struct's per-pad arrays (table above): generated-C rewrites of each access to a
    8-wide copy, plus the reset.
 3. the FEng app object's per-pad bytes/dwords (`+0x38`, `+0x68`, `+0x78`, init loop `13408F`).

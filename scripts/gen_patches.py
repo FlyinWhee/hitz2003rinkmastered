@@ -91,6 +91,9 @@ PLAYERS8.append(
      'loc_0018EE6A: ;\n    POP32(esp, ebx);\n    esp += 4; return; /* ret */\n',
      'loc_0018EE6A: ;\n    { uint32_t _s = MEM32(edx), _k;   /* players8: user slots 5-8 = no user */\n'
      '      for (_k = 4; _k < 8; _k++) MEM32(_s + _k * 0x68) = 0xFF; }\n'
+     '    { uint32_t _k;   /* players8: session pads 5-8 (extension): no user, 0, position -1, 100.0 */\n'
+     '      for (_k = 0; _k < 16; _k += 4) { MEM32(0x601100u + _k) = 0xFF; MEM32(0x601110u + _k) = 0;\n'
+     '        MEM32(0x601120u + _k) = 0xFFFFFFFFu; MEM32(0x601130u + _k) = 0x42C80000u; } }\n'
      '    POP32(esp, ebx);\n    esp += 4; return; /* ret */\n', 1))
 
 # the input module (tables moved 8 wide by xbe_patches.py INPUT_MOVES): its setup is unrolled for 4
@@ -105,6 +108,64 @@ PLAYERS8 += [
      '    { uint32_t _t, _k;   /* players8: pads 5-8 of the four button-word tables */\n'
      '      for (_t = 0x600F60; _t < 0x600FE0; _t += 0x20) for (_k = 0x10; _k < 0x20; _k += 4) MEM32(_t + _k) = 0; }\n', 1),
 ]
+
+# --- the session struct (setup + 0x6C, a singleton): per-pad arrays +0x34 +0x44 +0x54 (dwords),
+# +0x68 (floats) are 4 wide and reached with 8-bit offsets, so they cannot grow in place. Pads 1-4
+# keep their place; pads 5-8 live in an extension block in free memory. Every indexed access is
+# rewritten to choose by pad index. (Sites found by tracking the session pointer per function.)
+SESSION_EXT = {0x34: 0x601100, 0x44: 0x601110, 0x54: 0x601120, 0x68: 0x601130}
+SESSION_SITES = [  # (function, base, index, offset, occurrences in the generated C)
+    ('sub_00067D80', 'eax', 'esi', 0x68, 1), ('sub_0006D940', 'eax', 'edi', 0x68, 1),
+    ('sub_000C9900', 'esi', 'edx', 0x44, 1), ('sub_000C9900', 'edi', 'edx', 0x34, 1),
+    ('sub_000C9900', 'ecx', 'edx', 0x54, 1), ('sub_000C9900', 'edx', 'eax', 0x44, 1),
+    ('sub_000C9900', 'edx', 'eax', 0x34, 1), ('sub_000C9900', 'ecx', 'eax', 0x54, 1),
+    ('sub_000D75D0', 'esi', 'ebx', 0x44, 1), ('sub_0011EE70', 'ebx', 'eax', 0x34, 1),
+    ('sub_0011F310', 'edi', 'eax', 0x34, 1), ('sub_0011F310', 'ebx', 'eax', 0x54, 1),
+    ('sub_0011F310', 'eax', 'edi', 0x54, 1),
+    ('sub_0011F690', 'edx', 'esi', 0x44, 1), ('sub_0011F690', 'eax', 'esi', 0x34, 1),
+    ('sub_0011F690', 'ecx', 'esi', 0x54, 1),
+    ('sub_0012D0A0', 'eax', 'ebp', 0x68, 1), ('sub_0012D0A0', 'eax', 'ebx', 0x68, 2),
+    ('sub_00181220', 'eax', 'esi', 0x68, 1), ('sub_00181260', 'eax', 'esi', 0x68, 1),
+    ('sub_001821A0', 'eax', 'esi', 0x68, 1), ('sub_0018E070', 'eax', 'ecx', 0x44, 1),
+]
+
+
+def _session_split(base, idx, off):
+    old = '%s + %s * 4 + 0x%X' % (base, idx, off)
+    new = '((%s) < 4u ? %s : 0x%Xu + ((%s) - 4u) * 4u)' % (idx, old, SESSION_EXT[off], idx)
+    return old, new
+
+
+for _f, _b, _i, _o, _n in SESSION_SITES:
+    _old, _new = _session_split(_b, _i, _o)
+    PLAYERS8.append((_f, _old, _new, None))   # (an instruction may print its operand twice)
+
+# D9E20 (choose players: put each pad on the team into a position) walks the pads with an offset
+# register, 0x54 + 4 * pad, over +0x34 / +0x44 / +0x54 ([edx + ebp - 32 / -16 / 0]); bound 0x64 -> 0x74
+# in xbe_patches.py.
+for _old, _ext in (('edx + ebp + -32', 0x601100), ('edx + ebp + -16', 0x601110)):
+    PLAYERS8.append(('sub_000D9E20', 'MEM32(%s)' % _old,
+                     'MEM32((ebp) < 0x64u ? %s : 0x%Xu + (ebp) - 0x64u)' % (_old, _ext), 1))
+PLAYERS8.append(('sub_000D9E20', 'MEM32(edx + ebp)', 'MEM32((ebp) < 0x64u ? edx + ebp : 0x601120u + (ebp) - 0x64u)', 2))
+
+# sub_00139AB0 (controller manager: give each controller its team for the match) is unrolled for 4
+# controllers: team (+0xD0) from session +0x14[i] (0, 1, anything else -1), +0xD4 from session +0x44[i]
+CM_TEAMS = r'''void sub_00139AB0(void)
+{
+    /* players8 (scripts/gen_patches.py): the original is unrolled for 4 controllers */
+    uint32_t mgr = ecx, sess = MEM32(MEM32(0x4B4F7Cu) + 0x6C), i;
+    for (i = 0; i < 8; i++) {
+        uint32_t c = MEM32(mgr + 4 * i), t = MEM32(sess + 0x14 + 4 * i);
+        uint32_t want = t == 0 ? 0u : t == 1 ? 1u : 0xFFFFFFFFu;
+        if (!c) continue;
+        if (MEM32(c + 0xD0) != want) MEM32(c + 0xD0) = want;
+        MEM32(c + 0xD4) = i < 4 ? MEM32(sess + 0x44 + 4 * i) : MEM32(0x601110u + 4 * (i - 4));
+    }
+    eax = sess;
+    esp += 4; return;
+}
+'''
+PLAYERS8.append(('sub_00139AB0', None, CM_TEAMS, 1))
 
 # research: the choose-players screen has no global; remember it for RECOMP_HEXDUMP (0x601000*)
 PLAYERS8.append(('sub_000DA1C0', 'loc_000DA1C0: ;\n',
@@ -148,7 +209,8 @@ def apply(gen=GEN, verbose=False):
             body = new
         else:
             n = body.count(old)
-            if n != count:
+            # count None: one instruction can print its operand more than once (flags + result)
+            if (count is None and n < 1) or (count is not None and n != count):
                 raise RuntimeError('%s: %s: expected the text %d time(s), found %d:\n%s' % (setname, func, count, n, old))
             body = body.replace(old, new)
         texts[f] = texts[f][:lo] + body + texts[f][hi:]
