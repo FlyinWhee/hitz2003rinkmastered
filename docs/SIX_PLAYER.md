@@ -119,6 +119,13 @@ Still 4 wide (must move or be rewritten for 8):
   bytes `+0x5BC`, `+0x5C0`, `+0x5C4`, 24-byte records `+0x5C8..+0x627`, plus 4 x 0x12C groups
   and 0xC-stride entries; ~25 loops to 4; `DC220`/`DC380` unrolled for 4 pads. The biggest job.
 
+**Probe (2026-12-01): the game caps a team at 3 humans.** Four scripted pads on choose teams:
+pads 1-3 moved to the away team, pad 4's "up" was refused and "down" put it on the home team. So
+the 4-per-team binding array is just sized for the Xbox's 4 controllers; goalies are never
+human-assigned from this screen. **6 players (3v3) is the target**; the 8-slot pad layer stays as
+harmless headroom. Layout: each team panel shows 3 pad icons, and the middle row has room for 8
+(4 icons sit right-aligned with the left half empty), so 6 pads fit on screen as is.
+
 Option under consideration: leave the choose-teams screen at 4 and let pads 5-8 join through a
 small recomp overlay that writes their team into the (already 8-wide) session struct, if the
 match side builds bindings from it.

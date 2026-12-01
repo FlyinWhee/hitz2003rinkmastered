@@ -30,7 +30,7 @@ Start here:
 Done: everything in the ENHANCEMENTS.md feature map.
 
 Next, in order:
-1. 6/8-player support (docs/SIX_PLAYER.md, "Progress"): native pads and the 8 hardware slots are
+1. 6-player support, 3v3 (the game caps a team at 3 humans; docs/SIX_PLAYER.md, "Progress"): native pads and the 8 hardware slots are
    done; next is the controller layer (B2-B4) as an opt-in XBE patch set, then SDL3 for pads 5-8.
 2. Presets for the visual settings (Original / Enhanced / Custom).
 
