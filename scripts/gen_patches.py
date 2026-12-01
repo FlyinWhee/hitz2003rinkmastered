@@ -106,6 +106,10 @@ PLAYERS8 += [
      '      for (_t = 0x600F60; _t < 0x600FE0; _t += 0x20) for (_k = 0x10; _k < 0x20; _k += 4) MEM32(_t + _k) = 0; }\n', 1),
 ]
 
+# research: the choose-players screen has no global; remember it for RECOMP_HEXDUMP (0x601000*)
+PLAYERS8.append(('sub_000DA1C0', 'loc_000DA1C0: ;\n',
+                 'loc_000DA1C0: ;\n    MEM32(0x601000u) = ecx;   /* players8 research: choose-players screen */\n', 1))
+
 SETS = {}
 OPTIONAL = {'players8': PLAYERS8}
 

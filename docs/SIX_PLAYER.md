@@ -160,10 +160,23 @@ xbe_patches.py; unrolled setup in gen_patches.py). **Pads 5-6 now steer: 3v3 on 
 players / in the match yet. Also fixed: `1399F0` reads the controller manager's flag (`+0x10` ->
 `+0x20`; round 3 wrongly said nothing did).
 
+Round 6 findings (dumps with 6 scripted pads; research hook stores the choose-players screen at
+`0x601000`):
+- session teams **are** 8 wide (`+0x14..+0x33`): pads 5-6's teams land at `+0x24`/`+0x28`, and
+  `CD590` (pads on a team, bits 1..0x80) walks 8. The reset only initialises 4.
+- 4 wide in the session: `+0x34` (user, 0xFF), `+0x44` (0), `+0x54` (-1: the pad's position),
+  `+0x68` (float 100.0), `+0x78` (bytes); `+0x64` is an 8-bit pad mask (0x3F with 6 pads).
+  `+0x80..+0xBF`: per team, 4 position slots -> pad (9 = CPU), fine.
+- choose players: its arrays (`+0x148`, `+0x168`, `+0x178`, `+0x188`) are per **position**
+  (C/W/D/G), not per pad - no change needed. `D9E20` places each pad on the team into a position:
+  it walks pads with an offset register `0x54..0x64` (4 pads) and touches `+0x34/+0x44/+0x54`
+  (`[edx + ebp - 0x20/-0x10/0]`). That is where pads 5-6 drop out.
+
 Still to do, in order:
-1. the choose-players screen (`DA1C0`, alloc 0x2D8, code ~`0xD8500-0xDB8F0`): per-pad arrays
-   `+0x178` (team, 3 = none), `+0x188` (-1), `+0x18C`; 4-bounds listed by a scan of that range;
-   per team-slot tables (`+0x148`, value 9) stay.
+1. the session per-pad arrays `+0x34`, `+0x44`, `+0x54`, `+0x68`, `+0x78`: the session is a
+   singleton (`setup + 0x6C`), so move them 8 wide to fixed free memory and rewrite each access
+   in the generated C (8-bit offsets leave no room in the struct); then `D9E20`'s bound and the
+   reset `18EC80` (unrolled 4).
 2. the session struct's per-pad arrays (table above): generated-C rewrites of each access to a
    8-wide copy, plus the reset.
 3. the FEng app object's per-pad bytes/dwords (`+0x38`, `+0x68`, `+0x78`, init loop `13408F`).
