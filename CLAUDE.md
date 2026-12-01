@@ -39,8 +39,8 @@ Open issues:
 - Native controllers (2026-12-01) replace the USB bring-up that made boot input unreliable;
   scripted runs 6/6; the user confirmed hot-plug with a real pad (off at boot, on, off again).
   Untested: several real pads at once, rumble.
-- Memory-card style save prompts still appear; find them with the `[FE] pop-up` trace and
-  answer them silently.
+- Memory-card style save prompts still appear: what is saved and where it asks is mapped in
+  docs/SAVES.md (`[POPUP]` / `[FE] pop-up` traces); next is the autosave design with the user.
 - Main-menu B → "exit game?" needs a confirmation pass; controller-matched button prompts;
   4 separate pads as separate players; a real scratched-ice texture.
 - Mod Studio / GameCube roster mod: tabled (no voice clips for new names, art style mismatch).

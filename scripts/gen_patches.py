@@ -327,7 +327,12 @@ PLAYERS8.append(('sub_000B7060', None, RING_GET, 1))
 PLAYERS8.append(('sub_000DA1C0', 'loc_000DA1C0: ;\n',
                  'loc_000DA1C0: ;\n    MEM32(0x601000u) = ecx;   /* players8 research: choose-players screen */\n', 1))
 
-SETS = {}
+# --- always: [POPUP] trace. sub_000CD800(kind, text) puts the text into the game's yes/no pop-up
+# (73 callers: save questions, exit prompts, warnings); hitz_pads.c logs it.
+BASE = [('sub_000CD800', 'loc_000CD800: ;\n',
+         'loc_000CD800: ;\n    { extern void hitz_popup_trace(uint32_t, uint32_t); hitz_popup_trace(MEM32(esp + 4), MEM32(esp + 8)); }\n', 1)]
+
+SETS = {'base': BASE}
 OPTIONAL = {'players8': PLAYERS8}
 
 

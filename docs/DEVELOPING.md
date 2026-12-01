@@ -112,7 +112,8 @@ Upstream variables we lean on for testing: `RECOMP_PAD_LIVE`, `RECOMP_PAD_PRESS`
 
 - **Read `%LOCALAPPDATA%\NHLHitz2003\last_run.log` first.** Every run without a redirected
   console writes it (stdout + stderr of the latest run). Useful lines: `[OHCI0] periodic slot 0`
-  (the game took pad 1), `[FE] screen/pop-up <name>` (which menu package is up), `[MATCH]`,
+  (the game took pad 1), `[FE] screen/pop-up <name>` (which menu package is up), `[POPUP] kind=n "text"`
+  (every yes/no pop-up, `sub_000CD800`; docs/SAVES.md), `[MATCH]`,
   shader compile errors.
 - **Drive the game without the user**: set `RECOMP_PAD_LIVE=<file>` and append lines such as
   `a`, `down`, `start:300` (see the comment in `usb_gamepad.c`). Look at the result with

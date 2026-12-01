@@ -307,7 +307,27 @@ uint32_t hitz_pads_set_state(uint32_t h, uint32_t fb_va)
     return ERROR_SUCCESS;
 }
 
+/* [POPUP]: every yes/no pop-up the game shows goes through sub_000CD800(kind, text); the log names
+ * it (gen_patches.py calls this at its entry), so prompts such as the save questions can be found by
+ * playing. Line breaks in the text print as " / ". */
+void hitz_popup_trace(uint32_t kind, uint32_t text_va)
+{
+    char t[200];
+    unsigned i = 0;
+    if (text_va >= 0x10000u && text_va < 0x04000000u) {
+        const char *s = (const char *)GUEST(text_va);
+        for (; *s && i < sizeof t - 4; s++) {
+            if (*s == '\n' || *s == '\r') { if (i && t[i - 1] != ' ') { t[i++] = ' '; t[i++] = '/'; t[i++] = ' '; } }
+            else t[i++] = *s;
+        }
+    }
+    t[i] = 0;
+    fprintf(stderr, "[POPUP] kind=%u \"%s\"\n", kind, t);
+}
+
 #else  /* the Linux build keeps the USB path */
+void hitz_popup_trace(uint32_t kind, uint32_t text_va) { (void)kind; (void)text_va; }
+void hitz_p8_trace(const char *what, uint32_t a, uint32_t s, uint32_t b) { (void)what; (void)a; (void)s; (void)b; }
 int hitz_pads_native(void) { return 0; }
 int hitz_pads_is_handle(uint32_t h) { (void)h; return 0; }
 uint32_t hitz_pads_get_devices(void) { return 0; }
