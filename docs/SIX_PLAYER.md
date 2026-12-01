@@ -223,6 +223,16 @@ magenta) into `native/src/hitz_pad_icons_data.h` and the exe appends them to `pa
 chunks). The CE350 "reuse 1-4" patch is gone. **Result (scripted 3v3): USER5/USER6 orange and
 purple controllers; pad 5's and 6's frames orange and purple.**
 
+Round 13: modes and screens. Season goes through the same choose teams / choose players and plays
+3v3 (scripted). Choose teams drew pads 5-6 on the away row (pad 5 hidden under 6) at the start:
+the per-pad update `DDEB0` (and `DD210`, `DEFCE`) read pads 5-8's teams from the session settings at
+`+0x24`; now in `TEAM_FUNCS`. The middle row's records (`+0x1610`, from PAD 1..8's package positions:
+1-4 right, 5-8 leftwards) are picked right-aligned in pad order (`DBB70`), so 4 pads look as before
+and 6 read USER1..USER6. Pause > Controllers (`E04A0`..`E1200`, a 24-entry user list) stopped at
+4 pads: `E04E7`, `E1022` (4 -> 8) and `E0C91` (control configs 0x110 -> 0x220); it now cycles
+CTR1..CTR6. Research: the choose-teams constructor stores the screen at `0x601004`
+(`RECOMP_HEXDUMP=0x601004*+0xB58:24`: connected, flag, state).
+
 Done (kept for reference), was:
 1. teams for pads 5-8 in the extension (`0x601140`): 53 indexed accesses in 32 functions (scan:
    session pointer tracking, `[base + idx*4 + 0x14]`), the 16 offset walks (keep the `0x34` bounds,

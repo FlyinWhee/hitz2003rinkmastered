@@ -159,6 +159,7 @@ CONTROLLER_LOOPS = {
     0x0D9170: 'session teams: any assigned (bound)',
     0x0C942F: 'pause overlay: slot has a controller', 0x0C96BA: 'pause overlay: connected count',
     0x11F55A: 'controller overlay: connected count',
+    0x0E04E7: 'pause > controllers: list entry -> controller', 0x0E1022: 'pause > controllers: vibration owner',
     0x07D2ED: 'team update: bind every controller on this team',
     # choose teams (0xDB8F0-0xDF0F0)
     0x0DBB4E: 'choose teams: session teams per controller', 0x0DBB55: 'choose teams: (bound)',
@@ -302,6 +303,8 @@ def players8(xbe):
     # so an 8-entry table (hitz_pads.c, COLOUR_EVENTS_VA, filled at the first pad call) replaces it
     for va, kind in ((0x0D832E, 'imm'), (0x0D8D08, 'disp'), (0x0D8F7F, 'disp'), (0x11C950, 'disp')):
         p.append(_operand(xbe, va, kind, 0x2F35E0, 0x601600, 'choose players: 8 colour events'))
+    # pause > controllers lists one CTRn entry per pad's control config (0x44 each, 8 in the options block)
+    p.append(_operand(xbe, 0x0E0C91, 'imm', 0x110, 0x220, 'pause > controllers: 8 control configs'))
     return p
 
 

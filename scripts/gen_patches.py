@@ -60,7 +60,8 @@ PLAYERS8 = [
      '    edx = esi + 0xB68;\n    MEM32(edx) = edi;\n    eax = esi + 0xB60;\n    MEM32(eax) = edi;\n',
      '    edx = esi + 0xB68;\n    MEM32(edx) = edi;\n    eax = esi + 0xB60;\n    MEM32(eax) = edi;\n'
      '    MEM32(edx + 4) = edi; MEM32(eax + 4) = edi;   /* players8: 8 pads */\n'
-     '    MEM32(esi + 0xB58) = edi; MEM32(esi + 0xB5C) = edi;\n', 1),
+     '    MEM32(esi + 0xB58) = edi; MEM32(esi + 0xB5C) = edi;\n'
+     '    MEM32(0x601004u) = esi;   /* research: the choose-teams screen (RECOMP_HEXDUMP 0x601004*+...) */\n', 1),
 ]
 
 RESET_TAIL = '''    POP32(esp, edi);
@@ -76,6 +77,18 @@ PLAYERS8.append(
     # the options reset copies the default control config (0x300700, 0x44 bytes) to 4 pads, unrolled:
     # pads 5-8 too (the block grows to 0x400 in xbe_patches.py)
     ('sub_0018F010', RESET_TAIL, RESET_DEFAULTS_5_8 + RESET_TAIL, 1))
+
+# choose teams, the middle row: a pad waiting there sits at record k (k = connected pads before it).
+# The records come from PAD 1..8's package positions: 1-4 on the right, 5-8 leftwards from PAD 1. So
+# the row fills right-aligned and in pad order for any count (4 pads: as the original game).
+PLAYERS8.append(
+    ('sub_000DBB70',
+     '    eax = ecx + eax * 4 + 0x1610;\n',
+     '    { static const uint8_t _lr[8] = { 7, 6, 5, 4, 0, 1, 2, 3 };   /* players8: records left to right */\n'
+     '      uint32_t _n = 0, _k;\n'
+     '      for (_k = 0; _k < 8; _k++) _n += MEM8(ecx + 0xB58 + _k) != 0;   /* connected pads */\n'
+     '      if (_n < ebx + 1) _n = ebx + 1;\n'
+     '      eax = ecx + _lr[(8 - _n + ebx) & 7] * 12 + 0x1610; }\n', 1))
 
 # the controller icons controller_5..8.tga: the disc's are 8x8 placeholders; the exe puts generated
 # ones in FE/images.cmn (hitz_pad_icons_ensure, scripts/make_pad_icons.py), so sub_000CE350 asks for
@@ -202,6 +215,9 @@ TEAM_FUNCS = [
     0x18FE90, 0x1ABE10, 0x1ABEF0,
     # pointer walks from session + 0x14, the team mask (8 pads), the choose-teams constructor
     0x0C6C40, 0x0C95D0, 0x0DBB20, 0x182F70, 0x1897E0, 0x1901B0, 0x0CD590, 0x0DE690,
+    # choose teams: the per-pad update (places each pad's icon: away / home / middle), the pad reset
+    # and the pad-mask handler walk session + 0x14 by pad (found when pads 5-6 drew on the away row)
+    0x0DDEB0, 0x0DD210, 0x0DEFCE,
 ]
 for _a in TEAM_FUNCS:
     PLAYERS8.append(('sub_%08X' % _a, WRAP, None, 1))
