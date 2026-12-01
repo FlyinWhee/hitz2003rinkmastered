@@ -1,0 +1,782 @@
+/* The recomp's entries in the game's own menus, patched into the front-end packages
+ * (FE/packages.cmn) by the game at start-up -- no separate tool to run, whatever way it is launched.
+ *
+ *   Pause > Options   a RECOMP SETTINGS button under ADVANCED OPTIONS (a clone of it). Pressing it
+ *                     flashes like the others and fires RECOMP SELECTED, which the pause handler hook
+ *                     (sub_000C7A20_enter, recomp_manual.c) turns into the recomp's settings screen.
+ *   Main menu         a [B] EXIT GAME prompt under [A] SELECT, and a package response turning
+ *                     Pad_Back into RECOMP EXIT for the screen's code (sub_000FB840_enter).
+ *
+ * hitz_fe_patch_ensure() writes the result to %LOCALAPPDATA%\NHLHitz2003\patches\FE\packages.cmn,
+ * which kernel_path.c serves in place of the disc's. A stamp next to it records the patch version
+ * and the source file; a change in either rebuilds it. Bump FE_PATCH_VERSION whenever the patch
+ * changes.
+ *
+ * The format (EA Black Box "FEng"): a package is chunks with a 4-byte tag + u32 length (FEn\xe7
+ * holding PkHd, TypS, TLs, Res, Obj, PkgR, Targ, MsgN, EDat; Obj holds Butn and the FOb objects).
+ * Inside objects, fields are a 2-byte tag + u16 length, except the nested ObjD, Scrp and MsgR
+ * (4-byte tag + u32). scripts/mods/feng.py reads the same format and dumps packages for study. */
+#include "hitz_fe_patch.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define FE_PATCH_VERSION 1
+#define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
+
+/* ------------------------------------------------------------------ bytes */
+typedef struct { uint8_t *p; size_t n, cap; } Buf;
+
+static int b_put(Buf *b, const void *d, size_t n)
+{
+    if (b->n + n > b->cap) {
+        size_t c = b->cap ? b->cap : 256;
+        uint8_t *q;
+        while (c < b->n + n) c *= 2;
+        q = (uint8_t *)realloc(b->p, c);
+        if (!q) return 0;
+        b->p = q; b->cap = c;
+    }
+    if (n) memcpy(b->p + b->n, d, n);
+    b->n += n;
+    return 1;
+}
+static void b_u32(Buf *b, uint32_t v) { uint8_t t[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) }; b_put(b, t, 4); }
+static void b_u16(Buf *b, uint32_t v) { uint8_t t[2] = { (uint8_t)v, (uint8_t)(v >> 8) }; b_put(b, t, 2); }
+static void b_pad4(Buf *b) { static const uint8_t z[4] = { 0 }; b_put(b, z, (4 - b->n % 4) % 4); }
+static void b_free(Buf *b) { free(b->p); b->p = NULL; b->n = b->cap = 0; }
+static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
+
+uint32_t hitz_fehash(const char *s)
+{
+    uint32_t h = 0xFFFFFFFFu;
+    for (; *s; s++) {
+        uint32_t c = (uint8_t)*s;
+        if (c >= 'a' && c <= 'z') c -= 0x20;
+        h = h * 33u + c;
+    }
+    return h;
+}
+
+/* ------------------------------------------------------------------ fields */
+typedef struct { char tag[4]; int wide; const uint8_t *v; uint32_t n; } Fld;
+typedef struct { Fld *f; int n; } Flds;
+
+static int is_wide(const uint8_t *t) { return !memcmp(t, "ObjD", 4) || !memcmp(t, "Scrp", 4) || !memcmp(t, "MsgR", 4); }
+
+static int f_parse(const uint8_t *d, size_t n, Flds *out)
+{
+    size_t p = 0;
+    out->n = 0;
+    out->f = (Fld *)malloc(sizeof(Fld) * (n / 4 + 1));
+    if (!out->f) return 0;
+    while (p + 4 <= n) {
+        Fld *f = &out->f[out->n++];
+        memset(f, 0, sizeof *f);
+        if (is_wide(d + p)) {
+            if (p + 8 > n) return 0;
+            memcpy(f->tag, d + p, 4); f->wide = 1;
+            f->n = rd32(d + p + 4); f->v = d + p + 8;
+            if (p + 8 + f->n > n) return 0;
+            p += 8 + f->n;
+        } else {
+            memcpy(f->tag, d + p, 2);
+            f->n = (uint32_t)d[p + 2] | (uint32_t)d[p + 3] << 8; f->v = d + p + 4;
+            if (p + 4 + f->n > n) return 0;
+            p += 4 + f->n;
+        }
+    }
+    return 1;
+}
+static int f_is(const Fld *f, const char *tag) { return f->wide ? !memcmp(f->tag, tag, 4) : (strlen(tag) == 2 && !memcmp(f->tag, tag, 2)); }
+static void f_put(Buf *b, const Fld *f, const void *v, uint32_t n)
+{
+    b_put(b, f->tag, f->wide ? 4 : 2);
+    if (f->wide) b_u32(b, n); else b_u16(b, n);
+    b_put(b, v, n);
+}
+static void f_put_tag(Buf *b, const char *tag, const Buf *v)
+{
+    Fld f;
+    memset(&f, 0, sizeof f);
+    f.wide = strlen(tag) == 4;
+    memcpy(f.tag, tag, strlen(tag));
+    f_put(b, &f, v->p, (uint32_t)v->n);
+}
+
+/* ------------------------------------------------------------------ message responses */
+typedef struct { uint32_t k, v, t; } Resp;
+typedef struct { uint32_t m; int n; Resp r[32]; } Msg;
+typedef struct { Msg m[64]; int n; } Msgs;
+
+static int msgr_parse(const uint8_t *d, size_t n, Msgs *out)
+{
+    Flds fs;
+    Msg *cur = NULL;
+    uint32_t kind = 0, value = 0;
+    int i, ok = f_parse(d, n, &fs);
+    out->n = 0;
+    for (i = 0; ok && i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        uint32_t v = f->n >= 4 ? rd32(f->v) : 0;
+        if (f_is(f, "Mi")) {
+            if (out->n >= 64) { ok = 0; break; }
+            cur = &out->m[out->n++]; cur->m = v; cur->n = 0;
+        } else if (f_is(f, "Ri")) { kind = v; value = 0; }
+        else if (f_is(f, "Ru")) value = v;
+        else if (f_is(f, "Rt")) {
+            if (!cur || cur->n >= 32) { ok = 0; break; }
+            cur->r[cur->n].k = kind; cur->r[cur->n].v = value; cur->r[cur->n].t = v; cur->n++;
+        }
+    }
+    free(fs.f);
+    return ok;
+}
+static void msgr_build(Buf *b, const Msgs *ms)
+{
+    int i, j;
+    for (i = 0; i < ms->n; i++) {
+        b_put(b, "Mi\x04\x00", 4); b_u32(b, ms->m[i].m);
+        b_put(b, "MC\x04\x00", 4); b_u32(b, (uint32_t)ms->m[i].n);
+        for (j = 0; j < ms->m[i].n; j++) {
+            b_put(b, "Ri\x04\x00", 4); b_u32(b, ms->m[i].r[j].k);
+            b_put(b, "Ru\x04\x00", 4); b_u32(b, ms->m[i].r[j].v);
+            b_put(b, "Rt\x04\x00", 4); b_u32(b, ms->m[i].r[j].t);
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ packages */
+typedef struct { char tag[4]; Buf d; } Node;
+typedef struct { Node *v; int n; } Nodes;
+typedef struct { Nodes top; Nodes objs; int obj_i; } Pkg;
+
+static int nodes_parse(const uint8_t *d, size_t start, size_t end, Nodes *out)
+{
+    size_t p = start;
+    out->v = NULL; out->n = 0;
+    while (p + 8 <= end) {
+        uint32_t ln = rd32(d + p + 4);
+        Node *nv;
+        if (p + 8 + ln > end) return 0;
+        nv = (Node *)realloc(out->v, sizeof(Node) * (out->n + 1));
+        if (!nv) return 0;
+        out->v = nv;
+        memcpy(nv[out->n].tag, d + p, 4);
+        memset(&nv[out->n].d, 0, sizeof(Buf));
+        b_put(&nv[out->n].d, d + p + 8, ln);
+        out->n++;
+        p += 8 + ln;
+    }
+    return 1;
+}
+static void nodes_free(Nodes *ns) { int i; for (i = 0; i < ns->n; i++) b_free(&ns->v[i].d); free(ns->v); ns->v = NULL; ns->n = 0; }
+static int nodes_insert(Nodes *ns, int at, const char *tag, Buf *d)   /* takes d */
+{
+    Node *nv = (Node *)realloc(ns->v, sizeof(Node) * (ns->n + 1));
+    if (!nv) return 0;
+    ns->v = nv;
+    memmove(nv + at + 1, nv + at, sizeof(Node) * (ns->n - at));
+    memcpy(nv[at].tag, tag, 4);
+    nv[at].d = *d;
+    memset(d, 0, sizeof *d);
+    ns->n++;
+    return 1;
+}
+
+static int pkg_parse(const uint8_t *d, size_t n, Pkg *pk)
+{
+    int i;
+    memset(pk, 0, sizeof *pk);
+    pk->obj_i = -1;
+    if (n < 8 || memcmp(d, "FEn\xe7", 4) || 8 + (size_t)rd32(d + 4) > n) return 0;
+    if (!nodes_parse(d, 8, 8 + rd32(d + 4), &pk->top)) return 0;
+    for (i = 0; i < pk->top.n; i++)
+        if (!memcmp(pk->top.v[i].tag, "Obj\xcc", 4)) {
+            Node *o = &pk->top.v[i];
+            pk->obj_i = i;
+            return nodes_parse(o->d.p, 0, o->d.n, &pk->objs);
+        }
+    return 0;
+}
+static void pkg_build(const Pkg *pk, Buf *out)
+{
+    Buf body = { 0 }, ob = { 0 };
+    int i;
+    for (i = 0; i < pk->objs.n; i++) {
+        b_put(&ob, pk->objs.v[i].tag, 4); b_u32(&ob, (uint32_t)pk->objs.v[i].d.n);
+        b_put(&ob, pk->objs.v[i].d.p, pk->objs.v[i].d.n);
+    }
+    for (i = 0; i < pk->top.n; i++) {
+        const Buf *d = i == pk->obj_i ? &ob : &pk->top.v[i].d;
+        b_put(&body, pk->top.v[i].tag, 4); b_u32(&body, (uint32_t)d->n); b_put(&body, d->p, d->n);
+    }
+    b_put(out, "FEn\xe7", 4); b_u32(out, (uint32_t)body.n); b_put(out, body.p, body.n);
+    b_free(&body); b_free(&ob);
+}
+static void pkg_free(Pkg *pk) { nodes_free(&pk->top); nodes_free(&pk->objs); }
+static Node *top_find(Pkg *pk, const char *tag)
+{
+    int i;
+    for (i = 0; i < pk->top.n; i++) if (!memcmp(pk->top.v[i].tag, tag, 4)) return &pk->top.v[i];
+    return NULL;
+}
+
+/* ------------------------------------------------------------------ objects */
+static int obj_od(const Buf *o, Flds *od)   /* the ObjD fields of an FOb */
+{
+    Flds fs;
+    int i, ok = 0;
+    if (!f_parse(o->p, o->n, &fs)) { free(fs.f); return 0; }
+    for (i = 0; i < fs.n; i++)
+        if (f_is(&fs.f[i], "ObjD")) { ok = f_parse(fs.f[i].v, fs.f[i].n, od); break; }
+    free(fs.f);
+    return ok;
+}
+static int obj_name_is(const Buf *o, const char *name)
+{
+    Flds od;
+    int i, r = 0;
+    if (!obj_od(o, &od)) { free(od.f); return 0; }
+    for (i = 0; i < od.n; i++)
+        if (f_is(&od.f[i], "On")) {
+            size_t l = strnlen((const char *)od.f[i].v, od.f[i].n);
+            r = l == strlen(name) && !memcmp(od.f[i].v, name, l);
+            break;
+        }
+    free(od.f);
+    return r;
+}
+static uint32_t obj_guid(const Buf *o)
+{
+    Flds od;
+    int i;
+    uint32_t g = 0;
+    if (!obj_od(o, &od)) { free(od.f); return 0; }
+    for (i = 0; i < od.n; i++) if (f_is(&od.f[i], "OP") && od.f[i].n >= 4) { g = rd32(od.f[i].v); break; }
+    free(od.f);
+    return g;
+}
+static int find_obj(Pkg *pk, const char *name)
+{
+    int i;
+    for (i = 0; i < pk->objs.n; i++)
+        if (!memcmp(pk->objs.v[i].tag, "FOb\xea", 4) && obj_name_is(&pk->objs.v[i].d, name)) return i;
+    return -1;
+}
+
+/* an ObjD with a new guid/name (and text, and resource index when res >= 0) */
+static void od_rebuild(Buf *out, const Fld *odf, uint32_t guid, const char *name, const char *text, int res)
+{
+    Flds od;
+    int i;
+    size_t k;
+    Buf v = { 0 };
+    f_parse(odf->v, odf->n, &od);
+    for (i = 0; i < od.n; i++) {
+        const Fld *f = &od.f[i];
+        v.n = 0;
+        if (f_is(f, "On")) {
+            b_put(&v, name, strlen(name) + 1); b_pad4(&v);
+        } else if (f_is(f, "OP") && f->n >= 16) {
+            b_u32(&v, guid); b_u32(&v, hitz_fehash(name)); b_put(&v, f->v + 8, 4);
+            if (res >= 0) b_u32(&v, (uint32_t)res); else b_put(&v, f->v + 12, 4);
+            b_put(&v, f->v + 16, f->n - 16);
+        } else if (f_is(f, "St") && text) {
+            for (k = 0; k <= strlen(text); k++) b_u16(&v, (uint8_t)text[k]);
+            b_pad4(&v);
+        } else if (f_is(f, "Sb") && text) {
+            b_u32(&v, (uint32_t)strlen(text) + 1);
+        } else {
+            b_put(&v, f->v, f->n);
+        }
+        f_put(out, f, v.p, (uint32_t)v.n);
+    }
+    free(od.f);
+    b_free(&v);
+}
+
+/* the Init script's position key (the third Kd of the first script): 8 bytes at +4 */
+static int obj_pos(const Flds *fs, uint8_t pos[8])
+{
+    int i, j, kd = 0;
+    for (i = 0; i < fs->n; i++)
+        if (f_is(&fs->f[i], "Scrp")) {
+            Flds sf;
+            int ok = 0;
+            if (f_parse(fs->f[i].v, fs->f[i].n, &sf))
+                for (j = 0; j < sf.n; j++)
+                    if (f_is(&sf.f[j], "Kd") && ++kd == 3 && sf.f[j].n >= 12) { memcpy(pos, sf.f[j].v + 4, 8); ok = 1; break; }
+            free(sf.f);
+            return ok;
+        }
+    return 0;
+}
+
+/* a copy of any object: new guid/name, optional text and resource, moved by (dx, dy) in every script */
+static int clone_object(const Buf *src, Buf *out, uint32_t guid, const char *name, const char *text,
+                        float dx, float dy, int res)
+{
+    Flds fs;
+    uint8_t pos[8], np[8];
+    float x, y;
+    int i, j;
+    if (!f_parse(src->p, src->n, &fs) || !obj_pos(&fs, pos)) { free(fs.f); return 0; }
+    memcpy(&x, pos, 4); memcpy(&y, pos + 4, 4);
+    x += dx; y += dy;
+    memcpy(np, &x, 4); memcpy(np + 4, &y, 4);
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        Buf v = { 0 };
+        if (f_is(f, "ObjD")) od_rebuild(&v, f, guid, name, text, res);
+        else if (f_is(f, "Scrp")) {
+            Flds sf;
+            f_parse(f->v, f->n, &sf);
+            for (j = 0; j < sf.n; j++) {
+                if (f_is(&sf.f[j], "Kd")) {          /* every occurrence of the position */
+                    Buf kv = { 0 };
+                    size_t p = 0;
+                    b_put(&kv, sf.f[j].v, sf.f[j].n);
+                    while (p + 8 <= kv.n) {
+                        if (!memcmp(kv.p + p, pos, 8)) { memcpy(kv.p + p, np, 8); p += 8; }
+                        else p++;
+                    }
+                    f_put(&v, &sf.f[j], kv.p, (uint32_t)kv.n);
+                    b_free(&kv);
+                } else f_put(&v, &sf.f[j], sf.f[j].v, sf.f[j].n);
+            }
+            free(sf.f);
+        } else b_put(&v, f->v, f->n);
+        f_put(out, f, v.p, (uint32_t)v.n);
+        b_free(&v);
+    }
+    free(fs.f);
+    return 1;
+}
+
+/* a copy of a list button: new guid/name/text, moved down by dy, its ACCEPT event renamed, and its
+ * Button_Pressed responses replaced by `pressed` */
+static int clone_button(const Buf *src, Buf *out, uint32_t guid, const char *name, float dy,
+                        const char *event_from, const char *event_to, const Msg *pressed)
+{
+    Flds fs;
+    uint8_t pos[8];
+    float x, y;
+    int i, j;
+    if (!f_parse(src->p, src->n, &fs) || !obj_pos(&fs, pos)) { free(fs.f); return 0; }
+    memcpy(&x, pos, 4); memcpy(&y, pos + 4, 4);
+    y += dy;
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        Buf v = { 0 };
+        if (f_is(f, "ObjD")) od_rebuild(&v, f, guid, name, name, -1);
+        else if (f_is(f, "Scrp")) {
+            Flds sf;
+            f_parse(f->v, f->n, &sf);
+            for (j = 0; j < sf.n; j++) {
+                const Fld *g = &sf.f[j];
+                if (f_is(g, "Kd") && g->n >= 12 && !memcmp(g->v + 4, pos, 8)) {
+                    Buf kv = { 0 };
+                    b_put(&kv, g->v, g->n);
+                    memcpy(kv.p + 4, &x, 4); memcpy(kv.p + 8, &y, 4);
+                    f_put(&v, g, kv.p, (uint32_t)kv.n);
+                    b_free(&kv);
+                } else if (f_is(g, "EV") && g->n >= 4 && rd32(g->v) == hitz_fehash(event_from)) {
+                    Buf ev = { 0 };
+                    b_u32(&ev, hitz_fehash(event_to)); b_put(&ev, g->v + 4, g->n - 4);
+                    f_put(&v, g, ev.p, (uint32_t)ev.n);
+                    b_free(&ev);
+                } else f_put(&v, g, g->v, g->n);
+            }
+            free(sf.f);
+        } else if (f_is(f, "MsgR")) {
+            static Msgs ms;
+            uint32_t bp = hitz_fehash("Button_Pressed");
+            if (!msgr_parse(f->v, f->n, &ms)) { free(fs.f); b_free(&v); return 0; }
+            for (j = 0; j < ms.n; j++)
+                if (ms.m[j].m == bp) { ms.m[j].n = pressed->n; memcpy(ms.m[j].r, pressed->r, sizeof(Resp) * pressed->n); }
+            msgr_build(&v, &ms);
+        } else b_put(&v, f->v, f->n);
+        f_put(out, f, v.p, (uint32_t)v.n);
+        b_free(&v);
+    }
+    free(fs.f);
+    return 1;
+}
+
+/* point an object's focus moves (kind 256) for the given pad messages at guid */
+static int retarget_focus(Buf *obj, const uint32_t *msgs, int nm, uint32_t guid)
+{
+    Flds fs;
+    Buf out = { 0 };
+    int i, j, k;
+    if (!f_parse(obj->p, obj->n, &fs)) { free(fs.f); return 0; }
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        if (f_is(f, "MsgR")) {
+            static Msgs ms;
+            Buf v = { 0 };
+            if (!msgr_parse(f->v, f->n, &ms)) { free(fs.f); b_free(&out); return 0; }
+            for (j = 0; j < ms.n; j++)
+                for (k = 0; k < nm; k++)
+                    if (ms.m[j].m == msgs[k]) {
+                        int r;
+                        for (r = 0; r < ms.m[j].n; r++) if (ms.m[j].r[r].k == 256) ms.m[j].r[r].v = guid;
+                    }
+            msgr_build(&v, &ms);
+            f_put(&out, f, v.p, (uint32_t)v.n);
+            b_free(&v);
+        } else f_put(&out, f, f->v, f->n);
+    }
+    free(fs.f);
+    b_free(obj);
+    *obj = out;
+    return 1;
+}
+
+/* append a resource (kind 1 texture) to a package; returns its index, or -1 */
+static int add_resource(Pkg *pk, const char *path, uint32_t kind)
+{
+    Node *res = top_find(pk, "Res\xcc"), *hd = pk->top.n ? &pk->top.v[0] : NULL;
+    const uint8_t *d;
+    uint32_t nl, rql, count, i, end = 0;
+    const uint8_t *names, *rest, *rq;
+    Buf out = { 0 }, nb = { 0 }, rb = { 0 };
+    if (!res || !hd || memcmp(hd->tag, "PkHd", 4) || hd->d.n < 12 || res->d.n < 16) return -1;
+    d = res->d.p;
+    if (memcmp(d, "RsNm", 4)) return -1;
+    nl = rd32(d + 4);
+    if (8 + (size_t)nl + 8 > res->d.n) return -1;
+    names = d + 8; rest = d + 8 + nl;
+    if (memcmp(rest, "RsRq", 4)) return -1;
+    rql = rd32(rest + 4); rq = rest + 8;
+    if ((size_t)(rq - d) + rql > res->d.n || rql < 4) return -1;
+    count = rd32(rq);
+    if (4 + 24 * (size_t)count > rql) return -1;
+    for (i = 0; i < count; i++) {
+        uint32_t o = rd32(rq + 4 + 24 * i + 4);
+        if (o >= nl) return -1;
+        o += (uint32_t)strnlen((const char *)names + o, nl - o) + 1;
+        if (o > end) end = o;
+    }
+    b_put(&nb, names, end); b_put(&nb, path, strlen(path) + 1); b_pad4(&nb);
+    b_u32(&rb, count + 1);
+    b_put(&rb, rq + 4, 24 * (size_t)count);
+    b_u32(&rb, hitz_fehash(path)); b_u32(&rb, end); b_u32(&rb, kind); b_u32(&rb, 0); b_u32(&rb, 0); b_u32(&rb, 0);
+    b_put(&out, "RsNm", 4); b_u32(&out, (uint32_t)nb.n); b_put(&out, nb.p, nb.n);
+    b_put(&out, "RsRq", 4); b_u32(&out, (uint32_t)rb.n); b_put(&out, rb.p, rb.n);
+    b_put(&out, rq + rql, res->d.n - (size_t)(rq + rql - d));
+    b_free(&nb); b_free(&rb);
+    b_free(&res->d);
+    res->d = out;
+    wr32(hd->d.p + 8, count + 1);
+    return (int)count;
+}
+
+/* rewrite the Mt lists of the Targ chunks: fn appends targets to a message's list */
+typedef void (*TargFn)(uint32_t *vals, int *n, int cap, void *ctx);
+static void retarget(Pkg *pk, TargFn fn, void *ctx)
+{
+    int i, j;
+    for (i = 0; i < pk->top.n; i++) {
+        Node *c = &pk->top.v[i];
+        Flds fs;
+        Buf out = { 0 };
+        if (memcmp(c->tag, "Targ", 4)) continue;
+        if (!f_parse(c->d.p, c->d.n, &fs)) { free(fs.f); continue; }
+        for (j = 0; j < fs.n; j++) {
+            const Fld *f = &fs.f[j];
+            if (f_is(f, "Mt")) {
+                uint32_t vals[512];
+                int n = (int)(f->n / 4), k;
+                Buf v = { 0 };
+                if (n > 256) n = 256;
+                for (k = 0; k < n; k++) vals[k] = rd32(f->v + 4 * k);
+                fn(vals, &n, 512, ctx);
+                for (k = 0; k < n; k++) b_u32(&v, vals[k]);
+                f_put(&out, f, v.p, (uint32_t)v.n);
+                b_free(&v);
+            } else f_put(&out, f, f->v, f->n);
+        }
+        free(fs.f);
+        b_free(&c->d);
+        c->d = out;
+    }
+}
+
+/* ------------------------------------------------------------------ the two patches */
+typedef struct { uint32_t adv, guid; uint32_t want[7]; } PauseTarg;
+static void pause_targ(uint32_t *vals, int *n, int cap, void *ctx)
+{
+    PauseTarg *t = (PauseTarg *)ctx;
+    int k, has = 0, msg = 0;
+    if (*n < 1) return;
+    for (k = 1; k < *n; k++) if (vals[k] == t->adv) has = 1;
+    for (k = 0; k < 7; k++) if (vals[0] == t->want[k]) msg = 1;
+    if (has && msg && *n < cap) vals[(*n)++] = t->guid;
+}
+
+static int patch_pause_options(Pkg *pk)
+{
+    int ai = find_obj(pk, "ADVANCED OPTIONS"), gi = find_obj(pk, "GAME OPTIONS"), i;
+    uint32_t guid = GUID_BASE + 1;
+    uint32_t downs[3] = { hitz_fehash("Pad_Down"), hitz_fehash("Pad_DownLeft"), hitz_fehash("Pad_DownRight") };
+    uint32_t ups[3] = { hitz_fehash("Pad_Up"), hitz_fehash("Pad_UpLeft"), hitz_fehash("Pad_UpRight") };
+    Msg pressed;
+    Buf nb = { 0 };
+    PauseTarg t;
+    Node *mn;
+    if (ai < 0 || gi < 0) return 0;
+    t.adv = obj_guid(&pk->objs.v[ai].d);
+    t.guid = guid;
+    memset(&pressed, 0, sizeof pressed);
+    pressed.n = 1; pressed.r[0].k = 1; pressed.r[0].v = hitz_fehash("accept"); pressed.r[0].t = guid;
+    /* the new button flashes (its own 'accept') and fires RECOMP SELECTED; the list stays as it is */
+    if (!clone_button(&pk->objs.v[ai].d, &nb, guid, "RECOMP SETTINGS", 24.0f,
+                      "ADVANCED OPTIONS SELECTED", HITZ_FE_EVT_SETTINGS, &pressed)) { b_free(&nb); return 0; }
+    /* wrap-around: ADVANCED goes down to us, we go down to GAME, GAME goes up to us */
+    if (!retarget_focus(&pk->objs.v[ai].d, downs, 3, guid) || !retarget_focus(&pk->objs.v[gi].d, ups, 3, guid)) { b_free(&nb); return 0; }
+    if (!nodes_insert(&pk->objs, ai + 1, "FOb\xea", &nb)) { b_free(&nb); return 0; }
+    for (i = 0; i < pk->objs.n; i++)
+        if (!memcmp(pk->objs.v[i].tag, "Butn", 4) && pk->objs.v[i].d.n >= 4) {
+            uint32_t c = rd32(pk->objs.v[i].d.p) + 1;
+            pk->objs.v[i].d.n = 4;
+            wr32(pk->objs.v[i].d.p, c);
+        }
+    /* message routing: the button messages, and Pad_Down (we answer it now) */
+    t.want[0] = hitz_fehash("accept"); t.want[1] = hitz_fehash("Button_Highlight");
+    t.want[2] = hitz_fehash("Button_Pressed"); t.want[3] = hitz_fehash("Button_UnHighlight");
+    t.want[4] = downs[0]; t.want[5] = downs[1]; t.want[6] = downs[2];
+    retarget(pk, pause_targ, &t);
+    for (i = 0; i < pk->top.n; i++) {
+        mn = &pk->top.v[i];
+        if (!memcmp(mn->tag, "MsgN", 4)) {
+            Buf nm = { 0 };
+            b_put(&nm, HITZ_FE_EVT_SETTINGS, sizeof HITZ_FE_EVT_SETTINGS); b_pad4(&nm);
+            b_put(&mn->d, "MN", 2); b_u16(&mn->d, (uint32_t)nm.n); b_put(&mn->d, nm.p, nm.n);
+            b_put(&mn->d, "MC\x04\x00", 4); b_u32(&mn->d, 0);
+            b_free(&nm);
+        }
+    }
+    return 1;
+}
+
+typedef struct { uint32_t from[2], to[2]; } MainTarg;
+static void main_targ(uint32_t *vals, int *n, int cap, void *ctx)
+{
+    MainTarg *t = (MainTarg *)ctx;
+    int k, j, n0 = *n;
+    for (k = 1; k < n0; k++)
+        for (j = 0; j < 2; j++)
+            if (vals[k] == t->from[j] && *n < cap) vals[(*n)++] = t->to[j];
+}
+
+static int patch_main_menu(Pkg *pk)
+{
+    int ii = find_obj(pk, "ACCEPT_BUTTON Copy(59)"), ti = find_obj(pk, "SELECT HELP Copy(60)"), res, i;
+    Buf icon = { 0 }, label = { 0 };
+    MainTarg t;
+    if (ii < 0 || ti < 0) return 0;
+    res = add_resource(pk, "\\Project\\Hitz2003\\Art\\FE\\Textures\\platSpecific\\xbox\\BACK_BUTTON.tga", 1);
+    if (res < 0) return 0;
+    /* a second line under [A] SELECT: the icon under A, the text starting where SELECT starts */
+    if (!clone_object(&pk->objs.v[ii].d, &icon, GUID_BASE + 2, "RECOMP EXIT BUTTON", NULL, -130.0f, 26.0f, res) ||
+        !clone_object(&pk->objs.v[ti].d, &label, GUID_BASE + 3, "RECOMP EXIT HELP", "EXIT GAME", -104.0f, 26.0f, -1)) {
+        b_free(&icon); b_free(&label);
+        return 0;
+    }
+    t.from[0] = obj_guid(&pk->objs.v[ii].d); t.to[0] = GUID_BASE + 2;
+    t.from[1] = obj_guid(&pk->objs.v[ti].d); t.to[1] = GUID_BASE + 3;
+    if (!nodes_insert(&pk->objs, ti + 1, "FOb\xea", &icon) || !nodes_insert(&pk->objs, ti + 2, "FOb\xea", &label)) {
+        b_free(&icon); b_free(&label);
+        return 0;
+    }
+    /* B: the package passes Pad_Back on to the screen's code as RECOMP EXIT (kind 2 = to the code);
+     * the game never sees Pad_Back on this screen itself */
+    for (i = 0; i < pk->top.n; i++)
+        if (!memcmp(pk->top.v[i].tag, "PkgR", 4)) {
+            static Msgs ms;
+            ms.n = 1; ms.m[0].m = hitz_fehash("Pad_Back"); ms.m[0].n = 1;
+            ms.m[0].r[0].k = 2; ms.m[0].r[0].v = hitz_fehash(HITZ_FE_EVT_EXIT); ms.m[0].r[0].t = 0;
+            msgr_build(&pk->top.v[i].d, &ms);
+        }
+    retarget(pk, main_targ, &t);   /* wherever the HELP prompt is a message target, so are we */
+    return 1;
+}
+
+/* ------------------------------------------------------------------ the bundle (RLTE) */
+typedef struct { const char *name; size_t nl; uint32_t h; Buf d; } Ent;
+
+uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n)
+{
+    uint32_t count, k;
+    Ent *e;
+    int ne = 0, i, done = 0, ok = 1;
+    Buf out = { 0 };
+    size_t head, off;
+    if (n < 0x20 || memcmp(src, "RLTE", 4)) return NULL;
+    count = rd32(src + 8);
+    if (0x20 + 16 * (size_t)count > n) return NULL;
+    e = (Ent *)calloc(count ? count : 1, sizeof(Ent));
+    if (!e) return NULL;
+    for (k = 0; k < count && ok; k++) {
+        const uint8_t *ix = src + 0x20 + 16 * k;
+        uint32_t h = rd32(ix), o = rd32(ix + 4), sz = rd32(ix + 8);
+        const uint8_t *d = src + o, *fng = NULL;
+        size_t p, j;
+        if ((size_t)o + sz > n) { ok = 0; break; }
+        for (p = 0; p + 5 <= sz; p++) if (!memcmp(d + p, ".fng", 5)) { fng = d + p; break; }
+        if (!fng) {                   /* one disc package has no name: kept as it is, in its place */
+            e[ne].name = ""; e[ne].nl = 0; e[ne].h = h;
+            b_put(&e[ne].d, d, sz);
+            ne++;
+            continue;
+        }
+        j = (size_t)(fng - d);
+        while (j > 0 && d[j - 1]) j--;
+        /* a repeated name keeps its first place and takes the later data (as the tools do) */
+        for (i = 0; i < ne; i++)
+            if (e[i].nl == (size_t)(fng + 4 - (d + j)) && !memcmp(e[i].name, d + j, e[i].nl)) break;
+        if (i == ne) { e[i].name = (const char *)d + j; e[i].nl = (size_t)(fng + 4 - (d + j)); ne++; }
+        e[i].h = h; e[i].d.n = 0;
+        b_put(&e[i].d, d, sz);
+    }
+    for (i = 0; i < ne && ok; i++) {
+        int pause = e[i].nl == 22 && !memcmp(e[i].name, "PAUSE_LIST_OPTIONS.fng", 22);
+        int mainm = e[i].nl == 12 && !memcmp(e[i].name, "mainmenu.fng", 12);
+        Pkg pk;
+        Buf nb = { 0 };
+        if (!pause && !mainm) continue;
+        if (!pkg_parse(e[i].d.p, e[i].d.n, &pk) || !(pause ? patch_pause_options(&pk) : patch_main_menu(&pk))) {
+            fprintf(stderr, "[PATCH] %.*s: not the package the menu patch expects\n", (int)e[i].nl, e[i].name);
+            ok = 0;
+        } else {
+            pkg_build(&pk, &nb);
+            b_free(&e[i].d);
+            e[i].d = nb;
+            done++;
+        }
+        pkg_free(&pk);
+    }
+    if (ok && done == 2) {
+        static const uint8_t z[20] = { 0 };
+        head = 0x20 + 16 * (size_t)ne;
+        b_put(&out, "RLTE", 4); b_u32(&out, (uint32_t)(head - 8)); b_u32(&out, (uint32_t)ne); b_put(&out, z, 20);
+        off = head;
+        for (i = 0; i < ne; i++) {
+            b_u32(&out, e[i].h); b_u32(&out, (uint32_t)off); b_u32(&out, (uint32_t)e[i].d.n); b_u32(&out, 0);
+            off += (e[i].d.n + 3) & ~(size_t)3;
+        }
+        for (i = 0; i < ne; i++) { b_put(&out, e[i].d.p, e[i].d.n); b_pad4(&out); }
+    }
+    for (i = 0; i < ne; i++) b_free(&e[i].d);
+    free(e);
+    if (!(ok && done == 2)) { b_free(&out); return NULL; }
+    *out_n = out.n;
+    return out.p;
+}
+
+/* ------------------------------------------------------------------ the patched file on disk */
+#ifdef _WIN32
+#include <windows.h>
+
+static uint8_t *read_all(const wchar_t *path, size_t *n)
+{
+    HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    LARGE_INTEGER sz;
+    uint8_t *p = NULL;
+    DWORD got;
+    if (h == INVALID_HANDLE_VALUE) return NULL;
+    if (GetFileSizeEx(h, &sz) && sz.QuadPart > 0 && sz.QuadPart < (1 << 28) && (p = (uint8_t *)malloc((size_t)sz.QuadPart)) != NULL) {
+        if (!ReadFile(h, p, (DWORD)sz.QuadPart, &got, NULL) || got != (DWORD)sz.QuadPart) { free(p); p = NULL; }
+        else *n = (size_t)sz.QuadPart;
+    }
+    CloseHandle(h);
+    return p;
+}
+static int write_all(const wchar_t *path, const void *d, size_t n)
+{
+    HANDLE h = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+    DWORD put = 0;
+    int ok;
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    ok = WriteFile(h, d, (DWORD)n, &put, NULL) && put == (DWORD)n;
+    CloseHandle(h);
+    return ok;
+}
+
+int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const wchar_t *mod_dir)
+{
+    wchar_t src[MAX_PATH], dst[MAX_PATH], tmp[MAX_PATH], stamp_path[MAX_PATH], fe[MAX_PATH];
+    char want[3 * MAX_PATH + 64], have[3 * MAX_PATH + 64];
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    uint8_t *in, *out, *old;
+    size_t n = 0, on = 0, hn = 0;
+    DWORD t0 = GetTickCount();
+    src[0] = 0;
+    if (mod_dir && mod_dir[0]) {   /* a mod's own menus are patched in their place */
+        swprintf_s(src, MAX_PATH, L"%s\\FE\\packages.cmn", mod_dir);
+        if (GetFileAttributesW(src) == INVALID_FILE_ATTRIBUTES) src[0] = 0;
+    }
+    if (!src[0]) swprintf_s(src, MAX_PATH, L"%s\\FE\\packages.cmn", game_dir);
+    swprintf_s(fe, MAX_PATH, L"%s\\FE", patch_dir);
+    swprintf_s(dst, MAX_PATH, L"%s\\packages.cmn", fe);
+    swprintf_s(tmp, MAX_PATH, L"%s\\packages.cmn.tmp", fe);
+    swprintf_s(stamp_path, MAX_PATH, L"%s\\menus.stamp", patch_dir);
+    if (!GetFileAttributesExW(src, GetFileExInfoStandard, &fa)) {
+        fprintf(stderr, "[PATCH] menus: %S not found; original menus\n", src);
+        return 0;
+    }
+    snprintf(want, sizeof want, "hitz-fe-patch %d\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION, src,
+             fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
+    old = read_all(stamp_path, &hn);
+    if (old && hn < sizeof have) { memcpy(have, old, hn); have[hn] = 0; } else have[0] = 0;
+    free(old);
+    if (!strcmp(want, have) && GetFileAttributesW(dst) != INVALID_FILE_ATTRIBUTES) return 1;
+
+    DeleteFileW(stamp_path);
+    DeleteFileW(dst);                 /* stale: never serve it, even if the rebuild fails */
+    in = read_all(src, &n);
+    out = in ? hitz_fe_patch_bundle(in, n, &on) : NULL;
+    free(in);
+    if (!out) {
+        fprintf(stderr, "[PATCH] menus: could not patch %S; original menus\n", src);
+        return 0;
+    }
+    CreateDirectoryW(patch_dir, NULL);
+    CreateDirectoryW(fe, NULL);
+    if (!write_all(tmp, out, on) || !MoveFileExW(tmp, dst, MOVEFILE_REPLACE_EXISTING) ||
+        !write_all(stamp_path, want, strlen(want))) {
+        fprintf(stderr, "[PATCH] menus: could not write %S; original menus\n", dst);
+        DeleteFileW(tmp);
+        DeleteFileW(dst);
+        free(out);
+        return 0;
+    }
+    free(out);
+    fprintf(stderr, "[PATCH] menus: built %S from %S (%lu ms)\n", dst, src, GetTickCount() - t0);
+    return 1;
+}
+#endif
+
+#ifdef HITZ_FE_PATCH_TEST   /* cl /DHITZ_FE_PATCH_TEST hitz_fe_patch.c: patch <in> <out> */
+int main(int argc, char **argv)
+{
+    FILE *f;
+    long n;
+    uint8_t *in, *out;
+    size_t on;
+    if (argc < 3 || !(f = fopen(argv[1], "rb"))) return 2;
+    fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
+    in = (uint8_t *)malloc((size_t)n);
+    fread(in, 1, (size_t)n, f); fclose(f);
+    out = hitz_fe_patch_bundle(in, (size_t)n, &on);
+    if (!out) { fprintf(stderr, "patch failed\n"); return 1; }
+    f = fopen(argv[2], "wb"); fwrite(out, 1, on, f); fclose(f);
+    printf("%zu bytes, fehash(RECOMP SELECTED)=%08X fehash(RECOMP EXIT)=%08X\n", on,
+           hitz_fehash(HITZ_FE_EVT_SETTINGS), hitz_fehash(HITZ_FE_EVT_EXIT));
+    return 0;
+}
+#endif

@@ -14,8 +14,10 @@ at the end ("Keeping the docs current").
 - First `prepare.py` run on a fresh checkout fails because it reads
   `game_files/default_analysis.json` before the parse stage: run the xbe parser once through
   `scripts/tool_runner.py` (tools/xboxrecomp), then `prepare.py`.
-- One-time per machine: `.venv\Scripts\python scripts\mods\menu_patch.py` (writes the FE patches:
-  the RECOMP SETTINGS entry in the pause menu and the main-menu B prompt).
+- Nothing else to run: the game builds its menu patches itself on first launch (see
+  ENHANCEMENTS.md, "The front end"). Keep it that way: anything the game needs at run time is
+  made by the exe, not by a script or a launcher, so `play.bat`, the exe and any shortcut behave
+  the same.
 
 ## Build and run
 
@@ -96,7 +98,7 @@ Upstream variables we lean on for testing: `RECOMP_PAD_LIVE`, `RECOMP_PAD_PRESS`
 ## Testing and debugging
 
 - **Read `%LOCALAPPDATA%\NHLHitz2003\last_run.log` first.** Every run without a redirected
-  console writes it (stdout + stderr, appended per run). Useful lines: `[OHCI0] periodic slot 0`
+  console writes it (stdout + stderr of the latest run). Useful lines: `[OHCI0] periodic slot 0`
   (the game took pad 1), `[FE] screen/pop-up <name>` (which menu package is up), `[MATCH]`,
   shader compile errors.
 - **Drive the game without the user**: set `RECOMP_PAD_LIVE=<file>` and append lines such as
@@ -123,6 +125,8 @@ Upstream variables we lean on for testing: `RECOMP_PAD_LIVE`, `RECOMP_PAD_PRESS`
 - Depth units from the culling projection are scaled (the rink is ~2-5 units); world-space radii
   that look sensible in metres are far too big.
 - `Pad_Back` never reaches the main-menu screen code; package responses (PkgR) do.
+- Changing the menu patch without bumping `FE_PATCH_VERSION` in `hitz_fe_patch.c` leaves the old
+  patched file in use on machines that already built it.
 - Shell heredocs mangle backslash escapes; write patch scripts as files. Several sources are
   CRLF (`kernel_path.c`): keep line endings when editing them with scripts.
 - Uncapped frame rates break the game's screen timers (random 20-60 s stalls).

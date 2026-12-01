@@ -1,0 +1,28 @@
+/* The recomp's changes to the game's own menus (FE/packages.cmn), built by the game itself at
+ * start-up: see hitz_fe_patch.c. The event names below are what the patched packages send and what
+ * the hooks in recomp_manual.c listen for; both sides use this header. */
+#ifndef HITZ_FE_PATCH_H
+#define HITZ_FE_PATCH_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+#define HITZ_FE_EVT_SETTINGS "RECOMP SELECTED"   /* pause > options > RECOMP SETTINGS */
+#define HITZ_FE_EVT_EXIT     "RECOMP EXIT"       /* B on the main menu */
+
+/* FEHash (the game's sub_00172650): h = -1; h = h * 33 + upper(c) */
+uint32_t hitz_fehash(const char *s);
+
+/* Patch a whole packages.cmn bundle in memory. Returns a malloc'd bundle (*out_n bytes), or NULL
+ * when the bundle is not the one the patches expect (the original then stays in use). */
+uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n);
+
+#ifdef _WIN32
+#include <wchar.h>
+/* Make sure <patch_dir>\FE\packages.cmn is the current patch of the menus in use (the active mod's
+ * FE\packages.cmn when it has one, else the disc's): rebuilt when the patch version or the source
+ * file changes. Returns 1 when the patched file is ready, 0 when the original menus will be used. */
+int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const wchar_t *mod_dir);
+#endif
+
+#endif

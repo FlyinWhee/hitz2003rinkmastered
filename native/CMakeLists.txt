@@ -190,7 +190,7 @@ set(GAME_SOURCES
 
 # Compile graphics independently during runtime bring-up; no generated guest
 # sources are involved in this target.
-add_library(hitz_renderer OBJECT src/backend_d3d11.c src/hitz_menu.c)
+add_library(hitz_renderer OBJECT src/backend_d3d11.c src/hitz_menu.c src/hitz_fe_patch.c)
 target_include_directories(hitz_renderer PRIVATE
     "${XBOXRECOMP_DIR}/src" "${XBOXRECOMP_DIR}/src/kernel")
 if(MSVC AND NOT HITZ_PLAYER_BUILD)

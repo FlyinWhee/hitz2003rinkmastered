@@ -37,9 +37,9 @@ away.
 | Ice scratches | ICE SCRATCHES / `[post] scratches` | same (`scratches`) | scratches=0 |
 | Soft ice reflections | REFLECTIONS / `[post] reflections` 0 sharp, 1 soft, 2 softer | `backend_d3d11.c` (`refl_prepass`, `refl_draw`), `d3d11_rc_hlsl.h` (`irf`) | reflections=0 |
 | Experimental "enhanced ice" (old, off) | ICE (F1 list only) / `[ice] mode` | `d3d11_rc_hlsl.h` `ice_post`, `hitz_ice_textures.h` | mode=0 (default) |
-| In-game RECOMP SETTINGS screen + exit / clear-progress prompts | Pause > Options > RECOMP SETTINGS, F1, controller Back | `hitz_menu.c` (drawing), `backend_d3d11.c` (`gm_*`, `quit_*`), hooks `0xC7A20`, `0xFB840`, FE patch | F1 menu is the fallback |
+| In-game RECOMP SETTINGS screen + exit / clear-progress prompts | Pause > Options > RECOMP SETTINGS, F1, controller Back | `hitz_menu.c` (drawing), `backend_d3d11.c` (`gm_*`, `quit_*`), hooks `0xC7A20`, `0xFB840`, `hitz_fe_patch.c` | F1 menu is the fallback |
 | Clear progress | CLEAR PROGRESS row | `kernel_path.c` `hitz_clear_progress`, `backend_d3d11.c` `clear_and_restart` | — |
-| Recomp patches layer (patched disc files) | — | `kernel_path.c` (`s_patch_dir`), `scripts/mods/menu_patch.py` | `RECOMP_NO_PATCHES=1` |
+| Menu patches (built by the game at start-up) | — | `hitz_fe_patch.c`, `kernel_path.c` (`s_patch_dir`) | `RECOMP_NO_PATCHES=1` |
 | Mods (overlay folder, per-mod saves) | `[mods] active=<name>` | `kernel_path.c` (`mod_init`) | active= (empty) |
 | Mod textures (Dolphin pack import) | `mods\<name>\textures` | `backend_d3d11.c` (`mod_tex_key`, `pack_scan`), `scripts/mods/gc_textures.py` | delete/rename the folder |
 | Hitz Mod Studio (tabled) | `modstudio.bat` | `scripts/modstudio/` | — |
@@ -75,17 +75,23 @@ Menus are EA Black Box "FEng" packages inside `FE/packages.cmn` (an RLTE bundle)
 FEHash (`h = -1; h = h*33 + upper(c)`, guest `sub_00172650`). Objects, scripts and message
 responses are decoded by `scripts/mods/feng.py` (`python feng.py dump PAUSE_LIST_OPTIONS.fng`).
 
-`scripts/mods/menu_patch.py` writes `%LOCALAPPDATA%\NHLHitz2003\patches\FE\packages.cmn` with:
+The game patches its own menus at start-up (`native/src/hitz_fe_patch.c`, called from
+`mod_init` in `kernel_path.c`): it writes `%LOCALAPPDATA%\NHLHitz2003\patches\FE\packages.cmn`
+with
 - Pause > Options: a RECOMP SETTINGS button cloned from ADVANCED OPTIONS, wired into the list's
   wrap-around; its ACCEPT script fires `RECOMP SELECTED`.
 - Main menu: a [B] EXIT GAME prompt (BACK_BUTTON.tga added as a resource) and a package response
   turning Pad_Back into `RECOMP EXIT` for the code.
 
-`kernel_path.c` serves files from `patches\` (after an active mod, before the disc). The patches
-are generated per machine and are not in git: on a fresh setup run
-`.venv\Scripts\python scripts\mods\menu_patch.py` once, and again after changing it. Without them
-the game still runs, but the pause-menu entry and the main-menu B prompt are missing (F1 and the
-controller Back button still open the settings).
+There is nothing to run by hand and no launcher has to know about it: every launch path starts the
+same exe. `patches\menus.stamp` records `FE_PATCH_VERSION`, the source file, its size and its time;
+any change rebuilds the file (well under a second). The source is the active mod's
+`FE\packages.cmn` when the mod has one, else the disc's, so the patches layer is served before the
+mod layer. If the packages are not what the patch expects, the patched file is deleted and the
+original menus are used (F1 and the controller Back button still open the settings). The event
+names live in `hitz_fe_patch.h` and are shared with the hooks. **Bump `FE_PATCH_VERSION` whenever
+the patch changes.** `RECOMP_NO_PATCHES=1` turns the layer off. `hitz_fe_patch.c` builds on its
+own as a test tool (`cl /DHITZ_FE_PATCH_TEST hitz_fe_patch.c`, then `fetest <in.cmn> <out.cmn>`).
 
 The settings screen itself is drawn by the recomp (`hitz_menu.c`) with the game's own fonts
 (`FE/fonts.cmn`: TITLE_18, MED_BOLD_16, MED_ITAL_15; glyph table + DXT3 atlas) and frame pieces

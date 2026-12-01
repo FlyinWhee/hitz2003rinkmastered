@@ -390,26 +390,37 @@ static BOOL  s_initialized = FALSE;
  * (rosters live in the save), under <save dir>\mods\<name>. */
 static WCHAR s_mod_dir[MAX_PATH];
 static WCHAR s_mod_name[64];
-/* The recomp's own changes to disc files (scripts/mods/menu_patch.py writes them): the front-end
- * packages with the RECOMP SETTINGS entries, say. %LOCALAPPDATA%\NHLHitz2003\patches\ mirrors the
- * disc like a mod folder and is used whether or not a mod is active; an active mod's own copy of a
- * file still wins. RECOMP_NO_PATCHES=1 turns the layer off. */
+/* The recomp's own changes to disc files: the front-end packages with the RECOMP SETTINGS entries.
+ * The game builds them itself at start-up (hitz_fe_patch.c) into %LOCALAPPDATA%\NHLHitz2003\patches\,
+ * which mirrors the disc like a mod folder. They are built from the active mod's copy of a file when
+ * it has one, so the patches layer comes first. RECOMP_NO_PATCHES=1 turns the layer off. */
 static WCHAR s_patch_dir[MAX_PATH];
+extern int hitz_fe_patch_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 const WCHAR *hitz_active_mod(void) { return s_mod_name[0] ? s_mod_name : NULL; }
 
+static void mod_pick(const WCHAR *base);
 static void mod_init(void)
 {
-    WCHAR base[MAX_PATH], ini[MAX_PATH], name[64];
+    WCHAR base[MAX_PATH];
+    if (!GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) return;
+    mod_pick(base);
+    if (!getenv("RECOMP_NO_PATCHES")) {
+        swprintf_s(s_patch_dir, MAX_PATH, L"%s\\NHLHitz2003", base);
+        CreateDirectoryW(s_patch_dir, NULL);
+        swprintf_s(s_patch_dir, MAX_PATH, L"%s\\NHLHitz2003\\patches", base);
+        /* (re)builds patches\FE\packages.cmn when the patch or the menus in use changed; on a failure
+         * the file is gone and the original menus are used */
+        hitz_fe_patch_ensure(s_patch_dir, s_game_dir, s_mod_dir);
+        fprintf(stderr, "[PATCH] recomp patches: %S\n", s_patch_dir);
+    }
+}
+
+static void mod_pick(const WCHAR *base)
+{
+    WCHAR ini[MAX_PATH], name[64];
     const char *e = getenv("RECOMP_MOD");
     DWORD fa;
     name[0] = 0;
-    if (!GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) return;
-    if (!getenv("RECOMP_NO_PATCHES")) {
-        swprintf_s(s_patch_dir, MAX_PATH, L"%s\\NHLHitz2003\\patches", base);
-        fa = GetFileAttributesW(s_patch_dir);
-        if (fa == INVALID_FILE_ATTRIBUTES || !(fa & FILE_ATTRIBUTE_DIRECTORY)) s_patch_dir[0] = 0;
-        else fprintf(stderr, "[PATCH] recomp patches: %S\n", s_patch_dir);
-    }
     if (e) MultiByteToWideChar(CP_UTF8, 0, e, -1, name, 64);
     else {
         swprintf_s(ini, MAX_PATH, L"%s\\NHLHitz2003\\settings.ini", base);
@@ -702,7 +713,7 @@ translate:
         } else {
             swprintf_s(host_path_buf, buf_size, L"%s\\%s", base_dir, remainder_wide);
             if (base_dir == s_game_dir && remainder_wide[0]) {
-                const WCHAR *layer[2] = { s_mod_dir, s_patch_dir };     /* the mod first, then the recomp's patches */
+                const WCHAR *layer[2] = { s_patch_dir, s_mod_dir };     /* the recomp's patches (built from the mod's files), then the mod */
                 for (int k = 0; k < 2; k++) {
                     WCHAR modded[MAX_PATH];
                     DWORD fa;
@@ -710,7 +721,7 @@ translate:
                     swprintf_s(modded, MAX_PATH, L"%s\\%s", layer[k], remainder_wide);
                     fa = GetFileAttributesW(modded);
                     if (fa != INVALID_FILE_ATTRIBUTES && !(fa & FILE_ATTRIBUTE_DIRECTORY)) {
-                        fprintf(stderr, "[%s] %s -> %S\n", k ? "PATCH" : "MOD", xbox_path, modded);
+                        fprintf(stderr, "[%s] %s -> %S\n", k ? "MOD" : "PATCH", xbox_path, modded);
                         wcscpy_s(host_path_buf, buf_size, modded);
                         break;
                     }

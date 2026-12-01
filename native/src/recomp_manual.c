@@ -124,25 +124,30 @@ void sub_00037210_enter(void)
 }
 /* Pause > Options > RECOMP SETTINGS. 0xC7A20 is the pause screen's message handler (it switches on
  * FEng message hashes: GAME OPTIONS SELECTED and so on). The patched PAUSE_LIST_OPTIONS package
- * (scripts/mods/menu_patch.py) gives the new button an ACCEPT script that fires RECOMP SELECTED;
+ * (hitz_fe_patch.c) gives the new button an ACCEPT script that fires HITZ_FE_EVT_SETTINGS;
  * the game ignores that hash, and here it opens the recomp's settings screen. */
+#include "hitz_fe_patch.h"
 extern void hitz_menu_request(void);   /* backend_d3d11.c */
 void sub_000C7A20_enter(void)
 {
     uint32_t msg = *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u);
-    if (msg == 0x18CC126Eu) {          /* FEHash("RECOMP SELECTED") */
+    static uint32_t want;
+    if (!want) want = hitz_fehash(HITZ_FE_EVT_SETTINGS);
+    if (msg == want) {
         fprintf(stderr, "[MENU] RECOMP SETTINGS chosen in the pause menu\n");
         hitz_menu_request();
     }
 }
 /* B on the main menu: 0xFB840 is the main menu screen's message handler (slot 2 of its vtable at
- * 0x2C52C4). Pad_Back itself never reaches it, so the patched mainmenu package (menu_patch.py) turns B
+ * 0x2C52C4). Pad_Back itself never reaches it, so the patched mainmenu package (hitz_fe_patch.c) turns B
  * into RECOMP EXIT for the code, and shows a B EXIT GAME prompt; here that opens "exit game?". */
 extern void hitz_exit_request(void);   /* backend_d3d11.c */
 void sub_000FB840_enter(void)
 {
     uint32_t msg = *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u);
-    if (msg == 0xE6C572BFu) {          /* FEHash("RECOMP EXIT"): the patched package's response to B */
+    static uint32_t want;
+    if (!want) want = hitz_fehash(HITZ_FE_EVT_EXIT);
+    if (msg == want) {                 /* the patched package's response to B */
         fprintf(stderr, "[MENU] B on the main menu: exit prompt\n");
         hitz_exit_request();
     }

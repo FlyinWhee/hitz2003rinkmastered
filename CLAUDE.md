@@ -17,6 +17,8 @@ Start here:
 - Branch `enhancements/widescreen`; commits stay local (never push). Upstream base `9e8968b`.
 - Close the game before building (exe lock). New `sub_XXXXXXXX_enter` hooks need
   `prepare.py --from-stage recompile` first. Never edit `native/src/recomp/gen/`.
+- One entry point: anything the game needs at run time is made by the exe itself (the menu
+  patches are: `hitz_fe_patch.c`), never by a script or launcher step.
 - Read `%LOCALAPPDATA%\NHLHitz2003\last_run.log` before guessing at a runtime problem.
 - See the game through renderer frame dumps (`RECOMP_FB_DUMP`), never desktop screenshots.
 - New visual features: subtle, authentic to the original art, each behind its own setting.
