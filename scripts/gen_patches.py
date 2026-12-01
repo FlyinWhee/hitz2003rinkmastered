@@ -224,6 +224,12 @@ for _a in TEAM_FUNCS:
 # FDEC0 walks the teams and also writes the settings at +0x24 itself: only its team reads move
 PLAYERS8.append(('sub_000FDEC0', 'MEM32(eax + edi)', 'MEM32_T(eax + edi)', None))
 
+# choose sides (the mini games' screens, base class 0C9xxx): mini games take 2-4 players. C93E0 sets
+# up PAD 1-8 (xbe_patches.py lets it write all 8 "connected" bytes at +0x12C, which other 8-wide code
+# reads) but reports pads 5-8 absent, so they stay hidden and never hold up the start.
+PLAYERS8.append(('sub_000C93E0', 'loc_000C944B: ;\n',
+                 'loc_000C944B: ;\n    if (LO16(edi) >= 4u) eax = 0;   /* players8: mini games are 4 players */\n', 1))
+
 # every FE screen (base class) keeps 4 per-pad event masks at +0xF4, consumed per frame by CD330 for
 # 4 pads only. sub_000CD1A0(bit, pad, sound) sets one; for pads 5-8 it wrote past them (in pause >
 # user control, onto the screen's session pointer at +0x108). Their events were never read: skip.

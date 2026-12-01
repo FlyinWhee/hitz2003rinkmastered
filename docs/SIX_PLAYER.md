@@ -246,6 +246,16 @@ teams, `11FA3A` user control): patched by hand. **Result (scripted): User Contro
 icons on their team, moves and accepts keep the session intact.** Research: the constructor stores
 the screen at `0x601008`; `RECOMP_WATCH=[0x601008]+0x108` resolves the chain at run time.
 
+Round 15: other modes. Franchise (one user team, 3 humans) and tourney reuse choose teams / choose
+players / User Control: 3v3 tourney plays (scripted); franchise checked by the user. Mini games take
+2-4 players (as on the PS2) and stay at 4: their choose-sides screens (`choosesides_1/2/4CTRL.fng`,
+base class `0C9xxx`, constructors `CAD80` `CB830` `CC830`) showed pads 5-6 because round 3 widened
+`C942F` / `C96BA` (thought to be a pause overlay). They stay at 8 (`C93E0` then writes all 8
+"connected" bytes at +0x12C, which other widened code reads; at 4 those bytes held garbage and the
+screen never finished) and `C93E0` reports pads 5-8 absent (gen_patches.py), so only USER1-4 show.
+Starting a mini game from this screen is unreliable with scripted pads (also with 4 pads, also on
+the previous build); the user started one with a real pad (Start on pad 1).
+
 Done (kept for reference), was:
 1. teams for pads 5-8 in the extension (`0x601140`): 53 indexed accesses in 32 functions (scan:
    session pointer tracking, `[base + idx*4 + 0x14]`), the 16 offset walks (keep the `0x34` bounds,
