@@ -1,0 +1,150 @@
+# Developing on this fork
+
+How to build, test, debug and change the enhancements. What the features are and where they live
+is in [ENHANCEMENTS.md](ENHANCEMENTS.md); read that first. Keeping these docs current is covered
+at the end ("Keeping the docs current").
+
+## Setup (Windows)
+
+- Tools: VS 2022 Build Tools (C++), CMake (`C:\Program Files\CMake\bin`), Python 3.12 with the
+  repo venv `.venv` (capstone). fxc for checking shaders:
+  `C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\fxc.exe`.
+- Game data: the extracted disc lives in `extracted/`, with junction `native/game` -> `extracted`;
+  `game_files/default.xbe` must be the USA retail XBE.
+- First `prepare.py` run on a fresh checkout fails because it reads
+  `game_files/default_analysis.json` before the parse stage: run the xbe parser once through
+  `scripts/tool_runner.py` (tools/xboxrecomp), then `prepare.py`.
+- One-time per machine: `.venv\Scripts\python scripts\mods\menu_patch.py` (writes the FE patches:
+  the RECOMP SETTINGS entry in the pause menu and the main-menu B prompt).
+
+## Build and run
+
+| What | Command |
+|---|---|
+| Build and play | `play.bat` (configures once, builds Release, starts the game from `native/`) |
+| Build only | `play.bat --build-only`, or `cmake --build native\build --config Release --target nhl_hitz_2003_recomp` |
+| After adding/removing a `sub_XXXXXXXX_enter` hook | `.venv\Scripts\python scripts\prepare.py --from-stage recompile` (~2.5 min), then build |
+| Mod Studio | `modstudio.bat` |
+
+- **Close the game before building** — the exe is locked while it runs.
+- The executable runs from `native/` (it loads `game\default.xbe` relative to it).
+- Only the renderer files (`backend_d3d11.c`, `hitz_menu.c`) are in the `hitz_renderer` object
+  library; overrides and `recomp_manual.c` rebuild with the game target. Generated code
+  (`native/src/recomp/gen/`) is never edited by hand.
+- HLSL lives in C string literals: `k_hlsl_post`, `k_hlsl_ao` (backend_d3d11.c) and
+  `k_hlsl_rc` (d3d11_rc_hlsl.h). Shader compile errors only show at run time in last_run.log,
+  so compile the source with fxc first (extract the literal, `fxc /T ps_5_0 /E <entry>`). Avoid
+  HLSL keywords as names (`line`, `point`, `sample`).
+
+## settings.ini reference
+
+`%LOCALAPPDATA%\NHLHitz2003\settings.ini`. The in-game menus write it; defaults in parentheses.
+
+| Key | Values |
+|---|---|
+| `[display] resolution_scale` | 0 Match display (default), 1-5 = 1x-5x internal resolution |
+| `[display] widescreen` | 0 off, 1 auto (default), 2 16:9, 3 16:10, 4 21:9 |
+| `[display] fullscreen` | 1 (default) / 0 windowed |
+| `[display] stretch` | 0 (default) / 1 stretch 4:3 to the window |
+| `[display] frame_rate` | cap in Hz: 30, 60 (default), 120, 144, 240, 0 uncapped (breaks the game's screen timers) |
+| `[display] vsync` | 1 (default) / 0 |
+| `[display] msaa` | 1, 2, 4 (default), 8 |
+| `[display] anisotropy` | 1 off, 2, 4, 8, 16 (default) |
+| `[post] fxaa` | 1 (default) / 0 |
+| `[post] sharpen` | 0 off (default), 1 low, 2 medium, 3 high |
+| `[post] color` | 0 original (default) / 1 vivid |
+| `[post] ssao` | 0 off, 1 low (default), 2 high |
+| `[post] bloom` | 1 (default) / 0 |
+| `[post] haze` | 1 (default) / 0 |
+| `[post] sheen` | 1 (default) / 0 |
+| `[post] scratches` | 1 (default) / 0 |
+| `[post] reflections` | 0 sharp (original), 1 soft (default), 2 softer |
+| `[ice] mode` | 0 (default) / 1 old experimental enhanced ice |
+| `[startup] fast_intro` | 1 (default) / 0 — fast-forwards the boot screens |
+| `[textures] enabled` | upstream hi-res texture pack switch (plus per-category keys) |
+| `[mods] active` | mod folder name under `%LOCALAPPDATA%\NHLHitz2003\mods`, empty = none |
+| `[keys] ...` | upstream keyboard remapping (`keyboard.c`) |
+
+Planned: presets (Original / Enhanced / Custom) that set the `[post]` group together.
+
+## Environment variables added by this fork
+
+Upstream's many `RECOMP_*` switches are documented in its own code comments; these are ours.
+
+| Variable | Effect |
+|---|---|
+| `RECOMP_WIDESCREEN=<0-4>` | overrides `[display] widescreen` |
+| `RECOMP_WS_TRACE=<file>` | when the file appears, the next frame's draws are logged once (`[DLOG]`) |
+| `RECOMP_FAST_INTRO=<factor>` | boot fast-forward clock factor (0/1 off) |
+| `RECOMP_USB_HOTPLUG=0` | turns controller hot-plug off (on by default) |
+| `RECOMP_MENU_AT=<frame>` | opens the settings menu at frame N (scripted testing) |
+| `RECOMP_NO_PATCHES=1` | ignore the `patches\` layer (original menus) |
+| `RECOMP_MOD=<name>` | activate a mod for this run (overrides `[mods] active`) |
+| `RECOMP_MOD_LOG=1/2` | log keyed textures (hits, or hits and misses) — for mapping mod textures |
+| `RECOMP_SSAO_CTL=<file>` | live tuning, re-read every 60 flips: `<dbg> <radius> <strength> <fade> <players> <haze> <bloom> <sheen> <height> <spx> <spy> <shin> <scratch cell> <scratch str>` |
+| `RECOMP_SSAO_DEBUG=<n>` | show the AO buffer / debug views instead of the picture |
+| `RECOMP_SSAO_RADIUS=<r>` | AO radius override |
+| `RECOMP_REFL_TRACE=1` | logs the ice / reflection draw order once (`refl_trace`) |
+| `RECOMP_ICE_DEBUG=1/2/3` | old enhanced ice: paint normal / view angle / position |
+| `RECOMP_ICE_LOG=1` | old enhanced ice: periodic log |
+| `RECOMP_ICE_SCALE`, `RECOMP_ICE_STRENGTH` | old enhanced ice tuning |
+| `RECOMP_DEBUG_HIDE=<file>` | live draw hiding (re-read file of draw keys) — find which draw is what |
+
+Upstream variables we lean on for testing: `RECOMP_PAD_LIVE`, `RECOMP_PAD_PRESS`,
+`RECOMP_FB_DUMP` + `RECOMP_FB_WINDOW_DUMP_EVERY`, `RECOMP_USB_PADS`, `RECOMP_SAVE_DIR`.
+
+## Testing and debugging
+
+- **Read `%LOCALAPPDATA%\NHLHitz2003\last_run.log` first.** Every run without a redirected
+  console writes it (stdout + stderr, appended per run). Useful lines: `[OHCI0] periodic slot 0`
+  (the game took pad 1), `[FE] screen/pop-up <name>` (which menu package is up), `[MATCH]`,
+  shader compile errors.
+- **Drive the game without the user**: set `RECOMP_PAD_LIVE=<file>` and append lines such as
+  `a`, `down`, `start:300` (see the comment in `usb_gamepad.c`). Look at the result with
+  `RECOMP_FB_DUMP=<prefix>` + `RECOMP_FB_WINDOW_DUMP_EVERY=<n>` (renderer frames only). **Never
+  screen-capture the desktop** — it can show the user's private windows.
+- **Visual tuning**: start with `RECOMP_SSAO_CTL=<file>`, then edit the file while the game runs; when a
+  value looks right, copy it into the defaults in `backend_d3d11.c`.
+- **Input at boot**: relaunch several times and count runs whose log has `periodic slot` (a
+  loop of start, wait 25 s, kill, grep). One dead run in ten is a bug.
+- Heavy per-frame logging makes the game unplayable and hides timing bugs; prefer one-shot
+  traces (`RECOMP_WS_TRACE`, `RECOMP_REFL_TRACE`).
+- **Front end work**: `python scripts/mods/feng.py dump <package>.fng` shows objects, guids,
+  scripts and message responses; FEHash names in code are computed with `feng.fehash`.
+
+## Pitfalls (each cost real time)
+
+- The boot fast-forward must not run during the USB driver's bring-up, or the pad and keyboard
+  are dead for the session. It pauses at the first OHCI write and resumes when the pad is
+  taken (`ohci.c`). An early "no XInput pad" resume and an unplug/replug watchdog were both
+  tried and made it worse; don't bring them back.
+- The projection/view copies at `0x359720` / `0x359760` are rewritten mid-frame (and the
+  reflection camera shares the view slot): snapshot them at the draws that use them.
+- Depth units from the culling projection are scaled (the rink is ~2-5 units); world-space radii
+  that look sensible in metres are far too big.
+- `Pad_Back` never reaches the main-menu screen code; package responses (PkgR) do.
+- Shell heredocs mangle backslash escapes; write patch scripts as files. Several sources are
+  CRLF (`kernel_path.c`): keep line endings when editing them with scripts.
+- Uncapped frame rates break the game's screen timers (random 20-60 s stalls).
+
+## Keeping the docs current (drift check)
+
+`scripts/docs_check.py` compares the code with these docs:
+
+- every `RECOMP_*` variable added since upstream (`9e8968b`) is documented;
+- every `settings.ini` key the code reads is in the settings table;
+- every `sub_XXXXXXXX_enter` hook is in the hook table;
+- every RECOMP SETTINGS row label is mentioned;
+- every file named in backticks in the docs still exists;
+- which source files changed since the commit recorded on the first line of ENHANCEMENTS.md
+  (`docs-reviewed-at`), so the review knows what to reread.
+
+Refresh procedure (also for a new conversation picking up the repo):
+
+1. `.venv\Scripts\python scripts\docs_check.py` — fix every MISSING / STALE line in the docs.
+2. Skim the "changed since review" files and their commits (`git log <reviewed>..HEAD`); update
+   the feature map, hooks, pitfalls and the in-progress list in `CLAUDE.md`.
+3. Commit the doc changes, then `.venv\Scripts\python scripts\docs_check.py --mark` and commit
+   that one-line change ("docs: reviewed at <sha>").
+
+The check exits non-zero on gaps, so it can run before every commit.

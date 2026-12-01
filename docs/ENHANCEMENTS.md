@@ -1,0 +1,134 @@
+<!-- docs-reviewed-at: HEAD (see scripts/docs_check.py --mark) -->
+# Enhancements on this fork
+
+Everything on branch `enhancements/widescreen` after upstream commit `9e8968b`: what each
+feature does, where it lives, and how to turn it off. Workflow, debugging and pitfalls are in
+[DEVELOPING.md](DEVELOPING.md). Every visual change is a toggle; the original look is one menu
+away.
+
+## How the recomp works (the 2-minute version)
+
+- `scripts/prepare.py` turns `game_files/default.xbe` into C (`native/src/recomp/gen/*.c`).
+  Each guest function becomes `sub_XXXXXXXX`; guest state lives in globals (`g_esp`, `g_eax`, ...)
+  and guest memory is at `g_xbox_mem_offset + address`.
+- `native/overrides/*.c` replace Xbox kernel/hardware pieces (file paths, timers, USB/OHCI,
+  audio). `native/src/backend_d3d11.c` is the renderer: it executes the game's NV2A push buffers
+  with D3D11 (vertex programs translated to HLSL in `d3d11_gvs*`, register combiners in
+  `d3d11_rc_hlsl.h`).
+- **Entry hooks**: defining `void sub_XXXXXXXX_enter(void)` in `native/src/recomp_manual.c`
+  makes the generator call it at that function's entry. A new hook needs
+  `python scripts/prepare.py --from-stage recompile` (~2.5 min) before building.
+- Settings live in `%LOCALAPPDATA%\NHLHitz2003\settings.ini`; every run without a redirected
+  console writes `%LOCALAPPDATA%\NHLHitz2003\last_run.log`.
+
+## Feature map
+
+| Feature | Setting (menu row / settings.ini) | Main code | Off switch |
+|---|---|---|---|
+| Widescreen (Hor+ in matches, 4:3 menus) | WIDESCREEN / `[display] widescreen` 0 off, 1 auto, 2 16:9, 3 16:10, 4 21:9 | `backend_d3d11.c` (`ws_*`, `rt_phys_w`), hooks `0x23E70`, `0x37210`, `0xA61B0` | widescreen=0 |
+| Fast boot screens | FAST BOOT / `[startup] fast_intro` | `host_time.c` (`xbox_time_ff_*`), `main.c`, `kernel_bridge.c` (ends at the first movie), `ohci.c` (pauses during USB bring-up) | fast_intro=0 |
+| Frame rate cap, VSync, render scale (Match display), MSAA, anisotropy, fullscreen, stretch | FRAME RATE, VSYNC, RENDER SCALE, ... / `[display]` keys | `backend_d3d11.c`, `config.c` | per row |
+| Smart defaults, per-monitor DPI | — | `main.c`, `backend_d3d11.c` defaults | — |
+| FXAA / sharpen / colour (final image, includes HUD) | SMOOTH EDGES, SHARPENING, COLOR / `[post] fxaa sharpen color` | `backend_d3d11.c` `k_hlsl_post` | per row |
+| Ambient occlusion | AMBIENT OCCLUSION / `[post] ssao` 0-2 | `backend_d3d11.c` 3D post section (`k_hlsl_ao`, `ssao_run`) | ssao=0 |
+| Bloom (low) | BLOOM / `[post] bloom` | same | bloom=0 |
+| Arena haze | ARENA HAZE / `[post] haze` | same | haze=0 |
+| Ice sheen (light-bank glints) | ICE SHEEN / `[post] sheen` | same (`sheen`, `iceworld`) | sheen=0 |
+| Ice scratches | ICE SCRATCHES / `[post] scratches` | same (`scratches`) | scratches=0 |
+| Soft ice reflections | REFLECTIONS / `[post] reflections` 0 sharp, 1 soft, 2 softer | `backend_d3d11.c` (`refl_prepass`, `refl_draw`), `d3d11_rc_hlsl.h` (`irf`) | reflections=0 |
+| Experimental "enhanced ice" (old, off) | ICE (F1 list only) / `[ice] mode` | `d3d11_rc_hlsl.h` `ice_post`, `hitz_ice_textures.h` | mode=0 (default) |
+| In-game RECOMP SETTINGS screen + exit / clear-progress prompts | Pause > Options > RECOMP SETTINGS, F1, controller Back | `hitz_menu.c` (drawing), `backend_d3d11.c` (`gm_*`, `quit_*`), hooks `0xC7A20`, `0xFB840`, FE patch | F1 menu is the fallback |
+| Clear progress | CLEAR PROGRESS row | `kernel_path.c` `hitz_clear_progress`, `backend_d3d11.c` `clear_and_restart` | — |
+| Recomp patches layer (patched disc files) | — | `kernel_path.c` (`s_patch_dir`), `scripts/mods/menu_patch.py` | `RECOMP_NO_PATCHES=1` |
+| Mods (overlay folder, per-mod saves) | `[mods] active=<name>` | `kernel_path.c` (`mod_init`) | active= (empty) |
+| Mod textures (Dolphin pack import) | `mods\<name>\textures` | `backend_d3d11.c` (`mod_tex_key`, `pack_scan`), `scripts/mods/gc_textures.py` | delete/rename the folder |
+| Hitz Mod Studio (tabled) | `modstudio.bat` | `scripts/modstudio/` | — |
+| Controller hot-plug (pads 2-4 follow XInput) | — | `ohci.c` (`s_hotplug`) | `RECOMP_USB_HOTPLUG=0` |
+| Controller Back = settings | — | `usb_gamepad.c` (Back hidden from the game), `backend_d3d11.c` `pad_open_poll` | — |
+| last_run.log | — | `main.c` | redirect stderr yourself |
+
+The RECOMP SETTINGS rows (also the F1 screen): RENDER SCALE, WIDESCREEN, FULLSCREEN, STRETCH IMAGE,
+FRAME RATE, VSYNC, ANTI-ALIASING, TEXTURE FILTER, SMOOTH EDGES, SHARPENING, COLOR,
+AMBIENT OCCLUSION, BLOOM, ARENA HAZE, ICE SHEEN, ICE SCRATCHES, REFLECTIONS, FAST BOOT,
+CLEAR PROGRESS, EXIT GAME. The list is `GM_ITEMS` in `backend_d3d11.c`; labels and help lines
+are `gm_label` / `gm_help`.
+
+## Entry hooks (`native/src/recomp_manual.c`)
+
+| Hook | Guest function | Why |
+|---|---|---|
+| `sub_00023E70_enter` | projection builder | widen the camera aspect (return address `0x1108C`) during a match session |
+| `sub_00037210_enter` | stadium cull-plane builder | widen the 4:3 projection copy at `0x359720` in wide frames, so the crowd is not culled |
+| `sub_000A61B0_enter` | match update callback (defined after the platform `#if`, both builds) | marks the match session (widescreen gating) |
+| `sub_000C7A20_enter` | pause screen message handler | FEHash("RECOMP SELECTED") `0x18CC126E` opens RECOMP SETTINGS |
+| `sub_000FB840_enter` | main menu message handler (vtable `0x2C52C4` slot 2) | FEHash("RECOMP EXIT") `0xE6C572BF` (the patched package's answer to B) opens "exit game?" |
+| `sub_00135D40_enter` | next full FE screen | `[FE] screen <name>` trace |
+| `sub_00176AD0_enter` | FE pop-up package | `[FE] pop-up <name>` trace (save prompts are found this way) |
+
+Guest addresses worth knowing: `0x359720` projection copy and `0x359760` view copy (row-major,
+world z up; the culling code keeps them; the 3D post passes snapshot them while 3D is drawn),
+`0x44D898` FEng manager, `0x2C52C4` main-menu screen vtable, `0x2C0320` pause screen vtable.
+
+## The front end (FEng) and the patches layer
+
+Menus are EA Black Box "FEng" packages inside `FE/packages.cmn` (an RLTE bundle). Names hash with
+FEHash (`h = -1; h = h*33 + upper(c)`, guest `sub_00172650`). Objects, scripts and message
+responses are decoded by `scripts/mods/feng.py` (`python feng.py dump PAUSE_LIST_OPTIONS.fng`).
+
+`scripts/mods/menu_patch.py` writes `%LOCALAPPDATA%\NHLHitz2003\patches\FE\packages.cmn` with:
+- Pause > Options: a RECOMP SETTINGS button cloned from ADVANCED OPTIONS, wired into the list's
+  wrap-around; its ACCEPT script fires `RECOMP SELECTED`.
+- Main menu: a [B] EXIT GAME prompt (BACK_BUTTON.tga added as a resource) and a package response
+  turning Pad_Back into `RECOMP EXIT` for the code.
+
+`kernel_path.c` serves files from `patches\` (after an active mod, before the disc). The patches
+are generated per machine and are not in git: on a fresh setup run
+`.venv\Scripts\python scripts\mods\menu_patch.py` once, and again after changing it. Without them
+the game still runs, but the pause-menu entry and the main-menu B prompt are missing (F1 and the
+controller Back button still open the settings).
+
+The settings screen itself is drawn by the recomp (`hitz_menu.c`) with the game's own fonts
+(`FE/fonts.cmn`: TITLE_18, MED_BOLD_16, MED_ITAL_15; glyph table + DXT3 atlas) and frame pieces
+(`FE/images.cmn`), laid out from `options_display.fng`'s coordinates (640x480 design space,
+centre origin). It lives in a layered window over the game; the game is paused while it is up.
+
+## The 3D post pipeline (`backend_d3d11.c`, "3D post-processing (before the HUD)")
+
+Runs once per frame at the first 2D draw after 3D on a full-size target (or at the flip), so the
+HUD and menus are never touched:
+
+1. **Marks**: while drawing, player models (vertex-program draws) set stencil bit `0x80`, ice
+   draws `0x40` (the game uses no stencil in matches). Cleared after the pass.
+2. **AO** at half resolution from the depth buffer and the snapshotted projection; depth-aware
+   4x4 upsample; players keep 25%.
+3. **Composite**: `picture * ao * (1 - haze) + haze colour * haze`, plus on ice pixels the sheen
+   (camera ray intersected with the ice plane z = 0, from the view snapshotted while the ice was
+   drawn by a camera above it — the reflection camera is mirrored below) and the scratches.
+4. **Bloom**: threshold 0.9 into quarter size, blurred, added back.
+
+Soft reflections are separate: the game draws ice base, mirrored scene, then the ice again
+translucent (`src alpha / 1 - src alpha`). At the first translucent ice draw the picture is
+copied, halved and blurred; those draws blend against the copy in the combiner shader.
+
+Depth units: the culling projection's near plane differs from the render projection's, so
+reconstructed positions are uniformly scaled (the rink spans ~2-5 units). Radii are tuned in
+those units. Live tuning: `RECOMP_SSAO_CTL` (see DEVELOPING.md).
+
+## USB and input
+
+The keyboard and controller 1 both feed one emulated USB pad (`usb_gamepad.c` reports, `ohci.c`
+host controller). The game must enumerate and open it at boot; `[OHCI0] periodic slot 0 -> ED`
+in last_run.log means it did. The start-up fast-forward (guest clocks x6) pauses at the USB
+driver's first register write and resumes once the pad is taken: running the driver's bring-up
+at x6 left the pad (and keyboard) dead for the session. Hot-plug is on by default. Known issue:
+boot-time input is still not reliable enough to ship (see the project memory / issue notes).
+
+## Mods
+
+`%LOCALAPPDATA%\NHLHitz2003\mods\<name>\` mirrors the disc; `[mods] active=<name>` turns it on
+(saves go to a per-mod folder). `scripts/mods/gc_import.py` converts a GameCube roster mod's DBs;
+`gc_textures.py` maps a Dolphin texture pack onto Xbox texture keys (`<KEY>_name.png`, key =
+XXH3 of the texture's level-0 bytes, the renderer's `mod_tex_key`), unpacking LZSS jersey
+bundles (`lzss.py`) and checking every picture against both discs (`texcodec.py`). Mod Studio
+(`modstudio.bat`, `scripts/modstudio/`) edits teams/players and reviews imported art; it is
+tabled for now (the Legacy mod lacks voice clips for new names).
