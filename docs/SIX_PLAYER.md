@@ -183,9 +183,20 @@ players yet; their on-ice ring and choose-players bar have no art (Xbox package 
 Tools: `RECOMP_WATCH=<va>` found the team writer; `RECOMP_HEXDUMP` takes chains like
 `0x491420*+0x10*+0xD0:8`.
 
+Round 8 (RECOMP_P8_TRACE logs each human-to-position assignment and the team's bindings): in the
+match, team 1 had 6 bindings (controllers 0,1,2,4,5,6) and team 0 had controllers 3 and 7. **The
+session's team array is 4 wide after all**: `+0x24..+0x30` are game settings written by many
+screens (`[session + 0x24]`, `+0x28`, `+0x2C`), and pads 5-8's teams were landing on them (and
+the settings, rewritten later, came back as teams). The round-6 "8 wide" reading and the 16 walk
+bounds (`0x24` -> `0x34`) built on it were wrong as they stand.
+
 Still to do, in order:
-1. in-match input for controllers 5-6 (bound, but the stick does not drive the player): follow
-   the match's per-controller input path for a 4-wide piece.
+1. teams for pads 5-8 in the extension (`0x601140`): 53 indexed accesses in 32 functions (scan:
+   session pointer tracking, `[base + idx*4 + 0x14]`), the 16 offset walks (keep the `0x34` bounds,
+   rewrite each `[base + reg]` access to use the extension for `reg >= 0x24`), the pointer walks
+   (`DBB20`, `182F70`, `1897E0`, `1901B0`), `CD590`'s team mask, `sub_00139AB0` (read the
+   extension), the reset and the choose-teams constructor (`DE8B2`: back to 4, init the extension).
+   Also the team object's binding array is 4 wide (`team + 0x18`): with teams right, at most 3.
 2. art for pads 5-8 (rings, bars, icons) with the de-Xbox work.
 3. `1909D0`, `191186` (setup loops over teams 0x14..0x24 with other offsets: check), choose-sides
    init `CA200` (other modes), the pause controller overlay.

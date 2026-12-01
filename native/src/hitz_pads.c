@@ -210,6 +210,30 @@ static void hexdump_poll(void)
     }
 }
 
+/* RECOMP_P8_TRACE: research log for the 6-player work (calls placed by scripts/gen_patches.py).
+ * For "assign" (sub_0007CFB0: a human binding given to a team position) b is the binding; its +8 is
+ * the controller index and +0xC the player it controls. */
+void hitz_p8_trace(const char *what, uint32_t a, uint32_t s, uint32_t b)
+{
+    static int on = -1;
+    if (on < 0) on = getenv("RECOMP_P8_TRACE") != NULL;
+    if (!on) return;
+    if (b >= 0x10000u && b < 0x04000000u)
+        fprintf(stderr, "[P8] %s obj=%08X slot=%u binding=%08X ctrl=%u player=%08X\n", what, a, s, b,
+                *(uint32_t *)GUEST(b + 8), *(uint32_t *)GUEST(b + 0xC));
+    else
+        fprintf(stderr, "[P8] %s obj=%08X slot=%u arg=%08X\n", what, a, s, b);
+    if (a >= 0x10000u && a < 0x04000000u && !strcmp(what, "assign")) {   /* a = team: its bindings */
+        uint32_t n = *(uint32_t *)GUEST(a + 0x5C), i;
+        fprintf(stderr, "[P8]   team %08X id=%d bindings=%u:", a, (int)*(uint32_t *)GUEST(a + 0x6C), n);
+        for (i = 0; i < n && i < 8; i++) {
+            uint32_t bb = *(uint32_t *)GUEST(a + 0x18 + 4 * i);
+            if (bb >= 0x10000u && bb < 0x04000000u) fprintf(stderr, " ctrl%u", *(uint32_t *)GUEST(bb + 8));
+        }
+        fprintf(stderr, "\n");
+    }
+}
+
 /* XINPUT_STATE: dwPacketNumber, then XINPUT_GAMEPAD (wButtons, bAnalogButtons[8], 4 thumbs) -- the
  * report's bytes 2..19 in the same order. */
 uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)

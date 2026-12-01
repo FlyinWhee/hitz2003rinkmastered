@@ -167,6 +167,11 @@ CM_TEAMS = r'''void sub_00139AB0(void)
 '''
 PLAYERS8.append(('sub_00139AB0', None, CM_TEAMS, 1))
 
+# research (RECOMP_P8_TRACE): log each human-to-player assignment (team, position slot, binding, controller)
+PLAYERS8.append(('sub_0007CFB0', 'loc_0007CFB0: ;\n',
+                 'loc_0007CFB0: ;\n    { extern void hitz_p8_trace(const char *, uint32_t, uint32_t, uint32_t);\n'
+                 '      hitz_p8_trace("assign", ecx, MEM32(esp + 4), MEM32(esp + 8)); }\n', 1))
+
 # research: the choose-players screen has no global; remember it for RECOMP_HEXDUMP (0x601000*)
 PLAYERS8.append(('sub_000DA1C0', 'loc_000DA1C0: ;\n',
                  'loc_000DA1C0: ;\n    MEM32(0x601000u) = ecx;   /* players8 research: choose-players screen */\n', 1))
