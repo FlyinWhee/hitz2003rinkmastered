@@ -190,7 +190,14 @@ screens (`[session + 0x24]`, `+0x28`, `+0x2C`), and pads 5-8's teams were landin
 the settings, rewritten later, came back as teams). The round-6 "8 wide" reading and the 16 walk
 bounds (`0x24` -> `0x34`) built on it were wrong as they stand.
 
-Still to do, in order:
+Round 9: pads 5-8's teams moved to the extension (`0x601140`). In 44 team functions every memory
+access goes through `hitz_team()` (gen_patches.py `TEAM_FUNCS`: an address in session
+`+0x24..+0x33` is a team entry of pads 5-8 there), plus `FDEC0` by hand and the hand-written
+functions. **Result (scripted 3v3): teams 3 + 3 with the right controllers, and pads 5 and 6
+move their players in the match.** Remaining: rings for pads 5-8 (`indicatoron5..8.tga` /
+`indicatoroff5..8.tga`, generated, plus the name table), the choose-players bars, other modes.
+
+Done (kept for reference), was:
 1. teams for pads 5-8 in the extension (`0x601140`): 53 indexed accesses in 32 functions (scan:
    session pointer tracking, `[base + idx*4 + 0x14]`), the 16 offset walks (keep the `0x34` bounds,
    rewrite each `[base + reg]` access to use the extension for `reg >= 0x24`), the pointer walks

@@ -26,7 +26,8 @@ DC220 = r'''void sub_000DC220(void)
     edx = side;
     if (side != 3)
         for (i = 0; i < 8; i++)
-            if (!MEM8(ecx + 0xB60 + i) && MEM32(session + 0x14 + 4 * i) == side && !MEM8(ecx + 0xB68 + i))
+            if (!MEM8(ecx + 0xB60 + i) && (i < 4 ? MEM32(session + 0x14 + 4 * i) : MEM32(0x601140u + 4 * (i - 4))) == side
+                && !MEM8(ecx + 0xB68 + i))
                 n++;
     eax = n;
     esp += 8; return;
@@ -93,7 +94,8 @@ PLAYERS8.append(
      '      for (_k = 4; _k < 8; _k++) MEM32(_s + _k * 0x68) = 0xFF; }\n'
      '    { uint32_t _k;   /* players8: session pads 5-8 (extension): no user, 0, position -1, 100.0 */\n'
      '      for (_k = 0; _k < 16; _k += 4) { MEM32(0x601100u + _k) = 0xFF; MEM32(0x601110u + _k) = 0;\n'
-     '        MEM32(0x601120u + _k) = 0xFFFFFFFFu; MEM32(0x601130u + _k) = 0x42C80000u; } }\n'
+     '        MEM32(0x601120u + _k) = 0xFFFFFFFFu; MEM32(0x601130u + _k) = 0x42C80000u;\n'
+     '        MEM32(0x601140u + _k) = 3; } }   /* teams: none */\n'
      '    POP32(esp, ebx);\n    esp += 4; return; /* ret */\n', 1))
 
 # the input module (tables moved 8 wide by xbe_patches.py INPUT_MOVES): its setup is unrolled for 4
@@ -155,7 +157,7 @@ CM_TEAMS = r'''void sub_00139AB0(void)
     /* players8 (scripts/gen_patches.py): the original is unrolled for 4 controllers */
     uint32_t mgr = ecx, sess = MEM32(MEM32(0x4B4F7Cu) + 0x6C), i;
     for (i = 0; i < 8; i++) {
-        uint32_t c = MEM32(mgr + 4 * i), t = MEM32(sess + 0x14 + 4 * i);
+        uint32_t c = MEM32(mgr + 4 * i), t = i < 4 ? MEM32(sess + 0x14 + 4 * i) : MEM32(0x601140u + 4 * (i - 4));
         uint32_t want = t == 0 ? 0u : t == 1 ? 1u : 0xFFFFFFFFu;
         if (!c) continue;
         if (MEM32(c + 0xD0) != want) MEM32(c + 0xD0) = want;
@@ -171,6 +173,44 @@ PLAYERS8.append(('sub_00139AB0', None, CM_TEAMS, 1))
 PLAYERS8.append(('sub_0007CFB0', 'loc_0007CFB0: ;\n',
                  'loc_0007CFB0: ;\n    { extern void hitz_p8_trace(const char *, uint32_t, uint32_t, uint32_t);\n'
                  '      hitz_p8_trace("assign", ecx, MEM32(esp + 4), MEM32(esp + 8)); }\n', 1))
+
+# --- the session's team array (+0x14, 4 wide; +0x24..+0x33 are game settings): pads 5-8's teams live
+# in the extension at 0x601140. Functions that walk or index the teams have their memory accesses
+# routed through hitz_team(), which sends session+0x24..+0x33 to the extension; none of them touches
+# the settings there (checked: the settings writers are other functions, except FDEC0, patched by
+# hand below).
+TEAM_EXT = 0x601140
+TEAM_REDIRECT = '''#ifndef HITZ_TEAM_REDIRECT
+#define HITZ_TEAM_REDIRECT   /* players8 (scripts/gen_patches.py): session teams of pads 5-8 */
+static inline uint32_t hitz_team(uint32_t a)
+{
+    uint32_t d = a - MEM32(MEM32(0x4B4F7Cu) + 0x6Cu);
+    return d - 0x24u < 0x10u ? 0x%Xu + (d - 0x24u) : a;
+}
+#define MEM8_T(a)   MEM8(hitz_team(a))
+#define MEM16_T(a)  MEM16(hitz_team(a))
+#define MEM32_T(a)  MEM32(hitz_team(a))
+#define SMEM8_T(a)  SMEM8(hitz_team(a))
+#define SMEM16_T(a) SMEM16(hitz_team(a))
+#define SMEM32_T(a) SMEM32(hitz_team(a))
+#endif
+''' % TEAM_EXT
+WRAP = '<team-redirect>'
+TEAM_FUNCS = [
+    # indexed accesses [session + pad*4 + 0x14]
+    0x0C94B0, 0x0C9900, 0x0CA6A0, 0x0CA9E0, 0x0CB120, 0x0CB350, 0x0CB5D0, 0x0CBF70, 0x0CC310,
+    0x0CC3F0, 0x0CC6D0, 0x0CDB30, 0x0D7700, 0x0D90F0, 0x0D92B0, 0x0D9780, 0x0DB9E0, 0x0DBC90,
+    0x0DD030, 0x11F060, 0x11F690, 0x1261C0, 0x18DE60,
+    # offset walks 0x14 .. 0x34 (bounds widened in xbe_patches.py)
+    0x0C8660, 0x0C97B0, 0x0CB270, 0x0CD650, 0x0D95F0, 0x0DBFB0, 0x0DE1C0, 0x0FB840, 0x132AB0,
+    0x18FE90, 0x1ABE10, 0x1ABEF0,
+    # pointer walks from session + 0x14, the team mask (8 pads), the choose-teams constructor
+    0x0C6C40, 0x0C95D0, 0x0DBB20, 0x182F70, 0x1897E0, 0x1901B0, 0x0CD590, 0x0DE690,
+]
+for _a in TEAM_FUNCS:
+    PLAYERS8.append(('sub_%08X' % _a, WRAP, None, 1))
+# FDEC0 walks the teams and also writes the settings at +0x24 itself: only its team reads move
+PLAYERS8.append(('sub_000FDEC0', 'MEM32(eax + edi)', 'MEM32_T(eax + edi)', None))
 
 # research: the choose-players screen has no global; remember it for RECOMP_HEXDUMP (0x601000*)
 PLAYERS8.append(('sub_000DA1C0', 'loc_000DA1C0: ;\n',
@@ -212,13 +252,23 @@ def apply(gen=GEN, verbose=False):
         body = texts[f][lo:hi]
         if old is None:
             body = new
+        elif old == WRAP:
+            # route the function's memory accesses through hitz_team() (TEAM_REDIRECT, once per file)
+            n = len(re.findall(r'\bS?MEM(8|16|32)\(', body))
+            if n < 1:
+                raise RuntimeError('%s: %s: no memory accesses to redirect' % (setname, func))
+            body = re.sub(r'\b(S?MEM(?:8|16|32))\(', r'\1_T(', body)
         else:
             n = body.count(old)
             # count None: one instruction can print its operand more than once (flags + result)
             if (count is None and n < 1) or (count is not None and n != count):
-                raise RuntimeError('%s: %s: expected the text %d time(s), found %d:\n%s' % (setname, func, count, n, old))
+                raise RuntimeError('%s: %s: expected the text %s time(s), found %d:\n%s' % (setname, func, count, n, old))
             body = body.replace(old, new)
         texts[f] = texts[f][:lo] + body + texts[f][hi:]
+        if ('_T(' in body) and 'HITZ_TEAM_REDIRECT' not in texts[f]:
+            first = re.search(r'^void sub_[0-9A-F]{8}\(void\)', texts[f], re.M).start()
+            first = texts[f].rfind('\n/**', 0, first) + 1 or first   # before its doc comment
+            texts[f] = texts[f][:first] + TEAM_REDIRECT + '\n' + texts[f][first:]
         changed.add(f)
         if verbose:
             print('%s %s (%s)' % (setname, func, 'replaced' if old is None else 'edited'))
