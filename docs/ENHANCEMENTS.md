@@ -3,7 +3,7 @@
 
 Everything on branch `enhancements/widescreen` after upstream commit `9e8968b`: what each
 feature does, where it lives, and how to turn it off. Workflow, debugging and pitfalls are in
-[DEVELOPING.md](DEVELOPING.md). Every visual change is a toggle; the original look is one menu
+[DEVELOPING.md](DEVELOPING.md); the 6-player study is [SIX_PLAYER.md](SIX_PLAYER.md). Every visual change is a toggle; the original look is one menu
 away.
 
 ## How the recomp works (the 2-minute version)

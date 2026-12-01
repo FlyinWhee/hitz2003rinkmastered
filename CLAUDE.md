@@ -30,8 +30,8 @@ Start here:
 Done: everything in the ENHANCEMENTS.md feature map.
 
 Next, in order:
-1. Evaluate 6-player support (the PS2 version has it; the Xbox one has 4 ports) — evaluation
-   only, against starting a PS2 recomp.
+1. 6-player support: evaluated as feasible on this recomp (see docs/SIX_PLAYER.md); waiting on
+   the user's go-ahead.
 2. Presets for the visual settings (Original / Enhanced / Custom).
 
 Open issues:
