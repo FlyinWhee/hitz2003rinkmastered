@@ -36,7 +36,8 @@ Next, in order:
 
 Open issues:
 - Native controllers (2026-12-01) replace the USB bring-up that made boot input unreliable;
-  scripted runs 6/6. Needs the user's test with real pads (hot-plug, several pads, rumble).
+  scripted runs 6/6; the user confirmed hot-plug with a real pad (off at boot, on, off again).
+  Untested: several real pads at once, rumble.
 - Memory-card style save prompts still appear; find them with the `[FE] pop-up` trace and
   answer them silently.
 - Main-menu B → "exit game?" needs a confirmation pass; controller-matched button prompts;

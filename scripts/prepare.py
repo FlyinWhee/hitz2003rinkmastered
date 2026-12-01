@@ -16,7 +16,9 @@ STEPS = [
     ('disasm', ['tools.disasm', XBE, '--text-only', '--extra-sections', 'D3D,D3DX,XGRPH,DSOUND,WMADECXM,WMADEC,XPP', '--output', str(D), '--seed-functions', str(OUT / 'seeds_manual.json'), '-v']),
     ('identify', ['tools.func_id', XBE, '--functions', str(D / 'functions.json'), '--strings', str(D / 'strings.json'), '--xrefs', str(D / 'xrefs.json'), '--output', str(I)]),
     ('abi', ['tools.abi_analysis', XBE, '--disasm-dir', str(D), '--func-id-dir', str(I), '--output-dir', str(A), '-v']),
-    ('recompile', ['tools.recomp', XBE, '--all', '--split', '250', '--game-name', 'NHL Hitz 2003', '--disasm-dir', str(D), '--func-id-dir', str(I), '--abi-dir', str(A), '--gen-dir', str(ROOT / 'native/src/recomp/gen'), '--exclude-manual', str(ROOT / 'native/src/recomp_manual.c'), '--output-dir', str(OUT / 'recomp')]),
+    # the recompiler reads the patched copy (scripts/xbe_patches.py: same-size operand changes only,
+    # so the analysis of the original stays valid)
+    ('recompile', ['tools.recomp', str(OUT / 'patched' / 'default.xbe'), '--all', '--split', '250', '--game-name', 'NHL Hitz 2003', '--disasm-dir', str(D), '--func-id-dir', str(I), '--abi-dir', str(A), '--gen-dir', str(ROOT / 'native/src/recomp/gen'), '--exclude-manual', str(ROOT / 'native/src/recomp_manual.c'), '--output-dir', str(OUT / 'recomp')]),
 ]
 
 
@@ -44,6 +46,11 @@ def main():
                 if path.is_file():
                     stat = path.stat()
                     unchanged[path.name] = (hashlib.sha256(path.read_bytes()).digest(), stat.st_atime_ns, stat.st_mtime_ns)
+        if name == 'recompile':
+            sys.path.insert(0, str(ROOT / 'scripts'))
+            import xbe_patches
+            n = len(xbe_patches.apply(XBE, str(OUT / 'patched' / 'default.xbe')))
+            print(f'xbe patches: {n} applied', flush=True)
         logpath = OUT / f'prepare_{name}.log'
         print(f'{name}: {logpath}', flush=True)
         with logpath.open('w', encoding='utf-8') as log:

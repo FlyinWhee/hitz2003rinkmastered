@@ -89,8 +89,23 @@ static uint32_t present_mask(void)
     return s_present;
 }
 
+/* The relocated slots must sit in memory nothing else uses: above the image, below the toolkit
+ * region. Checked once, at the game's first pad call. */
+static void check_slots(void)
+{
+    extern uint32_t g_xbox_image_hi, g_xbox_region_base;
+    static int done;
+    uint32_t end = HITZ_PAD_SLOTS_VA + HITZ_PADS_MAX * HITZ_PAD_SLOT_SIZE;
+    if (done) return;
+    done = 1;
+    if (g_xbox_image_hi > HITZ_PAD_SLOTS_VA || g_xbox_region_base < end)
+        fprintf(stderr, "[PADS] ERROR: pad slots %08X-%08X overlap the image (ends %08X) or the toolkit "
+                "region (%08X)\n", HITZ_PAD_SLOTS_VA, end, g_xbox_image_hi, g_xbox_region_base);
+}
+
 uint32_t hitz_pads_get_devices(void)
 {
+    check_slots();
     s_reported = present_mask();
     return s_reported;
 }

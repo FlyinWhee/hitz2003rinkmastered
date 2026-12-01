@@ -7,6 +7,12 @@
 
 #define HITZ_PADS_MAX 8          /* slots this layer keeps; the game itself is widened separately */
 
+/* The game's hardware pad slots, moved here from 0x43FF30 (4 slots) by scripts/xbe_patches.py so
+ * there is room for HITZ_PADS_MAX: free guest memory between the end of the image (0x4F53C0) and
+ * the toolkit region (0x700000). Keep both files in step. */
+#define HITZ_PAD_SLOTS_VA 0x00600000u
+#define HITZ_PAD_SLOT_SIZE 0xB8u
+
 /* 1 when the native path is on ([input] native_pads, default 1; RECOMP_NATIVE_PADS overrides).
  * Decided once, before the USB controller starts. */
 int hitz_pads_native(void);
