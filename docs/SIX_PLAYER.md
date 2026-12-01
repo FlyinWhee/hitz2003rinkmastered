@@ -204,7 +204,12 @@ stamp `rings.stamp`). gen_patches.py `RING_LOAD` (replaces `sub_000B70D0`) build
 table at `0x601200` (names at `0x601440`) and `RING_GET` (replaces `sub_000B7060`) maps pad bits
 1..0x80 to it. The rings are drawn as texture x white x 2 (combiner output shifted left by one;
 the originals are stored at full saturation and clip), so the generated pad colour is stored at
-half intensity. **Result (scripted 3v3): rings 5 and 6 in orange and purple.**
+half intensity. **Result (scripted 3v3): rings 5 and 6 in orange and purple; the user's 3v3 test
+with a real pad on pad 1 looked right (2026-12-01).**
+
+Round 11: host controllers through SDL3 (`overrides/sdl3_pads.c`, ENHANCEMENTS.md "Native
+controllers"): up to 8 real pads of any kind, Steam Input included, instead of XInput's 4.
+Scripted 3v3 runs on it; real pads 5-6 still to be tested by the user.
 
 Done (kept for reference), was:
 1. teams for pads 5-8 in the extension (`0x601140`): 53 indexed accesses in 32 functions (scan:

@@ -30,8 +30,10 @@ Start here:
 Done: everything in the ENHANCEMENTS.md feature map.
 
 Next, in order:
-1. 6-player support, 3v3 (the game caps a team at 3 humans; docs/SIX_PLAYER.md, "Progress"): native pads and the 8 hardware slots are
-   done; next is the controller layer (B2-B4) as an opt-in XBE patch set, then SDL3 for pads 5-8.
+1. 6-player support, 3v3 (the game caps a team at 3 humans; docs/SIX_PLAYER.md): opt-in build
+   (`HITZ_PLAYERS8=1 prepare.py --from-stage recompile`) plays 3v3 with rings 5-8 (user-checked);
+   SDL3 host pads (up to 8) done, awaiting the user's test with 5-6 real pads. Then: choose-players
+   bars for 5-8, other modes' screens, making players8 the default.
 2. Presets for the visual settings (Original / Enhanced / Custom).
 
 Open issues:

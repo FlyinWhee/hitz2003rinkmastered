@@ -107,7 +107,10 @@ hitz_runtime_overrides(xbox_apu apu_xaudio2.c apu_vp.c apu_dsp.c)
 add_executable(hitz_audio_resample_test EXCLUDE_FROM_ALL tests/audio_resample_test.c)
 add_executable(hitz_audio_pages_test EXCLUDE_FROM_ALL tests/audio_pages_test.c)
 hitz_runtime_overrides(xbox_usb usb_gamepad.c ohci.c)
-hitz_runtime_overrides(xbox_input keyboard.c)
+hitz_runtime_overrides(xbox_input keyboard.c xinput_device.c)
+if(WIN32)
+    target_sources(xbox_input PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/overrides/sdl3_pads.c")   # SDL3 pads
+endif()
 target_include_directories(xbox_input PRIVATE "${XBOXRECOMP_DIR}/src/input")
 if(NHL_RELEASE)
     hitz_runtime_overrides(xbox_kernel kernel_thunks.c)
@@ -350,3 +353,11 @@ endif()
 #     ENABLE_ICALL_TRACE=1
 #     VERBOSE_KERNEL_LOG=1
 # )
+
+# SDL3.dll beside the exe: controllers through SDL3 (tools/xboxrecomp/src/input/sdl3_pads.c loads it
+# at run time; without it the game falls back to XInput).
+if(WIN32)
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${CMAKE_CURRENT_SOURCE_DIR}/third_party/SDL3/SDL3.dll $<TARGET_FILE_DIR:${PROJECT_NAME}>)
+endif()

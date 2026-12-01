@@ -70,6 +70,7 @@ at the end ("Keeping the docs current").
 | `[startup] fast_intro` | 1 (default) / 0 — fast-forwards the boot screens |
 | `[textures] enabled` | upstream hi-res texture pack switch (plus per-category keys) |
 | `[input] native_pads` | 1 native controllers (default), 0 through the emulated USB |
+| `[input] backend` | sdl (default: SDL3, up to 8 controllers) / xinput (4) |
 | `[mods] active` | mod folder name under `%LOCALAPPDATA%\NHLHitz2003\mods`, empty = none |
 | `[keys] ...` | upstream keyboard remapping (`keyboard.c`) |
 
@@ -85,6 +86,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_WS_TRACE=<file>` | when the file appears, the next frame's draws are logged once (`[DLOG]`) |
 | `RECOMP_FAST_INTRO=<factor>` | boot fast-forward clock factor (0/1 off) |
 | `RECOMP_NATIVE_PADS=0/1` | overrides `[input] native_pads` |
+| `RECOMP_INPUT_BACKEND=sdl/xinput` | overrides `[input] backend` |
 | `RECOMP_USB_HOTPLUG=0` | turns controller hot-plug off (on by default) |
 | `RECOMP_MENU_AT=<frame>` | opens the settings menu at frame N (scripted testing) |
 | `RECOMP_NO_PATCHES=1` | ignore the `patches\` layer (original menus) |

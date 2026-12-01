@@ -515,6 +515,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     if (!getenv("RECOMP_USB")) _putenv_s("RECOMP_USB", "1");
     if (!getenv("RECOMP_TITLE_KEVENTS")) _putenv_s("RECOMP_TITLE_KEVENTS", "1");
     if (!getenv("RECOMP_KEYBOARD")) _putenv_s("RECOMP_KEYBOARD", "1");
+    if (!getenv("RECOMP_INPUT_BACKEND")) {   /* [input] backend = sdl (default: SDL3, up to 8 pads) | xinput */
+        char ini[MAX_PATH], be[16];
+        DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", ini, MAX_PATH);
+        if (n && n < MAX_PATH - 40) {
+            strcat(ini, "\\NHLHitz2003\\settings.ini");
+            GetPrivateProfileStringA("input", "backend", "sdl", be, sizeof be, ini);
+            _putenv_s("RECOMP_INPUT_BACKEND", be);
+        }
+    }
     /* The one-CPU dispatch gate: without it DSOUND's ISR runs beside its DPC
      * and the DPC's voice-list walk on the timer thread runs for seconds,
      * which also stops the vblank tick -- 5/10 s in-match freezes. Two match

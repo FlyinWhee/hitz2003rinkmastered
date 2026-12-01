@@ -77,6 +77,8 @@ WelcomeLabel2=This installs the NHL Hitz 2003 PC recompilation.%n%nThe game's ow
 [Files]
 Source: "{#BuildDir}\{#GameExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BuildDir}\config.exe"; DestDir: "{app}"; Flags: ignoreversion
+; controllers: SDL3 (zlib license, native/third_party/SDL3)
+Source: "{#BuildDir}\SDL3.dll"; DestDir: "{app}"; Flags: ignoreversion
 ; the import tool only runs during setup; it is not installed
 Source: "{#BuildDir}\nhl_import.exe"; Flags: dontcopy
 Source: "{#BuildDir}\nhl_texture_download.exe"; Flags: dontcopy

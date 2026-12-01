@@ -30,11 +30,11 @@ extern ptrdiff_t g_xbox_mem_offset;
 
 extern int usb_gamepad_report(int pad, uint8_t *out, int max);   /* usb_gamepad.c */
 extern unsigned usb_gamepad_script_pads(void);                     /* usb_gamepad.c */
-extern DWORD WINAPI XInputGetState(DWORD user, void *state);
-extern DWORD WINAPI XInputSetState(DWORD user, void *vibration);
+#include "input/xinput_xbox.h"   /* xbox_InputSetState */
+extern BOOL xbox_InputHostPresent(DWORD port);   /* overrides/xinput_device.c: SDL3 or XInput */
 
 #define HANDLE_BASE 0x7F504100u   /* handles are HANDLE_BASE + port: nonzero, never a guest pointer */
-#define HOST_XINPUT 4             /* Windows XInput reports 4 controllers */
+#define HOST_PADS 8               /* host controllers: 8 with SDL3, 4 with XInput (the rest report absent) */
 
 typedef struct {
     int open;
@@ -78,9 +78,8 @@ static uint32_t present_mask(void)
     {
         uint32_t m = 1u | (usb_gamepad_script_pads() & ((1u << HITZ_PADS_MAX) - 1u));
         unsigned p;
-        unsigned char st[16];
-        for (p = 1; p < HOST_XINPUT && p < HITZ_PADS_MAX; p++)
-            if (XInputGetState(p, st) == 0) m |= 1u << p;
+        for (p = 1; p < HOST_PADS && p < HITZ_PADS_MAX; p++)
+            if (xbox_InputHostPresent(p)) m |= 1u << p;
         if (m != s_present && s_present_at)
             fprintf(stderr, "[PADS] controllers: %08X -> %08X\n", s_present, m);
         s_present = m;
@@ -137,9 +136,9 @@ uint32_t hitz_pads_open(uint32_t port)
 
 static void rumble(int p, uint16_t l, uint16_t r)
 {
-    if (p < HOST_XINPUT && (s_pad[p].rumble_l != l || s_pad[p].rumble_r != r)) {
-        uint16_t v[2] = { l, r };
-        XInputSetState((DWORD)p, v);
+    if (p < HOST_PADS && (s_pad[p].rumble_l != l || s_pad[p].rumble_r != r)) {
+        XBOX_VIBRATION v = { l, r };
+        xbox_InputSetState((DWORD)p, &v);
     }
     s_pad[p].rumble_l = l;
     s_pad[p].rumble_r = r;

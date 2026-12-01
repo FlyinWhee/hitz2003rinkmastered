@@ -44,6 +44,7 @@ away.
 | Mod textures (Dolphin pack import) | `mods\<name>\textures` | `backend_d3d11.c` (`mod_tex_key`, `pack_scan`), `scripts/mods/gc_textures.py` | delete/rename the folder |
 | Hitz Mod Studio (tabled) | `modstudio.bat` | `scripts/modstudio/` | — |
 | Native controllers (no USB bring-up; hot-plug; rumble) | `[input] native_pads` | `hitz_pads.c`, XAPI wrappers in `recomp_manual.c` | native_pads=0 |
+| SDL3 controllers (up to 8, any kind, Steam Input) | `[input] backend` | `overrides/sdl3_pads.c`, `overrides/xinput_device.c` (SDL3.dll loaded at run time) | backend=xinput |
 | Controller hot-plug on the USB path (pads 2-4 follow XInput) | — | `ohci.c` (`s_hotplug`) | `RECOMP_USB_HOTPLUG=0` |
 | Controller Back = settings | — | `usb_gamepad.c` (Back hidden from the game), `backend_d3d11.c` `pad_open_poll` | — |
 | last_run.log | — | `main.c` | redirect stderr yourself |
@@ -145,6 +146,15 @@ behind the overlay. Pad 1 is always present; others while a host controller is c
 script uses them (hot-plug: the game's own XGetDeviceChanges polling opens and closes them).
 `hitz_pads.c` keeps 8 slots; the game asks for 4 until its loops are widened
 ([SIX_PLAYER.md](SIX_PLAYER.md)).
+
+The host controllers come from SDL3 (`sdl3_pads.c`): SDL3.dll (vendored in
+`native/third_party/SDL3`, copied beside the exe at build time and by the installer) is loaded with
+LoadLibrary, and one thread of ours pumps SDL and publishes an XInput-shaped snapshot per slot, so
+the input library (`overrides/xinput_device.c`, an override of upstream's) converts it as before. Up to 8 controllers of any kind (XInput, PlayStation,
+Switch, generic HID, Steam Input's virtual pads under Steam or Proton); slots are stable (a pad
+keeps its slot until unplugged, a new one takes the lowest free slot, which is also its player
+LED). Without the DLL, or with `[input] backend=xinput` / `RECOMP_INPUT_BACKEND=xinput`, XInput
+(4 pads) as before. The log says which: `[SDL3] gamepads on`, `[SDL3] pad N: <name>`.
 
 With native pads nothing is plugged into the emulated USB controller (`ohci.c`), so there is no
 boot-time enumeration to fail and the start-up fast-forward runs straight through. The old path
