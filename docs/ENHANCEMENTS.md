@@ -43,7 +43,8 @@ away.
 | Mods (overlay folder, per-mod saves) | `[mods] active=<name>` | `kernel_path.c` (`mod_init`) | active= (empty) |
 | Mod textures (Dolphin pack import) | `mods\<name>\textures` | `backend_d3d11.c` (`mod_tex_key`, `pack_scan`), `scripts/mods/gc_textures.py` | delete/rename the folder |
 | Hitz Mod Studio (tabled) | `modstudio.bat` | `scripts/modstudio/` | — |
-| Controller hot-plug (pads 2-4 follow XInput) | — | `ohci.c` (`s_hotplug`) | `RECOMP_USB_HOTPLUG=0` |
+| Native controllers (no USB bring-up; hot-plug; rumble) | `[input] native_pads` | `hitz_pads.c`, XAPI wrappers in `recomp_manual.c` | native_pads=0 |
+| Controller hot-plug on the USB path (pads 2-4 follow XInput) | — | `ohci.c` (`s_hotplug`) | `RECOMP_USB_HOTPLUG=0` |
 | Controller Back = settings | — | `usb_gamepad.c` (Back hidden from the game), `backend_d3d11.c` `pad_open_poll` | — |
 | last_run.log | — | `main.c` | redirect stderr yourself |
 
@@ -120,14 +121,35 @@ Depth units: the culling projection's near plane differs from the render project
 reconstructed positions are uniformly scaled (the rink spans ~2-5 units). Radii are tuned in
 those units. Live tuning: `RECOMP_SSAO_CTL` (see DEVELOPING.md).
 
-## USB and input
+## Controllers (native pads) and USB
 
-The keyboard and controller 1 both feed one emulated USB pad (`usb_gamepad.c` reports, `ohci.c`
-host controller). The game must enumerate and open it at boot; `[OHCI0] periodic slot 0 -> ED`
-in last_run.log means it did. The start-up fast-forward (guest clocks x6) pauses at the USB
-driver's first register write and resumes once the pad is taken: running the driver's bring-up
-at x6 left the pad (and keyboard) dead for the session. Hot-plug is on by default. Known issue:
-boot-time input is still not reliable enough to ship (see the project memory / issue notes).
+The game reads pads through eight statically linked XAPI calls (XPP section). With native
+controllers on (the default), wrappers in `recomp_manual.c` answer the gamepad ones from
+`native/src/hitz_pads.c`; other device types (memory units) still run the original XAPI code:
+
+| Wrapper | XAPI call |
+|---|---|
+| `sub_002B2363` | XGetDevices |
+| `sub_002B2385` | XGetDeviceChanges |
+| `sub_002B23F2` | XInputOpen |
+| `sub_002B2448` | XInputClose |
+| `sub_002B2454` | XInputGetCapabilities |
+| `sub_002B2631` | XInputGetState |
+| `sub_002B26A0` | XInputSetState (rumble, now passed to the host pad) |
+
+Each wraps the generated body (`sub_X_gen`), so the original stays one switch away. Pad data is
+`usb_gamepad_report()`, the same report the emulated USB pad sends: XInput, the keyboard on pad 1,
+scripted pads (`RECOMP_PAD_LIVE`, `p1-`..`p8-`), Back kept for the settings menu, input blocked
+behind the overlay. Pad 1 is always present; others while a host controller is connected or a
+script uses them (hot-plug: the game's own XGetDeviceChanges polling opens and closes them).
+`hitz_pads.c` keeps 8 slots; the game asks for 4 until its loops are widened
+([SIX_PLAYER.md](SIX_PLAYER.md)).
+
+With native pads nothing is plugged into the emulated USB controller (`ohci.c`), so there is no
+boot-time enumeration to fail and the start-up fast-forward runs straight through. The old path
+(`[input] native_pads=0` or `RECOMP_NATIVE_PADS=0`): the keyboard and controller 1 feed one
+emulated USB pad, the game must enumerate it at boot (`[OHCI0] periodic slot 0 -> ED` in the log),
+and the fast-forward pauses during the USB bring-up because running it at x6 left the pad dead.
 
 ## Mods
 

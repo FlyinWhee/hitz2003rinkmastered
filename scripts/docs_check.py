@@ -98,7 +98,9 @@ def ini_keys(files):
 
 def hooks():
     s = read('native/src/recomp_manual.c')
-    return sorted(set(re.findall(r'\bvoid\s+(sub_[0-9A-Fa-f]{8}_enter)\s*\(', s)))
+    enter = re.findall(r'\bvoid\s+(sub_[0-9A-Fa-f]{8}_enter)\s*\(', s)
+    wrapped = re.findall(r'^extern void (sub_[0-9A-Fa-f]{8})_gen\(void\);', s, re.M)   # sub_X wraps sub_X_gen
+    return sorted(set(enter) | set(wrapped))
 
 
 def menu_labels():

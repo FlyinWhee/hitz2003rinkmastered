@@ -392,8 +392,9 @@ static void pad_script_parse(const char *text)
             break;
         }
         b = end + 1;
-        /* "p2-" .. "p4-": the step is for that controller, not the first. */
-        if ((b[0] == 'p' || b[0] == 'P') && b[1] >= '1' && b[1] <= '4'
+        /* "p2-" .. "p8-": the step is for that controller, not the first (pads 5-8 exist only
+         * with native controllers, hitz_pads.c). */
+        if ((b[0] == 'p' || b[0] == 'P') && b[1] >= '1' && b[1] <= '8'
             && b[2] == '-') {
             st.pad = (uint8_t)(b[1] - '1');
             b += 3;
@@ -513,6 +514,18 @@ static void pad_live_poll(unsigned long t)
         }
     }
     fclose(f);
+}
+
+/* Which pads the script has pressed anything on (bit n = pad n): hitz_pads.c counts them as
+ * connected, so a scripted pad 2 exists without a second controller. */
+static void pad_script_load(void);
+unsigned usb_gamepad_script_pads(void)
+{
+    static unsigned seen;   /* sticky: live scripts drop the steps they have played */
+    int i;
+    if (s_script_len < 0) pad_script_load();
+    for (i = 0; i < s_script_len; i++) seen |= 1u << (s_script[i].pad & 7);
+    return seen;
 }
 
 static void pad_script_apply(int pad, uint8_t *out)

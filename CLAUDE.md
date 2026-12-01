@@ -35,8 +35,8 @@ Next, in order:
 2. Presets for the visual settings (Original / Enhanced / Custom).
 
 Open issues:
-- Boot-time input is still occasionally dead (pad not taken during USB bring-up) — not
-  reliable enough to ship.
+- Native controllers (2026-12-01) replace the USB bring-up that made boot input unreliable;
+  scripted runs 6/6. Needs the user's test with real pads (hot-plug, several pads, rumble).
 - Memory-card style save prompts still appear; find them with the `[FE] pop-up` trace and
   answer them silently.
 - Main-menu B → "exit game?" needs a confirmation pass; controller-matched button prompts;

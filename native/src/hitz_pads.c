@@ -1,0 +1,198 @@
+/* Native controllers.
+ *
+ * The game reads its pads through eight XAPI calls (statically linked in the XPP section; the game's
+ * own pad layer is around 0x40C80-0x41A20 and keeps 4 hardware slots at 0x43FF30, 0xB8 each):
+ *
+ *   0x2B2363 XGetDevices(type)            0x2B2385 XGetDeviceChanges(type, &ins, &rem)
+ *   0x2B23F2 XInputOpen(type, port, slot, params)          0x2B2448 XInputClose(h)
+ *   0x2B2454 XInputGetCapabilities(h, caps)                0x2B2631 XInputGetState(h, state)
+ *   0x2B26A0 XInputSetState(h, feedback)
+ *
+ * With the native path on, recomp_manual.c answers the gamepad ones here (other device types, the
+ * memory units, still go to XAPI). Pad data comes from usb_gamepad_report(), the same report the
+ * emulated USB pad sends -- XInput, the keyboard on pad 1, scripted pads (RECOMP_PAD_LIVE), the
+ * Back button kept for the settings menu, input blocked behind the overlay -- so nothing about what
+ * a press does changes. What goes away is the USB bring-up: no device enumeration at boot, so no
+ * pad that the driver failed to take, and nothing for the boot fast-forward to wait for.
+ *
+ * The slots here are HITZ_PADS_MAX wide; how many the game asks for is the game's business (4 until
+ * its own loops are widened: docs/SIX_PLAYER.md). */
+#include "hitz_pads.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+extern ptrdiff_t g_xbox_mem_offset;
+#define GUEST(va) ((uint8_t *)((uintptr_t)g_xbox_mem_offset + (uint32_t)(va)))
+
+extern int usb_gamepad_report(int pad, uint8_t *out, int max);   /* usb_gamepad.c */
+extern unsigned usb_gamepad_script_pads(void);                     /* usb_gamepad.c */
+extern DWORD WINAPI XInputGetState(DWORD user, void *state);
+extern DWORD WINAPI XInputSetState(DWORD user, void *vibration);
+
+#define HANDLE_BASE 0x7F504100u   /* handles are HANDLE_BASE + port: nonzero, never a guest pointer */
+#define HOST_XINPUT 4             /* Windows XInput reports 4 controllers */
+
+typedef struct {
+    int open;
+    uint32_t packet;
+    uint8_t last[20];
+    uint16_t rumble_l, rumble_r;
+} Pad;
+
+static Pad s_pad[HITZ_PADS_MAX];
+static uint32_t s_reported;       /* the mask XGetDevices/XGetDeviceChanges last reported */
+static uint32_t s_present;        /* the current mask */
+static DWORD s_present_at;
+
+int hitz_pads_native(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("RECOMP_NATIVE_PADS");
+        if (e) on = e[0] != '0';
+        else {
+            char ini[MAX_PATH];
+            DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", ini, MAX_PATH);
+            on = 1;
+            if (n && n < MAX_PATH - 40) {
+                strcat(ini, "\\NHLHitz2003\\settings.ini");
+                on = GetPrivateProfileIntA("input", "native_pads", 1, ini) != 0;
+            }
+        }
+        fprintf(stderr, "[PADS] %s\n", on ? "native controllers (no USB bring-up)" : "controllers through the emulated USB");
+    }
+    return on;
+}
+
+/* Which pads are there: pad 1 always (the keyboard drives it), others while a host controller is
+ * connected or a script presses buttons on them. Checking a missing XInput controller is slow, so
+ * the scan runs every 500 ms, not every frame. */
+static uint32_t present_mask(void)
+{
+    DWORD now = GetTickCount();
+    if (s_present_at && now - s_present_at < 500u) return s_present;
+    {
+        uint32_t m = 1u | (usb_gamepad_script_pads() & ((1u << HITZ_PADS_MAX) - 1u));
+        unsigned p;
+        unsigned char st[16];
+        for (p = 1; p < HOST_XINPUT && p < HITZ_PADS_MAX; p++)
+            if (XInputGetState(p, st) == 0) m |= 1u << p;
+        if (m != s_present && s_present_at)
+            fprintf(stderr, "[PADS] controllers: %08X -> %08X\n", s_present, m);
+        s_present = m;
+        s_present_at = now | 1u;
+    }
+    return s_present;
+}
+
+uint32_t hitz_pads_get_devices(void)
+{
+    s_reported = present_mask();
+    return s_reported;
+}
+
+void hitz_pads_get_changes(uint32_t *insertions, uint32_t *removals)
+{
+    uint32_t cur = present_mask();
+    *insertions = cur & ~s_reported;
+    *removals = s_reported & ~cur;
+    s_reported = cur;
+}
+
+static int handle_port(uint32_t h)
+{
+    uint32_t p = h - HANDLE_BASE;
+    return (h >= HANDLE_BASE && p < HITZ_PADS_MAX) ? (int)p : -1;
+}
+
+int hitz_pads_is_handle(uint32_t h) { return handle_port(h) >= 0; }
+
+uint32_t hitz_pads_open(uint32_t port)
+{
+    if (port >= HITZ_PADS_MAX || !(present_mask() & (1u << port))) return 0;
+    memset(&s_pad[port], 0, sizeof s_pad[port]);
+    s_pad[port].open = 1;
+    fprintf(stderr, "[PADS] pad %u opened\n", port + 1);
+    return HANDLE_BASE + port;
+}
+
+static void rumble(int p, uint16_t l, uint16_t r)
+{
+    if (p < HOST_XINPUT && (s_pad[p].rumble_l != l || s_pad[p].rumble_r != r)) {
+        uint16_t v[2] = { l, r };
+        XInputSetState((DWORD)p, v);
+    }
+    s_pad[p].rumble_l = l;
+    s_pad[p].rumble_r = r;
+}
+
+void hitz_pads_close(uint32_t h)
+{
+    int p = handle_port(h);
+    if (p < 0) return;
+    rumble(p, 0, 0);
+    s_pad[p].open = 0;
+    fprintf(stderr, "[PADS] pad %d closed\n", p + 1);
+}
+
+/* XINPUT_CAPABILITIES: SubType, Reserved, In (an XINPUT_GAMEPAD of supported bits), Out (rumble) --
+ * 26 bytes, ending where the game keeps the current buttons (slot + 0x1E). */
+uint32_t hitz_pads_get_caps(uint32_t h, uint32_t caps_va)
+{
+    uint8_t *c = GUEST(caps_va);
+    if (handle_port(h) < 0) return ERROR_DEVICE_NOT_CONNECTED;
+    memset(c, 0, 26);
+    c[0] = 1;                          /* XINPUT_DEVSUBTYPE_GC_GAMEPAD */
+    memset(c + 4, 0xFF, 18);           /* every button, trigger and axis */
+    memset(c + 22, 0xFF, 4);           /* both motors */
+    return ERROR_SUCCESS;
+}
+
+/* XINPUT_STATE: dwPacketNumber, then XINPUT_GAMEPAD (wButtons, bAnalogButtons[8], 4 thumbs) -- the
+ * report's bytes 2..19 in the same order. */
+uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)
+{
+    uint8_t *s = GUEST(state_va), rep[20];
+    int p = handle_port(h);
+    memset(s, 0, 22);
+    if (p < 0 || !s_pad[p].open) return ERROR_DEVICE_NOT_CONNECTED;
+    if (!(present_mask() & (1u << p))) return ERROR_DEVICE_NOT_CONNECTED;
+    memset(rep, 0, sizeof rep);
+    usb_gamepad_report(p, rep, 20);
+    if (memcmp(rep, s_pad[p].last, 20)) { s_pad[p].packet++; memcpy(s_pad[p].last, rep, 20); }
+    memcpy(s, &s_pad[p].packet, 4);
+    s[4] = rep[2];                     /* wButtons: digital bits in the low byte */
+    s[5] = rep[3];
+    memcpy(s + 6, rep + 4, 16);        /* analog buttons and thumbs */
+    return ERROR_SUCCESS;
+}
+
+/* XINPUT_FEEDBACK: a header (dwStatus first) and XINPUT_RUMBLE at +0x42 (left, right motor). */
+uint32_t hitz_pads_set_state(uint32_t h, uint32_t fb_va)
+{
+    uint8_t *f = GUEST(fb_va);
+    uint16_t l, r;
+    int p = handle_port(h);
+    if (p < 0 || !s_pad[p].open) return ERROR_DEVICE_NOT_CONNECTED;
+    memcpy(&l, f + 0x42, 2);
+    memcpy(&r, f + 0x44, 2);
+    rumble(p, l, r);
+    memset(f, 0, 4);                   /* dwStatus: done */
+    return ERROR_SUCCESS;
+}
+
+#else  /* the Linux build keeps the USB path */
+int hitz_pads_native(void) { return 0; }
+int hitz_pads_is_handle(uint32_t h) { (void)h; return 0; }
+uint32_t hitz_pads_get_devices(void) { return 0; }
+void hitz_pads_get_changes(uint32_t *i, uint32_t *r) { *i = *r = 0; }
+uint32_t hitz_pads_open(uint32_t port) { (void)port; return 0; }
+void hitz_pads_close(uint32_t h) { (void)h; }
+uint32_t hitz_pads_get_caps(uint32_t h, uint32_t va) { (void)h; (void)va; return 1167; }
+uint32_t hitz_pads_get_state(uint32_t h, uint32_t va) { (void)h; (void)va; return 1167; }
+uint32_t hitz_pads_set_state(uint32_t h, uint32_t va) { (void)h; (void)va; return 1167; }
+#endif

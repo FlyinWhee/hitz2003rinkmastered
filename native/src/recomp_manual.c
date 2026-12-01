@@ -182,6 +182,67 @@ void sub_000C7A20_enter(void) { }
 void sub_000FB840_enter(void) { }
 #endif
 
+
+/* Native controllers (hitz_pads.c): the game's XAPI gamepad calls, answered from the host instead of
+ * through the emulated USB controller. Each wrapper takes the call when the native path is on and it
+ * is about a gamepad (XDEVICE_TYPE_GAMEPAD is the table at 0x2B14D4) or a handle hitz_pads gave out;
+ * anything else (the memory units) runs the original XAPI body. All are stdcall: the wrapper pops
+ * the return address and its arguments. */
+#include "hitz_pads.h"
+#define PADS_GAMEPAD_TYPE 0x002B14D4u
+#define PADS_ARG(n) (*(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u * (n)))
+static void pads_ret(uint32_t v, unsigned nargs) { g_eax = v; g_esp += 4u + 4u * nargs; }
+
+extern void sub_002B2363_gen(void);
+void sub_002B2363(void)   /* XGetDevices(type) */
+{
+    if (hitz_pads_native() && PADS_ARG(1) == PADS_GAMEPAD_TYPE) { pads_ret(hitz_pads_get_devices(), 1); return; }
+    sub_002B2363_gen();
+}
+extern void sub_002B2385_gen(void);
+void sub_002B2385(void)   /* XGetDeviceChanges(type, &insertions, &removals) */
+{
+    if (hitz_pads_native() && PADS_ARG(1) == PADS_GAMEPAD_TYPE) {
+        uint32_t ins, rem;
+        hitz_pads_get_changes(&ins, &rem);
+        *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + PADS_ARG(2)) = ins;
+        *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + PADS_ARG(3)) = rem;
+        pads_ret((ins | rem) != 0, 3);
+        return;
+    }
+    sub_002B2385_gen();
+}
+extern void sub_002B23F2_gen(void);
+void sub_002B23F2(void)   /* XInputOpen(type, port, slot, params) */
+{
+    if (hitz_pads_native() && PADS_ARG(1) == PADS_GAMEPAD_TYPE) { pads_ret(hitz_pads_open(PADS_ARG(2)), 4); return; }
+    sub_002B23F2_gen();
+}
+extern void sub_002B2448_gen(void);
+void sub_002B2448(void)   /* XInputClose(handle) */
+{
+    if (hitz_pads_is_handle(PADS_ARG(1))) { hitz_pads_close(PADS_ARG(1)); pads_ret(0, 1); return; }
+    sub_002B2448_gen();
+}
+extern void sub_002B2454_gen(void);
+void sub_002B2454(void)   /* XInputGetCapabilities(handle, caps) */
+{
+    if (hitz_pads_is_handle(PADS_ARG(1))) { pads_ret(hitz_pads_get_caps(PADS_ARG(1), PADS_ARG(2)), 2); return; }
+    sub_002B2454_gen();
+}
+extern void sub_002B2631_gen(void);
+void sub_002B2631(void)   /* XInputGetState(handle, state) */
+{
+    if (hitz_pads_is_handle(PADS_ARG(1))) { pads_ret(hitz_pads_get_state(PADS_ARG(1), PADS_ARG(2)), 2); return; }
+    sub_002B2631_gen();
+}
+extern void sub_002B26A0_gen(void);
+void sub_002B26A0(void)   /* XInputSetState(handle, feedback) */
+{
+    if (hitz_pads_is_handle(PADS_ARG(1))) { pads_ret(hitz_pads_set_state(PADS_ARG(1), PADS_ARG(2)), 2); return; }
+    sub_002B26A0_gen();
+}
+
 extern void sub_0003D650(void);
 /* Protect the actual match-update entry from boundary repair around its
  * previously discovered interior alias at 0xA61EC. Keep its body generated. */

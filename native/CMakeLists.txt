@@ -183,6 +183,7 @@ set(GAME_SOURCES
     src/main.c
     src/recomp_manual.c
     src/hitz_nis.c
+    src/hitz_pads.c
     # Add game-specific sources here, e.g.:
     # src/asset_loader.c
     # src/custom_renderer.c

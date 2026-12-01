@@ -64,6 +64,7 @@ at the end ("Keeping the docs current").
 | `[ice] mode` | 0 (default) / 1 old experimental enhanced ice |
 | `[startup] fast_intro` | 1 (default) / 0 — fast-forwards the boot screens |
 | `[textures] enabled` | upstream hi-res texture pack switch (plus per-category keys) |
+| `[input] native_pads` | 1 native controllers (default), 0 through the emulated USB |
 | `[mods] active` | mod folder name under `%LOCALAPPDATA%\NHLHitz2003\mods`, empty = none |
 | `[keys] ...` | upstream keyboard remapping (`keyboard.c`) |
 
@@ -78,6 +79,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_WIDESCREEN=<0-4>` | overrides `[display] widescreen` |
 | `RECOMP_WS_TRACE=<file>` | when the file appears, the next frame's draws are logged once (`[DLOG]`) |
 | `RECOMP_FAST_INTRO=<factor>` | boot fast-forward clock factor (0/1 off) |
+| `RECOMP_NATIVE_PADS=0/1` | overrides `[input] native_pads` |
 | `RECOMP_USB_HOTPLUG=0` | turns controller hot-plug off (on by default) |
 | `RECOMP_MENU_AT=<frame>` | opens the settings menu at frame N (scripted testing) |
 | `RECOMP_NO_PATCHES=1` | ignore the `patches\` layer (original menus) |
@@ -107,8 +109,9 @@ Upstream variables we lean on for testing: `RECOMP_PAD_LIVE`, `RECOMP_PAD_PRESS`
   screen-capture the desktop** — it can show the user's private windows.
 - **Visual tuning**: start with `RECOMP_SSAO_CTL=<file>`, then edit the file while the game runs; when a
   value looks right, copy it into the defaults in `backend_d3d11.c`.
-- **Input at boot**: relaunch several times and count runs whose log has `periodic slot` (a
-  loop of start, wait 25 s, kill, grep). One dead run in ten is a bug.
+- **Input at boot**: relaunch several times with `RECOMP_PAD_LIVE`, append `start` a few times,
+  and count runs whose log reaches `[FE] screen mainmenu.fng` (native pads: 6/6 on 2026-12-01).
+  `[PADS]` lines show pads opening and closing. One dead run in ten is a bug.
 - Heavy per-frame logging makes the game unplayable and hides timing bugs; prefer one-shot
   traces (`RECOMP_WS_TRACE`, `RECOMP_REFL_TRACE`).
 - **Front end work**: `python scripts/mods/feng.py dump <package>.fng` shows objects, guids,
@@ -116,7 +119,7 @@ Upstream variables we lean on for testing: `RECOMP_PAD_LIVE`, `RECOMP_PAD_PRESS`
 
 ## Pitfalls (each cost real time)
 
-- The boot fast-forward must not run during the USB driver's bring-up, or the pad and keyboard
+- (USB path only, `native_pads=0`) The boot fast-forward must not run during the USB driver's bring-up, or the pad and keyboard
   are dead for the session. It pauses at the first OHCI write and resumes when the pad is
   taken (`ohci.c`). An early "no XInput pad" resume and an unplug/replug watchdog were both
   tried and made it worse; don't bring them back.
@@ -137,7 +140,7 @@ Upstream variables we lean on for testing: `RECOMP_PAD_LIVE`, `RECOMP_PAD_PRESS`
 
 - every `RECOMP_*` variable added since upstream (`9e8968b`) is documented;
 - every `settings.ini` key the code reads is in the settings table;
-- every `sub_XXXXXXXX_enter` hook is in the hook table;
+- every `sub_XXXXXXXX_enter` hook and every wrapper of a generated function is documented;
 - every RECOMP SETTINGS row label is mentioned;
 - every file named in backticks in the docs still exists;
 - which source files changed since the commit recorded on the first line of ENHANCEMENTS.md

@@ -251,8 +251,10 @@ static void ohci_write(void *dev, uint32_t off, uint64_t val, int size)
          * USB set-up inside the fast-forward, and their controller was dead for the session. */
         extern int xbox_time_ff_active(void);
         extern void xbox_time_ff_pause(void);
+        extern int hitz_pads_native(void);
         static int once;
-        if (!once && xbox_time_ff_active()) { once = 1; xbox_time_ff_pause(); s_ff_paused_at = GetTickCount() | 1u; }
+        /* (not with native controllers: no pad goes through this controller then) */
+        if (!once && xbox_time_ff_active() && !hitz_pads_native()) { once = 1; xbox_time_ff_pause(); s_ff_paused_at = GetTickCount() | 1u; }
     }
 
     hc->writes++;
@@ -1261,7 +1263,10 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
             if (plugged && !plugged_at) plugged_at = GetTickCount() | 1u;
             if (s_ff_paused_at && plugged_at && GetTickCount() - plugged_at > 8000u) ohci_ff_resume();
         }
-        if (!plugged && (enable & INTR_RHSC) && !xbox_time_ff_active()) {
+        /* native controllers (hitz_pads.c) answer the game's gamepad calls themselves: the
+         * emulated pads are never plugged in */
+        extern int hitz_pads_native(void);
+        if (!plugged && (enable & INTR_RHSC) && !xbox_time_ff_active() && !hitz_pads_native()) {
             /* Which port the device appears on decides which controller slot
              * XAPI assigns it, and a title that reads "player 1" without
              * asking which port pressed Start looks at slot 0. The default is
