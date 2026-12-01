@@ -224,6 +224,44 @@ for _a in TEAM_FUNCS:
 # FDEC0 walks the teams and also writes the settings at +0x24 itself: only its team reads move
 PLAYERS8.append(('sub_000FDEC0', 'MEM32(eax + edi)', 'MEM32_T(eax + edi)', None))
 
+# every FE screen (base class) keeps 4 per-pad event masks at +0xF4, consumed per frame by CD330 for
+# 4 pads only. sub_000CD1A0(bit, pad, sound) sets one; for pads 5-8 it wrote past them (in pause >
+# user control, onto the screen's session pointer at +0x108). Their events were never read: skip.
+PLAYERS8.append(('sub_000CD1A0',
+                 '    MEM32(eax + edx * 4 + 0xF4) = MEM32(eax + edx * 4 + 0xF4) | esi;\n',
+                 '    if (edx < 4u) MEM32(eax + edx * 4 + 0xF4) = MEM32(eax + edx * 4 + 0xF4) | esi;   /* players8 */\n', 1))
+
+# pause > user control (user_control.fng; its per-pad arrays move 8 wide in xbe_patches.py).
+# 11F750: pads on a team, unrolled for 4 -> all 8
+UC_TEAM_COUNT = r'''void sub_0011F750(void)
+{
+    /* players8 (scripts/gen_patches.py): pads on team [esp+4], session +0x14[4] and pads 5-8 */
+    uint32_t s = MEM32(ecx + 0x108), t = MEM32(esp + 4), n = 0, i;
+    for (i = 0; i < 4; i++) n += (MEM32(s + 0x14 + 4 * i) == t) + (MEM32(0x601140u + 4 * i) == t);
+    ecx = s; edx = t; eax = n;
+    esp += 8; return; /* ret 4 */
+}
+'''
+PLAYERS8.append(('sub_0011F750', None, UC_TEAM_COUNT, 1))
+# 11F7F0 walks session +0x14 (teams) and +0x44 ([.. + ebp + 0x30]) with ebp = 0x14 + 4 * pad
+for _r in ('eax', 'ecx'):
+    PLAYERS8.append(('sub_0011F7F0', 'MEM32(%s + ebp + 0x30)' % _r,
+                     'MEM32((ebp) < 0x24u ? %s + ebp + 0x30 : 0x601110u + (ebp) - 0x24u)' % _r, 1))
+# 11FA20: "team full" checks count the pads on team 0, then team 1, unrolled for 4: add pads 5-8
+UC_FULL_5_8 = '    { uint32_t _k; for (_k = 0; _k < 4; _k++) ecx += MEM32(0x601140u + 4 * _k) == %s; }   /* players8 */\n'
+PLAYERS8.append(('sub_0011FA20', 'loc_0011FBA3: ;\n', 'loc_0011FBA3: ;\n' + UC_FULL_5_8 % '0u', 1))
+PLAYERS8.append(('sub_0011FA20', 'loc_0011FBE0: ;\n', 'loc_0011FBE0: ;\n' + UC_FULL_5_8 % 'edi', 1))
+# 11EE70 (8 wide in the original) sets state[i] from a 4-wide session array at +0x00 (edi walks
+# this + 0x13C + 4i): pads 5-8 would read the teams at +0x10.. instead. They start at 0.
+PLAYERS8.append(('sub_0011EE70', '    eax = MEM32(edx + edi);\n',
+                 '    eax = (edi - esi) < 0x14Cu ? MEM32(edx + edi) : 0u;   /* players8: pads 5-8 */\n', 1))
+for _a in (0x11EE70, 0x11F7F0, 0x11FA20, 0x11FDA0, 0x11FE80):   # team walks by pad offset
+    PLAYERS8.append(('sub_%08X' % _a, WRAP, None, 1))
+PLAYERS8.append(('sub_0011FE80', '    MEM32_T(esi + 0x108) = eax;\n',   # research: the screen (RECOMP_HEXDUMP 0x601008*+..)
+                 '    MEM32_T(esi + 0x108) = eax;\n    MEM32(0x601008u) = esi;\n'
+                 '    { uint32_t _k; for (_k = 0x1D8; _k < 0x1E8; _k += 4) MEM32(esi + _k) = 0; }   /* players8: connected[8], state[8]'
+                 ' lie past the original object (heap garbage otherwise) */\n', 1))
+
 # --- on-ice rings. The game's table (0x2F3178, 9 entries of 0x20: +0 index, +4 flags, +0xC name,
 # +0x10 texture) holds on1..4, on0 (Midway logo: several pads / none), off1..4; sub_000B7060 picks
 # one from a player's controller bits (1, 2, 4, 8). A 17-entry table at 0x601200 adds pads 5-8

@@ -837,7 +837,7 @@ int hitz_rings_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const w
 }
 
 /* ------------------------------------------------------------------ controller icons for pads 5-8 */
-/* FE/images.cmn: "RLTE", u32 0x1698, u32 count, 0x14 zero bytes, then count entries (u32 hash,
+/* FE/images.cmn, FE/asynch.cmn: "RLTE", u32 0x1698, u32 count, 0x14 zero bytes, then count entries (u32 hash,
  * offset, size, 0), then the 'gmIX' chunks back to back (size = chunk + 8). The disc carries
  * controller_5..8.tga as 8x8 placeholders; the new icons (scripts/make_pad_icons.py) are appended
  * as 8888 chunks and their entries pointed at them. The index hash is not the name's, so entries are
@@ -845,7 +845,7 @@ int hitz_rings_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const w
 #include "hitz_pad_icons_data.h"
 #define PAD_ICONS_VERSION 1
 
-int hitz_pad_icons_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const wchar_t *mod_dir)
+static int pad_icons_one(const wchar_t *patch_dir, const wchar_t *game_dir, const wchar_t *mod_dir, const wchar_t *file)
 {
     wchar_t src[MAX_PATH], dir[MAX_PATH], dst[MAX_PATH], tmp[MAX_PATH], stamp_path[MAX_PATH];
     char want[3 * MAX_PATH + 64], have[3 * MAX_PATH + 64];
@@ -857,14 +857,14 @@ int hitz_pad_icons_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, con
     int i, k;
     src[0] = 0;
     if (mod_dir && mod_dir[0]) {
-        swprintf_s(src, MAX_PATH, L"%s\\FE\\images.cmn", mod_dir);
+        swprintf_s(src, MAX_PATH, L"%s\\FE\\%s.cmn", mod_dir, file);
         if (GetFileAttributesW(src) == INVALID_FILE_ATTRIBUTES) src[0] = 0;
     }
-    if (!src[0]) swprintf_s(src, MAX_PATH, L"%s\\FE\\images.cmn", game_dir);
+    if (!src[0]) swprintf_s(src, MAX_PATH, L"%s\\FE\\%s.cmn", game_dir, file);
     swprintf_s(dir, MAX_PATH, L"%s\\FE", patch_dir);
-    swprintf_s(dst, MAX_PATH, L"%s\\images.cmn", dir);
-    swprintf_s(tmp, MAX_PATH, L"%s\\images.cmn.tmp", dir);
-    swprintf_s(stamp_path, MAX_PATH, L"%s\\icons.stamp", patch_dir);
+    swprintf_s(dst, MAX_PATH, L"%s\\%s.cmn", dir, file);
+    swprintf_s(tmp, MAX_PATH, L"%s\\%s.cmn.tmp", dir, file);
+    swprintf_s(stamp_path, MAX_PATH, L"%s\\icons_%s.stamp", patch_dir, file);
     if (!GetFileAttributesExW(src, GetFileExInfoStandard, &fa)) return 0;
     snprintf(want, sizeof want, "hitz-pad-icons %d\n%S\n%lu %lu %lu %lu\n", PAD_ICONS_VERSION, src,
              fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
@@ -924,6 +924,15 @@ int hitz_pad_icons_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, con
     b_free(&out);
     fprintf(stderr, "[PATCH] pad icons: built %S (pads 5-8)\n", dst);
     return 1;
+}
+
+/* FE/images.cmn (choose teams loads the icons by name) and FE/asynch.cmn (packages such as
+ * user_control.fng load them as resources from there) both carry the placeholders. */
+int hitz_pad_icons_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const wchar_t *mod_dir)
+{
+    int a = pad_icons_one(patch_dir, game_dir, mod_dir, L"images");
+    int b = pad_icons_one(patch_dir, game_dir, mod_dir, L"asynch");
+    return a && b;
 }
 #endif
 

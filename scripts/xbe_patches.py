@@ -160,6 +160,9 @@ CONTROLLER_LOOPS = {
     0x0C942F: 'pause overlay: slot has a controller', 0x0C96BA: 'pause overlay: connected count',
     0x11F55A: 'controller overlay: connected count',
     0x0E04E7: 'pause > controllers: list entry -> controller', 0x0E1022: 'pause > controllers: vibration owner',
+    0x11EF1E: 'user control: slot has a controller', 0x11F50D: 'user control: update controllers',
+    0x11F804: 'user control: per pad (stack counter)', 0x11FA87: 'user control: per pad (stack counter)',
+    0x11FDC2: 'user control: per pad (stack counter)',
     0x07D2ED: 'team update: bind every controller on this team',
     # choose teams (0xDB8F0-0xDF0F0)
     0x0DBB4E: 'choose teams: session teams per controller', 0x0DBB55: 'choose teams: (bound)',
@@ -178,7 +181,8 @@ CONTROLLER_LOOPS = {
 }
 
 CT_LO, CT_HI = 0xDB8F0, 0xDF0F0          # the choose-teams screen's code
-CT_SKIP = {0xDDC46}                        # add ebp, 0x5c8 on the user records, not the screen
+CT_SKIP = {0xDDC46,                        # add ebp, 0x5c8 on the user records, not the screen
+           0xDD225}                        # an index+1 trick on state[] (0x5C3 is also flag[3]): by hand
 CT_OLD_SIZE, CT_NEW_SIZE = 0xB58, 0x1670
 # its 4-wide per-pad fields move past the old end, 8 wide (the connected flags at +0x5BC were
 # already 8 wide but overlapped the next array)
@@ -196,6 +200,22 @@ CT_MOVES = [  # (old start, old end, new start)
 # code walking the state[] array reaches connected[] and flag[] at fixed distances, which were 4 apart
 CT_RELATIVE = {0x0DD270: (0xF8, 0xF0), 0x0DD293: (0xF8, 0xF0), 0x0DDF34: (0xF8, 0xF0),   # [state - 8] -> -16
                0x0DF082: (0xFC, 0xF8)}                                                     # [state - 4] -> -8
+
+
+UC_MOVES = [  # pause > user control: (old start, old end, new start); +0x1A4..+0x1D4 are four
+    (0x19C, 0x1A0, 0x1D8),    # connected[8]          lists of 3 slots (a team's 3 skaters), not per pad
+    (0x1A0, 0x1A4, 0x1E0),    # state[8]
+]
+UC_LO, UC_HI = 0x11EE70, 0x120400
+UC_SKIP = {0x11FA3A}                       # an index+1 trick on state[], patched by hand
+UC_OLD_SIZE, UC_NEW_SIZE = 0x1D8, 0x1E8
+
+
+def _uc_move(v):
+    for lo, hi, new in UC_MOVES:
+        if lo <= v < hi:
+            return new + (v - lo)
+    return None
 
 
 def _ct_move(v):
@@ -298,6 +318,30 @@ def players8(xbe):
     p.append(_operand(xbe, 0x192324, 'imm', 0x2F0, 0x400, 'setup: options backup (+0x78) with 8 control configs'))
     for va, (old, new) in sorted(CT_RELATIVE.items()):
         p.append(_operand(xbe, va, 'disp', old, new, 'choose teams: state[] to the next array, 8 apart'))
+    # pause > user control (user_control.fng, object 0x1D8, code 11EE70..120400): the same per-pad
+    # layout as choose teams, moved to the end of a larger object, 8 wide
+    for ins in _sweep(xbe, 0x1386A0, 0x1386B0):
+        if ins.mnemonic == 'push' and ins.op_str == hex(UC_OLD_SIZE):
+            p.append(_operand(xbe, ins.address, 'imm', UC_OLD_SIZE, UC_NEW_SIZE, 'user control: allocation'))
+    for ins in _sweep(xbe, UC_LO, UC_HI):
+        if ins.address in UC_SKIP or ins.mnemonic == 'call' or ins.mnemonic.startswith(('j', 'loop')):
+            continue
+        for off, v, kind in _fields(ins):
+            n = _uc_move(v)
+            if n is not None and not (kind == 'imm' and ins.mnemonic in ('cmp', 'push', 'mov') and 'ptr' not in ins.op_str):
+                p.append((ins.address, off, v, n, 4, 'user control: field %#x -> %#x' % (v, n)))
+            elif kind == 'imm' and v >= 0xFFFFF000:
+                t = (-v) & 0xFFFFFFFF
+                if _uc_move(t) is not None:
+                    p.append((ins.address, off, v, (-_uc_move(t)) & 0xFFFFFFFF, 4, 'user control: index trick on %#x' % t))
+                elif _uc_move(t + 1) is not None:
+                    p.append((ins.address, off, v, (-(_uc_move(t + 1) - 1)) & 0xFFFFFFFF, 4, 'user control: index+1 trick on %#x' % (t + 1)))
+    # DD225: eax = -(state - 1) - this; at DD2EF, eax + &state[i] = i + 1 (the pad number)
+    p.append(_operand(xbe, 0x0DD225, 'imm', (-0x5C3) & 0xFFFFFFFF, (-(_ct_move(0x5C4) - 1)) & 0xFFFFFFFF, 'choose teams: index+1 trick on state[]'))
+    # 11FA3A: edi = -(state - 1) - this, so edi + &state[i] = i + 1 (0x19F also lies in connected[])
+    p.append(_operand(xbe, 0x11FA3A, 'imm', (-0x19F) & 0xFFFFFFFF, (-(0x1E0 - 1)) & 0xFFFFFFFF, 'user control: index+1 trick on state[]'))
+    for va in (0x11EF42, 0x11FA95):   # [state - 4] -> connected, now 8 apart
+        p.append(_operand(xbe, va, 'disp', 0xFC, 0xF8, 'user control: state[] to connected[]'))
     # the per-controller colour events ("SET BLUE" .. "SET YELLOW", 4 entries at 0x2F35E0) sent to the
     # choose-players frames and locks: the packages already answer SET ORANGE / PURPLE / CYAN / MAGENTA,
     # so an 8-entry table (hitz_pads.c, COLOUR_EVENTS_VA, filled at the first pad call) replaces it

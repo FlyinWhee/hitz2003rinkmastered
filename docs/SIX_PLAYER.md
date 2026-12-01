@@ -233,6 +233,19 @@ and 6 read USER1..USER6. Pause > Controllers (`E04A0`..`E1200`, a 24-entry user 
 CTR1..CTR6. Research: the choose-teams constructor stores the screen at `0x601004`
 (`RECOMP_HEXDUMP=0x601004*+0xB58:24`: connected, flag, state).
 
+Round 14: pause > User Control (`user_control.fng`, object 0x1D8 -> 0x1E8, code `11EE70`..`120400`).
+connected[]/state[] move 8 wide (xbe_patches.py `UC_MOVES`; +0x1A4..+0x1D4 are four 3-slot lists, not
+per pad); five 4-counters; team walks redirected; `11F750` and the team-full checks in `11FA20` count
+8 pads; `11F7F0`'s +0x44 walk split. Found on the way: the new arrays lie past the old object (heap
+garbage: the constructor zeroes them); `11EE70` (8 wide in the original) read pads 5-8's state from
+the teams; `FE/asynch.cmn` also holds the `controller_5..8` placeholders (packages load icons from
+it); and every FE screen's base class keeps 4 per-pad event masks at +0xF4: `CD1A0` wrote pads 5-8's
+past them (here onto the session pointer at +0x108). Their events were never consumed (`CD330` walks
+4), so pads 5-8 skip the write. Two index+1 tricks were mis-patched where arrays touch (`DD225` choose
+teams, `11FA3A` user control): patched by hand. **Result (scripted): User Control shows pads 5-6 with
+icons on their team, moves and accepts keep the session intact.** Research: the constructor stores
+the screen at `0x601008`; `RECOMP_WATCH=[0x601008]+0x108` resolves the chain at run time.
+
 Done (kept for reference), was:
 1. teams for pads 5-8 in the extension (`0x601140`): 53 indexed accesses in 32 functions (scan:
    session pointer tracking, `[base + idx*4 + 0x14]`), the 16 offset walks (keep the `0x34` bounds,
