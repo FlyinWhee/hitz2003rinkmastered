@@ -204,11 +204,46 @@ def _ct_move(v):
     return None
 
 
+# the game's input module (0x1310xx-0x1322xx, read by FEng through 134530): every per-pad table is
+# 4 wide, in one block of globals. It moves, in the same order and 8 wide, to free guest memory
+# after the pad slots (keep clear of HITZ_PAD_SLOTS_VA .. +0x5C0).
+INPUT_MOVES = [  # (old start, old end, new start); entries are 0x38-byte records or dwords
+    (0x490DB8, 0x490E98, 0x600800), (0x490E98, 0x490F78, 0x6009C0), (0x490F78, 0x491058, 0x600B80),
+    (0x491058, 0x491138, 0x600D40),                     # 4 x 0x38 -> 8 x 0x38 each
+    (0x491138, 0x491148, 0x600F00),                     # pad bit (1, 2, 4, 8 ...)
+    (0x491148, 0x491158, 0x600F20), (0x491158, 0x491168, 0x600F40),   # stick words
+    (0x491168, 0x491178, 0x600F60), (0x491178, 0x491188, 0x600F80),
+    (0x491188, 0x491198, 0x600FA0), (0x491198, 0x4911A8, 0x600FC0),   # button words
+]
+INPUT_END = 0x600FE0
+
+
+def _input_move(v):
+    for lo, hi, new in INPUT_MOVES:
+        if lo <= v < hi:
+            return new + (v - lo)
+    return None
+
+
 def players8(xbe):
     p = []
+    # the input module's tables
+    for ins in _sweep(xbe):
+        if ins.mnemonic == 'call' or ins.mnemonic.startswith(('j', 'loop')):
+            continue
+        for off, v, kind in _fields(ins):
+            n = _input_move(v)
+            if n is not None:
+                p.append((ins.address, off, v, n, 4, 'input module: %#x -> %#x' % (v, n)))
+    for va in (0x1313D3, 0x1313DF, 0x1313EB):
+        p.append(_operand(xbe, va, 'imm', 0x38, 0x70, 'input module: clear 8 records (dwords)'))
+    for va, why in ((0x131EF6, 'input module: per-pad update'), (0x1316F1, 'input module: any pad'),
+                    (0x0C8BFD, 'pause screen: per pad'), (0x0FBBE3, 'main menu: per pad')):
+        p.append(_operand(xbe, va, 'imm', 4, 8, why))
     # the controller manager: 4 pointers + a flag (+0x10) -> 8 pointers + the flag at +0x20
     p.append(_operand(xbe, 0x08F2A5, 'imm', 0x14, 0x24, 'controller manager: 0x24 bytes'))
     p.append(_operand(xbe, 0x139C7A, 'disp', 0x10, 0x20, 'controller manager: flag to +0x20'))
+    p.append(_operand(xbe, 0x1399F5, 'disp', 0x10, 0x20, 'controller manager: flag read (sub_001399F0)'))
     # loops that walk the controller pointers by byte offset: `cmp x, 0x10` -> 0x20
     for va, why in ((0x131329, 'any controller: button (OR over all)'), (0x131369, 'any controller: button (OR over all)'),
                     (0x1313A9, 'any controller: button (OR over all)'), (0x139C33, 'controller manager update (re-binds pads)'),

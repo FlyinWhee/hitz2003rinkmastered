@@ -154,10 +154,16 @@ records 4 x 0x38 at `0x490DB8`, `0x490F78`, `0x491058`; bits `0x491138` (unrolle
 `1315C0`/`131610`); sticks `0x491148`, `0x491158`; button words `0x491168`, `0x491178`,
 `0x491188`, `0x491198` (cleared unrolled in `1313D0`), read by FEng through `134530`.
 
+Round 5: the input module moved 8 wide to `0x600800-0x600FE0` (`INPUT_MOVES` in
+xbe_patches.py; unrolled setup in gen_patches.py). **Pads 5-6 now steer: 3v3 on choose teams
+(scripted), and a match starts and runs.** Pads 5-6 do not ready up and are not humans on choose
+players / in the match yet. Also fixed: `1399F0` reads the controller manager's flag (`+0x10` ->
+`+0x20`; round 3 wrongly said nothing did).
+
 Still to do, in order:
-1. the input module block `0x490DB8-0x4911A7`: move it 8 wide to free memory (absolute
-   addresses: operand patches) and rewrite the unrolled clear/bit setup (gen patches); widen its
-   per-pad loops (`131D60`, callers).
+1. the choose-players screen (`DA1C0`, alloc 0x2D8, code ~`0xD8500-0xDB8F0`): per-pad arrays
+   `+0x178` (team, 3 = none), `+0x188` (-1), `+0x18C`; 4-bounds listed by a scan of that range;
+   per team-slot tables (`+0x148`, value 9) stay.
 2. the session struct's per-pad arrays (table above): generated-C rewrites of each access to a
    8-wide copy, plus the reset.
 3. the FEng app object's per-pad bytes/dwords (`+0x38`, `+0x68`, `+0x78`, init loop `13408F`).

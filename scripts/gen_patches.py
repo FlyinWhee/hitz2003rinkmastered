@@ -93,6 +93,19 @@ PLAYERS8.append(
      '      for (_k = 4; _k < 8; _k++) MEM32(_s + _k * 0x68) = 0xFF; }\n'
      '    POP32(esp, ebx);\n    esp += 4; return; /* ret */\n', 1))
 
+# the input module (tables moved 8 wide by xbe_patches.py INPUT_MOVES): its setup is unrolled for 4
+# pads -- the pad bits 1, 2, 4, 8 and the clear of the four button-word tables
+INPUT_BITS_5_8 = ('    MEM32(0x600F10) = 0x10; MEM32(0x600F14) = 0x20;   /* players8: pads 5-8 */\n'
+                  '    MEM32(0x600F18) = 0x40; MEM32(0x600F1C) = 0x80;\n')
+PLAYERS8 += [
+    ('sub_001315C0', '    MEM32(0x600F0C) = 8;\n', '    MEM32(0x600F0C) = 8;\n' + INPUT_BITS_5_8, 1),
+    ('sub_00131610', '    MEM32(0x600F0C) = 8;\n', '    MEM32(0x600F0C) = 8;\n' + INPUT_BITS_5_8, 1),
+    ('sub_001313D0', '    MEM32(0x600FCC) = eax;\n',
+     '    MEM32(0x600FCC) = eax;\n'
+     '    { uint32_t _t, _k;   /* players8: pads 5-8 of the four button-word tables */\n'
+     '      for (_t = 0x600F60; _t < 0x600FE0; _t += 0x20) for (_k = 0x10; _k < 0x20; _k += 4) MEM32(_t + _k) = 0; }\n', 1),
+]
+
 SETS = {}
 OPTIONAL = {'players8': PLAYERS8}
 
