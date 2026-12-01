@@ -88,6 +88,41 @@ Not controller counts (leave): `[0x440FF0]` compares (game mode: `059CCB`, `06B9
 `070D38` (state switch), `07CFB6` / `07D2ED` / `07D2FD` (4 players per team, array at `+0x18`),
 `059A8C`, `080393`, `0C8178` / `0C852D` (`[0x4911D4] + 0x18` state).
 
+### Findings, round 2 (2026-12-01)
+
+Already 8 wide (shared PS2 code/data, nothing to do):
+- session struct `setup + 0x6C` (= `[0x4B4F80]`, 0xF8 bytes, getter `sub_0018DDB0`): per-controller
+  team at `+0x14`, 8 dwords (3 = none); the attract demo writes all 8.
+- per-port player colours `0x2F65A0` (8 ARGB values), used by `12B770` / `12D0A0`.
+- player flags `+0x180`: bit `1 << port` for the controlling pad, cleared with `0xFFF77F00`
+  (bits 0-7).
+- FE packages: 8 PAD slots (choose sides, choose teams, pause overlay).
+
+The match side:
+- team object: human bindings at `team + 0x18`, **4 per team**, count at `+0x5C`; a binding is
+  0x30 bytes (ctor `526B0(controller)`, `+8` controller index, `+0xC` player, `+0x10` slot).
+- `07D100` (team update): drops bindings whose controller's team (`ctrl + 0xD0`) is not this
+  team (`team + 0x6C`), then for controllers 0-3 (`07D2ED`, widen to 8) adds a binding for each on
+  this team. Needs a "team full" guard once more than 4 pads can pick one side.
+- `07CFB0(slot, binding)`: gives player `slot` (< 4: 3 skaters + goalie) the binding; vtable slot
+  `0x20` of every player class (`sub_0005FD70`) stores it at `+0x345C`.
+- controller base class vtable `0x2CD1CC` (ctor `1398C0`); `ctrl + 0xD0` team, `+0xD4..+0xE0`
+  reset by `0CD290`. Who sets `+0xD0` from the sides: not found yet (next).
+
+Still 4 wide (must move or be rewritten for 8):
+- `0x44D888[4]`, `0x44D88C[4]` (choose-sides state and side; `0x44D890`/`0x44D891` are flags
+  right after) - absolute, relocatable by operand patches.
+- setup `[0x4B4F7C] + 0x18` side bytes `[4]` (followed by live data at `+0x1C`); ctor
+  `192230` sets `0x03030303`; users `C6C40 C6CA0 C6CC0 C7620 C7840 C7A20 11D910 11DAE0 CDB30
+  158620` - register-relative, needs generated-C patches (redirect to a fixed address).
+- choose-teams screen (alloc 0xB58 at `136D6A`, ctor `DE690`, code `0xDB8F0-0xDF100`): per-pad
+  bytes `+0x5BC`, `+0x5C0`, `+0x5C4`, 24-byte records `+0x5C8..+0x627`, plus 4 x 0x12C groups
+  and 0xC-stride entries; ~25 loops to 4; `DC220`/`DC380` unrolled for 4 pads. The biggest job.
+
+Option under consideration: leave the choose-teams screen at 4 and let pads 5-8 join through a
+small recomp overlay that writes their team into the (already 8-wide) session struct, if the
+match side builds bindings from it.
+
 ## Tools used (scratchpad, recreate as needed)
 
 XBE section map and string-to-address lookup, a capstone disassembler over function ranges taken

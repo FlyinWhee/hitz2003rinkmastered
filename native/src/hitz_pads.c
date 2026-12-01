@@ -167,6 +167,43 @@ uint32_t hitz_pads_get_caps(uint32_t h, uint32_t caps_va)
     return ERROR_SUCCESS;
 }
 
+/* RECOMP_HEXDUMP=<spec>[,<spec>...], <spec> = <va>[*]:<bytes>: every 2 s, print the guest bytes
+ * that changed since the last dump ("*" reads a pointer at va first). A research tool for the
+ * game's per-controller tables (docs/SIX_PLAYER.md); runs from the pad poll, so only while the
+ * game reads its pads. */
+static void hexdump_poll(void)
+{
+    static const char *spec = (const char *)-1;
+    static DWORD last;
+    static uint8_t prev[16][512];
+    static int have[16];
+    char buf[512], *tok, *ctx = NULL;
+    int k = 0;
+    DWORD now = GetTickCount();
+    if (spec == (const char *)-1) spec = getenv("RECOMP_HEXDUMP");
+    if (!spec || now - last < 2000u) return;
+    last = now;
+    strncpy(buf, spec, sizeof buf - 1);
+    buf[sizeof buf - 1] = 0;
+    for (tok = strtok_s(buf, ",", &ctx); tok && k < 16; tok = strtok_s(NULL, ",", &ctx), k++) {
+        char *p;
+        uint32_t va = (uint32_t)strtoul(tok, &p, 0), n, i;
+        if (*p == '*') { va = *(uint32_t *)GUEST(va); p++; }
+        n = *p == ':' ? (uint32_t)strtoul(p + 1, NULL, 0) : 16u;
+        if (n > 512u) n = 512u;
+        if (va < 0x10000u || va + n > 0x04000000u) continue;
+        for (i = 0; i < n; i += 16) {
+            uint32_t j, m = n - i < 16u ? n - i : 16u;
+            if (have[k] && !memcmp(prev[k] + i, GUEST(va + i), m)) continue;
+            fprintf(stderr, "[HEX] %08X+%03X:", va, i);
+            for (j = 0; j < m; j++) fprintf(stderr, "%s%02X", j % 4 ? "" : " ", GUEST(va + i)[j]);
+            fprintf(stderr, "\n");
+        }
+        memcpy(prev[k], GUEST(va), n);
+        have[k] = 1;
+    }
+}
+
 /* XINPUT_STATE: dwPacketNumber, then XINPUT_GAMEPAD (wButtons, bAnalogButtons[8], 4 thumbs) -- the
  * report's bytes 2..19 in the same order. */
 uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)
@@ -174,6 +211,7 @@ uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)
     uint8_t *s = GUEST(state_va), rep[20];
     int p = handle_port(h);
     memset(s, 0, 22);
+    if (p == 0) hexdump_poll();
     if (p < 0 || !s_pad[p].open) return ERROR_DEVICE_NOT_CONNECTED;
     if (!(present_mask() & (1u << p))) return ERROR_DEVICE_NOT_CONNECTED;
     memset(rep, 0, sizeof rep);
