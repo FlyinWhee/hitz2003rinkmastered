@@ -26,7 +26,7 @@ at the end ("Keeping the docs current").
 | Build and play | `play.bat` (configures once, builds Release, starts the game from `native/`) |
 | Build only | `play.bat --build-only`, or `cmake --build native\build --config Release --target nhl_hitz_2003_recomp` |
 | After adding/removing a `sub_XXXXXXXX_enter` hook | `.venv\Scripts\python scripts\prepare.py --from-stage recompile` (~2.5 min), then build |
-| List / check the XBE patches | `.venv\Scripts\python scripts¾_patches.py` (writes `analysis/patched/default.xbe`) |
+| List / check the XBE patches | `.venv\Scripts\python scripts\xbe_patches.py` (writes `analysis/patched/default.xbe`) |
 | Mod Studio | `modstudio.bat` |
 
 - **XBE patches**: the recompile stage reads `analysis/patched/default.xbe`, a copy of the game
