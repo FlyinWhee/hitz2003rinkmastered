@@ -3331,6 +3331,9 @@ static const struct { uint64_t hash; int glyph; } HG_TEX[10] = {
 /* textures drawn as plain black: the pre-match controls card (Duke buttons, "PRESS THE WHITE
  * BUTTON"); the renderer fades to black over the loading instead (backend_d3d11.c, loading fade) */
 static const uint64_t HG_BLANK[1] = { 0x628B592A36570801ULL };
+/* textures drawn fully transparent while the new controls screen is on: the old screen's OCTOFRAME
+ * bracket, kept in place as the renderer's "the controls screen is up" marker */
+static const uint64_t HG_CLEAR[1] = { 0x094D1E3C35FBCDC9ULL };
 /* font sheets (FE/fonts.cmn): content hash, size, and per button character its cell (x, y, w, h:
  * cleared) and the old glyph's footprint in it (fx, fy, fw, fh: the new glyph is fitted there) */
 typedef struct { int glyph, x, y, w, h, fx, fy, fw, fh; } HgCell;

@@ -145,6 +145,16 @@ static void draw_glyph(uint32_t *dst, int dw, int id, int x, int y, int w, int h
         }
 }
 
+static int s_clear_on;
+void hitz_glyphs_set_clear(int on) { s_clear_on = on; }
+
+int hitz_glyphs_is_clear(uint64_t hash)
+{
+    int i;
+    for (i = 0; i < (int)(sizeof HG_CLEAR / sizeof HG_CLEAR[0]); i++) if (HG_CLEAR[i] == hash) return 1;
+    return 0;
+}
+
 int hitz_glyphs_is_blank(uint64_t hash)
 {
     int i;
@@ -156,10 +166,10 @@ uint32_t *hitz_glyphs_replace(uint64_t hash, uint32_t w, uint32_t h, const uint3
 {
     int i, k;
     if (!hash || !hitz_glyphs_on()) return NULL;
-    if (hitz_glyphs_is_blank(hash)) {                              /* plain black, 4x4 */
-        uint32_t *out = (uint32_t *)malloc(16 * 4);
+    if (hitz_glyphs_is_blank(hash) || (s_clear_on && hitz_glyphs_is_clear(hash))) {   /* plain black / clear, 4x4 */
+        uint32_t *out = (uint32_t *)malloc(16 * 4), px = hitz_glyphs_is_blank(hash) ? 0xFF000000u : 0;
         if (!out) return NULL;
-        for (i = 0; i < 16; i++) out[i] = 0xFF000000u;
+        for (i = 0; i < 16; i++) out[i] = px;
         *ow = *oh = 4;
         return out;
     }

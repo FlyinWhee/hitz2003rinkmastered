@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FE_PATCH_VERSION 8   /* 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 9   /* 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -705,34 +705,43 @@ static int patch_pause_list(Pkg *pk)
     return 1;
 }
 
-/* Controls screen proof of concept (RECOMP_CONTROLS_POC=1): Options > Controllers keeps its title,
+/* The new controls screen (on unless RECOMP_NEW_CONTROLS=0): Options > Controllers keeps its title,
  * navigation and transitions, but everything else on it (lists, frames, the Duke picture, prompts) is
  * moved far off screen; the renderer draws the recomp's panels in its place, sliding with the game's
  * own timing (backend_d3d11.c, "controls screen"). Only top-level objects move; children follow. */
 static int controls_poc(void)
 {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("RECOMP_CONTROLS_POC"); on = e && *e && *e != '0'; }
+    if (on < 0) { const char *e = getenv("RECOMP_NEW_CONTROLS"); on = !(e && *e == '0'); }   /* on unless =0 */
     return on;
 }
 
-static int obj_has_parent(const Buf *o)
+static uint32_t obj_parent(const Buf *o)                /* the parent's guid, 0 at the top level */
 {
     Flds od;
-    int i, has = 0;
+    int i;
+    uint32_t pa = 0;
     if (!obj_od(o, &od)) { free(od.f); return 0; }
-    for (i = 0; i < od.n; i++) if (f_is(&od.f[i], "PA") && od.f[i].n >= 4 && rd32(od.f[i].v)) has = 1;
+    for (i = 0; i < od.n; i++) if (f_is(&od.f[i], "PA") && od.f[i].n >= 4) pa = rd32(od.f[i].v);
     free(od.f);
-    return has;
+    return pa;
 }
 
+/* The right group stays (its other children move): its OCTOFRAME bracket is this screen's own art, drawn
+ * transparent by the glyph layer, and the renderer takes "it was drawn" as "the screen is up" -- also in
+ * the pause menu, where the screen is preloaded and shown without a package load to announce it. */
 static int patch_controllers(Pkg *pk)
 {
-    int i, ti = find_obj(pk, "TITLE(1608)"), moved = 0;
-    if (ti < 0) return 0;
+    int i, ti = find_obj(pk, "TITLE(1608)"), gi = find_obj(pk, "RIGHT GROUP"), oi = find_obj(pk, "OCTOFRAME(1469)"), moved = 0;
+    uint32_t right;
+    if (ti < 0 || gi < 0 || oi < 0) return 0;
+    right = obj_guid(&pk->objs.v[gi].d);
     for (i = 0; i < pk->objs.n; i++) {
         Buf nb = { 0 };
-        if (i == ti || memcmp(pk->objs.v[i].tag, "FOb\xea", 4) || obj_has_parent(&pk->objs.v[i].d)) continue;
+        uint32_t pa;
+        if (i == ti || i == gi || i == oi || memcmp(pk->objs.v[i].tag, "FOb\xea", 4)) continue;
+        pa = obj_parent(&pk->objs.v[i].d);
+        if (pa && pa != right) continue;             /* deeper children follow their parents */
         if (!clone_object(&pk->objs.v[i].d, &nb, obj_guid(&pk->objs.v[i].d), NULL, NULL, 4000.0f, 0.0f, -1)) {
             b_free(&nb);
             continue;                                /* no position keys (an event handler): stays */

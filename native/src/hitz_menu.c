@@ -544,14 +544,10 @@ static float prompt_at(Canvas *c, int id, const char *word, float x, float y)
     return x + 26 + text_width(F_ITAL, word, 0.66f) + 18;
 }
 
-void hm_controls_region(uint32_t *px, int pw, int ph, float s, float x0, float y0, int side, const HmControls *cs)
+static void controls_side(const Canvas *cp, int side, const HmControls *cs)
 {
-    Canvas c;
+    Canvas c = *cp;
     int i;
-    memset(px, 0, (size_t)pw * ph * 4);
-    if (!hm_ready()) return;
-    c.px = px; c.cw = pw; c.ch = ph; c.s = s;
-    c.ox = -(x0 + 320.0f) * s; c.oy = -(y0 + 240.0f) * s;
     if (side == 0) {   /* the buttons: their glyph, then what each does with and without the puck */
         const float c3 = -264, c1 = -240, c2 = -114, top = -90, step = 35;   /* glyph first, as the game lays it out */
         box(&c, -296, -150, 36, 170, 12, PANEL_BLACK, 120, 122, 128, 255);
@@ -609,4 +605,26 @@ void hm_controls_region(uint32_t *px, int pw, int ph, float s, float x0, float y
         else if (!cs->focus) text(&c, F_ITAL, "D-PAD RIGHT TO SELECT", 177, 138, 0.55f, 1, 225, 230, 240, 255);
         prompt_at(&c, HG_B, "BACK", 300 - 26 - text_width(F_ITAL, "BACK", 0.66f) - 4, 188);
     }
+}
+
+/* one side into its own buffer (the in-game screen slides these into the frame) */
+void hm_controls_region(uint32_t *px, int pw, int ph, float s, float x0, float y0, int side, const HmControls *cs)
+{
+    Canvas c;
+    memset(px, 0, (size_t)pw * ph * 4);
+    if (!hm_ready()) return;
+    c.px = px; c.cw = pw; c.ch = ph; c.s = s;
+    c.ox = -(x0 + 320.0f) * s; c.oy = -(y0 + 240.0f) * s;
+    controls_side(&c, side, cs);
+}
+
+/* the whole screen over the dimmed game, with the game's own "controllers" title (Reignited Options) */
+void hm_draw_controls(uint32_t *px, int cw, int ch, const HmControls *cs)
+{
+    Canvas c;
+    setup(&c, px, cw, ch);
+    if (!hm_ready()) return;
+    text(&c, F_TITLE, "controllers", 160, -184, 1.1f, 1, 255, 255, 255, 255);
+    controls_side(&c, 0, cs);
+    controls_side(&c, 1, cs);
 }

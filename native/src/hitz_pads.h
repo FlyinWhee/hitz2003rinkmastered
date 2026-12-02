@@ -28,6 +28,8 @@ uint32_t hitz_pads_get_state(uint32_t handle, uint32_t state_va);     /* XInputG
 uint32_t hitz_pads_set_state(uint32_t handle, uint32_t feedback_va);  /* XInputSetState (rumble) */
 /* the last XINPUT_STATE the game read from port p (22 bytes: packet, wButtons, 8 analog buttons, thumbs) */
 int      hitz_pads_peek(int p, uint8_t out[22]);
+/* port p read now in the same form, past the overlays' input block (0 when it is not connected) */
+int      hitz_pads_raw(int p, uint8_t out[22]);
 
 /* Remapped controls: per pad, map[physical] = the button the game sees, over the eight analog buttons
  * (0 A, 1 B, 2 X, 3 Y, 4 Black/LB, 5 White/RB, 6 LT, 7 RT). Applied during play only; saved in

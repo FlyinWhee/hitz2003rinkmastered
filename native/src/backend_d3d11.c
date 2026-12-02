@@ -656,14 +656,15 @@ static void quit_draw(void);
 #define IT_CLEAR 100                         /* the in-game screen only: delete the saves */
 #define IT_PRESET 101                        /* the in-game screen only: PRESENTATION Original / Enhanced */
 #define IT_ADV 102                           /* the in-game screen only: open the advanced page */
+#define IT_CTRL 103                          /* the in-game screen only: open the controls page */
 /* Two pages: the top one (presentation, fullscreen, customize, clear progress, exit) and CUSTOMIZE...
  * (every option; B / Esc goes back up). */
-static const int GM_TOP[] = { IT_PRESET, IT_FS, IT_ADV, IT_CLEAR, IT_QUIT };
+static const int GM_TOP[] = { IT_PRESET, IT_FS, IT_ADV, IT_CTRL, IT_CLEAR, IT_QUIT };
 static const int GM_ADV[] = { IT_RES, IT_WIDE, IT_HUD, IT_FS, IT_STRETCH, IT_FPS, IT_VSYNC, IT_AA, IT_ANISO, IT_PAA,
                               IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_INTRO };
-static int s_gm_page;                        /* 0 top, 1 advanced */
-#define GM_ITEMS (s_gm_page ? GM_ADV : GM_TOP)
-#define GM_COUNT (s_gm_page ? (int)(sizeof GM_ADV / sizeof GM_ADV[0]) : (int)(sizeof GM_TOP / sizeof GM_TOP[0]))
+static int s_gm_page;                        /* 0 top, 1 advanced, 2 controls (its own screen) */
+#define GM_ITEMS (s_gm_page == 1 ? GM_ADV : GM_TOP)
+#define GM_COUNT (s_gm_page == 1 ? (int)(sizeof GM_ADV / sizeof GM_ADV[0]) : (int)(sizeof GM_TOP / sizeof GM_TOP[0]))
 #define GM_MAX ((int)(sizeof GM_ADV / sizeof GM_ADV[0]))
 static int s_q_mode;                         /* the confirm prompt: 0 exit game, 1 clear progress */
 
@@ -719,6 +720,7 @@ static const char *gm_label(int it)
     case IT_CLEAR: return "CLEAR PROGRESS";
     case IT_PRESET: return "PRESENTATION:";
     case IT_ADV: return "CUSTOMIZE...";
+    case IT_CTRL: return "CONTROLLERS...";
     }
     return "";
 }
@@ -751,6 +753,7 @@ static const char *gm_help(int it)
                          : preset_get() == 1 ? "SHARPER AND WIDER, WITH NEW LIGHTING AND ICE"
                          : "YOUR OWN MIX FROM ADVANCED SETTINGS";
     case IT_ADV: return "EVERY DISPLAY AND GRAPHICS OPTION";
+    case IT_CTRL: return "REMAP THE BUTTONS AND SET VIBRATION, PER CONTROLLER";
     }
     return "";
 }
@@ -758,7 +761,7 @@ static const char *gm_help(int it)
 static void gm_value(int it, char *out, size_t n)
 {
     int v = set_get(it);
-    if (it == IT_QUIT || it == IT_CLEAR || it == IT_ADV) { out[0] = 0; return; }
+    if (it == IT_QUIT || it == IT_CLEAR || it == IT_ADV || it == IT_CTRL) { out[0] = 0; return; }
     if (it == IT_PRESET) { int p = preset_get(); snprintf(out, n, "%s", p == 0 ? "ORIGINAL" : p == 1 ? "ENHANCED" : "CUSTOM"); return; }
     switch (it) {
     case IT_RES:
@@ -780,6 +783,9 @@ static void gm_value(int it, char *out, size_t n)
     snprintf(out, n, "%s", v ? "ON" : "OFF");
 }
 
+static void cc_fill(HmControls *c);
+static void cc_overlay_open(void);
+static void cc_overlay_poll(void);
 static int gm_draw(void)
 {
     RECT cr;
@@ -806,12 +812,12 @@ static int gm_draw(void)
         gm_value(GM_ITEMS[i], vals[i], sizeof vals[i]);
         rows[i].label = gm_label(GM_ITEMS[i]);
         rows[i].value = vals[i];
-        rows[i].arrows = GM_ITEMS[i] != IT_QUIT && GM_ITEMS[i] != IT_CLEAR && GM_ITEMS[i] != IT_ADV;
+        rows[i].arrows = GM_ITEMS[i] != IT_QUIT && GM_ITEMS[i] != IT_CLEAR && GM_ITEMS[i] != IT_ADV && GM_ITEMS[i] != IT_CTRL;
         rows[i].disabled = 0;
     }
-    sc.title = hitz_caps(HITZ_OPTIONS_NAME); sc.tag = s_gm_page ? "CUSTOMIZE" : NULL; sc.rows = rows; sc.count = GM_COUNT; sc.sel = s_set_sel;
+    sc.title = hitz_caps(HITZ_OPTIONS_NAME); sc.tag = s_gm_page == 1 ? "CUSTOMIZE" : NULL; sc.rows = rows; sc.count = GM_COUNT; sc.sel = s_set_sel;
     sc.help = gm_help(GM_ITEMS[s_set_sel]);
-    sc.accept_text = GM_ITEMS[s_set_sel] == IT_QUIT || GM_ITEMS[s_set_sel] == IT_CLEAR || GM_ITEMS[s_set_sel] == IT_ADV ? "SELECT" : "CHANGE";
+    sc.accept_text = GM_ITEMS[s_set_sel] == IT_QUIT || GM_ITEMS[s_set_sel] == IT_CLEAR || GM_ITEMS[s_set_sel] == IT_ADV || GM_ITEMS[s_set_sel] == IT_CTRL ? "SELECT" : "CHANGE";
     memset(&bi, 0, sizeof bi);
     bi.bmiHeader.biSize = sizeof bi.bmiHeader;
     bi.bmiHeader.biWidth = cw; bi.bmiHeader.biHeight = -ch;
@@ -821,7 +827,11 @@ static int gm_draw(void)
     bm = CreateDIBSection(sdc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
     if (!bm || !bits) { if (bm) DeleteObject(bm); DeleteDC(mdc); ReleaseDC(NULL, sdc); return 1; }
     oldbm = SelectObject(mdc, bm);
-    hm_draw((uint32_t *)bits, cw, ch, &sc);
+    if (s_gm_page == 2) {                         /* the controls page: the in-game screen's panels, whole */
+        HmControls cc;
+        cc_fill(&cc);
+        hm_draw_controls((uint32_t *)bits, cw, ch, &cc);
+    } else hm_draw((uint32_t *)bits, cw, ch, &sc);
     GdiFlush();
     {   /* RECOMP_MENU_DUMP=<file.bmp>: the settings screen as drawn (scripted testing; frame dumps do
          * not see the overlay window) */
@@ -1014,6 +1024,10 @@ static int set_key(WPARAM w, LPARAM l, int down)
 {
     int repeat = (l & (1L << 30)) != 0;
     if (!down) return 1;
+    if (s_set_style == 1 && s_gm_page == 2) {     /* the controls page reads the pads itself; Esc goes back */
+        if (w == VK_ESCAPE && !repeat) { s_gm_page = 0; s_set_sel = 3; set_draw(); }   /* back on CONTROLLERS... */
+        return 1;
+    }
     if (s_set_style == 1 && s_gm_page && w == VK_ESCAPE) {   /* advanced page: B goes back up */
         if (!repeat) { s_gm_page = 0; s_set_sel = 2; set_draw(); }   /* back on CUSTOMIZE... */
         return 1;
@@ -1023,6 +1037,10 @@ static int set_key(WPARAM w, LPARAM l, int down)
         if (w == VK_UP || w == VK_DOWN) s_set_sel = (s_set_sel + (w == VK_UP ? GM_COUNT - 1 : 1)) % GM_COUNT;
         else if (GM_ITEMS[s_set_sel] == IT_ADV) {
             if ((w == VK_RETURN || w == VK_SPACE || w == VK_RIGHT) && !repeat) { s_gm_page = 1; s_set_sel = 0; }
+            else return 1;
+        }
+        else if (GM_ITEMS[s_set_sel] == IT_CTRL) {
+            if ((w == VK_RETURN || w == VK_SPACE || w == VK_RIGHT) && !repeat) cc_overlay_open();
             else return 1;
         }
         else if (GM_ITEMS[s_set_sel] == IT_PRESET) {
@@ -1205,6 +1223,7 @@ static void pad_overlay_poll(void)
     if (st.ly > 16000)  b |= 0x0001;
     if (st.ly < -16000) b |= 0x0002;
     if (!s_pad_valid) { s_pad_prev = b; s_pad_valid = 1; return; }   /* what was held when it opened is not a press */
+    if (s_set_style == 1 && s_gm_page == 2) { s_pad_prev = b; return; }   /* the controls page reads every pad itself */
     press = (WORD)(b & ~s_pad_prev);
     dirs = (WORD)(b & 0x000F);
     if (press & 0x1000) quit_key(VK_RETURN, 0, 1);                /* A */
@@ -2317,6 +2336,7 @@ typedef struct {
     uint8_t mat;                     /* ice_texture_kind of the decoded pixels (0: not ice) */
     int pack_wait;                   /* 1 + pack image index still decoding for this content, else 0 */
     uint8_t blank;                   /* a texture the recomp shows as plain black (the loading card) */
+    uint8_t marker;                  /* the old controls screen's bracket: drawn = that screen is up */
 } TexEntry;
 
 static TexEntry s_tex[MAX_TEX];
@@ -2989,6 +3009,7 @@ static PackGpu *pack_gpu_get(int i, PackGpu *tmp, int *owned)
 /* Modern button glyphs (hitz_glyphs.c): the GPU texture replacing a game texture with this content hash
  * (its Xbox button art, or a font sheet with button characters), made once and kept for the run (a
  * dozen textures at most); NULL for every other texture. */
+static int cc_enabled(void);
 static PackGpu *glyph_gpu(uint64_t ph, const Nv2aTexture *t)
 {
     static struct { uint64_t hash; PackGpu gpu; int ok; } c[16];
@@ -2997,6 +3018,7 @@ static PackGpu *glyph_gpu(uint64_t ph, const Nv2aTexture *t)
     PackImg im;
     int i;
     if (!ph) return NULL;
+    cc_enabled();                                    /* decides whether the controls marker is drawn clear */
     for (i = 0; i < n; i++) if (c[i].hash == ph) return c[i].ok ? &c[i].gpu : NULL;
     if (n >= 16 || !(px = hitz_glyphs_replace(ph, t->width, t->height, s_scratch, &ow, &oh))) return NULL;
     memset(&im, 0, sizeof im);
@@ -3273,6 +3295,7 @@ static TexEntry *get_texture(const Nv2aTexture *t)
     e->hash = h;
     e->mat = ph ? (uint8_t)ice_texture_kind(ph) : 0;
     e->blank = ph && hitz_glyphs_is_blank(ph);
+    e->marker = ph && hitz_glyphs_is_clear(ph);
     e->sample = span ? sample_span((const uint8_t *)xbox_GetMemoryOffset() + t->offset, span) : 0;
     e->full_us = t0;
     e->hash_flip = g.flips;
@@ -6078,7 +6101,7 @@ static void capture_requested_frame(RenderTarget *rt)
           (unsigned long long)now,(unsigned long long)GetTickCount64(),g.flips,stem);
 }
 
-/* ---- Controls screen, proof of concept (RECOMP_CONTROLS_POC=1) --------------------------------------
+/* ---- Controls screen (on by default; RECOMP_NEW_CONTROLS=0 keeps the game's own) -------------------------
  * Options > Controllers, with the recomp's panels in place of the game's (hitz_fe_patch.c moves the
  * screen's own content off screen and keeps its title). The game still owns the screen: navigation,
  * B to go back and the title's animation are its own. The two panels are drawn into the presented
@@ -6086,7 +6109,7 @@ static void capture_requested_frame(RenderTarget *rt)
  * button list in from the left, the pad box in from the right, at a constant 12 design units a frame
  * over 360 (measured from the game's own transitions with RECOMP_FB_DUMP_BURST), starting
  * RECOMP_CC_DELAY_IN frames after the screen changes, and back out RECOMP_CC_DELAY_OUT frames after B.
- * Up / down move the highlight; nothing is remapped yet. */
+ * The screen itself: cc_input (remapping, help, pads, side panel), drawn by hm_controls_region. */
 static int s_cc_on = -1, s_cc_state;            /* state: 0 off, 1 coming in or shown, 2 going out */
 static uint32_t s_cc_t0, s_cc_t1;
 static float s_cc_off_t1;
@@ -6105,7 +6128,11 @@ static int s_cc_fail;
 
 static int cc_enabled(void)
 {
-    if (s_cc_on < 0) { const char *e = getenv("RECOMP_CONTROLS_POC"); s_cc_on = e && *e && *e != '0'; }
+    if (s_cc_on < 0) {
+        const char *e = getenv("RECOMP_NEW_CONTROLS");
+        s_cc_on = !(e && *e == '0');               /* on unless RECOMP_NEW_CONTROLS=0 */
+        hitz_glyphs_set_clear(s_cc_on);              /* the old screen's bracket: an invisible marker */
+    }
     return s_cc_on;
 }
 
@@ -6180,6 +6207,8 @@ static uint32_t s_cc_wait_t, s_cc_note_t;
 static const char *s_cc_note;
 
 static void cc_note(const char *n) { s_cc_note = n; s_cc_note_t = g.flips; s_cc_dirty = 1; }
+static int s_cc_overlay;                        /* the page in Reignited Options (not the game's screen) */
+static uint32_t s_cc_mark_last;                 /* the last frame the old screen's bracket was drawn */
 
 /* the game sees B at most while the screen is up (it goes back with its own transition), nothing at all
  * while a new button is awaited or the help is open */
@@ -6196,7 +6225,29 @@ static void cc_open(void)
     s_cc_help = 0; s_cc_note = NULL; s_cc_dirty = 1; s_cc_pad = 0;
     for (p = 0; p < HITZ_PADS_MAX; p++) if (hitz_pads_present(p)) { s_cc_pad = p; break; }
     for (p = 0; p < HITZ_PADS_MAX; p++) if (!hitz_pads_peek(p, s_cc_prev[p])) memset(s_cc_prev[p], 0, 22);
+    s_cc_mark_last = g.flips;
     cc_input_mode();
+}
+
+/* Every frame: the old screen's bracket (drawn clear) tells whether the controls screen is up. It opens
+ * the panels where no package load announces the screen (the pause menu shows a preloaded copy), and
+ * closes them if the screen went away without a B. */
+static void cc_watch(void)
+{
+    int i, drawn = 0;
+    if (!cc_enabled()) return;
+    for (i = 0; i < s_ntex; i++) if (s_tex[i].marker && s_tex[i].last_use == g.flips) { drawn = 1; break; }
+    if (drawn) {
+        if (s_cc_state == 0 && g.flips - s_cc_mark_last > 10) {
+            cc_open();
+            s_cc_t0 = g.flips - 1;
+            fprintf(stderr, "[CC] controls screen shown at flip %u (no package load: the pause menu)\n", (unsigned)g.flips);
+        }
+        s_cc_mark_last = g.flips;
+    } else if (s_cc_state == 1 && g.flips - s_cc_mark_last > 6) {
+        s_cc_state = 0;
+        cc_input_mode();
+    }
 }
 
 static void cc_assign(int row, int phys)
@@ -6224,6 +6275,11 @@ static void cc_input(int p, const uint8_t *st, const uint8_t *pv)
     }
     if (s_cc_help) {                             /* the help panel: LB or B closes it */
         if (ed[4] || ed[1]) { s_cc_help = 0; s_cc_dirty = 1; }
+        return;
+    }
+    if (ed[1] && s_cc_overlay) {                 /* B on the Reignited Options page: back to its list */
+        s_cc_overlay = 0; s_gm_page = 0; s_set_sel = 3; s_cc_dirty = 0;
+        set_draw();
         return;
     }
     if (ed[1]) {                                 /* B: the game goes back; the panels slide out with it */
@@ -6273,30 +6329,63 @@ static void cc_input(int p, const uint8_t *st, const uint8_t *pv)
     }
 }
 
+/* Reignited Options > CONTROLLERS...: the same screen as a page of the overlay. The game is held while
+ * the overlay is up, so the pads are read directly (hitz_pads_raw); B goes back to the list. Notes stay
+ * until the next change (the game's frame counter is still while it is held). */
+static void cc_overlay_open(void)
+{
+    int p;
+    s_cc_overlay = 1; s_gm_page = 2;
+    s_cc_sel = 0; s_cc_focus = 0; s_cc_side = 0; s_cc_wait = -1; s_cc_help = 0; s_cc_note = NULL; s_cc_pad = 0;
+    for (p = 0; p < HITZ_PADS_MAX; p++) if (hitz_pads_present(p)) { s_cc_pad = p; break; }
+    for (p = 0; p < HITZ_PADS_MAX; p++) if (!hitz_pads_raw(p, s_cc_prev[p])) memset(s_cc_prev[p], 0, 22);
+    set_draw();
+}
+
+static void cc_overlay_poll(void)
+{
+    int p;
+    if (!s_cc_overlay) return;
+    if (!s_q_active || s_gm_page != 2) { s_cc_overlay = 0; return; }
+    for (p = 0; p < HITZ_PADS_MAX && s_cc_overlay; p++) {
+        uint8_t st[22];
+        if (!hitz_pads_raw(p, st)) continue;
+        cc_input(p, st, s_cc_prev[p]);
+        memcpy(s_cc_prev[p], st, 22);
+    }
+    if (s_cc_overlay && s_cc_dirty) { s_cc_dirty = 0; set_draw(); }
+}
+
+/* the screen's contents now */
+static void cc_fill(HmControls *c)
+{
+    static const char *const with_[7] = { "PASS", "GUARD PUCK", "SHOOT", "DEKE", "ON FIRE", "TURBO", "DUMP PUCK" };
+    static const char *const without_[7] = { "SELECT PLAYER", "CHECKING", "STICK CHECK", "DEKE", "ON FIRE", "TURBO", "BLOCK PUCK" };
+    static char pad[16];
+    uint8_t m[8];
+    int i, q;
+    memset(c, 0, sizeof *c);
+    hitz_controls_get(s_cc_pad, m);
+    for (i = 0; i < 7; i++) {
+        c->with_puck[i] = with_[i]; c->without_puck[i] = without_[i]; c->glyph[i] = HG_A;
+        for (q = 0; q < 8; q++) if (m[q] == CC_ROW_BTN[i]) c->glyph[i] = CC_PHYS_GLYPH[q];   /* who does it now */
+    }
+    for (q = 0; q < 8; q++) if (m[q] != q) c->custom = 1;
+    snprintf(pad, sizeof pad, "PLAYER %d", s_cc_pad + 1);
+    c->rows = 7; c->sel = s_cc_sel; c->focus = s_cc_focus; c->side_sel = s_cc_side; c->waiting = s_cc_wait;
+    c->pulse = s_cc_overlay ? 200 : (int)(127 + 127 * sinf((float)g.flips * 0.15f)); c->help = s_cc_help;
+    c->pad = pad; c->device = hitz_pads_present(s_cc_pad) ? "CONNECTED" : "NOT CONNECTED";
+    c->vibration = hitz_controls_vibration(s_cc_pad);
+    c->note = s_cc_note && (s_cc_overlay || g.flips - s_cc_note_t < 150) ? s_cc_note : NULL;
+}
+
 /* (re)draw a side's panel at s pixels per design unit into its texture */
 static int cc_render(int side, float s)
 {
     int w = (int)ceilf(CC_REGION[side].w * s), h = (int)ceilf(CC_REGION[side].h * s);
     uint32_t *px;
-    static const char *const with_[7] = { "PASS", "GUARD PUCK", "SHOOT", "DEKE", "ON FIRE", "TURBO", "DUMP PUCK" };
-    static const char *const without_[7] = { "SELECT PLAYER", "CHECKING", "STICK CHECK", "DEKE", "ON FIRE", "TURBO", "BLOCK PUCK" };
-    static char pad[16];
-    uint8_t m[8];
     HmControls c;
-    int i, q;
-    memset(&c, 0, sizeof c);
-    hitz_controls_get(s_cc_pad, m);
-    for (i = 0; i < 7; i++) {
-        c.with_puck[i] = with_[i]; c.without_puck[i] = without_[i]; c.glyph[i] = HG_A;
-        for (q = 0; q < 8; q++) if (m[q] == CC_ROW_BTN[i]) c.glyph[i] = CC_PHYS_GLYPH[q];   /* who does it now */
-    }
-    for (q = 0; q < 8; q++) if (m[q] != q) c.custom = 1;
-    snprintf(pad, sizeof pad, "PLAYER %d", s_cc_pad + 1);
-    c.rows = 7; c.sel = s_cc_sel; c.focus = s_cc_focus; c.side_sel = s_cc_side; c.waiting = s_cc_wait;
-    c.pulse = (int)(127 + 127 * sinf((float)g.flips * 0.15f)); c.help = s_cc_help;
-    c.pad = pad; c.device = hitz_pads_present(s_cc_pad) ? "CONNECTED" : "NOT CONNECTED";
-    c.vibration = hitz_controls_vibration(s_cc_pad);
-    c.note = s_cc_note && g.flips - s_cc_note_t < 150 ? s_cc_note : NULL;
+    cc_fill(&c);
     if (s_cc_tex[side].tex && (s_cc_tex[side].w != w || s_cc_tex[side].h != h)) {
         ID3D11ShaderResourceView_Release(s_cc_tex[side].srv); ID3D11Texture2D_Release(s_cc_tex[side].tex);
         memset(&s_cc_tex[side], 0, sizeof s_cc_tex[side]);
@@ -6551,7 +6640,8 @@ static void be_flip(void)
             }
         }
     }
-    cc_frame(best);                                   /* the controls screen proof of concept */
+    cc_watch();                                       /* is the controls screen up (pause menu too)? */
+    cc_frame(best);                                   /* the controls screen */
     fade_frame(best);                                 /* the loading fade (over everything) */
     {   /* RECOMP_MATCH_LOG=1: match-update calls per 30 frames (is play running?) */
         static int ml = -1;
@@ -6697,7 +6787,7 @@ static void be_flip(void)
     pad_unblock_tick();
     gm_open_poll();
     pad_open_poll();
-    while (s_q_active) { Sleep(8); pump_messages(); quit_tick(); pad_overlay_poll(); }
+    while (s_q_active) { Sleep(8); pump_messages(); quit_tick(); pad_overlay_poll(); cc_overlay_poll(); }
     if (g.log && (g.flips % 300) == 0) {
         logf_("flips=%u t=%.1fs rcdraws=%u specs=%u specfail=%u spec_ms=%llu draws=%u tris=%u textures=%d decodes=%llu uploads=%llu decode_ms=%llu hash_ms=%llu\n",
               g.flips, (GetTickCount() - g.t0) / 1000.0, g.rc_draws, s_nspec, s_spec_fail, (unsigned long long)s_spec_ms, g.draws, g.tris, s_ntex,

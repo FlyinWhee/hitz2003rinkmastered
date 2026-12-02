@@ -434,6 +434,21 @@ uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)
     return ERROR_SUCCESS;
 }
 
+/* port p read now, past the overlays' input block, in the same 22-byte form (the controls page in
+ * Reignited Options: the game is held while it is up, so nothing is being read for it to peek at) */
+extern int usb_gamepad_report_raw(int pad, uint8_t *out, int max);
+int hitz_pads_raw(int p, uint8_t out[22])
+{
+    uint8_t rep[20];
+    memset(out, 0, 22);
+    if (p < 0 || p >= HITZ_PADS_MAX || !(present_mask() & (1u << p))) return 0;
+    memset(rep, 0, sizeof rep);
+    usb_gamepad_report_raw(p, rep, 20);
+    out[4] = rep[2]; out[5] = rep[3];
+    memcpy(out + 6, rep + 4, 16);
+    return 1;
+}
+
 /* the last XINPUT_STATE the game read from port p (22 bytes), for the recomp's own screens: they see
  * exactly what the game saw, scripted pads included. 0 if that port was never read. */
 int hitz_pads_peek(int p, uint8_t out[22])
@@ -489,6 +504,7 @@ uint32_t hitz_pads_get_caps(uint32_t h, uint32_t va) { (void)h; (void)va; return
 uint32_t hitz_pads_get_state(uint32_t h, uint32_t va) { (void)h; (void)va; return 1167; }
 uint32_t hitz_pads_set_state(uint32_t h, uint32_t va) { (void)h; (void)va; return 1167; }
 int hitz_pads_peek(int p, uint8_t out[22]) { (void)p; (void)out; return 0; }
+int hitz_pads_raw(int p, uint8_t out[22]) { (void)p; (void)out; return 0; }
 void hitz_controls_get(int p, uint8_t map[8]) { int i; (void)p; for (i = 0; i < 8; i++) map[i] = (uint8_t)i; }
 int hitz_controls_set(int p, const uint8_t map[8]) { (void)p; (void)map; return 0; }
 void hitz_pads_screen_input(int mode) { (void)mode; }

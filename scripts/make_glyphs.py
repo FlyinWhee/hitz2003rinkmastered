@@ -42,6 +42,9 @@ TEXTURES = {'accept_button.tga': 'a', 'back_button.tga': 'b', 'secondary_button.
 # font sheet characters -> glyph (help_text 146-149 appear in no text; 149, a wide oval, carries View)
 # textures replaced by plain black (no glyph): the loading screen's controls card
 BLANK_TEXTURES = {'tip_1.tga'}
+# textures drawn fully transparent while the new controls screen is on: the old controls screen's
+# OCTOFRAME bracket, left in place as the renderer's "this screen is up" marker
+CLEAR_TEXTURES = {'octoframe.tga'}
 FONT_CELLS = {'help_text.tga': {140: 'a', 141: 'b', 142: 'y', 143: 'x', 144: 'lt', 145: 'rt', 146: 'ltrt',
                                 147: 'lb', 148: 'rb', 149: 'view'},
               'med_ital_15.tga': {140: 'a', 141: 'b'}}
@@ -119,7 +122,7 @@ def texture_hashes(path, boxes, blanks=None):
         nl = struct.unpack_from('<I', d, k + 8)[0]
         if nl <= 128:
             name = d[k + 12:k + 12 + nl].split(b'\0')[0].decode('latin-1').lower()
-            if blanks is not None and name in BLANK_TEXTURES:
+            if blanks is not None and (name in BLANK_TEXTURES or name in CLEAR_TEXTURES):
                 _, img = chunk_texture(d, k)
                 if img is not None:
                     blanks[pxhash(img)] = name
@@ -275,8 +278,10 @@ def main():
     tex, boxes, blanks = {}, {}, {}
     for f in ('images.cmn', 'asynch.cmn'):
         tex.update(texture_hashes(os.path.join(fe, f), boxes, blanks))
-    if set(blanks.values()) != BLANK_TEXTURES:
-        raise SystemExit('blank textures not found: %s' % sorted(BLANK_TEXTURES - set(blanks.values())))
+    if set(blanks.values()) != BLANK_TEXTURES | CLEAR_TEXTURES:
+        raise SystemExit('blank / clear textures not found: %s' % sorted((BLANK_TEXTURES | CLEAR_TEXTURES) - set(blanks.values())))
+    clears = {h: n for h, n in blanks.items() if n in CLEAR_TEXTURES}
+    blanks = {h: n for h, n in blanks.items() if n in BLANK_TEXTURES}
     sheets = font_sheets(os.path.join(fe, 'fonts.cmn'))
     missing = set(TEXTURES.values()) - set(tex.values())
     if missing:
@@ -299,6 +304,9 @@ def main():
     src.append('/* textures drawn as plain black: the pre-match controls card (Duke buttons, "PRESS THE WHITE')
     src.append(' * BUTTON"); the renderer fades to black over the loading instead (backend_d3d11.c, loading fade) */')
     src.append('static const uint64_t HG_BLANK[%d] = { %s };' % (len(blanks), ', '.join('0x%016XULL' % h for h in sorted(blanks))))
+    src.append('/* textures drawn fully transparent while the new controls screen is on: the old screen\'s OCTOFRAME')
+    src.append(' * bracket, kept in place as the renderer\'s "the controls screen is up" marker */')
+    src.append('static const uint64_t HG_CLEAR[%d] = { %s };' % (len(clears), ', '.join('0x%016XULL' % h for h in sorted(clears))))
     src.append('/* font sheets (FE/fonts.cmn): content hash, size, and per button character its cell (x, y, w, h:')
     src.append(' * cleared) and the old glyph\'s footprint in it (fx, fy, fw, fh: the new glyph is fitted there) */')
     src.append('typedef struct { int glyph, x, y, w, h, fx, fy, fw, fh; } HgCell;')

@@ -15,6 +15,10 @@ const uint32_t *hitz_glyph_px(int id, int *w, int *h);
  * own decoded texture (w x h); font sheets are rebuilt from it with the button cells redrawn. */
 /* 1 for textures the recomp shows as plain black (the pre-match controls card) */
 int hitz_glyphs_is_blank(uint64_t hash);
+/* 1 for the textures drawn fully transparent while the new controls screen is on (set_clear(1)): the
+ * old screen's OCTOFRAME bracket, the renderer's "the controls screen is up" marker */
+int hitz_glyphs_is_clear(uint64_t hash);
+void hitz_glyphs_set_clear(int on);
 uint32_t *hitz_glyphs_replace(uint64_t hash, uint32_t w, uint32_t h, const uint32_t *src, uint32_t *ow, uint32_t *oh);
 
 #endif

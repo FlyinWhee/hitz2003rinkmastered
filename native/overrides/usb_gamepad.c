@@ -600,6 +600,9 @@ int usb_gamepad_report(int pad, uint8_t *out, int max)
     }
 }
 
+/* the pad as it is, whatever the overlays block (the recomp's own controls page reads this) */
+int usb_gamepad_report_raw(int pad, uint8_t *out, int max) { return usb_gamepad_report_real(pad, out, max); }
+
 static int usb_gamepad_report_real(int pad, uint8_t *out, int max)
 {
     XBOX_INPUT_STATE state;
