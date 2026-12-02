@@ -178,6 +178,24 @@ def _blend(pid, seasons):
     return per
 
 
+def _season_line(pid, season):
+    """one season's NHL line for the Studio's review (what the ratings are computed from)"""
+    summary, realtime, goalie = season
+    g = goalie.get(pid)
+    if g:
+        return {'gp': g.get('gamesPlayed') or 0, 'gs': g.get('gamesStarted') or 0, 'w': g.get('wins') or 0,
+                'sv': round(g['savePct'], 3) if g.get('savePct') is not None else None,
+                'gaa': round(g['goalsAgainstAverage'], 2) if g.get('goalsAgainstAverage') is not None else None}
+    a, r = summary.get(pid), realtime.get(pid) or {}
+    if not a:
+        return None
+    toi = int(a.get('timeOnIcePerGame') or 0)
+    return {'gp': a.get('gamesPlayed') or 0, 'g': a.get('goals') or 0, 'a': a.get('assists') or 0,
+            'p': a.get('points') or 0, 'pm': a.get('plusMinus') or 0, 'pim': a.get('penaltyMinutes') or 0,
+            'sog': a.get('shots') or 0, 'hits': r.get('hits') or 0, 'blk': r.get('blockedShots') or 0,
+            'tk': r.get('takeaways') or 0, 'toi': '%d:%02d' % (toi // 60, toi % 60)}
+
+
 def _quantiles(players, teams):
     """per position, the sorted raw values of each rating in the game's own NHL lineups"""
     nhl = {pid for t in teams[:30] for pid in t['roster']}
@@ -363,6 +381,9 @@ def _calibrate(entries, lineups, base, balance=1.0):
     for pos, es in groups.items():
         ranks = _rank([_value(e) for e in es])
         d = pos_ovr.get(pos) or [60]
+        order = sorted(range(len(es)), key=lambda i: -ranks[i])
+        for place, i in enumerate(order):
+            es[i]['rank'] = '%d of %d %s' % (place + 1, len(es), {0: 'goalies', 1: 'centres', 2: 'wingers', 3: 'defencemen'}[pos])
         for e, r in zip(es, ranks):
             e['target'] = _at(d, 0.08 + 0.9 * r)
     means = {ab: sum(e['target'] for e in es) / len(es) for ab, es in lineups.items() if es}
@@ -448,6 +469,7 @@ def import_current(mod, log=print, balance=1.0):
         got = dict(ex.map(fetch, jobs))
     seasons = [(got[('skater/summary', s)], got[('skater/realtime', s)], got[('goalie/summary', s)]) for s in (cur, prev)]
     year = int(cur[:4])
+    labels = ['%s-%s' % (x[2:4], x[6:]) for x in (cur, prev)]
     by_team = {}
     for ab in SLOTS:
         ro = got[('roster', ab)]
@@ -462,7 +484,8 @@ def import_current(mod, log=print, balance=1.0):
                     'height': p.get('heightInInches') or 72, 'height_cm': p.get('heightInCentimeters') or 183,
                     'weight': min(255, p.get('weightInPounds') or 200),
                     'weight_kg': min(255, p.get('weightInKilograms') or 91), 'age': year - birth,
-                    'st': _blend(p['id'], seasons), 'ratings': {}})
+                    'st': _blend(p['id'], seasons), 'ratings': {},
+                    'lines': {label: _season_line(p['id'], sn) for label, sn in zip(labels, seasons)}})
     lineups = {ab: _pick_lineup(es) for ab, es in by_team.items()}
     entries = [e for ab in SLOTS for e in lineups.get(ab, [])]
 
@@ -498,6 +521,8 @@ def import_current(mod, log=print, balance=1.0):
              'height_cm': e['height_cm'], 'weight': e['weight'], 'weight_kg': e['weight_kg'],
              'nhl_id': e['nhl_id'], 'headshot': e['headshot'], 'nhl_team': e['team'],
              'ref_ovr': ref_for(ref, e['first'], e['last'], SLOTS.index(e['team'])).get('ovr'),
+             'nhl': {'seasons': e['lines'], 'edge': e.get('edge'), 'rank': e.get('rank'),
+                     'age': e['age']},
              'basis': ('%d GP, sv %.3f, GAA %.2f' % (s['gp'], s['sv'] or 0, s['gaa'] or 0)) if e['position'] == 0 else
                       ('%d GP, %.2f G/GP, %.2f A/GP, %.1f hits/GP, %.1f PIM/GP%s' % (
                           s['gp'], s['g'], s['a'], s['hits'], s['pim'],
@@ -653,7 +678,7 @@ def portrait_png(mod, first, last):
 
 
 # ---------------------------------------------------------------------------------------- notes
-NOTE_KEYS = ('ref_ovr', 'basis', 'nhl_id', 'nhl_team')
+NOTE_KEYS = ('ref_ovr', 'basis', 'nhl_id', 'nhl_team', 'nhl')
 
 
 def _notes_path(mod):

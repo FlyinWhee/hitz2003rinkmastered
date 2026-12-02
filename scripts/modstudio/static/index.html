@@ -45,6 +45,7 @@
   .roster { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 0 10px 12px; }
   .rp img.pt { margin-right: 5px; }
   details { margin: 2px 0; } summary { cursor: pointer; }
+  tr.nhl td { font-size: 12px; color: #9ab; padding: 0 6px 8px; border-top: none; }
 </style>
 </head>
 <body>
@@ -77,6 +78,15 @@ function ovr(p) { const w = p.position === 0 ? [3,3,3,3,1] : [4,2,2,2,1];
   v.forEach((x, i) => { a += x * w[i]; n += w[i]; }); return Math.round(30 + 0.7 * a / n); }
 function teamOvr(t) { const ps = t.roster.map(id => state.data.players.find(p => p.id === id)).filter(Boolean);
   return ps.length ? (ps.reduce((a, p) => a + ovr(p), 0) / ps.length).toFixed(1) : '-'; }
+// one imported player's NHL data, under his row: each season's line, EDGE percentiles, his league rank
+function nhlRow(p) {
+  const n = p.nhl, g = p.position === 0;
+  const ln = (s, l) => !l ? `<b>${s}</b> —` : g ? `<b>${s}</b> ${l.gp} GP, ${l.gs} GS, ${l.sv != null ? l.sv.toFixed(3) : '-'} SV%, ${l.gaa != null ? l.gaa.toFixed(2) : '-'} GAA, ${l.w} W`
+    : `<b>${s}</b> ${l.gp} GP, ${l.g}-${l.a}-${l.p}, ${l.pm > 0 ? '+' : ''}${l.pm}, ${l.pim} PIM, ${l.sog} SOG, ${l.hits} hits, ${l.blk} blk, ${l.tk} tk, ${l.toi} TOI`;
+  const pc = v => v == null ? '?' : Math.round(v * 100) + 'th';
+  const edge = !g && n.edge ? ` · EDGE: top speed ${pc(n.edge.speed)} pct, bursts ${pc(n.edge.bursts)}, shot speed ${pc(n.edge.shot)}` : '';
+  return `<tr class="nhl"><td></td><td colspan="16">${Object.entries(n.seasons || {}).map(([s, l]) => ln(s, l)).join(' &nbsp;|&nbsp; ')}${edge} · age ${n.age} · <b>${n.rank || ''}</b></td></tr>`;
+}
 function teamName(t) { return t.abbr ? `${t.abbr} — ${t.city} ${t.name}` : `#${t.index}`; }
 function teamOf(id) { return state.data.teams.find(t => t.roster.includes(id)); }
 
@@ -124,12 +134,14 @@ function renderPlayers() {
     const pic = `/api/portrait.png?mod=${encodeURIComponent(state.mod)}&first=${encodeURIComponent(p.first)}&last=${encodeURIComponent(p.last)}`;
     const pos = `<td><select data-pos="${p.index}">${['G','C','W','D'].map((n, i) => `<option value="${i}"${p.position === i ? ' selected' : ''}>${n}</option>`).join('')}</select></td>`;
     return `<tr class="${ch?'changed':''}"><td><img class="pt" loading="lazy" src="${pic}" onerror="this.style.visibility='hidden'"></td><td class="muted">${p.id}</td>${txt('first')}${txt('last').replace('<td>', `<td title="${p.basis||''}">`)}${num('number')}${pos}<td class="ovr">${ovr(p)}</td><td class="muted">${p.ref_ovr || ''}</td>${RATINGS.map(r => num(r[0])).join('')}
-      <td><select data-move="${p.index}"><option value="">— none —</option>${opts}</select></td></tr>`;
+      <td><select data-move="${p.index}"><option value="">— none —</option>${opts}</select></td></tr>${state.nhlData && p.nhl ? nhlRow(p) : ''}`;
   }).join('');
   $('#view').innerHTML = `<div class="bar"><select id="tf"><option value="">All players</option>${opts}</select>
-      <input id="ps" placeholder="Search name" value="${state.search}"><span class="muted">${list.length > 150 ? 'first 150 of ' : ''}${list.length} shown · ratings are the raw values (0–100); the game shows roughly 30 + 0.7 × raw</span></div>
+      <input id="ps" placeholder="Search name" value="${state.search}">
+      <label title="the NHL data each imported player's ratings were computed from"><input type="checkbox" id="nd"${state.nhlData ? ' checked' : ''}> Show NHL data</label><span class="muted">${list.length > 150 ? 'first 150 of ' : ''}${list.length} shown · ratings are the raw values (0–100); the game shows roughly 30 + 0.7 × raw</span></div>
     <table><thead><tr><th></th><th>ID</th><th>First</th><th>Last</th><th>#</th><th>Pos</th><th title="the game's overall, from speed, passing, shooting, checking and toughness">OVR</th><th title="EA SPORTS NHL 27, for reference">NHL 27</th>${RATINGS.map(r => `<th>${r[1]}</th>`).join('')}<th>Team</th></tr></thead><tbody>${rows}</tbody></table>`;
   $('#tf').value = state.team; $('#tf').onchange = e => { state.team = e.target.value; render(); };
+  $('#nd').onchange = e => { state.nhlData = e.target.checked; render(); };
   $('#ps').oninput = e => { state.search = e.target.value; clearTimeout(window._st); window._st = setTimeout(render, 250); };
   $('#view').querySelectorAll('input[data-p]').forEach(i => i.oninput = () => {
     const p = state.data.players[+i.dataset.p]; p[i.dataset.k] = i.type === 'number' ? +i.value : i.value; i.closest('tr').classList.add('changed');
