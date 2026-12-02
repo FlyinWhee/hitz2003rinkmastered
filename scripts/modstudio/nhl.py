@@ -69,8 +69,8 @@ def ascii_text(s, n=15):
 def _get(url, binary=False, max_age=6 * 3600):
     """GET with a disk cache (rosters change rarely; headshots almost never)"""
     os.makedirs(CACHE, exist_ok=True)
-    name = url.split('://', 1)[1].replace('/', '_').replace('?', '_')
-    path = os.path.join(CACHE, name)
+    import hashlib
+    path = os.path.join(CACHE, hashlib.sha1(url.encode()).hexdigest()[:24] + ('.bin' if binary else '.json'))
     if os.path.exists(path) and time.time() - os.path.getmtime(path) < max_age:
         data = open(path, 'rb').read()
     else:
@@ -104,24 +104,89 @@ def _team_names(standings):
     return out
 
 
-def _stats(abbr, season):
-    try:
-        d = _get('%s/club-stats/%s/%s/2' % (API, abbr, season))
-    except Exception:
-        return {}
-    out = {}
-    for p in d.get('skaters', []) + d.get('goalies', []):
-        out[p['playerId']] = p
+STATS = 'https://api.nhle.com/stats/rest/en'
+LINEUP = {'G': 2, 'skaters': 9, 'min_D': 2, 'max_D': 3, 'min_C': 1}   # the game's NHL lineups: 11 (2-4 D, 2.5 on average)
+
+
+def _bulk(report, season):
+    """one league-wide stats report for a regular season: {playerId: row}"""
+    out, start = {}, 0
+    sort = '%5B%7B%22property%22:%22playerId%22,%22direction%22:%22ASC%22%7D%5D'   # stable pages
+    while True:                                    # the service answers 100 rows at a time
+        try:
+            d = _get('%s/%s?start=%d&limit=100&sort=%s&cayenneExp=seasonId=%s%%20and%%20gameTypeId=2'
+                     % (STATS, report, start, sort, season))
+        except Exception:
+            break
+        rows = d.get('data', [])
+        out.update((r['playerId'], r) for r in rows)
+        start += len(rows)
+        if not rows or start >= d.get('total', 0):
+            break
     return out
 
 
+def _edge(pid, season):
+    """NHL EDGE tracking for a skater: league percentiles of top speed, bursts over 20 mph, shot speed"""
+    try:
+        d = _get('%s/edge/skater-detail/%s/%s/2' % (API, pid, season), max_age=7 * 86400)
+    except Exception:
+        return None
+    sp = d.get('skatingSpeed') or {}
+
+    def pct(x):
+        return x.get('percentile') if isinstance(x, dict) else None
+    out = {'speed': pct(sp.get('speedMax')), 'bursts': pct(sp.get('burstsOver20')), 'shot': pct(d.get('topShotSpeed'))}
+    return out if any(v is not None for v in out.values()) else None
+
+
+def _blend(pid, seasons):
+    """this season and last, as one set of per-game rates weighted by games played (a player traded
+    in the summer keeps last season's numbers from his old team)"""
+    st = {'gp': 0, 'g': 0, 'a': 0, 'pts': 0, 'pim': 0, 'shots': 0, 'pm': 0, 'hits': 0, 'blk': 0, 'tk': 0,
+          'toi': 0.0, 'fo_n': 0.0, 'fo': 0.0, 'sv_n': 0, 'sv': 0.0, 'gs': 0, 'gaa': 0.0}
+    for summary, realtime, goalie in seasons:
+        s, r, g = summary.get(pid), realtime.get(pid), goalie.get(pid)
+        if s:
+            gp = s.get('gamesPlayed') or 0
+            st['gp'] += gp
+            for k, src in (('g', 'goals'), ('a', 'assists'), ('pts', 'points'), ('pim', 'penaltyMinutes'),
+                           ('shots', 'shots'), ('pm', 'plusMinus')):
+                st[k] += s.get(src) or 0
+            st['toi'] += gp * (s.get('timeOnIcePerGame') or 0)
+            if s.get('faceoffWinPct') is not None:
+                st['fo_n'] += gp
+                st['fo'] += gp * s['faceoffWinPct']
+        if r:
+            st['hits'] += r.get('hits') or 0
+            st['blk'] += r.get('blockedShots') or 0
+            st['tk'] += r.get('takeaways') or 0
+        if g:
+            gp = g.get('gamesPlayed') or 0
+            st['gp'] += gp
+            st['gs'] += g.get('gamesStarted') or 0
+            if g.get('savePct') is not None:
+                st['sv_n'] += gp
+                st['sv'] += gp * g['savePct']
+                st['gaa'] += gp * (g.get('goalsAgainstAverage') or 3.0)
+    gp = max(1, st['gp'])
+    per = {k: st[k] / gp for k in ('g', 'a', 'pts', 'pim', 'shots', 'pm', 'hits', 'blk', 'tk', 'toi')}
+    per['fo'] = st['fo'] / st['fo_n'] if st['fo_n'] else None
+    per['sv'] = st['sv'] / st['sv_n'] if st['sv_n'] else None
+    per['gaa'] = st['gaa'] / st['sv_n'] if st['sv_n'] else None
+    per['gp'], per['gs'] = st['gp'], st['gs']
+    return per
+
+
 def _quantiles(players, teams):
-    """per position, the sorted raw values of each rating on the game's own NHL rosters"""
+    """per position, the sorted raw values of each rating in the game's own NHL lineups"""
     nhl = {pid for t in teams[:30] for pid in t['roster']}
     q = {}
     for p in players:
         if p['id'] in nhl:
             for k in RATING_KEYS:
+                if k == 'r63' and p[k] == 0:
+                    continue                                    # unset in the game's data
                 q.setdefault((p['position'], k), []).append(p[k])
     return {key: sorted(v) for key, v in q.items()}
 
@@ -133,73 +198,105 @@ def _at(sorted_vals, r):
     return sorted_vals[i]
 
 
-def _ranks(vals):
-    """0..1 rank of each value within its list (ties share)"""
-    order = sorted(vals)
-    n = max(1, len(order) - 1)
-    return [order.index(v) / n for v in vals]
+def _rank(vals):
+    """0..1 rank of each value (None ranks at the bottom third)"""
+    known = sorted(v for v in vals if v is not None)
+    n = max(1, len(known) - 1)
+    out = []
+    for v in vals:
+        if v is None:
+            out.append(0.3)
+        else:
+            lo = known.index(v)
+            hi = len(known) - 1 - known[::-1].index(v)
+            out.append((lo + hi) / 2.0 / n)
+    return out
+
+
+def _value(e):
+    """how good a player is, for picking the lineup (ranked within the position later)"""
+    s = e['st']
+    trust = min(1.0, s['gp'] / 40.0)
+    if e['position'] == 0:
+        if s['sv'] is None:
+            return 0.0
+        return trust * (s['gs'] / max(1, s['gp'])) * 0.3 + trust * (s['sv'] - 0.85) * 10
+    toi = s['toi'] / 60.0
+    if e['position'] == 3:
+        return trust * (0.5 * s['pts'] + 0.06 * toi + 0.02 * s['blk'])
+    return trust * (s['pts'] + 0.02 * toi)
+
+
+def _pick_lineup(es):
+    """the game's lineup: 2 goalies, 9 skaters (2-3 defencemen, at least one centre), best first"""
+    g = sorted([e for e in es if e['position'] == 0], key=_value, reverse=True)[:LINEUP['G']]
+    sk = sorted([e for e in es if e['position'] != 0], key=_value, reverse=True)
+    pick = []
+    for pos, need in ((3, LINEUP['min_D']), (1, LINEUP['min_C'])):
+        pick += [e for e in sk if e['position'] == pos and e not in pick][:need]
+    for e in sk:
+        if len(pick) >= LINEUP['skaters']:
+            break
+        if e in pick or (e['position'] == 3 and sum(1 for x in pick if x['position'] == 3) >= LINEUP['max_D']):
+            continue
+        pick.append(e)
+    return sorted(pick, key=_value, reverse=True) + g
 
 
 def _rate(entries, quant):
-    """ratings for every imported player: stats ranked within the position, placed on the game's spread"""
+    """ratings: each from the stats that say the most about it, ranked among the imported players of the
+    same position, then placed on the game's own spread for that position and rating (the best NHL
+    shooter gets what the game's best shooters have). Few games played: pulled toward a depth player."""
     groups = {}
     for e in entries:
         groups.setdefault(e['position'], []).append(e)
     for pos, es in groups.items():
-        def feat(e, f):
-            return f(e['st']) if e['st']['gp'] else None
         if pos == 0:
-            sv = [e['st']['sv'] if e['st']['gp'] >= 5 else None for e in es]
-            base = [v if v is not None else 0.88 for v in sv]
-            rk = _ranks(base)
-            for e, r in zip(es, rk):
-                r = r if e['st']['gp'] >= 5 else 0.3
+            sv = _rank([e['st']['sv'] for e in es])
+            gaa = _rank([-e['st']['gaa'] if e['st']['gaa'] is not None else None for e in es])
+            work = _rank([e['st']['gs'] for e in es])
+            for i, e in enumerate(es):
+                trust = min(1.0, e['st']['gp'] / 25.0)
+                base = trust * (0.55 * sv[i] + 0.25 * gaa[i] + 0.2 * work[i]) + (1 - trust) * 0.3
                 for k in RATING_KEYS:
-                    e['ratings'][k] = _at(quant.get((0, k)), 0.15 + 0.8 * r)
+                    e['ratings'][k] = _at(quant.get((0, k)), 0.08 + 0.9 * base)
             continue
-        ppg = [e['st']['pts'] / e['st']['gp'] if e['st']['gp'] else 0 for e in es]
-        gpg = [(e['st']['g'] + 0.04 * e['st']['shots']) / e['st']['gp'] if e['st']['gp'] else 0 for e in es]
-        apg = [e['st']['a'] / e['st']['gp'] if e['st']['gp'] else 0 for e in es]
-        pim = [e['st']['pim'] / e['st']['gp'] if e['st']['gp'] else 0 for e in es]
-        wt = [e['weight'] for e in es]
-        age = [-e['age'] for e in es]
-        r_ppg, r_g, r_a, r_pim, r_wt, r_age = (_ranks(x) for x in (ppg, gpg, apg, pim, wt, age))
+
+        def col(f):
+            return _rank([f(e) for e in es])
+        S = lambda e: e['st']                                                     # noqa: E731
+        E = lambda e, k: (e.get('edge') or {}).get(k)                             # noqa: E731
+        r = {
+            'goals': col(lambda e: S(e)['g']), 'shots': col(lambda e: S(e)['shots']),
+            'assists': col(lambda e: S(e)['a']), 'points': col(lambda e: S(e)['pts']),
+            'hits': col(lambda e: S(e)['hits']), 'pim': col(lambda e: S(e)['pim']),
+            'blocks': col(lambda e: S(e)['blk']), 'takeaways': col(lambda e: S(e)['tk']),
+            'pm': col(lambda e: S(e)['pm']), 'toi': col(lambda e: S(e)['toi']),
+            'weight': col(lambda e: e['weight']), 'age': col(lambda e: -e['age']),
+            'speed': col(lambda e: E(e, 'speed')), 'bursts': col(lambda e: E(e, 'bursts')),
+            'shotspeed': col(lambda e: E(e, 'shot')),
+        }
         for i, e in enumerate(es):
-            trust = min(1.0, e['st']['gp'] / 20.0)            # few games: closer to a depth player
-            def mix(r):
-                return trust * r + (1 - trust) * 0.3
-            ranks = {'shooting': mix(r_g[i]), 'passing': mix(r_a[i]),
-                     'toughness': mix(0.6 * r_pim[i] + 0.4 * r_wt[i]),
-                     'checking': mix(0.6 * r_wt[i] + 0.4 * r_pim[i]),
-                     'speed': mix(0.5 * r_ppg[i] + 0.25 * (1 - r_wt[i]) + 0.25 * r_age[i]),
-                     'r63': mix(r_ppg[i]), 'r78': mix(r_ppg[i])}
+            v = {k: r[k][i] for k in r}
+            has_edge = bool(e.get('edge'))
+            speed = (0.6 * v['speed'] + 0.4 * v['bursts']) if has_edge else (0.6 * v['points'] + 0.4 * v['age'])
+            defense = (0.4 * v['toi'] + 0.35 * v['blocks'] + 0.25 * v['pm']) if pos == 3 else \
+                      (0.4 * v['takeaways'] + 0.35 * v['pm'] + 0.25 * v['toi'])
+            want = {'speed': speed,
+                    'shooting': 0.6 * v['goals'] + 0.2 * v['shots'] + 0.2 * (v['shotspeed'] if has_edge else v['goals']),
+                    'passing': 0.8 * v['assists'] + 0.2 * v['points'],
+                    'checking': 0.6 * v['hits'] + 0.4 * v['weight'],
+                    'toughness': 0.5 * v['pim'] + 0.3 * v['hits'] + 0.2 * v['weight'],
+                    'r63': 0.5 * (v['shotspeed'] if has_edge else v['shots']) + 0.5 * v['weight'],
+                    'r78': defense}
+            trust = min(1.0, e['st']['gp'] / 25.0)
             for k in RATING_KEYS:
-                e['ratings'][k] = _at(quant.get((pos, k)), 0.1 + 0.85 * ranks[k])
-
-
-def _merge_stats(pid, cur, prev):
-    st = {'gp': 0, 'g': 0, 'a': 0, 'pts': 0, 'pim': 0, 'shots': 0, 'sv_n': 0.0, 'sv': 0.0}
-    for src in (cur, prev):
-        s = src.get(pid)
-        if not s:
-            continue
-        gp = s.get('gamesPlayed', 0) or 0
-        st['gp'] += gp
-        st['g'] += s.get('goals', 0) or 0
-        st['a'] += s.get('assists', 0) or 0
-        st['pts'] += s.get('points', 0) or 0
-        st['pim'] += s.get('penaltyMinutes', 0) or 0
-        st['shots'] += s.get('shots', 0) or 0
-        if s.get('savePercentage') is not None:
-            st['sv_n'] += gp
-            st['sv'] += gp * s['savePercentage']
-    if st['sv_n']:
-        st['sv'] /= st['sv_n']
-    return st
+                e['ratings'][k] = _at(quant.get((pos, k)), 0.05 + 0.92 * (trust * want[k] + (1 - trust) * 0.3))
 
 
 def import_current(mod, log=print):
-    """the current league, staged on top of the mod's (or the game's) data: {'staged', 'diff', 'notes'}"""
+    """today's league, staged on top of the mod's (or the game's) data: {'staged', 'diff', 'notes'}.
+    Each NHL team gets the game's lineup (2 goalies, 9 skaters), its best by the last two seasons."""
     base = hitzdata.decode(hitzdata.read_files(mod))
     staged = json.loads(json.dumps(base))
     players, teams = staged['players'], staged['teams']
@@ -207,31 +304,44 @@ def import_current(mod, log=print):
     cur, prev, standings = _season_ids()
     names = _team_names(standings)
     log('NHL seasons %s / %s' % (cur, prev))
-    entries, by_team = [], {}
+    jobs = [('roster', ab) for ab in SLOTS] + [(rep, s) for s in (cur, prev)
+                                                for rep in ('skater/summary', 'skater/realtime', 'goalie/summary')]
 
-    def fetch(ab):
-        return ab, _get('%s/roster/%s/current' % (API, ab)), _stats(ab, cur), _stats(ab, prev)
-
+    def fetch(job):
+        kind, arg = job
+        if kind == 'roster':
+            return job, _get('%s/roster/%s/current' % (API, arg))
+        return job, _bulk(kind, arg)
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
-        rosters = list(ex.map(fetch, SLOTS))
+        got = dict(ex.map(fetch, jobs))
+    seasons = [(got[('skater/summary', s)], got[('skater/realtime', s)], got[('goalie/summary', s)]) for s in (cur, prev)]
     year = int(cur[:4])
-    for ab, ro, sc, sp in rosters:
+    by_team = {}
+    for ab in SLOTS:
+        ro = got[('roster', ab)]
         for group in ('forwards', 'defensemen', 'goalies'):
             for p in ro.get(group, []):
                 birth = int((p.get('birthDate') or '%d' % (year - 27))[:4])
-                e = {'team': ab, 'nhl_id': p['id'], 'headshot': p.get('headshot', ''),
-                     'first': ascii_text(p['firstName']['default']), 'last': ascii_text(p['lastName']['default']),
-                     'number': p.get('sweaterNumber') or 0, 'position': POS.get(p.get('positionCode'), 2),
-                     'shoots': 1 if p.get('shootsCatches') == 'R' else 0,
-                     'height': p.get('heightInInches') or 72, 'height_cm': p.get('heightInCentimeters') or 183,
-                     'weight': min(255, p.get('weightInPounds') or 200),
-                     'weight_kg': min(255, p.get('weightInKilograms') or 91), 'age': year - birth,
-                     'st': _merge_stats(p['id'], sc, sp), 'ratings': {}}
-                entries.append(e)
-                by_team.setdefault(ab, []).append(e)
+                by_team.setdefault(ab, []).append({
+                    'team': ab, 'nhl_id': p['id'], 'headshot': p.get('headshot', ''),
+                    'first': ascii_text(p['firstName']['default']), 'last': ascii_text(p['lastName']['default']),
+                    'number': p.get('sweaterNumber') or 0, 'position': POS.get(p.get('positionCode'), 2),
+                    'shoots': 1 if p.get('shootsCatches') == 'R' else 0,
+                    'height': p.get('heightInInches') or 72, 'height_cm': p.get('heightInCentimeters') or 183,
+                    'weight': min(255, p.get('weightInPounds') or 200),
+                    'weight_kg': min(255, p.get('weightInKilograms') or 91), 'age': year - birth,
+                    'st': _blend(p['id'], seasons), 'ratings': {}})
+    lineups = {ab: _pick_lineup(es) for ab, es in by_team.items()}
+    entries = [e for ab in SLOTS for e in lineups.get(ab, [])]
+
+    def edge(e):                                       # this season's tracking once it means something
+        if e['position'] != 0:
+            e['edge'] = _edge(e['nhl_id'], cur if (got[('skater/summary', cur)].get(e['nhl_id']) or {}).get('gamesPlayed', 0) >= 15 else prev)
+        return 0
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        list(ex.map(edge, entries))
     _rate(entries, quant)
-    # templates for the bytes the NHL cannot give (appearance / style): a game player of the same position
-    tmpl = {}
+    tmpl = {}                                          # bytes the NHL cannot give (appearance / style)
     for p in base['players']:
         tmpl.setdefault(p['position'], []).append(p['index'])
     next_index, next_id = len(players), max(FIRST_NEW_ID, max(p['id'] for p in players) + 1)
@@ -243,12 +353,17 @@ def import_current(mod, log=print):
         pool = tmpl.get(e['position']) or [0]
         same = added_before.get((e['first'], e['last']))
         old = same.pop(0) if same else None
+        s = e['st']
         p = {'index': old['index'] if old else next_index, 'id': old['id'] if old else next_id,
              'template': pool[e['nhl_id'] % len(pool)],
              'first': e['first'], 'last': e['last'], 'initial': (e['first'][:1] + '.') if e['first'] else '',
              'number': e['number'], 'position': e['position'], 'shoots': e['shoots'], 'height': e['height'],
              'height_cm': e['height_cm'], 'weight': e['weight'], 'weight_kg': e['weight_kg'],
-             'nhl_id': e['nhl_id'], 'headshot': e['headshot'], 'nhl_team': e['team']}
+             'nhl_id': e['nhl_id'], 'headshot': e['headshot'], 'nhl_team': e['team'],
+             'basis': ('%d GP, sv %.3f, GAA %.2f' % (s['gp'], s['sv'] or 0, s['gaa'] or 0)) if e['position'] == 0 else
+                      ('%d GP, %.2f G/GP, %.2f A/GP, %.1f hits/GP, %.1f PIM/GP%s' % (
+                          s['gp'], s['g'], s['a'], s['hits'], s['pim'],
+                          ', EDGE speed %d%%' % round(100 * e['edge']['speed']) if e.get('edge') and e['edge'].get('speed') is not None else ''))}
         p.update(e['ratings'])
         e['index'], e['id'] = p['index'], p['id']
         if old:
@@ -259,9 +374,7 @@ def import_current(mod, log=print):
             next_id += 1
     for slot, ab in enumerate(SLOTS):
         t = teams[slot]
-        es = sorted(by_team.get(ab, []), key=lambda e: ({1: 0, 2: 1, 3: 2, 0: 3}[e['position']],
-                                                         -sum(e['ratings'].values())))
-        t['roster'] = [e['id'] for e in es][:hitzdata.ROSTER_SLOTS]
+        t['roster'] = [e['id'] for e in lineups.get(ab, [])]
         tm = t['name'][-1] if t['name'][-1:] in ('\xae', '\x99') else '\xae'   # the slot's (R) / TM mark
         place, common = names.get(ab, ('', ''))
         if ab in ('WPG', 'UTA') and place and common:      # a different team in this slot now
@@ -269,9 +382,13 @@ def import_current(mod, log=print):
             t['full'] = ascii_text('%s %s' % (place, common), 38) + tm
         t['abbr'] = ab
         t['arena'], t['location'] = VENUES[ab]
-    notes = ['%d players from %d teams (seasons %s and %s).' % (len(entries), len(SLOTS), cur, prev),
-             'Not placed yet (the game has 30 NHL slots): %s.' % ', '.join(NOT_PLACED),
-             'Ratings are suggestions from stats; check them in the Players tab.']
+    edged = sum(1 for e in entries if e.get('edge'))
+    notes = ['%d players: each team\'s best 2 goalies and 9 skaters (2-3 defencemen) over seasons %s and %s.'
+             % (len(entries), cur, prev),
+             'Ratings: each from its own stats (goals and shot speed for shooting, assists for passing, hits and weight '
+             'for checking, PIM for toughness, NHL EDGE skating speed for %d of the skaters), ranked among the imported '
+             'players and placed on the game\'s own spread per position.' % edged,
+             'Not placed yet (the game has 30 NHL slots): %s.' % ', '.join(NOT_PLACED)]
     return {'staged': staged, 'diff': hitzdata.diff(base, staged), 'notes': notes}
 
 

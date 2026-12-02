@@ -116,7 +116,7 @@ function renderPlayers() {
     const num = k => `<td><input class="num" type="number" data-p="${p.index}" data-k="${k}" value="${p[k]}"></td>`;
     const pic = `/api/portrait.png?mod=${encodeURIComponent(state.mod)}&first=${encodeURIComponent(p.first)}&last=${encodeURIComponent(p.last)}`;
     const pos = `<td><select data-pos="${p.index}">${['G','C','W','D'].map((n, i) => `<option value="${i}"${p.position === i ? ' selected' : ''}>${n}</option>`).join('')}</select></td>`;
-    return `<tr class="${ch?'changed':''}"><td><img class="pt" loading="lazy" src="${pic}" onerror="this.style.visibility='hidden'"></td><td class="muted">${p.id}</td>${txt('first')}${txt('last')}${num('number')}${pos}${RATINGS.map(r => num(r[0])).join('')}
+    return `<tr class="${ch?'changed':''}"><td><img class="pt" loading="lazy" src="${pic}" onerror="this.style.visibility='hidden'"></td><td class="muted">${p.id}</td>${txt('first')}${txt('last').replace('<td>', `<td title="${p.basis||''}">`)}${num('number')}${pos}${RATINGS.map(r => num(r[0])).join('')}
       <td><select data-move="${p.index}"><option value="">— none —</option>${opts}</select></td></tr>`;
   }).join('');
   $('#view').innerHTML = `<div class="bar"><select id="tf"><option value="">All players</option>${opts}</select>
@@ -213,11 +213,12 @@ function renderImport() {
     const byId = {}; imp.staged.players.forEach(p => byId[p.id] = p);
     const teams = imp.diff.teams.map(d => imp.staged.teams[d.index]);
     review = `<div class="card"><b>Review — today's NHL</b><ul>${imp.notes.map(n => `<li>${n}</li>`).join('')}</ul>
-      Applied as a whole: the ${teams.length} NHL teams get their current names, arenas and rosters; every player is added as a new
-      player (the game's own players stay, for the legends and international teams).
+      Applied as a whole: the ${teams.length} NHL teams get their current names, arenas and an 11-player lineup like the game's own
+      (2 goalies, 9 skaters); the players are added as new players (the game's own stay, for the legends and international teams).
+      Hover a name for the stats its ratings come from.
       <div class="bar" style="margin-top:8px"><button class="primary" id="napply">Apply to this mod</button></div></div>
       ${teams.map(t => `<details><summary><b>${t.abbr}</b> ${t.city} ${t.name} · ${t.arena} · ${t.roster.length} players</summary>
-        <div class="roster">${t.roster.map(id => { const p = byId[id]; return `<span class="rp"><img class="pt" loading="lazy" src="/api/portrait.png?mod=${encodeURIComponent(state.mod)}&first=${encodeURIComponent(p.first)}&last=${encodeURIComponent(p.last)}" onerror="this.style.visibility='hidden'">${p.number} ${p.first} ${p.last} <span class="muted">${'GCWD'[p.position]}</span></span>`; }).join('')}</div></details>`).join('')}`;
+        <div class="roster">${t.roster.map(id => { const p = byId[id]; return `<span class="rp"><img class="pt" loading="lazy" src="/api/portrait.png?mod=${encodeURIComponent(state.mod)}&first=${encodeURIComponent(p.first)}&last=${encodeURIComponent(p.last)}" onerror="this.style.visibility='hidden'"><span title="${p.basis||''}">${p.number} ${p.first} ${p.last}</span> <span class="muted">${'GCWD'[p.position]} · SPD ${p.speed} SHT ${p.shooting} PAS ${p.passing} CHK ${p.checking}</span></span>`; }).join('')}</div></details>`).join('')}`;
   } else if (imp) {
     const pc = imp.diff.players, tc = imp.diff.teams;
     const fmt = (ch) => Object.entries(ch).map(([k, [a, b]]) => k === 'roster' ? `roster ${a.length}→${b.length}` : `${k}: <span class="old">${a}</span> <span class="new">${b}</span>`).join(' · ');
@@ -226,7 +227,8 @@ function renderImport() {
       <h3>Teams</h3><table><tbody>${tc.map((d, i) => `<tr><td><input type="checkbox" class="ck" data-kind="teams" data-i="${i}" checked></td><td>${teamName(imp.staged.teams[d.index])}</td><td>${fmt(d.changes)}</td></tr>`).join('')}</tbody></table>
       <h3>Players</h3><table><tbody>${pc.slice(0, 1200).map((d, i) => { const p = imp.staged.players[d.index]; return `<tr><td><input type="checkbox" class="ck" data-kind="players" data-i="${i}" checked></td><td>${p.first} ${p.last}</td><td>${fmt(d.changes)}</td></tr>`; }).join('')}</tbody></table>`;
   }
-  $('#view').innerHTML = `<div class="card"><b>Today's NHL</b> — current rosters, numbers, positions, sizes and portraits from NHL.com, ratings suggested from this season and last.
+  $('#view').innerHTML = `<div class="card"><b>Today's NHL</b> — each team's best 11 (2 goalies, 9 skaters) by the last two seasons, with numbers, positions, sizes and NHL.com portraits;
+      ratings from their stats and NHL EDGE skating data, placed on the game's own rating spread.
       <div class="bar" style="margin-top:8px"><button id="nhl">Fetch current NHL rosters</button><span class="status" id="nst"></span></div></div>
     <div class="card"><b>Import a GameCube roster mod</b> (e.g. the NHL Hitz Legacy “Root” zip). Nothing is written until you apply and save.
       <div class="bar" style="margin-top:8px"><input id="src" size="70" placeholder="Path to the mod's .zip or extracted folder" value="${state.src||''}"><button id="go">Analyse</button><span class="status" id="ist"></span></div></div>${review}`;

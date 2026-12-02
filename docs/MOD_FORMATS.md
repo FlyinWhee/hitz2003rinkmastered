@@ -12,7 +12,11 @@ jerseys, faces, name calls, arenas) start from. Addresses are guest VAs in `defa
 - **teams.db**: 216-byte records in slot order (0-29 the NHL, then international, all-stars,
   fictional, legends, mini games, bonus). Text fields to offset 192; then 196 founding year - 1900,
   197.. Stanley Cups and other counts, 200-203 small values (style / division / conference?).
-- **rosters.db**: 40 u16 player ids per team slot, 0xFFFF = empty.
+- **rosters.db**: 40 u16 player ids per team slot, 0xFFFF = empty. Only ids with a player record
+  count: every NHL team really has 11 (2 goalies, 9 skaters: 2-4 D, at least 1 C); the other ids
+  listed (322 on the NHL teams) are players cut from players.db. Ratings by position in those
+  lineups: r78 is defence (Lidstrom 96, Pronger 98, Mario 37); r63 looks like power (Chara 95),
+  0 for some stars (unset).
 
 ## The name key (portraits, heads, faces)
 
