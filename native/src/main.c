@@ -690,7 +690,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         if (e && *e) k = atoi(e);
         else if (GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof base) && strlen(base) < MAX_PATH - 40) {
             snprintf(ini, sizeof ini, "%s\\NHLHitz2003\\settings.ini", base);
-            if (!GetPrivateProfileIntA("startup", "fast_intro", 1, ini)) k = 0;
+            int lvl = (int)GetPrivateProfileIntA("startup", "fast_intro", 1, ini);
+            if (!lvl) k = 0;
+            else if (lvl == 2) k = 2 * FAST_INTRO_FACTOR;   /* skip: the logo screens as fast as they load */
         }
         if (k > 1) {
             xbox_time_ff_begin(k);

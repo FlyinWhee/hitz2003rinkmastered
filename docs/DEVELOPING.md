@@ -67,7 +67,7 @@ at the end ("Keeping the docs current").
 | `[post] scratches` | 1 (default) / 0 |
 | `[post] reflections` | 0 sharp (original), 1 soft (default), 2 softer |
 | `[ice] mode` | 0 (default) / 1 old experimental enhanced ice |
-| `[startup] fast_intro` | 1 (default) / 0 — fast-forwards the boot screens |
+| `[startup] fast_intro` | 1 (default) fast-forwards the boot screens (x6); 2 skip: x12, hidden (black), the Midway and Black Box logo movies skipped, straight to the intro movie; 0 off |
 | `[textures] enabled` | upstream hi-res texture pack switch (plus per-category keys) |
 | `[input] native_pads` | 1 native controllers (default), 0 through the emulated USB |
 | `[input] backend` | sdl (default: SDL3, up to 8 controllers) / xinput (4) |

@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stddef.h>   /* ptrdiff_t */
+#include <string.h>
 #ifdef _WIN32
 #include <windows.h>
 #define HITZ_TLS __declspec(thread)
@@ -156,7 +157,45 @@ void sub_000FB840_enter(void)
  * from the settings-changed check at 0x11D02D, for one). One line per screen, so the save prompts can
  * be followed and answered by the recomp. */
 static void fe_trace(const char *what);
-void sub_00176AD0_enter(void) { fe_trace("pop-up"); }
+/* FAST BOOT = SKIP ([startup] fast_intro=2): the boot packages chain themselves (Z_LOGO_SCREEN ->
+ * Z_NHL_LEGAL -> Z_MIDWAY_LEGAL -> Z_MidwayLogo (Midway.avi) -> Z_BlackBox (BlackBox.avi) -> Z_FMV
+ * (FMV.avi, the intro movie) -> title). The logo and legal screens load what the game needs (skipping
+ * them froze the main menu), so they still run, fast-forwarded; asking for Z_MidwayLogo opens Z_FMV
+ * instead, which skips the two logo movies. */
+#define SKIP_INTRO_PATH_VA 0x6016C0u   /* free guest memory (docs/SIX_PLAYER.md map) */
+static void skip_intro(void)
+{
+    static int level = -1, done;
+    uint32_t name = *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u);
+    char buf[64];
+    int i;
+    if (done) return;
+    if (level < 0) {
+        char ini[MAX_PATH];
+        DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", ini, MAX_PATH);
+        level = 1;
+        if (n && n < MAX_PATH - 40) {
+            strcat(ini, "\\NHLHitz2003\\settings.ini");
+            level = (int)GetPrivateProfileIntA("startup", "fast_intro", 1, ini);
+        }
+    }
+    if (level != 2 || name < 0x10000u || name >= 0x4000000u) return;
+    for (i = 0; i < 63; i++) {
+        char ch = *(volatile char *)((uintptr_t)g_xbox_mem_offset + name + i);
+        if (!ch) break;
+        buf[i] = (ch >= 'a' && ch <= 'z') ? (char)(ch - 32) : ch;
+    }
+    buf[i] = 0;
+    if (!strstr(buf, "Z_MIDWAYLOGO.FNG")) return;
+    {
+        static const char path[] = "\\project\\Hitz2003\\Art\\FE\\Packages\\Z_FMV.fng";
+        memcpy((void *)((uintptr_t)g_xbox_mem_offset + SKIP_INTRO_PATH_VA), path, sizeof path);
+        *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u) = SKIP_INTRO_PATH_VA;
+        done = 1;
+        fprintf(stderr, "[BOOT] fast boot = skip: logo movies skipped, on to the intro movie\n");
+    }
+}
+void sub_00176AD0_enter(void) { skip_intro(); fe_trace("pop-up"); }
 void sub_00135D40_enter(void) { fe_trace("screen"); }   /* the next full screen (mainmenu.fng, ...) */
 static void fe_trace(const char *what)
 {

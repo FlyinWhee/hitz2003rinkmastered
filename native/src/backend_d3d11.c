@@ -515,7 +515,8 @@ static int set_count(int i)
     case IT_ANISO: case IT_WIDE: return 5;
     case IT_FPS: return 6;
     case IT_AA: return 4;
-    case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_INTRO: case IT_PAA: case IT_COLOR: case IT_ICE: return 2;
+    case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_PAA: case IT_COLOR: case IT_ICE: return 2;
+    case IT_INTRO: return 3;
     case IT_SHARP: return 4;
     case IT_SSAO: return 3;
     case IT_BLOOM: case IT_HAZE: case IT_SHEEN: case IT_SCRATCH: return 2;
@@ -541,7 +542,7 @@ static int set_get(int i)
     case IT_SHEEN: return s_sheen;
     case IT_SCRATCH: return s_scratches;
     case IT_RBLUR: return s_rblur;
-    case IT_INTRO: return cfg_get_s("startup", "fast_intro", 1) != 0;
+    case IT_INTRO: { int v = cfg_get_s("startup", "fast_intro", 1); return v < 0 ? 0 : v > 2 ? 2 : v; }
     case IT_STRETCH: return s_stretch ? 1 : 0;
     case IT_VSYNC: return g.vsync ? 1 : 0;
     case IT_HIRES: return s_hires ? 1 : 0;
@@ -575,7 +576,7 @@ static const char *set_text(int i)
     case IT_AA: return SET_AA[v];
     case IT_ANISO: return SET_ANISO[v];
     case IT_FS: case IT_VSYNC: return SET_OFFON[v];
-    case IT_INTRO: return v ? "On (next launch)" : "Off (next launch)";
+    case IT_INTRO: return v == 2 ? "Skip to the intro movie (next launch)" : v ? "Fast (next launch)" : "Off (next launch)";
     case IT_HIRES: return !pack_installed() ? "Not installed" : s_scale_f < 2.0f ? "Needs 2x or higher" : SET_OFFON[v];
     }
     return "";
@@ -684,7 +685,7 @@ static const char *gm_help(int it)
     case IT_PAA: return "SOFTENS LEFTOVER JAGGED EDGES (FXAA)";
     case IT_SHARP: return "CRISPER DETAIL AFTER SCALING";
     case IT_COLOR: return "ORIGINAL OR SLIGHTLY RICHER COLOR";
-    case IT_INTRO: return "SPEEDS THROUGH THE BOOT SCREENS. NEXT LAUNCH";
+    case IT_INTRO: return "SKIP GOES STRAIGHT TO THE INTRO MOVIE. NEXT LAUNCH";
     case IT_SSAO: return "SOFT CONTACT SHADING ON THE ICE, BOARDS AND CROWD";
     case IT_BLOOM: return "A SOFT GLOW ON THE GOAL LIGHT AND ARENA LIGHTS";
     case IT_HAZE: return "A FAINT HAZE OVER THE FAR STANDS AND RAFTERS";
@@ -716,6 +717,7 @@ static void gm_value(int it, char *out, size_t n)
     case IT_SSAO: snprintf(out, n, "%s", v == 2 ? "HIGH" : v ? "LOW" : "OFF"); return;
     case IT_RBLUR: snprintf(out, n, "%s", v == 2 ? "SOFTER" : v ? "SOFT" : "SHARP"); return;
     case IT_BLOOM: snprintf(out, n, "%s", v ? "LOW" : "OFF"); return;
+    case IT_INTRO: snprintf(out, n, "%s", v == 2 ? "SKIP" : v ? "FAST" : "OFF"); return;
     }
     snprintf(out, n, "%s", v ? "ON" : "OFF");
 }
@@ -5711,6 +5713,16 @@ static int present_aspect(RenderTarget *r)
         bind_samplers(g.ctx, 0, 1, &s_asp_smp);
         batch_draw_immediate(g.ctx, 3, 0);
         bind_pssrv(g.ctx, 0, 1, &nos);
+    }
+    {   /* FAST BOOT = SKIP: the boot screens still run (they cover the loading), fast-forwarded and
+         * hidden, until the intro movie opens and the fast-forward ends (host_time.c) */
+        extern int xbox_time_ff_active(void);
+        static int skip = -1;
+        if (skip < 0) skip = cfg_get_s("startup", "fast_intro", 1) == 2;
+        if (skip && xbox_time_ff_active()) {
+            static const float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+            ID3D11DeviceContext_ClearRenderTargetView(g.ctx, s_asp_rtv, black);
+        }
     }
     bind_targets(g.ctx, 0, NULL, NULL);
     IDXGISwapChain_Present(g.swap, g.vsync ? 1 : 0, 0);
