@@ -13,6 +13,8 @@ const uint32_t *hitz_glyph_px(int id, int *w, int *h);
 /* The replacement for a decoded game texture with this content hash (texture_content_hash.h), or NULL:
  * a malloc'd straight-alpha BGRA picture (*ow x *oh, any size; the caller frees it). src is the game's
  * own decoded texture (w x h); font sheets are rebuilt from it with the button cells redrawn. */
+/* 1 for textures the recomp shows as plain black (the pre-match controls card) */
+int hitz_glyphs_is_blank(uint64_t hash);
 uint32_t *hitz_glyphs_replace(uint64_t hash, uint32_t w, uint32_t h, const uint32_t *src, uint32_t *ow, uint32_t *oh);
 
 #endif

@@ -40,6 +40,8 @@ TEXTURES = {'accept_button.tga': 'a', 'back_button.tga': 'b', 'secondary_button.
             # circle_hilight.tga, a 32x32 texture no package names and no session drew (texture dumps)
             'circle_hilight.tga': 'view'}
 # font sheet characters -> glyph (help_text 146-149 appear in no text; 149, a wide oval, carries View)
+# textures replaced by plain black (no glyph): the loading screen's controls card
+BLANK_TEXTURES = {'tip_1.tga'}
 FONT_CELLS = {'help_text.tga': {140: 'a', 141: 'b', 142: 'y', 143: 'x', 144: 'lt', 145: 'rt', 146: 'ltrt',
                                 147: 'lb', 148: 'rb', 149: 'view'},
               'med_ital_15.tga': {140: 'a', 141: 'b'}}
@@ -107,8 +109,9 @@ def footprint(img, x=0, y=0, w=None, h=None):
     return int(xs[0]), int(ys[0]), int(xs[-1] - xs[0] + 1), int(ys[-1] - ys[0] + 1)
 
 
-def texture_hashes(path, boxes):
-    """{content hash: glyph}; boxes[glyph] = the original's footprint and size (it decides the new one's)"""
+def texture_hashes(path, boxes, blanks=None):
+    """{content hash: glyph}; boxes[glyph] = the original's footprint and size (it decides the new one's);
+    blanks collects the hashes of BLANK_TEXTURES"""
     d = open(path, 'rb').read()
     found = {}
     k = d.find(b'gmIX')
@@ -116,6 +119,10 @@ def texture_hashes(path, boxes):
         nl = struct.unpack_from('<I', d, k + 8)[0]
         if nl <= 128:
             name = d[k + 12:k + 12 + nl].split(b'\0')[0].decode('latin-1').lower()
+            if blanks is not None and name in BLANK_TEXTURES:
+                _, img = chunk_texture(d, k)
+                if img is not None:
+                    blanks[pxhash(img)] = name
             if name in TEXTURES:
                 _, img = chunk_texture(d, k)
                 if img is not None:
@@ -265,9 +272,11 @@ def main():
     fe = os.path.join(a.game, 'Fe')
     if not os.path.isdir(fe):
         fe = os.path.join(a.game, 'fe')
-    tex, boxes = {}, {}
+    tex, boxes, blanks = {}, {}, {}
     for f in ('images.cmn', 'asynch.cmn'):
-        tex.update(texture_hashes(os.path.join(fe, f), boxes))
+        tex.update(texture_hashes(os.path.join(fe, f), boxes, blanks))
+    if set(blanks.values()) != BLANK_TEXTURES:
+        raise SystemExit('blank textures not found: %s' % sorted(BLANK_TEXTURES - set(blanks.values())))
     sheets = font_sheets(os.path.join(fe, 'fonts.cmn'))
     missing = set(TEXTURES.values()) - set(tex.values())
     if missing:
@@ -287,6 +296,9 @@ def main():
     src.append('static const struct { uint64_t hash; int glyph; } HG_TEX[%d] = {' % len(tex))
     src += ['    { 0x%016XULL, %d },   /* %s */' % (h, GLYPHS.index(g), g) for h, g in sorted(tex.items(), key=lambda kv: GLYPHS.index(kv[1]))]
     src.append('};')
+    src.append('/* textures drawn as plain black: the pre-match controls card (Duke buttons, "PRESS THE WHITE')
+    src.append(' * BUTTON"); the renderer fades to black over the loading instead (backend_d3d11.c, loading fade) */')
+    src.append('static const uint64_t HG_BLANK[%d] = { %s };' % (len(blanks), ', '.join('0x%016XULL' % h for h in sorted(blanks))))
     src.append('/* font sheets (FE/fonts.cmn): content hash, size, and per button character its cell (x, y, w, h:')
     src.append(' * cleared) and the old glyph\'s footprint in it (fx, fy, fw, fh: the new glyph is fitted there) */')
     src.append('typedef struct { int glyph, x, y, w, h, fx, fy, fw, fh; } HgCell;')

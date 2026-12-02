@@ -2316,6 +2316,7 @@ typedef struct {
     uint8_t repl;                    /* the GPU texture is a replacement-pack image (a different size) */
     uint8_t mat;                     /* ice_texture_kind of the decoded pixels (0: not ice) */
     int pack_wait;                   /* 1 + pack image index still decoding for this content, else 0 */
+    uint8_t blank;                   /* a texture the recomp shows as plain black (the loading card) */
 } TexEntry;
 
 static TexEntry s_tex[MAX_TEX];
@@ -3271,6 +3272,7 @@ static TexEntry *get_texture(const Nv2aTexture *t)
     e->pack_wait = (!pg && pi >= 0 && s_pack_async) ? pi + 1 : 0;
     e->hash = h;
     e->mat = ph ? (uint8_t)ice_texture_kind(ph) : 0;
+    e->blank = ph && hitz_glyphs_is_blank(ph);
     e->sample = span ? sample_span((const uint8_t *)xbox_GetMemoryOffset() + t->offset, span) : 0;
     e->full_us = t0;
     e->hash_flip = g.flips;
@@ -6114,8 +6116,10 @@ static int cc_delay(int out)
 }
 
 /* recomp_manual.c, at every full-screen change ([FE] screen ...) */
+static void fade_start(void);
 void hitz_fe_screen(const char *name)
 {
+    if (!_stricmp(name, "BEGIN_LOADING.fng")) fade_start();   /* the pre-match loading: fade instead */
     if (getenv("RECOMP_FB_DUMP_BURST")) fprintf(stderr, "[FE] screen %s at flip %u\n", name, (unsigned)g.flips);
     if (!cc_enabled()) return;
     if (!_stricmp(name, "configure_controller.fng")) {
@@ -6127,12 +6131,12 @@ void hitz_fe_screen(const char *name)
 static int cc_setup(void)
 {
     static const char src[] =
-        "cbuffer R : register(b0) { float4 rect; };\n"
+        "cbuffer R : register(b0) { float4 rect; float4 tint; };\n"
         "Texture2D t0 : register(t0); SamplerState s0 : register(s0);\n"
         "struct VO { float4 p : SV_Position; float2 uv : TEXCOORD0; };\n"
         "VO vs_cc(uint id : SV_VertexID) { VO o; float2 q = float2(id & 1, id >> 1);\n"
         "  o.p = float4(lerp(rect.x, rect.z, q.x), lerp(rect.y, rect.w, q.y), 0, 1); o.uv = q; return o; }\n"
-        "float4 ps_cc(VO i) : SV_Target { return t0.Sample(s0, i.uv); }\n";
+        "float4 ps_cc(VO i) : SV_Target { return t0.Sample(s0, i.uv) * tint.a; }\n";
     ID3DBlob *b;
     D3D11_BUFFER_DESC bd;
     D3D11_BLEND_DESC bl;
@@ -6146,7 +6150,7 @@ static int cc_setup(void)
     if (FAILED(ID3D11Device_CreatePixelShader(g.dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &s_cc_ps))) { ID3D10Blob_Release(b); return 0; }
     ID3D10Blob_Release(b);
     memset(&bd, 0, sizeof bd);
-    bd.ByteWidth = 16; bd.Usage = D3D11_USAGE_DEFAULT; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    bd.ByteWidth = 32; bd.Usage = D3D11_USAGE_DEFAULT; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     if (FAILED(ID3D11Device_CreateBuffer(g.dev, &bd, NULL, &s_cc_cb))) return 0;
     memset(&bl, 0, sizeof bl);                                 /* premultiplied alpha over the frame */
     bl.RenderTarget[0].BlendEnable = TRUE;
@@ -6257,17 +6261,114 @@ static void cc_frame(RenderTarget *best)
         ID3D11DeviceContext_PSSetShader(g.ctx, s_cc_ps, NULL, 0);
         ID3D11DeviceContext_PSSetSamplers(g.ctx, 0, 1, &s_cc_smp);
         ID3D11DeviceContext_VSSetConstantBuffers(g.ctx, 0, 1, &s_cc_cb);
+        ID3D11DeviceContext_PSSetConstantBuffers(g.ctx, 0, 1, &s_cc_cb);
         for (side = 0; side < 2; side++) {
             float dx = side ? -off : off;                          /* the list from the left, the pad box from the right */
             float x = floorf(ox + (CC_REGION[side].x0 + dx + 320.0f) * s + 0.5f);
             float y = floorf((CC_REGION[side].y0 + 240.0f) * s + 0.5f);
-            float r[4];
+            float r[8] = { 0, 0, 0, 0, 1, 1, 1, 1 };   /* rect (clip space), then the opacity */
             r[0] = x / W * 2 - 1; r[1] = 1 - y / H * 2;
             r[2] = (x + s_cc_tex[side].w) / W * 2 - 1; r[3] = 1 - (y + s_cc_tex[side].h) / H * 2;
             ID3D11DeviceContext_UpdateSubresource(g.ctx, (ID3D11Resource *)s_cc_cb, 0, NULL, r, 0, 0);
             ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &s_cc_tex[side].srv);
             ID3D11DeviceContext_Draw(g.ctx, 4, 0);
         }
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &none);
+        bind_invalidate();
+    }
+}
+
+/* ---- The loading fade ---------------------------------------------------------------------------------
+ * Before a match the game showed BEGIN_LOADING.fng: a full-screen controls card with Duke buttons and
+ * "PRESS THE WHITE BUTTON", up for a blink on modern hardware. The card is drawn as plain black now
+ * (hitz_glyphs.c, HG_BLANK) and the renderer fades instead: when the package appears, the picture fades
+ * to black (FD_OUT frames), holds black while the blank card is being drawn, and fades the match in
+ * (FD_IN frames) once it is gone and the arena is drawing (a short black spinner screen comes between;
+ * the frame's draw count tells them apart). No card within 1.5 s, the card gone 6 s without the arena, or any hold past 30 s: in regardless. Every presentation; nothing to switch. */
+#define FD_OUT 12
+#define FD_IN 18
+static int s_fd_state;                          /* 0 off, 1 fading out, 2 black, 3 fading in */
+static uint32_t s_fd_t, s_fd_card_last;
+static int s_fd_card_seen;
+static ID3D11Texture2D *s_fd_tex;
+static ID3D11ShaderResourceView *s_fd_srv;
+
+static void fade_start(void)
+{
+    s_fd_state = 1; s_fd_t = g.flips; s_fd_card_seen = 0;
+    fprintf(stderr, "[FADE] loading at flip %u: fading to black\n", (unsigned)g.flips);
+}
+
+static int fade_card_drawn(void)
+{
+    int i;
+    for (i = 0; i < s_ntex; i++) if (s_tex[i].blank && s_tex[i].last_use + 1 >= g.flips) return 1;
+    return 0;
+}
+
+static void fade_frame(RenderTarget *best)
+{
+    float a = 0;
+    UINT W, H;
+    static uint32_t last_draws;
+    uint32_t frame_draws = g.draws - last_draws;
+    last_draws = g.draws;
+    if (!s_fd_state || !best || !best->rtv) return;
+    if (fade_card_drawn()) { s_fd_card_seen = 1; s_fd_card_last = g.flips; }
+    if (s_fd_state == 1) {
+        a = (float)(g.flips - s_fd_t) / FD_OUT;
+        if (a >= 1) { a = 1; s_fd_state = 2; s_fd_t = g.flips; }
+    } else if (s_fd_state == 2) {
+        a = 1;
+        /* in once the card is gone and the arena is drawing: a busy frame (menus draw ~80 a frame, the
+         * black spinner screen between card and arena a handful, a match well over 1000) */
+        int arena = frame_draws > 200;
+        if ((s_fd_card_seen && g.flips - s_fd_card_last > 2 && (arena || g.flips - s_fd_card_last > 360)) ||
+            (!s_fd_card_seen && g.flips - s_fd_t > 90) || g.flips - s_fd_t > 1800) {
+            s_fd_state = 3; s_fd_t = g.flips;
+            fprintf(stderr, "[FADE] match at flip %u: fading in\n", (unsigned)g.flips);
+        }
+    } else {
+        a = 1 - (float)(g.flips - s_fd_t) / FD_IN;
+        if (a <= 0) { s_fd_state = 0; return; }
+    }
+    if (!cc_setup()) return;
+    if (!s_fd_tex) {                                 /* 1x1 opaque black, scaled by the opacity */
+        D3D11_TEXTURE2D_DESC td;
+        D3D11_SUBRESOURCE_DATA sd;
+        uint32_t black = 0xFF000000u;
+        memset(&td, 0, sizeof td);
+        td.Width = td.Height = 1; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_IMMUTABLE; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        sd.pSysMem = &black; sd.SysMemPitch = 4; sd.SysMemSlicePitch = 0;
+        if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &td, &sd, &s_fd_tex))) return;
+        if (FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)s_fd_tex, NULL, &s_fd_srv))) return;
+    }
+    W = rt_phys_w(best->w, best->h); H = rt_phys_h(best->h);
+    rt_resolve(best);
+    {
+        D3D11_VIEWPORT vp;
+        ID3D11ShaderResourceView *none = NULL;
+        float r[8] = { -1, 1, 1, -1, 0, 0, 0, 0 };
+        r[7] = a;
+        vp.TopLeftX = 0; vp.TopLeftY = 0; vp.Width = (float)W; vp.Height = (float)H; vp.MinDepth = 0; vp.MaxDepth = 1;
+        batch_flush();
+        ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 1, &best->rtv, NULL);
+        ID3D11DeviceContext_RSSetViewports(g.ctx, 1, &vp);
+        ID3D11DeviceContext_RSSetState(g.ctx, NULL);
+        ID3D11DeviceContext_OMSetDepthStencilState(g.ctx, NULL, 0);
+        ID3D11DeviceContext_OMSetBlendState(g.ctx, s_cc_blend, NULL, 0xFFFFFFFFu);
+        ID3D11DeviceContext_IASetInputLayout(g.ctx, NULL);
+        ID3D11DeviceContext_IASetPrimitiveTopology(g.ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+        ID3D11DeviceContext_VSSetShader(g.ctx, s_cc_vs, NULL, 0);
+        ID3D11DeviceContext_GSSetShader(g.ctx, NULL, NULL, 0);
+        ID3D11DeviceContext_PSSetShader(g.ctx, s_cc_ps, NULL, 0);
+        ID3D11DeviceContext_PSSetSamplers(g.ctx, 0, 1, &s_cc_smp);
+        ID3D11DeviceContext_VSSetConstantBuffers(g.ctx, 0, 1, &s_cc_cb);
+        ID3D11DeviceContext_PSSetConstantBuffers(g.ctx, 0, 1, &s_cc_cb);
+        ID3D11DeviceContext_UpdateSubresource(g.ctx, (ID3D11Resource *)s_cc_cb, 0, NULL, r, 0, 0);
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &s_fd_srv);
+        ID3D11DeviceContext_Draw(g.ctx, 4, 0);
         ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &none);
         bind_invalidate();
     }
@@ -6340,6 +6441,7 @@ static void be_flip(void)
         }
     }
     cc_frame(best);                                   /* the controls screen proof of concept */
+    fade_frame(best);                                 /* the loading fade (over everything) */
     {   /* RECOMP_MATCH_LOG=1: match-update calls per 30 frames (is play running?) */
         static int ml = -1;
         static unsigned last;
