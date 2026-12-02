@@ -328,40 +328,50 @@ FONT = os.path.join(os.environ.get('WINDIR', 'C:\\Windows'), 'Fonts', 'bahnschri
 PENNANT_NEW = {'ANA', 'WPG', 'UTA', 'VGK', 'SEA', 'BUF', 'CBJ', 'DAL', 'FLA', 'LAK', 'NSH', 'PIT', 'TBL', 'WSH'}
 
 
-def _cloth(size=128, x0=32, x1=96, notch=105, seed=7):
+# the pennant's folds, as the user sketched them over the game's own (2026-12-02): soft grey U creases
+# where the cloth sags between its two top corners. (centre, half-span: in banner half-widths; end y,
+# dip: in pixels of the 128-px texture; stroke width, darkness)
+PENNANT_FOLDS = [(-0.05, 0.42, 6.5, 7.0, 1.4, 0.16),      # small, shallow, under the rod
+                 (0.00, 0.82, 13.0, 30.0, 1.8, 0.20),     # the big sag from corner to corner
+                 (0.12, 0.70, 16.0, 26.0, 1.2, 0.10),     # ... doubled on its right
+                 (0.00, 0.64, 59.0, 11.0, 1.6, 0.16),     # middle
+                 (0.00, 0.60, 89.0, 9.5, 1.6, 0.16)]      # above the notch
+
+
+def _cloth(size=128, x0=32, x1=96, notch=105, dark=2.1, width=2.2, light=0.1, power=2.2, grain=0.02,
+           edge=0.18, hem=5, shadow=0.20, seed=3):
     """our own pennant blank (the game's plain ones, like the Avalanche's, are this shape): a 64-px
-    banner, full height, with a swallowtail notch; its cloth as a brightness map (1 = flat): soft vertical
-    folds hanging from the rod, the cloth sagging darker toward the bottom, a shadow above the notch,
-    slightly darker edges. Drawn at 4x and reduced."""
+    banner, full height, with a swallowtail notch; its cloth as a brightness map (1 = flat): the U folds
+    (PENNANT_FOLDS), a little grain, a grey outline down the sides and across the top, the top hem,
+    a shadow above the notch. Drawn at 4x and reduced."""
     S = SS
     W = H = size * S
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32) / S
-    cx = (x0 + x1) / 2.0
-    half = (x1 - x0) / 2.0
-    # shape: the banner, minus the notch (apex at `notch` in the middle, down to the corners)
-    t = np.abs(xx - cx) / half                                 # 0 middle .. 1 edges
+    cx, half = (x0 + x1) / 2.0, (x1 - x0) / 2.0
+    t = (xx - cx) / half
     inside = (xx >= x0) & (xx < x1)
-    cut = yy > notch + (size - notch) * t
+    cut = yy > notch + (size - notch) * np.clip(np.abs(t), 0, 1)
     alpha = (inside & ~cut).astype(np.float32)
-    # folds: a few vertical waves, wider toward the bottom where the cloth hangs free
+    shade = np.ones_like(xx)
+    for c, span, yend, dip, w, d in PENNANT_FOLDS:
+        u = (t - c) / span                                   # -1 .. 1 along the fold
+        line = yend + dip * (1 - np.clip(np.abs(u), 0, 1) ** power)
+        taper = np.clip(1 - np.abs(u), 0, 1) ** 0.6 * (np.abs(u) <= 1)
+        dist = yy - line
+        ww = w * width
+        shade -= dark * d * taper * np.exp(-(dist / ww) ** 2)                               # the crease
+        shade += dark * d * light * taper * np.exp(-((dist + 1.6 * ww) / (1.2 * ww)) ** 2)  # lit above it
     rng = np.random.RandomState(seed)
-    u = (xx - x0) / (x1 - x0)
-    v = yy / size
-    f = np.zeros_like(xx)
-    for k in range(4):
-        freq = rng.uniform(1.2, 3.2)
-        ph = rng.uniform(0, 2 * np.pi)
-        amp = rng.uniform(0.02, 0.045)
-        f += amp * np.sin(2 * np.pi * (u * freq + 0.25 * v * rng.uniform(-1, 1)) + ph) * (0.35 + 0.65 * v)
-    shade = 1.0 + f
-    shade -= 0.13 * np.clip((v - 0.55) / 0.45, 0, 1) ** 1.5             # sags darker toward the bottom
-    apex = np.clip(1 - np.abs(xx - cx) / (half * 0.9), 0, 1)
-    shade -= 0.16 * apex * np.exp(-((yy - (notch - 4)) / 7.0) ** 2)    # shadow above the notch
-    shade -= 0.08 * np.clip((t - 0.82) / 0.18, 0, 1)                   # edges turn away
-    shade += 0.04 * np.exp(-(yy / 3.0) ** 2)                           # the rod's highlight at the top
-    alpha = _down(Image.fromarray((alpha * 255).astype(np.uint8)), (size, size))
-    shade = np.asarray(Image.fromarray(shade.astype(np.float32), 'F').resize((size, size), Image.BOX), np.float32)
-    return np.asarray(alpha, np.float32) / 255.0, np.clip(shade, 0.6, 1.1)
+    nz = rng.randn(size // 4 + 2, size // 8 + 2).astype(np.float32)
+    shade += grain * np.asarray(Image.fromarray(nz, 'F').resize((W, H), Image.BICUBIC), np.float32)
+    shade -= shadow * np.clip(1 - np.abs(t) / 0.95, 0, 1) ** 0.7 * np.exp(-((yy - (notch - 6)) / 10.0) ** 2)
+    dx = np.minimum(xx - x0, x1 - xx)
+    shade -= edge * np.exp(-(dx / 0.8) ** 2) + edge * np.exp(-(yy / 0.8) ** 2)
+    shade -= 0.05 * ((yy < hem) & (yy > 1))
+    shade += 0.04 * np.exp(-((yy - hem - 1) / 1.0) ** 2)
+    al = Image.fromarray((alpha * 255).astype(np.uint8)).resize((size, size), Image.LANCZOS)
+    sh = Image.fromarray(shade.astype(np.float32), 'F').resize((size, size), Image.BOX)
+    return np.asarray(al, np.float32) / 255.0, np.clip(np.asarray(sh, np.float32), 0.45, 1.12)
 
 
 def team_colour(logo):
