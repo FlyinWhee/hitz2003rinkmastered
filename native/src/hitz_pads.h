@@ -26,5 +26,7 @@ void     hitz_pads_close(uint32_t handle);
 uint32_t hitz_pads_get_caps(uint32_t handle, uint32_t caps_va);       /* XInputGetCapabilities */
 uint32_t hitz_pads_get_state(uint32_t handle, uint32_t state_va);     /* XInputGetState */
 uint32_t hitz_pads_set_state(uint32_t handle, uint32_t feedback_va);  /* XInputSetState (rumble) */
+/* the last XINPUT_STATE the game read from port p (22 bytes: packet, wButtons, 8 analog buttons, thumbs) */
+int      hitz_pads_peek(int p, uint8_t out[22]);
 
 #endif

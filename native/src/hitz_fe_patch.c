@@ -284,10 +284,12 @@ static void od_rebuild(Buf *out, const Fld *odf, uint32_t guid, const char *name
     for (i = 0; i < od.n; i++) {
         const Fld *f = &od.f[i];
         v.n = 0;
-        if (f_is(f, "On")) {
+        if (f_is(f, "On") && name) {                  /* name NULL: the object keeps its name */
             b_put(&v, name, strlen(name) + 1); b_pad4(&v);
         } else if (f_is(f, "OP") && f->n >= 16) {
-            b_u32(&v, guid); b_u32(&v, hitz_fehash(name)); b_put(&v, f->v + 8, 4);
+            b_u32(&v, guid);
+            if (name) b_u32(&v, hitz_fehash(name)); else b_put(&v, f->v + 4, 4);
+            b_put(&v, f->v + 8, 4);
             if (res >= 0) b_u32(&v, (uint32_t)res); else b_put(&v, f->v + 12, 4);
             b_put(&v, f->v + 16, f->n - 16);
         } else if (f_is(f, "St") && text) {
@@ -703,6 +705,45 @@ static int patch_pause_list(Pkg *pk)
     return 1;
 }
 
+/* Controls screen proof of concept (RECOMP_CONTROLS_POC=1): Options > Controllers keeps its title,
+ * navigation and transitions, but everything else on it (lists, frames, the Duke picture, prompts) is
+ * moved far off screen; the renderer draws the recomp's panels in its place, sliding with the game's
+ * own timing (backend_d3d11.c, "controls screen"). Only top-level objects move; children follow. */
+static int controls_poc(void)
+{
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("RECOMP_CONTROLS_POC"); on = e && *e && *e != '0'; }
+    return on;
+}
+
+static int obj_has_parent(const Buf *o)
+{
+    Flds od;
+    int i, has = 0;
+    if (!obj_od(o, &od)) { free(od.f); return 0; }
+    for (i = 0; i < od.n; i++) if (f_is(&od.f[i], "PA") && od.f[i].n >= 4 && rd32(od.f[i].v)) has = 1;
+    free(od.f);
+    return has;
+}
+
+static int patch_controllers(Pkg *pk)
+{
+    int i, ti = find_obj(pk, "TITLE(1608)"), moved = 0;
+    if (ti < 0) return 0;
+    for (i = 0; i < pk->objs.n; i++) {
+        Buf nb = { 0 };
+        if (i == ti || memcmp(pk->objs.v[i].tag, "FOb\xea", 4) || obj_has_parent(&pk->objs.v[i].d)) continue;
+        if (!clone_object(&pk->objs.v[i].d, &nb, obj_guid(&pk->objs.v[i].d), NULL, NULL, 4000.0f, 0.0f, -1)) {
+            b_free(&nb);
+            continue;                                /* no position keys (an event handler): stays */
+        }
+        b_free(&pk->objs.v[i].d);
+        pk->objs.v[i].d = nb;
+        moved++;
+    }
+    return moved > 0;
+}
+
 /* ------------------------------------------------------------------ the bundle (RLTE) */
 typedef struct { const char *name; size_t nl; uint32_t h; Buf d; } Ent;
 
@@ -746,13 +787,14 @@ uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n)
         static const struct { const char *name; int (*fn)(Pkg *); int required; } P[] = {
             { "PAUSE_LIST_OPTIONS.fng", patch_pause_options, 1 }, { "mainmenu.fng", patch_main_menu, 1 },
             { "H_MAINMENU.fng", patch_help_main, 0 }, { "PAUSE_LIST_MAIN.fng", patch_pause_list, 0 },
-            { "PAUSE_LIST_MAIN_FRANCHISE.fng", patch_pause_list, 0 } };
+            { "PAUSE_LIST_MAIN_FRANCHISE.fng", patch_pause_list, 0 },
+            { "configure_controller.fng", patch_controllers, 0 } };
         int which = -1, k2;
         Pkg pk;
         Buf nb = { 0 };
         for (k2 = 0; k2 < (int)(sizeof P / sizeof P[0]); k2++)
             if (e[i].nl == strlen(P[k2].name) && !memcmp(e[i].name, P[k2].name, e[i].nl)) which = k2;
-        if (which < 0) continue;
+        if (which < 0 || (P[which].fn == patch_controllers && !controls_poc())) continue;
         if (!pkg_parse(e[i].d.p, e[i].d.n, &pk) || !P[which].fn(&pk)) {
             fprintf(stderr, "[PATCH] %.*s: not the package the menu patch expects%s\n", (int)e[i].nl, e[i].name,
                     P[which].required ? "" : " (an extra: left as it is)");
@@ -838,8 +880,8 @@ int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, cons
         fprintf(stderr, "[PATCH] menus: %S not found; original menus\n", src);
         return 0;
     }
-    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
-             HITZ_FULL_NAME, HITZ_OPTIONS_NAME, src,
+    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s%s\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
+             HITZ_FULL_NAME, HITZ_OPTIONS_NAME, controls_poc() ? " controls-poc" : "", src,
              fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
     old = read_all(stamp_path, &hn);
     if (old && hn < sizeof have) { memcpy(have, old, hn); have[hn] = 0; } else have[0] = 0;

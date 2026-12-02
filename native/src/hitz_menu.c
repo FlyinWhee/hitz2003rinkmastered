@@ -523,3 +523,70 @@ void hm_draw(uint32_t *px, int cw, int ch, const HmScreen *sc)
 
     prompts(&c, X1, Y1 + 20, sc->accept_text ? sc->accept_text : "SELECT", "BACK");
 }
+
+/* ---------------------------------------------------------------- the controls screen (proof of concept) */
+/* a glyph (hitz_glyphs.c) centred at (cx, cy), fitted into a size x size box */
+static void glyph_at(Canvas *c, int id, float cx, float cy, float size)
+{
+    int gw, gh;
+    const uint32_t *g = hitz_glyph_px(id, &gw, &gh);
+    HmImage im;
+    if (!g) return;
+    im.w = gw; im.h = gh; im.px = (uint32_t *)g;
+    blit(c, &im, 0, 0, (float)gw, (float)gh, cx, cy, size, size, 255, 255, 255, 255);
+}
+
+/* a prompt: glyph then word, starting at x; returns where the next one starts */
+static float prompt_at(Canvas *c, int id, const char *word, float x, float y)
+{
+    glyph_at(c, id, x + 12, y, 30);
+    text(c, F_ITAL, word, x + 26, y, 0.66f, 0, 255, 255, 255, 255);
+    return x + 26 + text_width(F_ITAL, word, 0.66f) + 18;
+}
+
+void hm_controls_region(uint32_t *px, int pw, int ph, float s, float x0, float y0, int side, const HmControls *cs)
+{
+    Canvas c;
+    int i;
+    memset(px, 0, (size_t)pw * ph * 4);
+    if (!hm_ready()) return;
+    c.px = px; c.cw = pw; c.ch = ph; c.s = s;
+    c.ox = -(x0 + 320.0f) * s; c.oy = -(y0 + 240.0f) * s;
+    if (side == 0) {   /* the buttons: what each does with and without the puck, and its glyph */
+        const float c3 = -264, c1 = -240, c2 = -114, top = -90, step = 35;   /* glyph first, as the game lays it out */
+        box(&c, -296, -150, 36, 170, 12, PANEL_BLACK, 120, 122, 128, 255);
+        box(&c, -286, -140, 26, -116, 7, 0, 0, 0, 70, OUTLINE);
+        text(&c, F_BOLD, "WITH PUCK", c1, -128, 0.62f, 0, 255, 240, 0, 255);
+        text(&c, F_BOLD, "WITHOUT PUCK", c2, -128, 0.62f, 0, 255, 240, 0, 255);
+        box(&c, -286, -110, 26, 160, 7, LIST_DARK, OUTLINE);
+        for (i = 0; i < cs->rows; i++) {
+            float y = top + i * step;
+            int sel = i == cs->sel;
+            if (sel) box(&c, -281, y - 15, 21, y + 15, 6, 255, 240, 0, 34, 255, 240, 0, 210);
+            text(&c, F_BOLD, cs->with_puck[i], c1, y, 0.66f, 0, 255, sel ? 240 : 255, sel ? 0 : 255, 255);
+            text(&c, F_BOLD, cs->without_puck[i], c2, y, 0.66f, 0, 0, 240, 255, 255);
+            glyph_at(&c, cs->glyph[i], c3, y, 30);
+        }
+        {
+            float x = -292;
+            x = prompt_at(&c, HG_A, "REMAP", x, 188);
+            x = prompt_at(&c, HG_Y, "DEFAULTS", x, 188);
+            prompt_at(&c, HG_B, "BACK", x, 188);
+        }
+    } else {           /* the pad being set up */
+        box(&c, 48, -118, 306, 170, 12, PANEL_BLACK, 120, 122, 128, 255);
+        text(&c, F_TITLE, cs->pad, 62, -100, 0.9f, 0, 255, 255, 255, 255);
+        glyph_at(&c, HG_LB, 248, -100, 26);
+        glyph_at(&c, HG_RB, 282, -100, 26);
+        box(&c, 58, -84, 296, -62, 7, 0, 0, 0, 70, OUTLINE);
+        text(&c, F_BOLD, cs->device, 177, -73, 0.6f, 1, 70, 70, 238, 255);
+        box(&c, 58, -54, 296, 160, 7, LIST_DARK, OUTLINE);
+        text(&c, F_BOLD, "VIBRATION:", 72, -30, 0.66f, 0, 255, 255, 255, 255);
+        text(&c, F_BOLD, cs->vibration ? "ON" : "OFF", 196, -30, 0.66f, 0, 0, 240, 255, 255);
+        text(&c, F_BOLD, "LAYOUT:", 72, 0, 0.66f, 0, 255, 255, 255, 255);
+        text(&c, F_BOLD, "CUSTOM", 196, 0, 0.66f, 0, 0, 240, 255, 255);
+        text(&c, F_BOLD, "RESET TO DEFAULTS", 72, 30, 0.66f, 0, 255, 255, 255, 255);
+        text(&c, F_ITAL, "PICK A ROW AND PRESS A,", 177, 110, 0.6f, 1, 225, 230, 240, 255);
+        text(&c, F_ITAL, "THEN THE NEW BUTTON", 177, 128, 0.6f, 1, 225, 230, 240, 255);
+    }
+}

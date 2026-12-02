@@ -25,6 +25,7 @@
 #include "hitz_menu.h"
 #include "hitz_glyphs.h"
 #include "hitz_brand.h"
+#include "hitz_pads.h"
 #include <windows.h>
 #include <tlhelp32.h>
 #include <dbghelp.h>      /* types only (RECOMP_FLIPTIME_PROF); dbghelp.dll is loaded at run time */
@@ -6075,6 +6076,204 @@ static void capture_requested_frame(RenderTarget *rt)
           (unsigned long long)now,(unsigned long long)GetTickCount64(),g.flips,stem);
 }
 
+/* ---- Controls screen, proof of concept (RECOMP_CONTROLS_POC=1) --------------------------------------
+ * Options > Controllers, with the recomp's panels in place of the game's (hitz_fe_patch.c moves the
+ * screen's own content off screen and keeps its title). The game still owns the screen: navigation,
+ * B to go back and the title's animation are its own. The two panels are drawn into the presented
+ * image each frame (so they are part of the frame, dumps included) and slide like the game's do: the
+ * button list in from the left, the pad box in from the right, at a constant 12 design units a frame
+ * over 360 (measured from the game's own transitions with RECOMP_FB_DUMP_BURST), starting
+ * RECOMP_CC_DELAY_IN frames after the screen changes, and back out RECOMP_CC_DELAY_OUT frames after B.
+ * Up / down move the highlight; nothing is remapped yet. */
+static int s_cc_on = -1, s_cc_state;            /* state: 0 off, 1 coming in or shown, 2 going out */
+static uint32_t s_cc_t0, s_cc_t1;
+static float s_cc_off_t1;
+static int s_cc_sel, s_cc_dirty = 1;
+static uint8_t s_cc_prev[HITZ_PADS_MAX][22];
+#define CC_SPEED 12.0f
+#define CC_TRAVEL 360.0f
+static const struct { float x0, y0, w, h; } CC_REGION[2] = { { -300, -158, 352, 362 }, { 44, -125, 266, 310 } };
+static struct { ID3D11Texture2D *tex; ID3D11ShaderResourceView *srv; int w, h; float s; } s_cc_tex[2];
+static ID3D11VertexShader *s_cc_vs;
+static ID3D11PixelShader *s_cc_ps;
+static ID3D11Buffer *s_cc_cb;
+static ID3D11BlendState *s_cc_blend;
+static ID3D11SamplerState *s_cc_smp;
+static int s_cc_fail;
+
+static int cc_enabled(void)
+{
+    if (s_cc_on < 0) { const char *e = getenv("RECOMP_CONTROLS_POC"); s_cc_on = e && *e && *e != '0'; }
+    return s_cc_on;
+}
+
+static int cc_delay(int out)
+{
+    const char *e = getenv(out ? "RECOMP_CC_DELAY_OUT" : "RECOMP_CC_DELAY_IN");
+    return e ? atoi(e) : out ? 0 : 1;   /* measured: the game's panels move the frame after the load, and the frame after B */
+}
+
+/* recomp_manual.c, at every full-screen change ([FE] screen ...) */
+void hitz_fe_screen(const char *name)
+{
+    if (getenv("RECOMP_FB_DUMP_BURST")) fprintf(stderr, "[FE] screen %s at flip %u\n", name, (unsigned)g.flips);
+    if (!cc_enabled()) return;
+    if (!_stricmp(name, "configure_controller.fng")) {
+        s_cc_state = 1; s_cc_t0 = g.flips; s_cc_sel = 0; s_cc_dirty = 1;
+        fprintf(stderr, "[CC] controls screen at flip %u\n", (unsigned)g.flips);
+    } else s_cc_state = 0;
+}
+
+static int cc_setup(void)
+{
+    static const char src[] =
+        "cbuffer R : register(b0) { float4 rect; };\n"
+        "Texture2D t0 : register(t0); SamplerState s0 : register(s0);\n"
+        "struct VO { float4 p : SV_Position; float2 uv : TEXCOORD0; };\n"
+        "VO vs_cc(uint id : SV_VertexID) { VO o; float2 q = float2(id & 1, id >> 1);\n"
+        "  o.p = float4(lerp(rect.x, rect.z, q.x), lerp(rect.y, rect.w, q.y), 0, 1); o.uv = q; return o; }\n"
+        "float4 ps_cc(VO i) : SV_Target { return t0.Sample(s0, i.uv); }\n";
+    ID3DBlob *b;
+    D3D11_BUFFER_DESC bd;
+    D3D11_BLEND_DESC bl;
+    D3D11_SAMPLER_DESC sd;
+    if (s_cc_vs || s_cc_fail) return !s_cc_fail;
+    s_cc_fail = 1;
+    if (!(b = compile_hlsl_src(src, sizeof src - 1, "vs_cc", "vs_4_0"))) return 0;
+    if (FAILED(ID3D11Device_CreateVertexShader(g.dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &s_cc_vs))) { ID3D10Blob_Release(b); return 0; }
+    ID3D10Blob_Release(b);
+    if (!(b = compile_hlsl_src(src, sizeof src - 1, "ps_cc", "ps_4_0"))) return 0;
+    if (FAILED(ID3D11Device_CreatePixelShader(g.dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &s_cc_ps))) { ID3D10Blob_Release(b); return 0; }
+    ID3D10Blob_Release(b);
+    memset(&bd, 0, sizeof bd);
+    bd.ByteWidth = 16; bd.Usage = D3D11_USAGE_DEFAULT; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    if (FAILED(ID3D11Device_CreateBuffer(g.dev, &bd, NULL, &s_cc_cb))) return 0;
+    memset(&bl, 0, sizeof bl);                                 /* premultiplied alpha over the frame */
+    bl.RenderTarget[0].BlendEnable = TRUE;
+    bl.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE; bl.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+    bl.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    bl.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO; bl.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+    bl.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    if (FAILED(ID3D11Device_CreateBlendState(g.dev, &bl, &s_cc_blend))) return 0;
+    memset(&sd, 0, sizeof sd);
+    sd.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;                /* drawn 1:1 at whole pixels */
+    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sd.MaxLOD = D3D11_FLOAT32_MAX;
+    if (FAILED(ID3D11Device_CreateSamplerState(g.dev, &sd, &s_cc_smp))) return 0;
+    s_cc_fail = 0;
+    return 1;
+}
+
+/* (re)draw a side's panel at s pixels per design unit into its texture */
+static int cc_render(int side, float s)
+{
+    int w = (int)ceilf(CC_REGION[side].w * s), h = (int)ceilf(CC_REGION[side].h * s);
+    uint32_t *px;
+    static const char *const with_[7] = { "PASS", "GUARD PUCK", "SHOOT", "DEKE", "ON FIRE", "TURBO", "DUMP PUCK" };
+    static const char *const without_[7] = { "SELECT PLAYER", "CHECKING", "STICK CHECK", "DEKE", "ON FIRE", "TURBO", "BLOCK PUCK" };
+    static const int glyph[7] = { HG_A, HG_B, HG_X, HG_Y, HG_RB, HG_RT, HG_LT };
+    HmControls c;
+    int i;
+    memset(&c, 0, sizeof c);
+    for (i = 0; i < 7; i++) { c.with_puck[i] = with_[i]; c.without_puck[i] = without_[i]; c.glyph[i] = glyph[i]; }
+    c.rows = 7; c.sel = s_cc_sel; c.pad = "PLAYER 1"; c.device = "XBOX ONE CONTROLLER"; c.vibration = 1;
+    if (s_cc_tex[side].tex && (s_cc_tex[side].w != w || s_cc_tex[side].h != h)) {
+        ID3D11ShaderResourceView_Release(s_cc_tex[side].srv); ID3D11Texture2D_Release(s_cc_tex[side].tex);
+        memset(&s_cc_tex[side], 0, sizeof s_cc_tex[side]);
+    }
+    if (!s_cc_tex[side].tex) {
+        D3D11_TEXTURE2D_DESC td;
+        memset(&td, 0, sizeof td);
+        td.Width = (UINT)w; td.Height = (UINT)h; td.MipLevels = 1; td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &td, NULL, &s_cc_tex[side].tex))) return 0;
+        if (FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)s_cc_tex[side].tex, NULL, &s_cc_tex[side].srv))) {
+            ID3D11Texture2D_Release(s_cc_tex[side].tex); s_cc_tex[side].tex = NULL; return 0;
+        }
+        s_cc_tex[side].w = w; s_cc_tex[side].h = h;
+    }
+    if (!(px = (uint32_t *)malloc((size_t)w * h * 4))) return 0;
+    hm_controls_region(px, w, h, s, CC_REGION[side].x0, CC_REGION[side].y0, side, &c);
+    batch_update(g.ctx, (ID3D11Resource *)s_cc_tex[side].tex, 0, NULL, px, (UINT)w * 4, 0);
+    free(px);
+    s_cc_tex[side].s = s;
+    return 1;
+}
+
+/* once per presented frame, before the image is presented (and dumped) */
+static void cc_frame(RenderTarget *best)
+{
+    float off, s;
+    UINT W, H;
+    int side, p;
+    float ox;
+    if (!s_cc_state || !best || !best->rtv) return;
+    for (p = 0; p < HITZ_PADS_MAX; p++) {              /* input: what the game read, edges only */
+        uint8_t st[22];
+        if (!hitz_pads_peek(p, st)) continue;
+        if (s_cc_state == 1 && st[7] > 0x40 && s_cc_prev[p][7] <= 0x40) {    /* B: the game goes back */
+            float f = (float)((int)(g.flips - s_cc_t0) - cc_delay(0));
+            s_cc_off_t1 = f < 0 ? -CC_TRAVEL : (-CC_TRAVEL + CC_SPEED * f > 0 ? 0 : -CC_TRAVEL + CC_SPEED * f);
+            s_cc_state = 2; s_cc_t1 = g.flips;
+            fprintf(stderr, "[CC] back at flip %u\n", (unsigned)g.flips);
+        }
+        if (s_cc_state == 1 && (st[4] & 0x02) && !(s_cc_prev[p][4] & 0x02)) { s_cc_sel = (s_cc_sel + 1) % 7; s_cc_dirty = 1; }
+        if (s_cc_state == 1 && (st[4] & 0x01) && !(s_cc_prev[p][4] & 0x01)) { s_cc_sel = (s_cc_sel + 6) % 7; s_cc_dirty = 1; }
+        memcpy(s_cc_prev[p], st, 22);
+    }
+    if (s_cc_state == 1) {
+        float f = (float)((int)(g.flips - s_cc_t0) - cc_delay(0));
+        off = f < 0 ? -CC_TRAVEL : -CC_TRAVEL + CC_SPEED * f;
+        if (off > 0) off = 0;
+    } else {
+        float f = (float)((int)(g.flips - s_cc_t1) - cc_delay(1));
+        off = s_cc_off_t1 - CC_SPEED * (f < 0 ? 0 : f);
+        if (off <= -CC_TRAVEL) { s_cc_state = 0; return; }
+    }
+    if (off <= -CC_TRAVEL || !cc_setup()) return;
+    W = rt_phys_w(best->w, best->h); H = rt_phys_h(best->h);
+    s = (float)H / 480.0f;
+    ox = ((float)W - (float)H * 4.0f / 3.0f) / 2.0f;              /* the 4:3 picture in a wide surface */
+    for (side = 0; side < 2; side++)
+        if (s_cc_dirty || !s_cc_tex[side].tex || s_cc_tex[side].s != s) if (!cc_render(side, s)) return;
+    s_cc_dirty = 0;
+    rt_resolve(best);
+    {
+        D3D11_VIEWPORT vp;
+        ID3D11ShaderResourceView *none = NULL;
+        vp.TopLeftX = 0; vp.TopLeftY = 0; vp.Width = (float)W; vp.Height = (float)H; vp.MinDepth = 0; vp.MaxDepth = 1;
+        batch_flush();
+        ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 1, &best->rtv, NULL);
+        ID3D11DeviceContext_RSSetViewports(g.ctx, 1, &vp);
+        ID3D11DeviceContext_RSSetState(g.ctx, NULL);
+        ID3D11DeviceContext_OMSetDepthStencilState(g.ctx, NULL, 0);
+        ID3D11DeviceContext_OMSetBlendState(g.ctx, s_cc_blend, NULL, 0xFFFFFFFFu);
+        ID3D11DeviceContext_IASetInputLayout(g.ctx, NULL);
+        ID3D11DeviceContext_IASetPrimitiveTopology(g.ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+        ID3D11DeviceContext_VSSetShader(g.ctx, s_cc_vs, NULL, 0);
+        ID3D11DeviceContext_GSSetShader(g.ctx, NULL, NULL, 0);
+        ID3D11DeviceContext_PSSetShader(g.ctx, s_cc_ps, NULL, 0);
+        ID3D11DeviceContext_PSSetSamplers(g.ctx, 0, 1, &s_cc_smp);
+        ID3D11DeviceContext_VSSetConstantBuffers(g.ctx, 0, 1, &s_cc_cb);
+        for (side = 0; side < 2; side++) {
+            float dx = side ? -off : off;                          /* the list from the left, the pad box from the right */
+            float x = floorf(ox + (CC_REGION[side].x0 + dx + 320.0f) * s + 0.5f);
+            float y = floorf((CC_REGION[side].y0 + 240.0f) * s + 0.5f);
+            float r[4];
+            r[0] = x / W * 2 - 1; r[1] = 1 - y / H * 2;
+            r[2] = (x + s_cc_tex[side].w) / W * 2 - 1; r[3] = 1 - (y + s_cc_tex[side].h) / H * 2;
+            ID3D11DeviceContext_UpdateSubresource(g.ctx, (ID3D11Resource *)s_cc_cb, 0, NULL, r, 0, 0);
+            ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &s_cc_tex[side].srv);
+            ID3D11DeviceContext_Draw(g.ctx, 4, 0);
+        }
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &none);
+        bind_invalidate();
+    }
+}
+
+static uint32_t s_dump_burst_until;   /* RECOMP_FB_DUMP_BURST */
 static void be_flip(void)
 {
     RenderTarget *best = NULL;
@@ -6120,9 +6319,30 @@ static void be_flip(void)
         }
     }
 #endif
+    {   /* RECOMP_FB_DUMP_BURST=<flag file>: when the file appears (checked every 10 frames), the next 90
+         * presented frames are all dumped (with RECOMP_FB_DUMP): screen transitions frame by frame */
+        static const char *bf = (const char *)-1;
+        if (bf == (const char *)-1) bf = getenv("RECOMP_FB_DUMP_BURST");
+        if (bf && *bf && (g.flips % 10u) == 0 && GetFileAttributesA(bf) != INVALID_FILE_ATTRIBUTES) {
+            DeleteFileA(bf);
+            s_dump_burst_until = g.flips + 90;
+            fprintf(stderr, "[BURST] frames %u..%u\n", (unsigned)g.flips, (unsigned)g.flips + 89);
+        }
+        if (bf && *bf && g.flips < s_dump_burst_until) {     /* B as the game read it, for timing */
+            static uint8_t prevb[HITZ_PADS_MAX];
+            int p;
+            for (p = 0; p < HITZ_PADS_MAX; p++) {
+                uint8_t st[22];
+                if (hitz_pads_peek(p, st) && st[7] > 0x40 && prevb[p] <= 0x40)
+                    fprintf(stderr, "[BURST] B read at flip %u\n", (unsigned)g.flips);
+                if (hitz_pads_peek(p, st)) prevb[p] = st[7];
+            }
+        }
+    }
+    cc_frame(best);                                   /* the controls screen proof of concept */
     if (best && (aspect_on() || post_any() || s_scale_f > 1.0f || s_stretch || msaa_effective() > 1 || s_wsx_applied > 1.0f) && !s_asp_fail) {
         s_asp_busy = 1;
-        if (g.dump_prefix && g.dump_every && (g.flips % g.dump_every) == 0)
+        if (g.dump_prefix && ((g.dump_every && (g.flips % g.dump_every) == 0) || g.flips < s_dump_burst_until))
             dump_tex(best->tex, NULL, 0);                 /* the game image, as without the switch */
         if (g.dump_prefix && g.dump_every && (g.flips % g.dump_every) == 0 && getenv("RECOMP_D3D11_RTDUMP") && getenv("RECOMP_D3D11_RTDUMP")[0] == '1')
             dump_rts();

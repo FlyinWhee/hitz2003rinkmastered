@@ -275,6 +275,7 @@ void hitz_p8_trace(const char *what, uint32_t a, uint32_t s, uint32_t b)
 
 /* XINPUT_STATE: dwPacketNumber, then XINPUT_GAMEPAD (wButtons, bAnalogButtons[8], 4 thumbs) -- the
  * report's bytes 2..19 in the same order. */
+static uint8_t s_peek[HITZ_PADS_MAX][22];   /* hitz_pads_peek */
 uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)
 {
     uint8_t *s = GUEST(state_va), rep[20];
@@ -290,7 +291,17 @@ uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)
     s[4] = rep[2];                     /* wButtons: digital bits in the low byte */
     s[5] = rep[3];
     memcpy(s + 6, rep + 4, 16);        /* analog buttons and thumbs */
+    if (p < HITZ_PADS_MAX) memcpy(s_peek[p], s, 22);
     return ERROR_SUCCESS;
+}
+
+/* the last XINPUT_STATE the game read from port p (22 bytes), for the recomp's own screens: they see
+ * exactly what the game saw, scripted pads included. 0 if that port was never read. */
+int hitz_pads_peek(int p, uint8_t out[22])
+{
+    if (p < 0 || p >= HITZ_PADS_MAX) return 0;
+    memcpy(out, s_peek[p], 22);
+    return 1;
 }
 
 /* XINPUT_FEEDBACK: a header (dwStatus first) and XINPUT_RUMBLE at +0x42 (left, right motor). */
@@ -337,4 +348,5 @@ void hitz_pads_close(uint32_t h) { (void)h; }
 uint32_t hitz_pads_get_caps(uint32_t h, uint32_t va) { (void)h; (void)va; return 1167; }
 uint32_t hitz_pads_get_state(uint32_t h, uint32_t va) { (void)h; (void)va; return 1167; }
 uint32_t hitz_pads_set_state(uint32_t h, uint32_t va) { (void)h; (void)va; return 1167; }
+int hitz_pads_peek(int p, uint8_t out[22]) { (void)p; (void)out; return 0; }
 #endif

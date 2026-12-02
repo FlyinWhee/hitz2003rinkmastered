@@ -197,6 +197,7 @@ static void skip_intro(void)
 }
 void sub_00176AD0_enter(void) { skip_intro(); fe_trace("pop-up"); }
 void sub_00135D40_enter(void) { fe_trace("screen"); }   /* the next full screen (mainmenu.fng, ...) */
+extern void hitz_fe_screen(const char *name);         /* backend_d3d11.c */
 static void fe_trace(const char *what)
 {
     uint32_t name = *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u);
@@ -211,6 +212,11 @@ static void fe_trace(const char *what)
     buf[i] = 0;
     fprintf(stderr, "[FE] %s %s\n", what, buf);
     fflush(stderr);
+    {   /* the recomp's own screens follow the game's: full screens and the menus loaded over them
+         * (Options > Controllers arrives as a pop-up package), by file name */
+        const char *base = strrchr(buf, '\\');
+        hitz_fe_screen(base ? base + 1 : buf);
+    }
 }
 #else
 void sub_00176AD0_enter(void) { }

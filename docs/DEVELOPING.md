@@ -92,6 +92,8 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_PLAYERS=<n>` | overrides `[input] players` |
 | `RECOMP_USB_HOTPLUG=0` | turns controller hot-plug off (on by default) |
 | `RECOMP_MENU_AT=<frame>` | opens the settings menu at frame N (scripted testing) |
+| `RECOMP_CONTROLS_POC=1` | proof of concept of the new controls screen: Options > Controllers keeps the game's title, navigation and transitions, its content is moved off screen (`hitz_fe_patch.c` `patch_controllers`) and the recomp's two panels slide in and out with the game's timing (`backend_d3d11.c` `cc_frame`, drawn by `hm_controls_region`). Mock content, nothing remapped. `RECOMP_CC_DELAY_IN` / `RECOMP_CC_DELAY_OUT` retune the start frames (measured: 1 and 0) |
+| `RECOMP_FB_DUMP_BURST=<flag file>` | with `RECOMP_FB_DUMP`: when the file appears, the next 90 presented frames are all dumped (screen transitions frame by frame), and screen changes / B presses are logged with their frame numbers |
 | `RECOMP_ORIGINAL_GLYPHS=1` | keeps the 2002 Xbox button art instead of the modern glyphs (comparison only; the modern glyphs have no menu switch) |
 | `RECOMP_MENU_DUMP=<file.bmp>` | writes the in-game settings screen to a BMP on every redraw (frame dumps do not see the overlay; needs a non-minimised window) |
 | `RECOMP_NO_PATCHES=1` | ignore the `patches\` layer (original menus) |
