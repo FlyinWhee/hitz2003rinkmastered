@@ -37,7 +37,7 @@ away.
 | Ice scratches | ICE SCRATCHES / `[post] scratches` | same (`scratches`) | scratches=0 |
 | Soft ice reflections | REFLECTIONS / `[post] reflections` 0 sharp, 1 soft, 2 softer | `backend_d3d11.c` (`refl_prepass`, `refl_draw`), `d3d11_rc_hlsl.h` (`irf`) | reflections=0 |
 | Experimental "enhanced ice" (old, off) | ICE (F1 list only) / `[ice] mode` | `d3d11_rc_hlsl.h` `ice_post`, `hitz_ice_textures.h` | mode=0 (default) |
-| In-game RECOMP SETTINGS screen + exit / clear-progress prompts | Pause > Options > RECOMP SETTINGS, F1, controller Back | `hitz_menu.c` (drawing), `backend_d3d11.c` (`gm_*`, `quit_*`), hooks `0xC7A20`, `0xFB840`, `hitz_fe_patch.c` | F1 menu is the fallback |
+| In-game REIGNITED ED. OPTIONS screen (the "Reignited Edition" branding for the recomp's options) + exit / clear-progress prompts | Pause > Options > REIGNITED ED. OPTIONS, F1, controller Back | `hitz_menu.c` (drawing), `backend_d3d11.c` (`gm_*`, `quit_*`), hooks `0xC7A20`, `0xFB840`, `hitz_fe_patch.c` | F1 menu is the fallback |
 | Clear progress | CLEAR PROGRESS row | `kernel_path.c` `hitz_clear_progress`, `backend_d3d11.c` `clear_and_restart` | — |
 | Menu patches (built by the game at start-up) | — | `hitz_fe_patch.c`, `kernel_path.c` (`s_patch_dir`) | `RECOMP_NO_PATCHES=1` |
 | Mods (overlay folder, per-mod saves) | `[mods] active=<name>` | `kernel_path.c` (`mod_init`) | active= (empty) |
@@ -51,7 +51,7 @@ away.
 | last_run.log | — | `main.c` | redirect stderr yourself |
 | 8 hardware pad slots (6/8-player groundwork) | — | `scripts/xbe_patches.py` (set `pads8`), `hitz_pads.h` (`HITZ_PAD_SLOTS_VA`) | — (4-player play unchanged) |
 
-RECOMP SETTINGS has two pages. The top one: PRESENTATION (ORIGINAL / ENHANCED, CUSTOM when the
+REIGNITED ED. OPTIONS (formerly RECOMP SETTINGS; "Reignited Edition" is the branding for everything the recomp adds) has two pages. The top one: PRESENTATION (ORIGINAL / ENHANCED, CUSTOM when the
 customize rows match neither), FULLSCREEN, CUSTOMIZE..., CLEAR PROGRESS, EXIT GAME. CUSTOMIZE... (B goes
 back up): RENDER SCALE, WIDESCREEN, FULLSCREEN, STRETCH IMAGE, FRAME RATE, VSYNC, ANTI-ALIASING,
 TEXTURE FILTER, SMOOTH EDGES, SHARPENING, COLOR, AMBIENT OCCLUSION, BLOOM, ARENA HAZE, ICE SHEEN,

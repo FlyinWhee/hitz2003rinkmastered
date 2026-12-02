@@ -737,7 +737,7 @@ static const char *gm_help(int it)
     case IT_QUIT: return "CLOSE NHL HITZ 2003";
     case IT_CLEAR: return "DELETE SAVED SETTINGS, RECORDS AND SEASONS";
     case IT_PRESET: return preset_get() == 0 ? "THE GAME AS IT SHIPPED, AT ITS OWN RESOLUTION"
-                         : preset_get() == 1 ? "SHARPER, WIDER, WITH THE RECOMP'S LIGHTING AND ICE"
+                         : preset_get() == 1 ? "SHARPER, WIDER, WITH REIGNITED LIGHTING AND ICE"
                          : "YOUR OWN MIX FROM ADVANCED SETTINGS";
     case IT_ADV: return "EVERY DISPLAY AND GRAPHICS OPTION";
     }
@@ -798,7 +798,7 @@ static int gm_draw(void)
         rows[i].arrows = GM_ITEMS[i] != IT_QUIT && GM_ITEMS[i] != IT_CLEAR && GM_ITEMS[i] != IT_ADV;
         rows[i].disabled = 0;
     }
-    sc.title = s_gm_page ? "customize" : "recomp settings"; sc.rows = rows; sc.count = GM_COUNT; sc.sel = s_set_sel;
+    sc.title = s_gm_page ? "customize" : "reignited ed. options"; sc.rows = rows; sc.count = GM_COUNT; sc.sel = s_set_sel;
     sc.help = gm_help(GM_ITEMS[s_set_sel]);
     sc.accept_text = GM_ITEMS[s_set_sel] == IT_QUIT || GM_ITEMS[s_set_sel] == IT_CLEAR || GM_ITEMS[s_set_sel] == IT_ADV ? "SELECT" : "CHANGE";
     memset(&bi, 0, sizeof bi);
