@@ -175,6 +175,11 @@ class Handler(BaseHTTPRequestHandler):
                 logos.clear_custom(mod, slot)
                 lines = []
                 self._send(200, dict(logos.build(mod, [slot], log=lines.append), log=lines))
+            elif u.path == '/api/logos/pennant':         # redraw this team's pennants, or keep the game's
+                mod, slot = safe_mod(body['mod']), int(body['slot'])
+                logos.set_pennant(mod, slot, bool(body['on']))
+                lines = []
+                self._send(200, dict(logos.build(mod, [slot], log=lines.append), log=lines))
             elif u.path == '/api/logos/remove':          # the game's own logos again
                 logos.remove(safe_mod(body['mod']))
                 self._send(200, {'ok': True})

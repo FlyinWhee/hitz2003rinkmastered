@@ -318,6 +318,115 @@ def style_ice(logo, quarters, strength=0.72, box=0.86):
     return [out.crop((x, y, x + 128, y + 128)) for x, y in ((0, 0), (128, 0), (0, 128), (128, 128))]
 
 
+# division-champion pennants: b_<icon><div>.tga, 128x128, one per 2002 division
+DIVISIONS = (('at', 'ATLANTIC'), ('ce', 'CENTRAL'), ('ne', 'NORTHEAST'), ('nw', 'NORTHWEST'),
+             ('pa', 'PACIFIC'), ('se', 'SOUTHEAST'))
+FONT = os.path.join(os.environ.get('WINDIR', 'C:\\Windows'), 'Fonts', 'bahnschrift.ttf')
+# teams whose pennant is redrawn by default: a new team in the slot, or a logo / colours changed enough
+# since 2002 that the game's own pennant (its wordmark, cloth colours) no longer fits; the others keep
+# their hand-made originals. The Studio can switch any team either way (studio/logos/pennants.json).
+PENNANT_NEW = {'ANA', 'WPG', 'UTA', 'VGK', 'SEA', 'BUF', 'CBJ', 'DAL', 'FLA', 'LAK', 'NSH', 'PIT', 'TBL', 'WSH'}
+
+
+def _cloth(size=128, x0=32, x1=96, notch=105, seed=7):
+    """our own pennant blank (the game's plain ones, like the Avalanche's, are this shape): a 64-px
+    banner, full height, with a swallowtail notch; its cloth as a brightness map (1 = flat): soft vertical
+    folds hanging from the rod, the cloth sagging darker toward the bottom, a shadow above the notch,
+    slightly darker edges. Drawn at 4x and reduced."""
+    S = SS
+    W = H = size * S
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32) / S
+    cx = (x0 + x1) / 2.0
+    half = (x1 - x0) / 2.0
+    # shape: the banner, minus the notch (apex at `notch` in the middle, down to the corners)
+    t = np.abs(xx - cx) / half                                 # 0 middle .. 1 edges
+    inside = (xx >= x0) & (xx < x1)
+    cut = yy > notch + (size - notch) * t
+    alpha = (inside & ~cut).astype(np.float32)
+    # folds: a few vertical waves, wider toward the bottom where the cloth hangs free
+    rng = np.random.RandomState(seed)
+    u = (xx - x0) / (x1 - x0)
+    v = yy / size
+    f = np.zeros_like(xx)
+    for k in range(4):
+        freq = rng.uniform(1.2, 3.2)
+        ph = rng.uniform(0, 2 * np.pi)
+        amp = rng.uniform(0.02, 0.045)
+        f += amp * np.sin(2 * np.pi * (u * freq + 0.25 * v * rng.uniform(-1, 1)) + ph) * (0.35 + 0.65 * v)
+    shade = 1.0 + f
+    shade -= 0.13 * np.clip((v - 0.55) / 0.45, 0, 1) ** 1.5             # sags darker toward the bottom
+    apex = np.clip(1 - np.abs(xx - cx) / (half * 0.9), 0, 1)
+    shade -= 0.16 * apex * np.exp(-((yy - (notch - 4)) / 7.0) ** 2)    # shadow above the notch
+    shade -= 0.08 * np.clip((t - 0.82) / 0.18, 0, 1)                   # edges turn away
+    shade += 0.04 * np.exp(-(yy / 3.0) ** 2)                           # the rod's highlight at the top
+    alpha = _down(Image.fromarray((alpha * 255).astype(np.uint8)), (size, size))
+    shade = np.asarray(Image.fromarray(shade.astype(np.float32), 'F').resize((size, size), Image.BOX), np.float32)
+    return np.asarray(alpha, np.float32) / 255.0, np.clip(shade, 0.6, 1.1)
+
+
+def team_colour(logo):
+    """the logo's main dark colour (lettering on a white pennant): the most common saturated colour
+    that is dark enough to read on white, else its darkest common colour"""
+    small = np.asarray(logo.convert('RGBA').resize((96, max(1, round(96 * logo.height / logo.width))), Image.BILINEAR),
+                       np.float32) / 255.0
+    px = small[small[..., 3] > 0.9][:, :3]
+    if not len(px):
+        return np.array([0.1, 0.15, 0.3], np.float32)
+    lum = px @ np.array([0.299, 0.587, 0.114], np.float32)
+    sat = px.max(-1) - px.min(-1)
+    q = np.round(px * 4) / 4
+    keys, counts = np.unique(q, axis=0, return_counts=True)
+    best, score = None, 0
+    for k, n in zip(keys, counts):
+        l = k @ np.array([0.299, 0.587, 0.114])
+        s = k.max() - k.min()
+        if l < 0.55 and (s > 0.2 or l < 0.2):
+            sc = n * (1000.0 if s > 0.2 and n >= 0.06 * len(px) else 1.0)   # a real team colour over black
+            if sc > score:
+                best, score = k, sc
+    if best is None:
+        best = px[np.argmin(lum)]
+    return np.clip(np.asarray(best, np.float32) * 0.92, 0, 1)
+
+
+def style_pennant(logo, division):
+    """a pennant in the plain style of the game's (the Avalanche's): white cloth with folds and a
+    swallowtail, the logo on top, '<DIVISION> / DIVISION / CHAMPIONS' in the team's colour below"""
+    from PIL import ImageDraw, ImageFont
+    alpha, folds = _cloth()
+    H, W = alpha.shape
+    ys, xs = np.nonzero(alpha > 0.5)
+    x0, x1 = xs.min(), xs.max() + 1                    # the banner's width inside the 128x128 texture
+    bw = x1 - x0
+    S = SS
+    # the logo, top: as wide as the banner allows, at most ~45% of its height
+    lg = _fit(logo, (bw - 6) * S, int(H * 0.42) * S)
+    canvas = Image.new('RGBA', (W * S, H * S))
+    canvas.alpha_composite(lg, ((W * S - lg.width) // 2, 5 * S + (int(H * 0.42) * S - lg.height) // 2))
+    # the lettering
+    col = tuple(int(c * 255) for c in team_colour(logo)) + (255,)
+    d = ImageDraw.Draw(canvas)
+    lines = (division, 'DIVISION', 'CHAMPIONS')
+    top, step = int(H * 0.49) * S, int(H * 0.11) * S
+    sw = max(1, S // 4)                              # a little bolder, as the game's lettering
+    for i, t in enumerate(lines):
+        size = step * 1.2
+        while True:
+            f = ImageFont.truetype(FONT, int(size))
+            f.set_variation_by_name('Bold Condensed')
+            l, tp, r, b = d.textbbox((0, 0), t, font=f, stroke_width=sw)
+            if r - l <= (bw - 4) * S or size < 8:
+                break
+            size *= 0.96
+        d.text(((W * S - (r - l)) // 2 - l, top + i * step + (step - (b - tp)) // 2 - tp), t, font=f, fill=col,
+               stroke_width=sw, stroke_fill=col)
+    art = np.asarray(_down(canvas, (W, H)), np.float32) / 255.0
+    cloth = np.full((H, W, 3), 0.96, np.float32)
+    rgb = cloth * (1 - art[..., 3:]) + art[..., :3] * art[..., 3:]
+    rgb = rgb * folds[..., None]
+    return _compose(rgb, alpha)
+
+
 # ------------------------------------------------------------------ into a mod
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
 XBOX = os.path.join(REPO, 'extracted')
@@ -361,9 +470,10 @@ def nhl_svg(abbr):
     return nhl._get(SVG_URL % abbr, binary=True, max_age=30 * 86400).decode('utf-8')
 
 
-def slot_looks(slot, logo):
-    """{look: (texture name, records it replaces, new picture)} for game slot `slot` (0..29)
-    (looks, not names, key it: Los Angeles' face and menu icon are both la.tga)"""
+def slot_looks(slot, logo, pennant=False):
+    """{look: (texture name, records it replaces, new picture)} for game slot `slot`
+    (looks, not names, key it: Los Angeles' face and menu icon are both la.tga); pennant: redraw the
+    six division-champion pennants too"""
     ab, city = SLOT_ART[slot]
     pack = pack_of(slot)
     out = {}
@@ -379,6 +489,10 @@ def slot_looks(slot, logo):
     if all(q):
         for i, im in enumerate(style_ice(logo, [_orig(r[0]) for r in q])):
             out['ice%d' % (i + 1)] = ('ice_center%d.tga' % (i + 1), q[i], im)
+    if pennant:
+        for code, name in DIVISIONS:
+            nm = 'b_%s%s.tga' % (ab, code)
+            out['pen_' + code] = (nm, _recs(nm), style_pennant(logo, name))
     return out, face
 
 
@@ -443,6 +557,29 @@ def source_for(mod, slot):
     return _load(f) if f else source_logo(svg=nhl_svg(nhl_abbr(slot)))
 
 
+def _pennant_file(mod):
+    return os.path.join(_root(mod), 'studio', 'logos', 'pennants.json')
+
+
+def pennant_on(mod, slot):
+    """whether this slot's pennants are redrawn: the user's choice, else PENNANT_NEW"""
+    import json
+    f = _pennant_file(mod) if mod else None
+    ch = json.load(open(f)) if f and os.path.exists(f) else {}
+    ab = nhl_abbr(slot)
+    return bool(ch[ab]) if ab in ch else ab in PENNANT_NEW
+
+
+def set_pennant(mod, slot, on):
+    import json
+    f = _pennant_file(mod)
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    ch = json.load(open(f)) if os.path.exists(f) else {}
+    ch[nhl_abbr(slot)] = bool(on)
+    with open(f, 'w') as fh:
+        json.dump(ch, fh, indent=1)
+
+
 def apply(mod, sources, log=print):
     """write the logos into a mod. sources: {slot: logo picture (source_logo)}.
     Texture replacements go to mods/<mod>/textures/logos/ (that slot's earlier ones removed first);
@@ -459,7 +596,8 @@ def apply(mod, sources, log=print):
             os.remove(os.path.join(dest, f))
     _index()
     with concurrent.futures.ThreadPoolExecutor(4) as ex:      # numpy lets these overlap
-        built = dict(zip(sorted(sources), ex.map(lambda s: slot_looks(s, sources[s]), sorted(sources))))
+        built = dict(zip(sorted(sources), ex.map(lambda s: slot_looks(s, sources[s], pennant_on(mod, s)),
+                                                 sorted(sources))))
     owner = {}                                  # texture key -> slot, to catch shared textures
     written = 0
     faces = {}
@@ -533,11 +671,14 @@ def listing(mod):
     dest = os.path.join(_root(mod), 'textures', 'logos')
     have = os.listdir(dest) if os.path.isdir(dest) else []
     return [dict(slot=s, nhl=nhl_abbr(s), art=ab_of(s), custom=bool(custom_path(mod, s)),
-                 built=any('_%s_face' % ab_of(s) in f for f in have)) for s in sorted(SLOT_ART)]
+                 built=any('_%s_face' % ab_of(s) in f for f in have), pennant=pennant_on(mod, s),
+                 pennant_built=any('_%s_pen_at' % ab_of(s) in f for f in have))
+            for s in sorted(SLOT_ART, key=lambda s: nhl_abbr(s))]
 
 
 def preview(mod, slot, look):
-    """a built look of a slot as PNG bytes; 'ice' puts the four centre-ice quarters together"""
+    """a built look of a slot as PNG bytes; 'ice' puts the four centre-ice quarters together; 'pen'
+    is the Atlantic pennant (the redrawn one, or the game's when the team keeps its own)"""
     dest = os.path.join(_root(mod), 'textures', 'logos')
     have = sorted(os.listdir(dest)) if os.path.isdir(dest) else []
 
@@ -554,6 +695,16 @@ def preview(mod, slot, look):
             full.paste(Image.open(f).convert('RGBA'), xy)
         b = io.BytesIO()
         full.save(b, 'PNG')
+        return b.getvalue()
+    if look == 'pen':
+        f = find('pen_at')
+        if f:
+            return open(f, 'rb').read()
+        r = _recs('b_%sat.tga' % ab_of(slot))               # the game's own
+        if not r:
+            return None
+        b = io.BytesIO()
+        _orig(r[0]).save(b, 'PNG')
         return b.getvalue()
     f = find(look)
     return open(f, 'rb').read() if f else None

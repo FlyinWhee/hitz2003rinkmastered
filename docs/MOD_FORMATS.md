@@ -87,8 +87,11 @@ Each NHL slot's logo appears as these textures (names per slot in `logos.SLOT_AR
 | ice spot | `logo_spot.tga` in `Stadium/<abbr>.xtp` | 128x128 DXT1 | flat, 1-bit alpha |
 | centre ice | `ice_center1..4.tga` in `Stadium/<abbr>.xtp` | 4 x 128x128 | quarters of one 256x256 circle (top left, top right, bottom left, bottom right); the red line's dashes repeat every 22 px, mirrored about the middle |
 
-Not replaced yet: the division-champion pennants (`b_<abbr><division>`), the team photo cards
-(`team_<city>_<year>`, `jersey_<city>_<year>`), the crowd's signs (`Stadium/FanTex/<abbr>_a|h`).
+| division pennant | `b_<abbr><div>.tga` (`at ce ne nw pa se`) | 128x128 DXT3 | `Fe/asynch.cmn`; the season awards screen (`B_%s%s`, with the trophies). Each team's is hand-made (shapes, wordmarks); `logos.py` redraws them plain (its own cloth, the logo, the division in the team's colour) only for teams whose look changed since 2002 (`PENNANT_NEW`, per-team switch in `studio/logos/pennants.json`) |
+
+Not replaced: the throwback-jersey cards (`jersey_<city>_<year>`, 256x128: rewards in the
+unlockables table, "1945 MONTREAL JERSEY"), and the crowd's clothing (`Stadium/FanTex/<abbr>_a|h`:
+fans in the team's home / away jersey, for the jersey generator).
 
 ## 3D logo models (`logo3d.py`)
 
