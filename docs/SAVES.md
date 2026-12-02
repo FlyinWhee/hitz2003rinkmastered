@@ -91,6 +91,13 @@ Options' save entry (out of Reignited Options); a small disk icon shows while a 
 trivia "save your settings?" prompt is skipped (an option). Saves write only what is relevant: the
 settings always, the season / tourney / franchise only in that mode.
 
+Seen with the user after a season match (2026-12-02): back from the match the game shows trivia, then
+"WOULD YOU LIKE TO SAVE YOUR GAME SETTINGS AND USER DATA NOW?" -> `savesettings.fng` (device picker,
+overwrite question, "saved successfully") -> the same settings save (`105A80`). The season itself is
+never offered (leaving Season Central for the main menu asks only to confirm leaving): season progress
+is manual-only in the original. Triggers agreed: **after every match** (where trivia asks) save the
+settings and the current season / tourney / franchise; **on leaving Options** save the settings.
+
 ## Open questions for the design
 
 - Is one autosave point per kind enough (settings: on leaving options / after profile changes;
