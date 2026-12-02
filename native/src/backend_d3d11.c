@@ -798,7 +798,7 @@ static int gm_draw(void)
         rows[i].arrows = GM_ITEMS[i] != IT_QUIT && GM_ITEMS[i] != IT_CLEAR && GM_ITEMS[i] != IT_ADV;
         rows[i].disabled = 0;
     }
-    sc.title = s_gm_page ? "customize" : "reignited ed. options"; sc.rows = rows; sc.count = GM_COUNT; sc.sel = s_set_sel;
+    sc.title = s_gm_page ? "customize" : "reignited options"; sc.rows = rows; sc.count = GM_COUNT; sc.sel = s_set_sel;
     sc.help = gm_help(GM_ITEMS[s_set_sel]);
     sc.accept_text = GM_ITEMS[s_set_sel] == IT_QUIT || GM_ITEMS[s_set_sel] == IT_CLEAR || GM_ITEMS[s_set_sel] == IT_ADV ? "SELECT" : "CHANGE";
     memset(&bi, 0, sizeof bi);

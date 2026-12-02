@@ -22,7 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FE_PATCH_VERSION 2   /* 2: the pause button reads REIGNITED ED. OPTIONS */
+#define FE_PATCH_VERSION 3   /* 3: the pause button reads REIGNITED OPTIONS */
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
 /* ------------------------------------------------------------------ bytes */
@@ -534,7 +534,7 @@ static int patch_pause_options(Pkg *pk)
     memset(&pressed, 0, sizeof pressed);
     pressed.n = 1; pressed.r[0].k = 1; pressed.r[0].v = hitz_fehash("accept"); pressed.r[0].t = guid;
     /* the new button flashes (its own 'accept') and fires RECOMP SELECTED; the list stays as it is */
-    if (!clone_button(&pk->objs.v[ai].d, &nb, guid, "REIGNITED ED. OPTIONS", 24.0f,
+    if (!clone_button(&pk->objs.v[ai].d, &nb, guid, "REIGNITED OPTIONS", 24.0f,
                       "ADVANCED OPTIONS SELECTED", HITZ_FE_EVT_SETTINGS, &pressed)) { b_free(&nb); return 0; }
     /* wrap-around: ADVANCED goes down to us, we go down to GAME, GAME goes up to us */
     if (!retarget_focus(&pk->objs.v[ai].d, downs, 3, guid) || !retarget_focus(&pk->objs.v[gi].d, ups, 3, guid)) { b_free(&nb); return 0; }
