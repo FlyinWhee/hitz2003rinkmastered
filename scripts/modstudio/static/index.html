@@ -56,7 +56,7 @@
   <button id="activate">Make active in game</button>
   <span class="status" id="active"></span>
   <div class="spacer"></div>
-  <nav><button data-tab="teams">Teams</button><button data-tab="players">Players</button><button data-tab="art">Art</button><button data-tab="import">Import</button></nav>
+  <nav><button data-tab="teams">Teams</button><button data-tab="players">Players</button><button data-tab="logos">Logos</button><button data-tab="art">Art</button><button data-tab="import">Import</button></nav>
   <button class="primary" id="save" disabled>Save</button>
 </header>
 <main id="view"></main>
@@ -106,7 +106,7 @@ async function loadData() {
 
 function render() {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
-  ({ teams: renderTeams, players: renderPlayers, art: renderArt, import: renderImport })[state.tab]();
+  ({ teams: renderTeams, players: renderPlayers, logos: renderLogos, art: renderArt, import: renderImport })[state.tab]();
 }
 
 function renderTeams() {
@@ -224,6 +224,35 @@ async function renderArt() {
     f.click(); });
   $('#view').querySelectorAll('button.rev').forEach(b => b.onclick = async () => {
     await api('/api/art/revert', { mod: state.mod, i: +b.dataset.i }); imgs[+b.dataset.i].custom = false; state.artV = Date.now(); renderArt(); });
+}
+
+async function renderLogos() {
+  if (!state.mod) { $('#view').innerHTML = '<div class="card">Choose or create a mod first (top left).</div>'; return; }
+  const L = (await api('/api/logos?mod=' + encodeURIComponent(state.mod))).teams;
+  const v = state.logoV || 0;
+  const img = (t, look, w) => t.built ? `<figure><img loading="lazy" style="max-height:${w}px" src="/api/logos/img?mod=${encodeURIComponent(state.mod)}&slot=${t.slot}&look=${look}&v=${v}" onerror="this.style.visibility='hidden'"><figcaption>${{face:'3D logo', icon:'menus', ice:'centre ice'}[look]}</figcaption></figure>` : '';
+  const tiles = L.map(t => { const tm = state.data.teams[t.slot];
+    return `<div class="art"><div class="pics">${t.built ? img(t, 'face', 96) + img(t, 'icon', 64) + img(t, 'ice', 96) : '<span class="muted">not built yet</span>'}</div>
+      <div class="meta"><span class="nm"><b>${t.nhl}</b> ${tm ? tm.city + ' ' + tm.name : ''}</span>${t.custom ? '<span class="tag cus">your logo</span>' : '<span class="tag">NHL.com</span>'}</div>
+      <div class="meta"><button class="lown" data-s="${t.slot}">Use my own…</button>${t.custom ? `<button class="lnhl" data-s="${t.slot}">Back to NHL.com</button>` : ''}</div></div>`; }).join('');
+  $('#view').innerHTML = `<div class="card"><b>Team logos</b> — each NHL team's current logo from NHL.com (or your own PNG / SVG with a transparent background),
+      drawn in the game's style at the game's sizes: the spinning 3D logo (a new model cut to the logo's shape), the menu tiles, the records and schedule
+      art, centre ice and the logo on the ice. Restart the game to see changes.
+      <div class="bar" style="margin-top:8px"><button class="primary" id="lall">Build all 30</button><button id="lrm">Remove (the game's logos)</button><span class="status" id="lst"></span></div></div>
+    <div class="grid">${tiles}</div><input type="file" id="lfile" accept=".png,.svg,image/png,image/svg+xml" style="display:none">`;
+  const run = async (msg, fn) => { $('#lst').textContent = msg; document.querySelectorAll('#view button').forEach(b => b.disabled = true);
+    try { const r = await fn(); state.logoV = Date.now(); await renderLogos();
+      if (r && r.textures !== undefined) $('#lst').textContent = `${r.textures} texture(s), ${r.models} 3D model(s) written` + (r.log && r.log.length > 1 ? ' · ' + r.log.slice(0, -1).join('; ') : '');
+    } catch (e) { $('#lst').textContent = e.message; document.querySelectorAll('#view button').forEach(b => b.disabled = false); } };
+  $('#lall').onclick = () => run('Building… (about a minute)', () => api('/api/logos/build', { mod: state.mod }));
+  $('#lrm').onclick = () => confirm('Take the logos out of this mod?') && run('Removing…', () => api('/api/logos/remove', { mod: state.mod }));
+  $('#view').querySelectorAll('button.lnhl').forEach(b => b.onclick = () => run('Building…', () => api('/api/logos/reset', { mod: state.mod, slot: +b.dataset.s })));
+  $('#view').querySelectorAll('button.lown').forEach(b => b.onclick = () => {
+    const f = $('#lfile'); f.value = '';
+    f.onchange = () => { const rd = new FileReader();
+      rd.onload = () => run('Building…', () => api('/api/logos/custom', { mod: state.mod, slot: +b.dataset.s, data: rd.result, name: f.files[0].name }));
+      rd.readAsDataURL(f.files[0]); };
+    f.click(); });
 }
 
 function renderImport() {

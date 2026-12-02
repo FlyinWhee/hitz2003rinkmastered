@@ -1,4 +1,4 @@
-<!-- docs-reviewed-at: be61149 (see scripts/docs_check.py --mark) -->
+<!-- docs-reviewed-at: 7ccaa33 (see scripts/docs_check.py --mark) -->
 # Enhancements on this fork
 
 Everything on branch `enhancements/widescreen` after upstream commit `9e8968b`: what each
@@ -47,7 +47,7 @@ away.
 | Menu patches (built by the game at start-up) | — | `hitz_fe_patch.c`, `kernel_path.c` (`s_patch_dir`) | `RECOMP_NO_PATCHES=1` |
 | Mods (overlay folder, per-mod saves) | `[mods] active=<name>` | `kernel_path.c` (`mod_init`) | active= (empty) |
 | Mod textures (Dolphin pack import) | `mods\<name>\textures` | `backend_d3d11.c` (`mod_tex_key`, `pack_scan`), `scripts/mods/gc_textures.py` | delete/rename the folder |
-| Hitz Mod Studio: teams / players editor, art review, and Import > Today's NHL (current rosters, sizes, positions, suggested ratings, NHL.com portraits; players appended as new records) | `modstudio.bat` | `scripts/modstudio/` (`nhl.py` the NHL import and portraits, `nhl_report.py` the same import as Markdown tables for tuning it: `nhl_report.py MTL EDM`, `--league`; `hitzdata.py` the database layouts and the game's name key) | — |
+| Hitz Mod Studio: teams / players editor, art review, Import > Today's NHL (current rosters, sizes, positions, suggested ratings, NHL.com portraits; players appended as new records) and Logos (current team logos in the game's style, new 3D logo models) | `modstudio.bat` | `scripts/modstudio/` (`nhl.py` the NHL import and portraits, `logos.py` / `logo3d.py` the logos, `nhl_report.py` the same import as Markdown tables for tuning it: `nhl_report.py MTL EDM`, `--league`; `hitzdata.py` the database layouts and the game's name key) | — |
 | Native controllers (no USB bring-up; hot-plug; rumble) | `[input] native_pads` | `hitz_pads.c`, XAPI wrappers in `recomp_manual.c` | native_pads=0 |
 | 6 players, 3v3 (rings, icons, bars, pause screens for pads 5-6; mini games stay at 4) | `[input] players` | `scripts/xbe_patches.py` / `gen_patches.py` set `players8`, `hitz_pads.c`, `hitz_fe_patch.c` (rings, icons); docs/SIX_PLAYER.md | players=4 (or build with `HITZ_PLAYERS8=0`) |
 | SDL3 controllers (up to 8, any kind, Steam Input) | `[input] backend` | `overrides/sdl3_pads.c`, `overrides/xinput_device.c` (SDL3.dll loaded at run time) | backend=xinput |
@@ -199,5 +199,13 @@ and the fast-forward pauses during the USB bring-up because running it at x6 lef
 `gc_textures.py` maps a Dolphin texture pack onto Xbox texture keys (`<KEY>_name.png`, key =
 XXH3 of the texture's level-0 bytes, the renderer's `mod_tex_key`), unpacking LZSS jersey
 bundles (`lzss.py`) and checking every picture against both discs (`texcodec.py`). Mod Studio
-(`modstudio.bat`, `scripts/modstudio/`) edits teams/players and reviews imported art; it is
-tabled for now (the Legacy mod lacks voice clips for new names).
+(`modstudio.bat`, `scripts/modstudio/`) edits teams/players, imports today's NHL (`nhl.py`),
+builds team logos (`logos.py`, `logo3d.py`: the Logos tab) and reviews imported art.
+
+Team logos (`logos.py`): each NHL team's current logo (NHL.com SVG, or the user's own PNG / SVG in
+`studio/logos/<abbr>.svg|png`) is drawn in the game's own style at each original texture's size --
+the 3D logo's face (embossed, chrome rim), the menu tile, the records / schedule crops, the ice spot
+and centre ice (the four `ice_center` quarters, line redrawn, logo washed in) -- and written as
+texture replacements in `textures/logos/` (`<KEY>_<abbr>_<look>.png`). The spinning 3D logos get new
+models cut to the new logo's outline (`logo3d.py`, format in docs/MOD_FORMATS.md) in the mod's
+`FE/3DLogos.cmn`.

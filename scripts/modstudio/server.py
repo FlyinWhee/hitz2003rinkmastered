@@ -21,6 +21,7 @@ import hitzdata  # noqa: E402
 import gc_import  # noqa: E402
 import art  # noqa: E402
 import nhl  # noqa: E402
+import logos  # noqa: E402
 
 SETTINGS = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'NHLHitz2003', 'settings.ini')
 
@@ -101,6 +102,14 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, png, 'image/png')
                 else:
                     self._send(404, {'error': 'no portrait'})
+            elif u.path == '/api/logos':
+                self._send(200, {'teams': logos.listing(safe_mod(q['mod']))})
+            elif u.path == '/api/logos/img':
+                png = logos.preview(safe_mod(q['mod']), int(q['slot']), q.get('look', 'face'))
+                if png:
+                    self._send(200, png, 'image/png')
+                else:
+                    self._send(404, {'error': 'no image'})
             elif u.path == '/api/art/guesses':
                 self._send(200, art.guesses())
             elif u.path == '/api/data':
@@ -149,6 +158,25 @@ class Handler(BaseHTTPRequestHandler):
                 d = nhl.portrait_dir(safe_mod(body['mod']))
                 f = os.path.join(d, nhl.portrait_name(body['first'], body['last']))
                 self._send(200, {'png': __import__('base64').b64encode(open(f, 'rb').read()).decode() if os.path.exists(f) else ''})
+            elif u.path == '/api/logos/build':
+                lines = []
+                r = logos.build(safe_mod(body['mod']), body.get('slots'), log=lines.append)
+                self._send(200, dict(r, log=lines))
+            elif u.path == '/api/logos/custom':          # the user's own logo for one team
+                mod, slot = safe_mod(body['mod']), int(body['slot'])
+                head, _, b64 = body['data'].partition(',')
+                ext = '.svg' if 'svg' in head or body.get('name', '').lower().endswith('.svg') else '.png'
+                logos.set_custom(mod, slot, __import__('base64').b64decode(b64), ext)
+                lines = []
+                self._send(200, dict(logos.build(mod, [slot], log=lines.append), log=lines))
+            elif u.path == '/api/logos/reset':           # back to the NHL team's logo
+                mod, slot = safe_mod(body['mod']), int(body['slot'])
+                logos.clear_custom(mod, slot)
+                lines = []
+                self._send(200, dict(logos.build(mod, [slot], log=lines.append), log=lines))
+            elif u.path == '/api/logos/remove':          # the game's own logos again
+                logos.remove(safe_mod(body['mod']))
+                self._send(200, {'ok': True})
             elif u.path == '/api/import_gc':
                 self._send(200, import_gc(body['source']))
             else:

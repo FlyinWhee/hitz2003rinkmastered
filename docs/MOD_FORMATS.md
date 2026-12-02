@@ -51,7 +51,45 @@ Art is chosen by team **slot**, through tables in the code, never by the team's 
   texture (`c<abbr>`);
 - `FE/3DLogos.cmn` (the spinning logos) is keyed by the team's city (or abbreviation for a few).
 
-Adding NHL teams beyond 30 (Vegas, Seattle) means teaching the game two more NHL slots: open.
+Adding NHL teams beyond 30 (Vegas, Seattle) means teaching the game two more NHL slots: open. The
+game already has fictional Seattle and Las Vegas teams (`jsea`, `jlv`, arenas `Stadium/j_seat.xtp`,
+`j_lv.xtp`).
+
+## Team logos (what `logos.py` replaces)
+
+Each NHL slot's logo appears as these textures (names per slot in `logos.SLOT_ART`):
+
+| Look | Texture | Size | Where |
+|---|---|---|---|
+| 3D logo face | `<city>.tga` (`anaheim`, `colorodo`, `new jersey`, `la`, ...) | 128x128 DXT3 | `Fe/3DLogos.cmn` and `Fe/asynch.cmn` (same bytes) |
+| menu tile | `<abbr>.tga` | 64x64 DXT3 | `Fe/asynch.cmn`, `Fe/images.cmn`; the logo zoomed in a rounded chrome tile, the same tile alpha for every team |
+| records art | `<abbr>_rec_logo.tga` | 128x64 | the logo zoomed, cut off at the bottom |
+| schedule | `<abbr>_cal.tga` | 64x32 | the same, smaller |
+| ice spot | `logo_spot.tga` in `Stadium/<abbr>.xtp` | 128x128 DXT1 | flat, 1-bit alpha |
+| centre ice | `ice_center1..4.tga` in `Stadium/<abbr>.xtp` | 4 x 128x128 | quarters of one 256x256 circle (top left, top right, bottom left, bottom right); the red line's dashes repeat every 22 px, mirrored about the middle |
+
+Not replaced yet: the division-champion pennants (`b_<abbr><division>`), the team photo cards
+(`team_<city>_<year>`, `jersey_<city>_<year>`), the crowd's signs (`Stadium/FanTex/<abbr>_a|h`).
+
+## 3D logo models (`logo3d.py`)
+
+Model chunks in `Fe/3DLogos.cmn` ('xoB\xd8' total-8, 'ptSX' total-16; offsets below are from 0x18):
+- 0x10: u32 material count, u32 vertex block offset; 0x18: model name (64 bytes, "Montreal").
+- 0x58: materials, 0x50 bytes each: u32 hash of the texture name (as the bundle's index),
+  texture name (60), u32 render flags (0x1470BA2C on faces, 0xC44F511A on black / registered),
+  u32 kind (4 mostly), u32 1, u32 offset of its draw record.
+- draw records, 12 bytes: u32 index count, u16 first / last vertex, u32 offset of the indices
+  (u16 triangle strips; degenerate triangles join pieces).
+- vertex block: u32 count, u32 stride 32, then x y z, normal, u v (floats); then the bounding box
+  (6 floats), padded to 4 bytes.
+
+A logo is its outline extruded: the face flat at z = -11 (normal -z), its texture mapped planar
+(u = 0.5 + x/170, v = 0.5 + y/170: v runs down the picture with +y), a black 45-degree chamfer from
+the face's edge out ~4 units to z = -7.2, and black sides back to z = +11; no back face, and the
+game draws them without culling (the originals' windings are mixed). Most have a small `registered`
+disc beside them. New Jersey has two models of the same name (the game shows the second); New Jersey
+and Phoenix use `refmap.tga` on their sides. The bundle's entries can be replaced in place (the
+index order kept; the game searches it linearly).
 
 ## Speech
 

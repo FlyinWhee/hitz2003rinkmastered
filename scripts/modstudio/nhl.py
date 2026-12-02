@@ -633,7 +633,11 @@ def import_current(mod, log=print, balance=1.0):
         t['roster'] = [e['id'] for e in lineups.get(ab, [])]
         tm = t['name'][-1] if t['name'][-1:] in ('\xae', '\x99') else '\xae'   # the slot's (R) / TM mark
         place, common = names.get(ab, ('', ''))
-        if ab in ('WPG', 'UTA') and place and common:      # a different team in this slot now
+        if place and common and (ab in ('WPG', 'UTA') or t['name'].rstrip('\xae\x99') != ascii_text(common, 30)):
+            # a different team in this slot now (WPG, UTA), or a renamed one (Mighty Ducks -> Ducks);
+            # the city stays the game's otherwise (its "N.Y." style)
+            if ab not in ('WPG', 'UTA'):
+                place = t['city']
             t['city'], t['name'] = ascii_text(place, 31), ascii_text(common, 30) + tm
             t['full'] = ascii_text('%s %s' % (place, common), 38) + tm
         t['abbr'] = ab

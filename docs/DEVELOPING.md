@@ -28,7 +28,8 @@ at the end ("Keeping the docs current").
 | After adding/removing a `sub_XXXXXXXX_enter` hook | `.venv\Scripts\python scripts\prepare.py --from-stage recompile` (~2.5 min), then build |
 | original 4-player code (no 6-player patches) | `set HITZ_PLAYERS8=0` then `prepare.py --from-stage recompile` and build; the default build has them (docs/SIX_PLAYER.md) |
 | List / check the XBE patches | `.venv\Scripts\python scripts\xbe_patches.py` (writes `analysis/patched/default.xbe`) |
-| Mod Studio | `modstudio.bat` |
+| Mod Studio | `modstudio.bat` (its Logos tab renders SVGs with `resvg-py`: `.venv\Scripts\python -m pip install resvg-py`) |
+| Team logos into a mod, without the Studio | `.venv\Scripts\python scripts\modstudio\logos.py <mod> [slots]` |
 
 - **XBE patches**: the recompile stage reads `analysis/patched/default.xbe`, a copy of the game
   with the operand changes listed in `scripts/xbe_patches.py` (each checks the original value).
