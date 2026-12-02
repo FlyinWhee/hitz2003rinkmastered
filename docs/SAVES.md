@@ -68,6 +68,29 @@ The Save Options flow itself: SELECT WHERE TO SAVE (a spinning Xbox console mode
 Disk / 50000+ free blocks"), then "Are you sure you want to overwrite your settings data?" with
 **Continue without saving** first and Overwrite second.
 
+### Seasons (traced with the user, 2026-12-02)
+
+- All seasons share one container named `SEASONS`; a slot is a file in it, named by the game:
+  `SEASON A.1`, `SEASON B.1`, ... (221 KB). No name is ever typed.
+- `loadseason.fng` is the slot screen for both loading and saving. Season Central's SAVE SEASON
+  button only slides the screen out and sends **`Save Season`** to the screen's code (kind 2, like
+  our main-menu `RECOMP EXIT`), which opens that screen in save mode.
+- **`0x44DA50` holds the current season's file** ("SEASON A.1"): the slot screen writes it with
+  `sprintf(0x44DA50, "%s.%d", slot name, slot number)` (`0xFA9E9` / `0xFAA37` / `0xFAA82`) when a
+  season is saved or loaded, and it stays set afterwards. Empty: a new season with no slot yet.
+- The save is one call on a save / load job object inside the slot screen (`screen + 0x362E8`):
+  `job->vtable[3](op, 0x44DA50, previous name)`, op 2 = save, 1 = load; `0x44D8C0` holds the screen's
+  mode. Below it: `0x48044` -> `0x124E20` (find / create the container) -> the queued write.
+- Saving again over the same slot writes `SEASON A.1` again. EXIT SEASON asks only "DO YOU WANT TO
+  LEAVE THIS SEASON?" (no save prompt). LOAD SEASON reads `SEASON A.1` (disp 1).
+
+Design agreed with the user: the slot screen appears once, right after a new season is set up (send
+`Save Season` when Season Central first opens with `0x44DA50` empty); afterwards every autosave
+writes back to that slot, with no screen. The game's own SAVE menu items go; RESET PROGRESS moves to
+Options' save entry (out of Reignited Options); a small disk icon shows while a save is written; the
+trivia "save your settings?" prompt is skipped (an option). Saves write only what is relevant: the
+settings always, the season / tourney / franchise only in that mode.
+
 ## Open questions for the design
 
 - Is one autosave point per kind enough (settings: on leaving options / after profile changes;
