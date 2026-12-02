@@ -317,6 +317,7 @@ def _rate(entries, quant):
 OVR_W = {False: {'speed': 4, 'passing': 2, 'shooting': 2, 'checking': 2, 'toughness': 1},
          True: {'speed': 3, 'passing': 3, 'shooting': 3, 'checking': 3, 'toughness': 1}}
 FLOOR, CEIL = 30, 97                    # where shifted ratings stop (the game's own sit within ~30..99)
+STAR_HOLD = 0.7                         # how much a league-best player resists his team's results
 
 
 def game_ovr(p):
@@ -368,39 +369,120 @@ def _shift_to(p, target, keep_speed=True):
             p[k] = max(min(p[k], FLOOR), min(max(p[k], CEIL), int(round(p[k] + (step if up else -step)))))
 
 
-def _calibrate(entries, lineups, base, balance=1.0):
-    """player overalls first: each player's value rank within his position becomes an overall taken from
-    the game's own lineups at that rank (the league's best get what the game's stars have); then team
-    balance: the league's average is the original game's, and the spread between teams is never wider
-    than the original game's (balance < 1 narrows it further); finally each player's ratings are moved
-    to his overall, keeping his profile"""
+def team_strength(prev):
+    """how good each team is by its results: last season's points % (40%), its playoff run (40%: rounds won,
+    the Cup a round more) and this season's points % so far (20%, growing to 50% by the end of a season).
+    {abbr: (score 0..1, 'how')}"""
+    seasons = _get(API + '/standings-season').get('seasons', [])
+    end = next((x.get('standingsEnd') for x in seasons if str(x.get('id')) == prev), None)
+    last = {t['teamAbbrev']['default']: t for t in (_get(API + '/standings/' + end).get('standings', []) if end else [])}
+    now = {t['teamAbbrev']['default']: t for t in _get(API + '/standings/now').get('standings', [])}
+    rounds = {}
+    try:
+        for r in _get('%s/playoff-series/carousel/%s/' % (API, prev)).get('rounds', []):
+            for sr in r.get('series', []):
+                for a, b in (('topSeed', 'bottomSeed'), ('bottomSeed', 'topSeed')):
+                    if (sr.get(a) or {}).get('wins', 0) == 4:
+                        ab = sr[a]['abbrev']
+                        rounds[ab] = rounds.get(ab, 0) + 1
+                    rounds.setdefault((sr.get(a) or {}).get('abbrev'), rounds.get((sr.get(a) or {}).get('abbrev'), 0))
+    except Exception:
+        pass
+    gp_now = max([t.get('gamesPlayed', 0) for t in now.values()] or [0])
+    w_now = 0.2 + 0.3 * min(1.0, gp_now / 82.0)
+    out = {}
+    for ab in set(last) | set(now):
+        lp = (last.get(ab) or {}).get('pointPctg', 0.5)
+        np_ = (now.get(ab) or {}).get('pointPctg', 0.5) if gp_now else lp
+        po = rounds.get(ab)
+        run = 0.0 if po is None else (0.25 + 0.75 * min(po, 4) / 4.0 + (0.15 if po == 4 else 0))   # in: 0.25 .. Cup 1.15
+        score = (1 - w_now) * (0.5 * lp + 0.5 * min(1.0, run)) + w_now * np_
+        how = '%.3f last season%s, %.3f this season' % (
+            lp, '' if po is None else (', playoffs: ' + ('won the Cup' if po == 4 else 'out in round %d' % (po + 1))), np_)
+        out[ab] = (score, how)
+    return out
+
+
+def _value_ranks(es, pos):
+    """a player's standing at his position, for the ladder: production per game and per 60 minutes, NHL
+    EDGE skating (speed counts four times in the game's overall), and what else makes him useful in Hitz:
+    hits for forwards, ice time and blocks for defencemen; goalies by save %, GAA and workload"""
+    if pos == 0:
+        trust = [min(1.0, e['st']['gp'] / 30.0) for e in es]
+        sv = _rank([e['st']['sv'] for e in es])
+        gaa = _rank([-e['st']['gaa'] if e['st']['gaa'] is not None else None for e in es])
+        gs = _rank([e['st']['gs'] for e in es])
+        return [t * (0.55 * a + 0.25 * b + 0.2 * c) + (1 - t) * 0.3 for t, a, b, c in zip(trust, sv, gaa, gs)]
+    S = [e['st'] for e in es]
+    ppg = _rank([s['pts'] for s in S])
+    p60 = _rank([s['pts'] / max(1.0, s['toi'] / 60.0) * 60 if s['toi'] else None for s in S])
+    spd = _rank([((e.get('edge') or {}).get('speed') or 0) * 0.6 + ((e.get('edge') or {}).get('bursts') or 0) * 0.4
+                 if e.get('edge') else None for e in es])
+    hits = _rank([s['hits'] for s in S])
+    toi = _rank([s['toi'] for s in S])
+    blk = _rank([s['blk'] for s in S])
+    out = []
+    for i, s in enumerate(S):
+        trust = min(1.0, s['gp'] / 30.0)
+        if pos == 3:
+            v = 0.35 * ppg[i] + 0.15 * p60[i] + 0.25 * toi[i] + 0.15 * spd[i] + 0.1 * blk[i]
+        else:
+            v = 0.5 * ppg[i] + 0.25 * p60[i] + 0.15 * spd[i] + 0.1 * hits[i]
+        out.append(trust * v + (1 - trust) * 0.3)
+    return out
+
+
+def _calibrate(entries, lineups, base, balance=1.0, strength=None):
+    """the team ladder. Each team's overall comes from its results (team_strength): the best team gets the
+    original game's best team overall, and so on down its 30 teams (balance < 1 pulls them toward the
+    middle). Inside a team, players keep the spacing their standing in the league gives them (their
+    position's overalls in the game's own lineups, at their rank), centred on the team's overall. Then
+    each player's ratings are moved to his overall, keeping his profile."""
     pos_ovr, m0, sd0 = _game_team_stats(base)
     groups = {}
     for e in entries:
         groups.setdefault(e['position'], []).append(e)
     for pos, es in groups.items():
-        ranks = _rank([_value(e) for e in es])
-        d = pos_ovr.get(pos) or [60]
+        ranks = _rank_list = _value_ranks(es, pos)
         order = sorted(range(len(es)), key=lambda i: -ranks[i])
+        name = {0: 'goalies', 1: 'centres', 2: 'wingers', 3: 'defencemen'}[pos]
+        r01 = [0.0] * len(es)
         for place, i in enumerate(order):
-            es[i]['rank'] = '%d of %d %s' % (place + 1, len(es), {0: 'goalies', 1: 'centres', 2: 'wingers', 3: 'defencemen'}[pos])
-        for e, r in zip(es, ranks):
-            e['target'] = _at(d, 0.08 + 0.9 * r)
-    means = {ab: sum(e['target'] for e in es) / len(es) for ab, es in lineups.items() if es}
-    m1 = sum(means.values()) / len(means)
-    sd1 = (sum((v - m1) ** 2 for v in means.values()) / len(means)) ** 0.5 or 1.0
-    for ab, es in lineups.items():
-        if ab not in means:
-            continue
-        # the league's level is the original game's; the spread between teams is what the players give,
-        # only ever narrowed (to the original game's spread at most, and further with balance < 1)
-        want = m0 + (means[ab] - m1) * min(1.0, sd0 / sd1) * balance
-        for e in es:
-            e['target'] += want - means[ab]
+            es[i]['rank'] = '%d of %d %s' % (place + 1, len(es), name)
+            r01[i] = 1.0 - place / max(1, len(es) - 1)
+        d = pos_ovr.get(pos) or [60]
+        for e, r in zip(es, r01):
+            e['target'] = _at(d, 0.03 + 0.97 * r)
+            e['r01'] = r
+    team_ovr = sorted((sum(game_ovr(p) for p in ps) / len(ps)) for ps in _game_lineups(base))
+    abs_ = [ab for ab in lineups if lineups[ab]]
+    if strength:
+        abs_.sort(key=lambda ab: strength.get(ab, (0.5,))[0])
+    else:
+        abs_.sort(key=lambda ab: sum(e['target'] for e in lineups[ab]))
+    for k, ab in enumerate(abs_):
+        es = lineups[ab]
+        want = team_ovr[min(len(team_ovr) - 1, int(round(k * (len(team_ovr) - 1) / max(1, len(abs_) - 1))))]
+        want = m0 + (want - m0) * balance
+        # results move a team's depth more than its stars (a league-best player moves 30% of the
+        # team's shift, the weakest 100%), and the team's average still lands on its target
+        mean = sum(e['target'] for e in es) / len(es)
+        wts = [1.0 - STAR_HOLD * e.get('r01', 0.5) for e in es]
+        step = (want - mean) / (sum(wts) / len(wts))
+        for e, w in zip(es, wts):
+            e['target'] += step * w
+        if strength and ab in strength:
+            for e in es:
+                e['team_how'] = strength[ab][1]
     for e in entries:
         p = dict(e['ratings'], position=e['position'])
         _shift_to(p, e['target'])
         e['ratings'].update({k: p[k] for k in RATING_KEYS})
+
+
+def _game_lineups(base):
+    P = {p['id']: p for p in base['players']}
+    return [[P[i] for i in t['roster'] if i in P] for t in base['teams'][:30]]
 
 
 # ---------------------------------------------------------------------------------------- reference
@@ -496,7 +578,11 @@ def import_current(mod, log=print, balance=1.0):
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         list(ex.map(edge, entries))
     _rate(entries, quant)
-    _calibrate(entries, lineups, hitzdata.decode(hitzdata.read_files(None)), balance)
+    try:
+        strength = team_strength(prev)
+    except Exception:
+        strength = None
+    _calibrate(entries, lineups, hitzdata.decode(hitzdata.read_files(None)), balance, strength)
     try:
         ref = ea_reference()
     except Exception:
@@ -545,6 +631,8 @@ def import_current(mod, log=print, balance=1.0):
             t['full'] = ascii_text('%s %s' % (place, common), 38) + tm
         t['abbr'] = ab
         t['arena'], t['location'] = VENUES[ab]
+        if strength and ab in strength:
+            t['how'] = strength[ab][1]
     edged = sum(1 for e in entries if e.get('edge'))
     notes = ['%d players: each team\'s best 2 goalies and 9 skaters (2-3 defencemen) over seasons %s and %s.'
              % (len(entries), cur, prev),

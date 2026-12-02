@@ -52,9 +52,10 @@ def main():
     if a.league:
         rows = sorted(((t['abbr'], statistics.mean(sh(nhl.game_ovr(P[i])) for i in t['roster'])) for t in teams),
                       key=lambda x: -x[1])
-        print('| Team | OVR |\n|---|---|')
+        how = {t['abbr']: t.get('how', '') for t in teams}
+        print('| Team | OVR | Results |\n|---|---|---|')
         for ab, v in rows:
-            print('| %s | %.1f |' % (ab, v))
+            print('| %s | %.1f | %s |' % (ab, v, how.get(ab, '')))
         top = sorted((P[i] for t in teams for i in t['roster'] if P[i]['position']), key=lambda p: -nhl.game_ovr(p))[:20]
         print('\nTop skaters: ' + ', '.join('%s %s %d (%s)' % (p['last'], p['nhl_team'], sh(nhl.game_ovr(p)), p.get('ref_ovr') or '-')
                                            for p in top))
@@ -63,8 +64,8 @@ def main():
         if t['abbr'] not in want:
             continue
         ps = [P[i] for i in t['roster']]
-        print('\n### %s %s (team OVR %.1f)\n' % (t['city'], t['name'].rstrip('\xae\x99'),
-                                                statistics.mean(sh(nhl.game_ovr(p)) for p in ps)))
+        print('\n### %s %s (team OVR %.1f; %s)\n' % (t['city'], t['name'].rstrip('\xae\x99'),
+                                                    statistics.mean(sh(nhl.game_ovr(p)) for p in ps), t.get('how', '')))
         seasons = list((ps[0].get('nhl') or {}).get('seasons', {}).keys())
         print('| Player | Pos | %s | EDGE pct | Rank | SPD | SHT | PAS | CHK | TGH | DEF | OVR | NHL 27 |' % ' | '.join(seasons))
         print('|' + '---|' * (12 + len(seasons)))
