@@ -291,9 +291,11 @@ void sub_002B26A0(void)   /* XInputSetState(handle, feedback) */
 extern void sub_0003D650(void);
 /* Protect the actual match-update entry from boundary repair around its
  * previously discovered interior alias at 0xA61EC. Keep its body generated. */
+volatile unsigned g_hitz_match_ticks;   /* calls of the match update: play is running while it climbs */
 void sub_000A61B0_enter(void)
 {
     static unsigned shown;
+    g_hitz_match_ticks++;
 #ifdef _WIN32
     s_match_session = 1;
 #endif

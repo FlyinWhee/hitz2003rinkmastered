@@ -275,6 +275,107 @@ void hitz_p8_trace(const char *what, uint32_t a, uint32_t s, uint32_t b)
 
 /* XINPUT_STATE: dwPacketNumber, then XINPUT_GAMEPAD (wButtons, bAnalogButtons[8], 4 thumbs) -- the
  * report's bytes 2..19 in the same order. */
+/* ---- Remapped controls ([controls] pad1..pad8 in settings.ini) ----------------------------------------
+ * Per pad, a permutation of the eight analog buttons the game reads (A B X Y Black White LT RT; modern
+ * pads give LB as Black and RB as White): map[p][physical] = the button the game sees. Applied only
+ * while a match is being played -- the match update (0xA61B0, g_hitz_match_ticks) ran in the last
+ * 100 ms -- so every menu, the pause menu and replays included, keeps A = select and B = back, and the
+ * prompts never lie. Saved as eight digits, the default "01234567". */
+extern volatile unsigned g_hitz_match_ticks;
+static uint8_t s_map[HITZ_PADS_MAX][8];
+static int s_map_loaded;
+
+static void map_ini(char *ini)
+{
+    DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", ini, MAX_PATH);
+    if (n && n < MAX_PATH - 40) strcat(ini, "\\NHLHitz2003\\settings.ini");
+    else ini[0] = 0;
+}
+
+static int map_valid(const uint8_t m[8])
+{
+    int seen = 0, i;
+    for (i = 0; i < 8; i++) { if (m[i] > 7 || (seen & (1 << m[i]))) return 0; seen |= 1 << m[i]; }
+    return 1;
+}
+
+static void map_load(void)
+{
+    char ini[MAX_PATH], key[8], v[16];
+    int p, i;
+    if (s_map_loaded) return;
+    s_map_loaded = 1;
+    map_ini(ini);
+    for (p = 0; p < HITZ_PADS_MAX; p++) {
+        uint8_t m[8];
+        for (i = 0; i < 8; i++) s_map[p][i] = (uint8_t)i;
+        if (!ini[0]) continue;
+        snprintf(key, sizeof key, "pad%d", p + 1);
+        GetPrivateProfileStringA("controls", key, "01234567", v, sizeof v, ini);
+        for (i = 0; i < 8 && v[i] >= '0' && v[i] <= '7'; i++) m[i] = (uint8_t)(v[i] - '0');
+        if (i == 8 && map_valid(m)) memcpy(s_map[p], m, 8);
+        if (memcmp(s_map[p], "\0\1\2\3\4\5\6\7", 8)) fprintf(stderr, "[CONTROLS] pad %d remapped: %.8s\n", p + 1, v);
+    }
+}
+
+void hitz_controls_get(int p, uint8_t map[8])
+{
+    map_load();
+    if (p >= 0 && p < HITZ_PADS_MAX) memcpy(map, s_map[p], 8);
+}
+
+int hitz_controls_set(int p, const uint8_t map[8])
+{
+    char ini[MAX_PATH], key[8], v[16];
+    int i;
+    map_load();
+    if (p < 0 || p >= HITZ_PADS_MAX || !map_valid(map)) return 0;
+    memcpy(s_map[p], map, 8);
+    for (i = 0; i < 8; i++) v[i] = (char)('0' + map[i]);
+    v[8] = 0;
+    map_ini(ini);
+    snprintf(key, sizeof key, "pad%d", p + 1);
+    if (ini[0]) WritePrivateProfileStringA("controls", key, v, ini);
+    fprintf(stderr, "[CONTROLS] pad %d: %s\n", p + 1, v);
+    return 1;
+}
+
+/* is a match being played right now (not paused, not in a menu)? */
+static int controls_live(void)
+{
+    static unsigned seen;
+    static ULONGLONG at;
+    ULONGLONG now = GetTickCount64();
+    unsigned t = g_hitz_match_ticks;
+    if (t != seen) { seen = t; at = now; }
+    return at && now - at < 100;
+}
+
+/* the pad's analog buttons (XINPUT_STATE + 6) through its map */
+static void controls_apply(int p, uint8_t *s)
+{
+    uint8_t in[8];
+    int i;
+    map_load();
+    if (!memcmp(s_map[p], "\0\1\2\3\4\5\6\7", 8) || !controls_live()) return;
+    memcpy(in, s + 6, 8);
+    memset(s + 6, 0, 8);
+    for (i = 0; i < 8; i++)
+        if (in[i] > s[6 + s_map[p][i]]) s[6 + s_map[p][i]] = in[i];
+    {   /* RECOMP_CONTROLS_LOG=1: each remapped press, once */
+        static int lg = -1;
+        static uint8_t was[HITZ_PADS_MAX];
+        uint8_t now = 0;
+        if (lg < 0) lg = getenv("RECOMP_CONTROLS_LOG") != NULL;
+        for (i = 0; i < 8; i++) if (in[i] > 0x40) now |= (uint8_t)(1 << i);
+        if (lg && (now & ~was[p]))
+            for (i = 0; i < 8; i++)
+                if ((now & ~was[p]) & (1 << i))
+                    fprintf(stderr, "[CONTROLS] pad %d: physical %d -> game %d (in play)\n", p + 1, i, s_map[p][i]);
+        was[p] = now;
+    }
+}
+
 static uint8_t s_peek[HITZ_PADS_MAX][22];   /* hitz_pads_peek */
 uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)
 {
@@ -291,7 +392,10 @@ uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)
     s[4] = rep[2];                     /* wButtons: digital bits in the low byte */
     s[5] = rep[3];
     memcpy(s + 6, rep + 4, 16);        /* analog buttons and thumbs */
-    if (p < HITZ_PADS_MAX) memcpy(s_peek[p], s, 22);
+    if (p < HITZ_PADS_MAX) {
+        memcpy(s_peek[p], s, 22);      /* the pad as pressed (the controls screen reads this) */
+        controls_apply(p, s);          /* the game gets the remapped buttons, during play only */
+    }
     return ERROR_SUCCESS;
 }
 
@@ -349,4 +453,6 @@ uint32_t hitz_pads_get_caps(uint32_t h, uint32_t va) { (void)h; (void)va; return
 uint32_t hitz_pads_get_state(uint32_t h, uint32_t va) { (void)h; (void)va; return 1167; }
 uint32_t hitz_pads_set_state(uint32_t h, uint32_t va) { (void)h; (void)va; return 1167; }
 int hitz_pads_peek(int p, uint8_t out[22]) { (void)p; (void)out; return 0; }
+void hitz_controls_get(int p, uint8_t map[8]) { int i; (void)p; for (i = 0; i < 8; i++) map[i] = (uint8_t)i; }
+int hitz_controls_set(int p, const uint8_t map[8]) { (void)p; (void)map; return 0; }
 #endif

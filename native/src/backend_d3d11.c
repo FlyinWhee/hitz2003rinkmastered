@@ -6340,6 +6340,16 @@ static void be_flip(void)
         }
     }
     cc_frame(best);                                   /* the controls screen proof of concept */
+    {   /* RECOMP_MATCH_LOG=1: match-update calls per 30 frames (is play running?) */
+        static int ml = -1;
+        static unsigned last;
+        extern volatile unsigned g_hitz_match_ticks;
+        if (ml < 0) ml = getenv("RECOMP_MATCH_LOG") != NULL;
+        if (ml && (g.flips % 30u) == 0) {
+            fprintf(stderr, "[MATCHLOG] flip %u: %u match updates\n", (unsigned)g.flips, g_hitz_match_ticks - last);
+            last = g_hitz_match_ticks;
+        }
+    }
     if (best && (aspect_on() || post_any() || s_scale_f > 1.0f || s_stretch || msaa_effective() > 1 || s_wsx_applied > 1.0f) && !s_asp_fail) {
         s_asp_busy = 1;
         if (g.dump_prefix && ((g.dump_every && (g.flips % g.dump_every) == 0) || g.flips < s_dump_burst_until))
