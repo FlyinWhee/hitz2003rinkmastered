@@ -399,6 +399,7 @@ extern int hitz_fe_patch_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, c
 extern int hitz_rings_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 extern int hitz_pad_icons_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 const WCHAR *hitz_active_mod(void) { return s_mod_name[0] ? s_mod_name : NULL; }
+const WCHAR *hitz_mod_dir(void) { return s_mod_dir[0] ? s_mod_dir : NULL; }   /* the active mod's folder */
 
 static void mod_pick(const WCHAR *base);
 static void mod_init(void)

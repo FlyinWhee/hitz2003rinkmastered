@@ -54,7 +54,9 @@ Open issues:
 - 4 separate pads as separate players; a real scratched-ice texture.
 - Mod Studio (2026-12-02, user's priorities): 1 NHL roster + portrait import DONE (Studio Import tab);
   4) logos DONE (Logos tab, logos.py / logo3d.py: every NHL team's current logo in the game's style,
-  new 3D logo models, centre ice; seen in game); next 3) 32 teams (Vegas, Seattle: art keys are code
-  tables indexed by team slot), then the leftover logo art (pennants, photo cards, crowd signs),
+  new 3D logo models, centre ice; seen in game); 3) 32 teams DONE for exhibition (Vegas in slot 50,
+  Seattle in 54 -- the fictional teams first built as Las Vegas / Seattle; mod.ini [teams], hitz_teams.c;
+  list by city; a match played in Vegas' arena). Still 30 teams: season, playoffs, franchise; arena
+  name "MONTE CARLO" in stadium select. Next: the leftover logo art (pennants, photo cards, crowd signs),
   5) jersey generator, 2) face picker (heads/faces keyed by the player name), then name calls
   (speech) / AI voices and arenas. The user wants a cohesive look: no HD art until all of it is.

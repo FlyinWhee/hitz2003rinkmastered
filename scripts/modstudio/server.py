@@ -132,6 +132,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = body.get('data', {})
                 files = hitzdata.encode(hitzdata.read_files(mod), data)
                 hitzdata.save(mod, files)
+                nhl.write_mod_ini(mod, hitzdata.decode(files)['teams'])   # extra NHL slots, team order
                 # portraits: headshots of imported players (fetched once, cached), then the mod's bundle
                 nhl.fetch_portraits(mod, [p for p in data.get('players', []) if p.get('headshot')])
                 nhl.save_notes(mod, data.get('players', []))

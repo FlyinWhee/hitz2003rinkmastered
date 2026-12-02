@@ -37,6 +37,16 @@ SLOT_ART = [('ana', 'anaheim'), ('atl', 'atlanta'), ('bos', 'boston'), ('buf', '
             ('nyr', 'nyrangers'), ('ott', 'ottawa'), ('phi', 'philadelphia'), ('phx', 'phoenix'),
             ('pit', 'pittsburgh'), ('sj', 'san jose'), ('stl', 'st_louis'), ('tb', 'tampa_bay'),
             ('tor', 'toronto'), ('van', 'vancouver'), ('wsh', 'washington')]
+SLOT_ART = dict(enumerate(SLOT_ART))
+# the extra NHL slots (nhl.EXTRA_SLOTS): Monte Carlo's art is "jmc" but its 3D logo the Las Vegas one
+# (jlv) and its arena j_lv; Hong Kong's "jhk", 3D logo jsea, arena j_seat
+SLOT_ART[50] = ('jmc', 'jlv')
+SLOT_ART[54] = ('jhk', 'jsea')
+SLOT_PACK = {50: 'j_lv', 54: 'j_seat'}           # arena texture pack when it is not Stadium/<icon>.xtp
+
+
+def pack_of(slot):
+    return 'Stadium/%s.xtp' % SLOT_PACK.get(slot, SLOT_ART[slot][0])
 
 
 # ------------------------------------------------------------------ source logo
@@ -314,7 +324,7 @@ XBOX = os.path.join(REPO, 'extracted')
 _INDEX = None
 
 
-LOGO_FILES = ['Fe/asynch.cmn', 'Fe/images.cmn', 'Fe/3DLogos.cmn'] + ['Stadium/%s.xtp' % a for a, _ in SLOT_ART]
+LOGO_FILES = ['Fe/asynch.cmn', 'Fe/images.cmn', 'Fe/3DLogos.cmn'] + [pack_of(s) for s in SLOT_ART]
 
 
 def _index():
@@ -355,7 +365,7 @@ def slot_looks(slot, logo):
     """{look: (texture name, records it replaces, new picture)} for game slot `slot` (0..29)
     (looks, not names, key it: Los Angeles' face and menu icon are both la.tga)"""
     ab, city = SLOT_ART[slot]
-    pack = 'Stadium/%s.xtp' % ab
+    pack = pack_of(slot)
     out = {}
     face = style_face(logo)
     out['face'] = (city + '.tga', _recs(city + '.tga', 128), face)
@@ -370,6 +380,11 @@ def slot_looks(slot, logo):
         for i, im in enumerate(style_ice(logo, [_orig(r[0]) for r in q])):
             out['ice%d' % (i + 1)] = ('ice_center%d.tga' % (i + 1), q[i], im)
     return out, face
+
+
+def nhl_abbr(slot):
+    import nhl
+    return {v: k for k, v in nhl.SLOT_OF.items()}[slot]
 
 
 def ab_of(slot):
@@ -425,7 +440,7 @@ def source_for(mod, slot):
     """a slot's logo: the user's own if set, else the NHL team's current one"""
     import nhl
     f = custom_path(mod, slot) if mod else None
-    return _load(f) if f else source_logo(svg=nhl_svg(nhl.SLOTS[slot]))
+    return _load(f) if f else source_logo(svg=nhl_svg(nhl_abbr(slot)))
 
 
 def apply(mod, sources, log=print):
@@ -492,7 +507,7 @@ def apply(mod, sources, log=print):
 def build(mod, slots=None, log=print):
     """the logos of these slots (all 30 when None) into the mod: the user's own where set, else NHL.com"""
     sources = {}
-    for slot in (range(len(SLOT_ART)) if slots is None else slots):
+    for slot in (sorted(SLOT_ART) if slots is None else slots):
         try:
             sources[slot] = source_for(mod, slot)
         except Exception as e:                          # noqa: BLE001
@@ -517,8 +532,8 @@ def listing(mod):
     import nhl
     dest = os.path.join(_root(mod), 'textures', 'logos')
     have = os.listdir(dest) if os.path.isdir(dest) else []
-    return [dict(slot=s, nhl=nhl.SLOTS[s], art=ab_of(s), custom=bool(custom_path(mod, s)),
-                 built=any('_%s_face' % ab_of(s) in f for f in have)) for s in range(len(SLOT_ART))]
+    return [dict(slot=s, nhl=nhl_abbr(s), art=ab_of(s), custom=bool(custom_path(mod, s)),
+                 built=any('_%s_face' % ab_of(s) in f for f in have)) for s in sorted(SLOT_ART)]
 
 
 def preview(mod, slot, look):
@@ -548,6 +563,6 @@ if __name__ == '__main__':
     import argparse
     ap = argparse.ArgumentParser(description="put the NHL teams' current logos (or the mod's own) into a mod")
     ap.add_argument('mod')
-    ap.add_argument('slots', nargs='*', type=int, help='game slots 0-29 (default: all)')
+    ap.add_argument('slots', nargs='*', type=int, help='game slots: 0-29, 50 (VGK), 54 (SEA) (default: all)')
     a = ap.parse_args()
     build(a.mod, a.slots or None)

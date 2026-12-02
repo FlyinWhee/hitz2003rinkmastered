@@ -458,6 +458,17 @@ static void hitz_group_done(void)
 void hitz_autosave_trivia(uint32_t self);
 void sub_0011D070_enter(void) { hitz_autosave_trivia(g_ecx); }
 
+/* Choose Teams builds its team list (this = the screen): the mod's extra NHL teams then go in right
+ * after the 30 NHL teams (hitz_teams.c, mod.ini [teams] nhl=). */
+extern void sub_000DBD90_gen(void);
+void hitz_teams_list_built(uint32_t self);
+void sub_000DBD90(void)
+{
+    uint32_t self = g_ecx;
+    sub_000DBD90_gen();
+    hitz_teams_list_built(self);
+}
+
 static void hitz_load_batch(void)
 {
     hitz_load_batch_depth++;

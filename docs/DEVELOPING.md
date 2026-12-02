@@ -58,6 +58,8 @@ at the end ("Keeping the docs current").
 | `[controls] pad1`..`pad8` | remapped buttons per pad: eight digits, digit i = the button the game sees for physical button i (0 A, 1 B, 2 X, 3 Y, 4 Black/LB, 5 White/RB, 6 LT, 7 RT); default `01234567`. Applied only while a match is played (the match update ran in the last 100 ms), never in menus or the pause menu (`hitz_pads.c` `controls_apply`) |
 | `[display] hud_edges` | 1 (default) HUD at the screen edges in wide matches / 0 HUD in the 4:3 middle (`RECOMP_WS_TRACE` logs the `[WS] hud cluster` decisions) |
 | `[saves] skip_trivia` | 0 (default) / 1: no trivia question after a match (the settings are still saved then; SKIP TRIVIA) |
+| `[teams] nhl` (a mod's `mod.ini`, not settings.ini) | team slots beyond 0-29 that hold NHL teams (the NHL import: `50,54` for Vegas, Seattle); Choose Teams lists them with the league (`hitz_teams.c`) |
+| `[teams] order` (a mod's `mod.ini`) | the NHL teams' order in Choose Teams (the import writes them by city) |
 | `[display] frame_rate` | cap in Hz: 30, 60 (default), 120, 144, 240, 0 uncapped (breaks the game's screen timers) |
 | `[display] vsync` | 1 (default) / 0 |
 | `[display] msaa` | 1, 2, 4 (default), 8 |

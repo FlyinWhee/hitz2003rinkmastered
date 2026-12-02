@@ -51,9 +51,28 @@ Art is chosen by team **slot**, through tables in the code, never by the team's 
   texture (`c<abbr>`);
 - `FE/3DLogos.cmn` (the spinning logos) is keyed by the team's city (or abbreviation for a few).
 
-Adding NHL teams beyond 30 (Vegas, Seattle) means teaching the game two more NHL slots: open. The
-game already has fictional Seattle and Las Vegas teams (`jsea`, `jlv`, arenas `Stadium/j_seat.xtp`,
-`j_lv.xtp`).
+## More NHL teams (Vegas, Seattle)
+
+Team slots: 0-29 NHL, 30-35 national teams, 36-39 all-stars, 40-47 and 56-63 a fictional world
+league (twice), 48-55 and 102-109 a fictional North American one (twice), 64-75 and 99-101 legends,
+76-86 mini-games, 87-98 bonus teams. The fictional 48-55 were first built as North American cities
+and renamed; their arena packs and 3D logos keep the old names: 49 Montego Bay `j_halif`, **50 Monte
+Carlo `j_lv` (Las Vegas; 3D logo `JLV`)**, 52 Sydney `j_sand`, **54 Hong Kong `j_seat` (Seattle; 3D
+logo `JSEA`)**. Their art names (`0x300AB8`) are `jmc` and `jhk`. They are complete teams (arena,
+jerseys, logos, roster), so the NHL import makes 50 the Golden Knights and 54 the Kraken
+(`nhl.EXTRA_SLOTS`).
+
+Choose Teams' list is built by `sub_000DBD90`: teams 0..35, then the unlocked ones (`[0x4B4FEC]`
++0x1C first, +0x20 count, and more). A mod lists its extra NHL slots and the league's order in
+`mod.ini`, written by the Studio on save (`nhl.write_mod_ini`):
+
+    [teams]
+    nhl=50,54
+    order=0,2,3,...      (by city: ... Seattle 54, St. Louis 25, ... Vegas 50, Washington 29, Winnipeg 1)
+
+and the game lays the NHL teams out together in that order (`hitz_teams.c`). Exhibition only so
+far: seasons, playoffs and franchise still use their 30 slots; the stadium list names the arena by
+the game's built-in city text ("MONTE CARLO"); the jerseys stay the fictional team's.
 
 ## Team logos (what `logos.py` replaces)
 

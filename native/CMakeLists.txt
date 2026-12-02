@@ -188,6 +188,7 @@ set(GAME_SOURCES
     src/hitz_nis.c
     src/hitz_pads.c
     src/hitz_autosave.c
+    src/hitz_teams.c
     # Add game-specific sources here, e.g.:
     # src/asset_loader.c
     # src/custom_renderer.c

@@ -47,7 +47,7 @@ def main():
     res = nhl.import_current(None, log=lambda *x: None, balance=a.balance)
     st = res['staged']
     P = {p['id']: p for p in st['players']}
-    teams = st['teams'][:30]
+    teams = [st['teams'][s] for s in nhl.nhl_slots(st['teams'])]
     sh = nhl.shown
     if a.league:
         rows = sorted(((t['abbr'], statistics.mean(sh(nhl.game_ovr(P[i])) for i in t['roster'])) for t in teams),

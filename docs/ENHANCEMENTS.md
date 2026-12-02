@@ -1,4 +1,4 @@
-<!-- docs-reviewed-at: 7ccaa33 (see scripts/docs_check.py --mark) -->
+<!-- docs-reviewed-at: 31bb371 (see scripts/docs_check.py --mark) -->
 # Enhancements on this fork
 
 Everything on branch `enhancements/widescreen` after upstream commit `9e8968b`: what each
@@ -77,6 +77,7 @@ not part of a preset. The F1 screen keeps the flat list of every setting.
 | `sub_000FB840_enter` | main menu message handler (vtable `0x2C52C4` slot 2) | FEHash("RECOMP EXIT") `0xE6C572BF` (the patched package's answer to B) opens "exit game?" |
 | `sub_000FCA40_enter` | options screens' message handler (vtable `0x2C5544` slot 2) | FEHash("RECOMP RESET") from Options > RESET PROGRESS opens "reset progress?" |
 | `sub_0011D070_enter` | trivia screen update (this = the screen) | answers the "save your settings?" prompt with a silent save (or skips trivia): `hitz_autosave_trivia` |
+| `sub_000DBD90` (wrapper of `_gen`) | Choose Teams builds its team list (this = the screen; +0x168 team numbers, +0x568 count) | the mod's extra NHL teams go in with the league, in the mod's order: `hitz_teams_list_built` (mod.ini `[teams]`, docs/MOD_FORMATS.md) |
 | `sub_00135D40_enter` | next full FE screen | `[FE] screen <name>` trace |
 | `sub_00176AD0_enter` | FE pop-up package | `[FE] pop-up <name>` trace (save prompts are found this way) |
 

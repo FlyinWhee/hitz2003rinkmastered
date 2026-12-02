@@ -35,7 +35,12 @@ UA = 'HitzModStudio/1.0'
 # the game's 30 NHL slots, in teams.db order, and the NHL team that takes each one today
 SLOTS = ['ANA', 'WPG', 'BOS', 'BUF', 'CGY', 'CAR', 'CHI', 'COL', 'CBJ', 'DAL', 'DET', 'EDM', 'FLA', 'LAK', 'MIN',
          'MTL', 'NSH', 'NJD', 'NYI', 'NYR', 'OTT', 'PHI', 'UTA', 'PIT', 'SJS', 'STL', 'TBL', 'TOR', 'VAN', 'WSH']
-NOT_PLACED = ['VGK', 'SEA']           # no league slot for them yet
+# the teams beyond the game's 30 NHL slots, in slots the developers first built as Las Vegas and Seattle
+# (the fictional Monte Carlo High Rollers and Hong Kong Silicon: arenas Stadium/j_lv.xtp, j_seat.xtp, 3D logos
+# JLV, JSEA); the mod's mod.ini lists them so Choose Teams shows them with the league (hitz_teams.c)
+EXTRA_SLOTS = {'VGK': 50, 'SEA': 54}
+TEAMS = SLOTS + list(EXTRA_SLOTS)      # every NHL team, in EA_TEAMS order
+SLOT_OF = dict({ab: i for i, ab in enumerate(SLOTS)}, **EXTRA_SLOTS)
 # arena and location (the API has neither); as of the 2025-26 season
 VENUES = {
     'ANA': ('Honda Center', 'Anaheim, California'), 'WPG': ('Canada Life Centre', 'Winnipeg, Manitoba'),
@@ -546,7 +551,7 @@ def import_current(mod, log=print, balance=1.0):
     cur, prev, standings = _season_ids()
     names = _team_names(standings)
     log('NHL seasons %s / %s' % (cur, prev))
-    jobs = [('roster', ab) for ab in SLOTS] + [(rep, s) for s in (cur, prev)
+    jobs = [('roster', ab) for ab in TEAMS] + [(rep, s) for s in (cur, prev)
                                                 for rep in ('skater/summary', 'skater/realtime', 'goalie/summary')]
 
     def fetch(job):
@@ -560,7 +565,7 @@ def import_current(mod, log=print, balance=1.0):
     year = int(cur[:4])
     labels = ['%s-%s' % (x[2:4], x[6:]) for x in (cur, prev)]
     by_team = {}
-    for ab in SLOTS:
+    for ab in TEAMS:
         ro = got[('roster', ab)]
         for group in ('forwards', 'defensemen', 'goalies'):
             for p in ro.get(group, []):
@@ -576,7 +581,7 @@ def import_current(mod, log=print, balance=1.0):
                     'st': _blend(p['id'], seasons), 'ratings': {},
                     'lines': {label: _season_line(p['id'], sn) for label, sn in zip(labels, seasons)}})
     lineups = {ab: _pick_lineup(es) for ab, es in by_team.items()}
-    entries = [e for ab in SLOTS for e in lineups.get(ab, [])]
+    entries = [e for ab in TEAMS for e in lineups.get(ab, [])]
 
     def edge(e):                                       # this season's tracking once it means something
         if e['position'] != 0:
@@ -613,7 +618,7 @@ def import_current(mod, log=print, balance=1.0):
              'number': e['number'], 'position': e['position'], 'shoots': e['shoots'], 'height': e['height'],
              'height_cm': e['height_cm'], 'weight': e['weight'], 'weight_kg': e['weight_kg'],
              'nhl_id': e['nhl_id'], 'headshot': e['headshot'], 'nhl_team': e['team'],
-             'ref_ovr': ref_for(ref, e['first'], e['last'], SLOTS.index(e['team'])).get('ovr'),
+             'ref_ovr': ref_for(ref, e['first'], e['last'], TEAMS.index(e['team'])).get('ovr'),
              'nhl': {'seasons': e['lines'], 'edge': e.get('edge'), 'rank': e.get('rank'),
                      'age': e['age']},
              'basis': ('%d GP, sv %.3f, GAA %.2f' % (s['gp'], s['sv'] or 0, s['gaa'] or 0)) if e['position'] == 0 else
@@ -628,15 +633,19 @@ def import_current(mod, log=print, balance=1.0):
             players.append(p)
             next_index += 1
             next_id += 1
-    for slot, ab in enumerate(SLOTS):
+    for ab in TEAMS:
+        slot = SLOT_OF[ab]
         t = teams[slot]
+        moved = ab in ('WPG', 'UTA') or ab in EXTRA_SLOTS        # a different team in this slot now
         t['roster'] = [e['id'] for e in lineups.get(ab, [])]
         tm = t['name'][-1] if t['name'][-1:] in ('\xae', '\x99') else '\xae'   # the slot's (R) / TM mark
         place, common = names.get(ab, ('', ''))
-        if place and common and (ab in ('WPG', 'UTA') or t['name'].rstrip('\xae\x99') != ascii_text(common, 30)):
-            # a different team in this slot now (WPG, UTA), or a renamed one (Mighty Ducks -> Ducks);
-            # the city stays the game's otherwise (its "N.Y." style)
-            if ab not in ('WPG', 'UTA'):
+        if ab in EXTRA_SLOTS:
+            tm = '\xae'
+        if place and common and (moved or t['name'].rstrip('\xae\x99') != ascii_text(common, 30)):
+            # a different team in this slot now (WPG, UTA, VGK, SEA), or a renamed one (Mighty Ducks ->
+            # Ducks); the city stays the game's otherwise (its "N.Y." style)
+            if not moved:
                 place = t['city']
             t['city'], t['name'] = ascii_text(place, 31), ascii_text(common, 30) + tm
             t['full'] = ascii_text('%s %s' % (place, common), 38) + tm
@@ -653,8 +662,10 @@ def import_current(mod, log=print, balance=1.0):
              'rank (the league\'s best get the game\'s star overalls) and the teams are spread like the original game\'s '
              '(balance %.1f), keeping every player\'s profile and measured speed.' % (edged, balance),
              'NHL 27 overalls (EA SPORTS, for comparison only) found for %d players.'
-             % sum(1 for e in entries if ref_for(ref, e['first'], e['last'], SLOTS.index(e['team']))),
-             'Not placed yet (the game has 30 NHL slots): %s.' % ', '.join(NOT_PLACED)]
+             % sum(1 for e in entries if ref_for(ref, e['first'], e['last'], TEAMS.index(e['team']))),
+             'Vegas and Seattle take slots %d and %d (the game\'s fictional Monte Carlo High Rollers and Hong Kong '
+             'Silicon, first built as Las Vegas and Seattle); Choose Teams lists all %d teams by city.'
+             % (EXTRA_SLOTS['VGK'], EXTRA_SLOTS['SEA'], len(TEAMS))]
     return {'staged': staged, 'diff': hitzdata.diff(base, staged), 'notes': notes}
 
 
@@ -807,3 +818,28 @@ def attach_notes(mod, players):
     notes = json.load(open(path))
     for p in players:
         p.update(notes.get(str(p['id']), {}))
+
+
+def nhl_slots(teams):
+    """the game slots holding NHL teams in this data: 0-29 and the extra slots that took an NHL team"""
+    return list(range(len(SLOTS))) + [s for ab, s in EXTRA_SLOTS.items() if s < len(teams) and teams[s].get('abbr') == ab]
+
+
+def write_mod_ini(mod, teams):
+    """mod.ini [teams]: the extra NHL slots, and the NHL teams' order for Choose Teams (by city, as the
+    game's own list was in 2003) -- read by the game (hitz_teams.c)"""
+    import configparser
+    path = os.path.join(hitzdata.MODS, mod, 'mod.ini')
+    cp = configparser.ConfigParser()
+    cp.optionxform = str
+    cp.read(path)
+    slots = nhl_slots(teams)
+    extra = [s for s in slots if s >= len(SLOTS)]
+    order = sorted(slots, key=lambda s: (teams[s].get('city', '').replace('.', '').lower(), teams[s].get('name', '').lower()))
+    if not cp.has_section('teams'):
+        cp.add_section('teams')
+    cp.set('teams', 'nhl', ','.join(str(s) for s in extra))
+    cp.set('teams', 'order', ','.join(str(s) for s in order))
+    with open(path, 'w') as fh:
+        cp.write(fh, space_around_delimiters=False)
+    return order
