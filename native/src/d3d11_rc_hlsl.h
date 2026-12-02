@@ -49,7 +49,7 @@ static const char k_hlsl_rc[] =
     "VO vs_rc(VI i) {\n"
     "  VO o;\n"
     "  float w = (i.rhw > 1e-12) ? 1.0 / i.rhw : 1.0;\n"
-    "  float cx = (i.p.x / surf.x * 2.0 - 1.0) * (pad1.x != 0.0 ? pad1.x : 1.0);   // widescreen: 2D squeezed to 4:3\n"
+    "  float cx = (i.p.x / surf.x * 2.0 - 1.0) * (pad1.x != 0.0 ? pad1.x : 1.0) + pad1.y;   // widescreen: 2D squeezed to 4:3 (+ HUD at the edges)\n"
     "  float cy = 1.0 - i.p.y / surf.y * 2.0;\n"
     "  float cz = saturate(i.p.z * zscale);\n"
     "  o.pos = float4(cx * w, cy * w, cz * w, w);\n"

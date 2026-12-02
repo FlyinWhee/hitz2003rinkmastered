@@ -53,6 +53,7 @@ at the end ("Keeping the docs current").
 | `[display] widescreen` | 0 off, 1 auto (default), 2 16:9, 3 16:10, 4 21:9 |
 | `[display] fullscreen` | 1 (default) / 0 windowed |
 | `[display] stretch` | 0 (default) / 1 stretch 4:3 to the window |
+| `[display] hud_edges` | 1 (default) HUD at the screen edges in wide matches / 0 HUD in the 4:3 middle (`RECOMP_WS_TRACE` logs the `[WS] hud cluster` decisions) |
 | `[display] frame_rate` | cap in Hz: 30, 60 (default), 120, 144, 240, 0 uncapped (breaks the game's screen timers) |
 | `[display] vsync` | 1 (default) / 0 |
 | `[display] msaa` | 1, 2, 4 (default), 8 |

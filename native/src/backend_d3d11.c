@@ -271,8 +271,8 @@ static int msaa_effective(void)
     return cache[want];
 }
 
-#define SET_ITEMS 22
-enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_CLOSE, IT_QUIT };
+#define SET_ITEMS 23
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_CLOSE, IT_QUIT };
 
 static int cfg_path(char *out, size_t n)
 {
@@ -324,6 +324,9 @@ static void video_log_state(const char *event);
  * horizontally squeezed image comes back at full resolution. 2D (HUD, menus) is handled separately.
  * settings.ini [display] widescreen: 0 off (4:3), 1 auto (the monitor's shape), 2 16:9, 3 16:10, 4 21:9. */
 static int s_wide = 1;
+/* HUD at the edges, settings.ini [display] hud_edges (0 off: the HUD stays in the 4:3 middle). In wide
+ * match frames the team boxes and boost meters keep their 4:3 distance from the screen edges. */
+static int s_hud_edges = 1;
 /* Post-processing after scaling, settings.ini [post]: FXAA (fxaa 0/1), contrast-adaptive sharpening
  * (sharpen 0 off, 1 low, 2 medium, 3 high) and a subtle grade (color 0 original, 1 vivid). */
 static int s_pp_fxaa = 1, s_pp_sharp = 0, s_pp_color = 0;
@@ -449,6 +452,7 @@ static void settings_load(void)
     s_msaa = a >= 8 ? 8 : a >= 4 ? 4 : a >= 2 ? 2 : 1;
     s_msaa_applied = s_msaa;
     s_stretch = cfg_get("stretch", 0) != 0;
+    s_hud_edges = cfg_get("hud_edges", 1) != 0;
     ws_init_once();
     s_pp_fxaa = cfg_get_s("post", "fxaa", 1) != 0;
     s_pp_sharp = clampi(cfg_get_s("post", "sharpen", 0), 0, 3);
@@ -488,7 +492,7 @@ static void settings_load(void)
 }
 
 static const char *const SET_LABEL[SET_ITEMS] = {
-    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Ambient occlusion", "Bloom", "Arena haze", "Ice sheen", "Ice scratches", "Reflections", "Hi-res textures", "Fast boot screens", "Close menu", "Quit game" };
+    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Ambient occlusion", "Bloom", "Arena haze", "Ice sheen", "Ice scratches", "Reflections", "Hi-res textures", "Fast boot screens", "HUD at the edges", "Close menu", "Quit game" };
 static const char *const SET_RES[6] = {
     "Match display", "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440",
     "4x  2560x1920", "5x  3200x2400" };
@@ -515,7 +519,7 @@ static int set_count(int i)
     case IT_ANISO: case IT_WIDE: return 5;
     case IT_FPS: return 6;
     case IT_AA: return 4;
-    case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_PAA: case IT_COLOR: case IT_ICE: return 2;
+    case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_PAA: case IT_COLOR: case IT_ICE: case IT_HUD: return 2;
     case IT_INTRO: return 3;
     case IT_SHARP: return 4;
     case IT_SSAO: return 3;
@@ -544,6 +548,7 @@ static int set_get(int i)
     case IT_RBLUR: return s_rblur;
     case IT_INTRO: { int v = cfg_get_s("startup", "fast_intro", 1); return v < 0 ? 0 : v > 2 ? 2 : v; }
     case IT_STRETCH: return s_stretch ? 1 : 0;
+    case IT_HUD: return s_hud_edges;
     case IT_VSYNC: return g.vsync ? 1 : 0;
     case IT_HIRES: return s_hires ? 1 : 0;
     case IT_FPS: return s_fpsi;
@@ -575,7 +580,7 @@ static const char *set_text(int i)
     case IT_FPS: return SET_FPS[v];
     case IT_AA: return SET_AA[v];
     case IT_ANISO: return SET_ANISO[v];
-    case IT_FS: case IT_VSYNC: return SET_OFFON[v];
+    case IT_FS: case IT_VSYNC: case IT_HUD: return SET_OFFON[v];
     case IT_INTRO: return v == 2 ? "Skip to the intro movie (next launch)" : v ? "Fast (next launch)" : "Off (next launch)";
     case IT_HIRES: return !pack_installed() ? "Not installed" : s_scale_f < 2.0f ? "Needs 2x or higher" : SET_OFFON[v];
     }
@@ -619,6 +624,7 @@ static void set_put(int i, int v)
         if (!s_stretch && !s_fs) aspect_on_size();      /* back to the 4:3 window shape */
         break;
     case IT_VSYNC: g.vsync = v; cfg_put("vsync", v); break;
+    case IT_HUD: s_hud_edges = v; cfg_put("hud_edges", v); break;
     case IT_INTRO: cfg_put_s("startup", "fast_intro", v); break;
     case IT_PAA: s_pp_fxaa = v; cfg_put_s("post", "fxaa", v); break;
     case IT_ICE: s_ice_mode = v; cfg_put_s("ice", "mode", v); break;
@@ -650,7 +656,7 @@ static void quit_draw(void);
 /* Two pages: the top one (presentation, fullscreen, customize, clear progress, exit) and CUSTOMIZE...
  * (every option; B / Esc goes back up). */
 static const int GM_TOP[] = { IT_PRESET, IT_FS, IT_ADV, IT_CLEAR, IT_QUIT };
-static const int GM_ADV[] = { IT_RES, IT_WIDE, IT_FS, IT_STRETCH, IT_FPS, IT_VSYNC, IT_AA, IT_ANISO, IT_PAA,
+static const int GM_ADV[] = { IT_RES, IT_WIDE, IT_HUD, IT_FS, IT_STRETCH, IT_FPS, IT_VSYNC, IT_AA, IT_ANISO, IT_PAA,
                               IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_INTRO };
 static int s_gm_page;                        /* 0 top, 1 advanced */
 #define GM_ITEMS (s_gm_page ? GM_ADV : GM_TOP)
@@ -665,7 +671,7 @@ static const struct { int it, orig, enh; } PRESETS[] = {
     { IT_RES, 1, 2 }, { IT_WIDE, 0, 1 }, { IT_STRETCH, 0, 0 }, { IT_FPS, 1, 1 }, { IT_AA, 0, 1 },
     { IT_ANISO, 0, 1 }, { IT_PAA, 0, 1 }, { IT_SHARP, 0, 1 }, { IT_COLOR, 0, 0 }, { IT_SSAO, 0, 1 },
     { IT_BLOOM, 0, 0 }, { IT_HAZE, 0, 1 }, { IT_SHEEN, 0, 1 }, { IT_SCRATCH, 0, 1 }, { IT_RBLUR, 0, 2 },
-    { IT_ICE, 0, 0 }, { IT_HIRES, 0, 0 }, { IT_INTRO, 0, 2 },
+    { IT_ICE, 0, 0 }, { IT_HIRES, 0, 0 }, { IT_INTRO, 0, 2 }, { IT_HUD, 0, 1 },
 };
 #define PRESET_N ((int)(sizeof PRESETS / sizeof PRESETS[0]))
 static int set_get(int i);
@@ -699,6 +705,7 @@ static const char *gm_label(int it)
     case IT_AA: return "ANTI-ALIASING:";      case IT_ANISO: return "TEXTURE FILTER:";
     case IT_PAA: return "SMOOTH EDGES:";      case IT_SHARP: return "SHARPENING:";
     case IT_COLOR: return "COLOR:";           case IT_INTRO: return "FAST BOOT:";
+    case IT_HUD: return "HUD AT EDGES:";
     case IT_SSAO: return "AMBIENT OCCLUSION:";
     case IT_BLOOM: return "BLOOM:";
     case IT_HAZE: return "ARENA HAZE:";
@@ -728,6 +735,7 @@ static const char *gm_help(int it)
     case IT_SHARP: return "CRISPER DETAIL AFTER SCALING";
     case IT_COLOR: return "ORIGINAL OR SLIGHTLY RICHER COLOR";
     case IT_INTRO: return "SKIP GOES STRAIGHT TO THE INTRO MOVIE. NEXT LAUNCH";
+    case IT_HUD: return "SCORES AND BOOST METERS OUT BY THE SCREEN EDGES";
     case IT_SSAO: return "SOFT CONTACT SHADING ON THE ICE, BOARDS AND CROWD";
     case IT_BLOOM: return "A SOFT GLOW ON THE GOAL LIGHT AND ARENA LIGHTS";
     case IT_HAZE: return "A FAINT HAZE OVER THE FAR STANDS AND RAFTERS";
@@ -1697,7 +1705,7 @@ static const char k_hlsl[] =
     "VO vs_main(VI i) {\n"
     "  VO o;\n"
     "  float w = (i.rhw > 1e-12) ? 1.0 / i.rhw : 1.0;\n"
-    "  float cx = (i.p.x / surf.x * 2.0 - 1.0) * (pad1.x != 0.0 ? pad1.x : 1.0);\n"
+    "  float cx = (i.p.x / surf.x * 2.0 - 1.0) * (pad1.x != 0.0 ? pad1.x : 1.0) + pad1.y;\n"
     "  float cy = 1.0 - i.p.y / surf.y * 2.0;\n"
     "  float cz = saturate(i.p.z * zscale);\n"
     "  o.pos = float4(cx * w, cy * w, cz * w, w);\n"
@@ -3665,10 +3673,96 @@ static int ws_samples_rt(const Nv2aTexture *t)
     return 0;
 }
 
-static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu)
+/* HUD at the edges. A squeezed 2D draw normally lands in the 4:3 middle; side-anchored HUD pieces
+ * instead move out by the pillarbox margin, keeping their 4:3 distance from the nearest edge. Pieces
+ * are judged as groups, not one by one: each frame's squeezed 2D boxes are joined into touching
+ * clusters (the clock's "2:44" and "1ST" are separate draws, the meters' caps are separate from their
+ * bars), and a draw takes the side of the previous frame's cluster that contains it. A cluster moves
+ * only when it sits in the top or bottom quarter of the screen and wholly on one side of the centre:
+ * the clock and the pause panel straddle the centre and stay; mid-screen 2D (markers that follow the
+ * players) stays. A draw no cluster contains yet (its first frame) is judged alone by the same rule. */
+typedef struct { float x0, y0, x1, y1; } WsBox;
+#define WS_HUD_MAX 512
+static WsBox s_hud_cur[WS_HUD_MAX], s_hud_grp[WS_HUD_MAX];
+static signed char s_hud_side[WS_HUD_MAX];
+static int s_hud_ncur, s_hud_ngrp;
+static float s_hud_w = 640.0f, s_hud_h = 480.0f;
+
+static int ws_hud_side_of(const WsBox *b, float W, float H)
 {
-    float lo = 1e30f, hi = -1e30f, sq;
+    if (!(b->y1 < H * 0.25f || b->y0 > H * 0.75f)) return 0;
+    return b->x1 < W * 0.5f ? -1 : b->x0 > W * 0.5f ? 1 : 0;
+}
+
+/* the clip-space shift for one squeezed draw (0: centred as before) */
+static float ws_hud_offset(float x0, float y0, float x1, float y1, float W, float H, float sq)
+{
+    WsBox b;
+    int i, side = 2;
+    if (!s_hud_edges) return 0.0f;
+    b.x0 = x0; b.y0 = y0; b.x1 = x1; b.y1 = y1;
+    if (s_hud_ncur < WS_HUD_MAX) s_hud_cur[s_hud_ncur++] = b;
+    s_hud_w = W; s_hud_h = H;
+    for (i = 0; i < s_hud_ngrp; i++) {
+        const WsBox *g2 = &s_hud_grp[i];
+        if (x0 < g2->x0 - 0.5f || x1 > g2->x1 + 0.5f || y0 < g2->y0 - 0.5f || y1 > g2->y1 + 0.5f) continue;
+        if (!s_hud_side[i]) return 0.0f;              /* inside a centred cluster: stays */
+        side = s_hud_side[i];
+    }
+    if (side == 2) side = ws_hud_side_of(&b, W, H);
+    return (float)side * (1.0f - sq);
+}
+
+/* at the flip: this frame's boxes become the clusters the next frame is judged by */
+static void ws_hud_frame_end(void)
+{
+    static int par[WS_HUD_MAX];
+    int n = s_hud_ncur, i, j;
+    float tx = 16.0f * s_hud_w / 640.0f, ty = 8.0f * s_hud_h / 480.0f;
+    s_hud_ncur = 0;
+    for (i = 0; i < n; i++) par[i] = i;
+    for (i = 0; i < n; i++)
+        for (j = i + 1; j < n; j++) {
+            const WsBox *a = &s_hud_cur[i], *b = &s_hud_cur[j];
+            float gx = a->x0 > b->x1 ? a->x0 - b->x1 : b->x0 > a->x1 ? b->x0 - a->x1 : 0;
+            float gy = a->y0 > b->y1 ? a->y0 - b->y1 : b->y0 > a->y1 ? b->y0 - a->y1 : 0;
+            if (gx <= tx && gy <= ty) {
+                int ri = i, rj = j;
+                while (par[ri] != ri) ri = par[ri] = par[par[ri]];
+                while (par[rj] != rj) rj = par[rj] = par[par[rj]];
+                if (ri != rj) par[ri > rj ? ri : rj] = ri < rj ? ri : rj;
+            }
+        }
+    {
+        static int grp_of[WS_HUD_MAX];                 /* root index -> cluster number */
+        s_hud_ngrp = 0;
+        for (i = 0; i < n; i++) {
+            int r = i;
+            while (par[r] != r) r = par[r];
+            par[i] = r;                                /* flattened: every node points at its root */
+        }
+        for (i = 0; i < n; i++)
+            if (par[i] == i) { grp_of[i] = s_hud_ngrp; s_hud_grp[s_hud_ngrp++] = s_hud_cur[i]; }
+        for (i = 0; i < n; i++) {
+            WsBox *g2 = &s_hud_grp[grp_of[par[i]]];
+        if (s_hud_cur[i].x0 < g2->x0) g2->x0 = s_hud_cur[i].x0;
+        if (s_hud_cur[i].y0 < g2->y0) g2->y0 = s_hud_cur[i].y0;
+        if (s_hud_cur[i].x1 > g2->x1) g2->x1 = s_hud_cur[i].x1;
+            if (s_hud_cur[i].y1 > g2->y1) g2->y1 = s_hud_cur[i].y1;
+        }
+    }
+    for (i = 0; i < s_hud_ngrp; i++) s_hud_side[i] = (signed char)ws_hud_side_of(&s_hud_grp[i], s_hud_w, s_hud_h);
+    if (s_ws_trace_flip && g.flips == s_ws_trace_flip)
+        for (i = 0; i < s_hud_ngrp; i++)
+            fprintf(stderr, "[WS] hud cluster %.0f,%.0f..%.0f,%.0f side %d\n", s_hud_grp[i].x0, s_hud_grp[i].y0,
+                    s_hud_grp[i].x1, s_hud_grp[i].y1, s_hud_side[i]);
+}
+
+static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *off)
+{
+    float lo = 1e30f, hi = -1e30f, ylo = 1e30f, yhi = -1e30f, sq;
     int textured, rt_src;
+    *off = 0.0f;
     if (s_wsx_applied <= 1.0f || rt_phys_w(r->w, r->h) == (UINT)((float)r->w * s_scale_f + 0.5f)) return 1.0f;
     sq = 1.0f / s_wsx_applied;
     if (!ws_wide_frame()) {   /* a menu frame: no widened camera, the whole picture is 4:3 */
@@ -3692,11 +3786,13 @@ static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBat
         sz = ad[2] >> 8; n = gv->nidx < 4096u ? gv->nidx : 4096u;
         for (i = 0; i < n; i++) {
             uint64_t a = (uint64_t)ad[0] + (uint64_t)ix[i] * ad[1];
-            float p[4] = { 0, 0, 0, 1 }, sx;
+            float p[4] = { 0, 0, 0, 1 }, sx, sy;
             if (a + sz * 4u > gv->block_bytes) break;
             memcpy(p, gv->block + a, sz * 4u);
             sx = (k[0] * p[0] + k[1] * p[1] + k[2] * p[2] + k[3] * p[3]) / k[15] + k[74 * 4];
+            sy = (k[4] * p[0] + k[5] * p[1] + k[6] * p[2] + k[7] * p[3]) / k[15] + k[74 * 4 + 1];
             if (sx < lo) lo = sx; if (sx > hi) hi = sx;
+            if (sy < ylo) ylo = sy; if (sy > yhi) yhi = sy;
         }
         textured = x->tex_valid[0];
         rt_src = textured && ws_samples_rt(&x->tex[0]);
@@ -3706,13 +3802,16 @@ static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBat
             if (fabsf(b->vertices[i].rhw - 1.0f) > 1e-4f) return 1.0f;           /* perspective-divided: 3D */
             if (b->vertices[i].x < lo) lo = b->vertices[i].x;
             if (b->vertices[i].x > hi) hi = b->vertices[i].x;
+            if (b->vertices[i].y < ylo) ylo = b->vertices[i].y;
+            if (b->vertices[i].y > yhi) yhi = b->vertices[i].y;
         }
         textured = b->texture != NULL;
         rt_src = textured && ws_samples_rt(b->texture);
     }
     if (s_ws_trace_flip && g.flips == s_ws_trace_flip)
-        fprintf(stderr, "[WS] 2D x %.1f..%.1f textured %d rt %d\n", lo, hi, textured, rt_src);
+        fprintf(stderr, "[WS] 2D x %.1f..%.1f y %.1f..%.1f textured %d rt %d\n", lo, hi, ylo, yhi, textured, rt_src);
     if (lo <= 1.0f && hi >= (float)r->w - 1.0f && (!textured || rt_src)) return 1.0f;   /* full-screen effect */
+    if (lo <= hi && ylo <= yhi) *off = ws_hud_offset(lo, ylo, hi, yhi, (float)r->w, (float)r->h, sq);
     return sq;
 }
 
@@ -4711,7 +4810,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     dc.aref = (float)(rs->alpha_ref & 0xFF);
     dc.atest = rs->alpha_test_enable ? 1 : 0;
     dc.afunc = rs->alpha_func & 7u;
-    dc.pad1 = ws_squeeze(r, b, x ? x : nv2a_pbx_current(), gpu);   /* widescreen: 2D stays 4:3 */
+    dc.pad1 = ws_squeeze(r, b, x ? x : nv2a_pbx_current(), gpu, &dc.pad2);   /* widescreen: 2D stays 4:3 (pad2: HUD at the edges) */
     {   /* Enhanced ice: constants for ice_post in the combiner pixel shader (cbuffer ICE, b3).
          * Ice is drawn by the fixed-function path; the rink's transform comes from the GPU draws
          * (constants 0-3 and 74) and is reused for the few ice pieces the CPU path transforms. */
@@ -5947,6 +6046,7 @@ static void be_flip(void)
     int i;
 
     s_sched_di = 0;
+    ws_hud_frame_end();
     {   /* RECOMP_WS_TRACE: arm a one-frame trace when the flag file shows up (checked every 30 frames) */
         static const char *wt = (const char *)-1;
         if (wt == (const char *)-1) wt = getenv("RECOMP_WS_TRACE");

@@ -26,6 +26,7 @@ away.
 | Feature | Setting (menu row / settings.ini) | Main code | Off switch |
 |---|---|---|---|
 | Widescreen (Hor+ in matches, 4:3 menus) | WIDESCREEN / `[display] widescreen` 0 off, 1 auto, 2 16:9, 3 16:10, 4 21:9 | `backend_d3d11.c` (`ws_*`, `rt_phys_w`), hooks `0x23E70`, `0x37210`, `0xA61B0` | widescreen=0 |
+| HUD at the edges (wide matches: team boxes and boost meters keep their 4:3 distance from the screen edges; the clock and centred panels stay) | HUD AT EDGES / `[display] hud_edges` 0/1 (default 1; Enhanced 1, Original 0) | `backend_d3d11.c` `ws_hud_offset` / `ws_hud_frame_end` (2D boxes clustered per frame; a cluster in the top or bottom quarter, wholly one side of centre, moves out by the pillarbox margin); the offset is `pad1.y` in the three vertex shaders | hud_edges=0 |
 | Fast boot screens (FAST: x6; SKIP: x12, hidden, logo movies skipped, ~5 s to the intro movie) | FAST BOOT / `[startup] fast_intro` | `host_time.c` (`xbox_time_ff_*`), `main.c`, `kernel_bridge.c` (ends at the first movie), `recomp_manual.c` (`skip_intro`: Z_MidwayLogo -> Z_FMV), `backend_d3d11.c` (hidden), `ohci.c` (pauses during USB bring-up) | fast_intro=0 |
 | Frame rate cap, VSync, render scale (Match display), MSAA, anisotropy, fullscreen, stretch | FRAME RATE, VSYNC, RENDER SCALE, ... / `[display]` keys | `backend_d3d11.c`, `config.c` | per row |
 | Smart defaults, per-monitor DPI | — | `main.c`, `backend_d3d11.c` defaults | — |
