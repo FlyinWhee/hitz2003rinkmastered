@@ -1,15 +1,17 @@
-"""Generate the choose-teams controller icons for pads 5-8 (the game ships controller_1..4.tga with
-blue, red, green and yellow outlines; controller_5..8.tga are 8x8 placeholders).
+"""Generate the choose-teams controller icons for all eight pads, in the original's design without the
+Xbox (Duke) controller: a dark glossy modern pad (Kenney's Xbox One outline, CC0, in
+scripts/assets/kenney_input_prompts) with a glowing outline in the pad's colour and its sticks and
+buttons as faint recesses. The game ships controller_1..4.tga (blue, red, green, yellow outlines on a
+Duke pad) and 8x8 placeholders for 5..8.
 
-Each new icon is controller_1 with its outline recoloured to the pad's colour (orange, purple, cyan,
-magenta: the player colours at 0x2F65A0 and the choose-players frames' SET ORANGE .. SET MAGENTA).
-The outline is found as the pixels that carry each original icon's own colour in all four, which
-leaves out the face buttons and the logo (the same in every icon). Brightness follows the originals.
+Pads 1-4 take their outline colour from the originals (the pixels that carry each icon's own colour);
+5-8 are orange, purple, cyan, magenta (the player colours at 0x2F65A0, the choose-players frames' SET
+ORANGE .. SET MAGENTA). Each icon fills the original's footprint, so the screen's layout is unchanged.
 
     python scripts/make_pad_icons.py [--preview out.png] [--from images.cmn]
 
 writes native/src/hitz_pad_icons_data.h (128x128 RGBA, row major), which hitz_fe_patch.c puts in
-FE/images.cmn in place of the placeholders.
+FE/images.cmn and FE/asynch.cmn in place of all eight.
 """
 import argparse
 import os
@@ -59,21 +61,61 @@ def load(path, name):
 
 
 def make(src):
+    import sys as _sys
+    _sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+    import make_glyphs as mg
+    from PIL import ImageDraw
     ic = [load(src, 'controller_%d.tga' % i).astype(float) for i in (1, 2, 3, 4)]
     r, g, b = (ic[0][..., k] for k in range(3))
     blue = b - np.maximum(r, g)                                       # icon 1: blue outline
     red = ic[1][..., 0] - np.maximum(ic[1][..., 1], ic[1][..., 2])    # icon 2: red
     green = ic[2][..., 1] - np.maximum(ic[2][..., 0], ic[2][..., 2])  # icon 3: green
     yel = np.minimum(ic[3][..., 0], ic[3][..., 1]) - ic[3][..., 2]    # icon 4: yellow
-    # how much of a pixel is outline (soft at the anti-aliased edges): agreed by all four icons
-    s = np.clip(np.minimum.reduce([blue, red, green, yel]) / 60.0, 0, 1)
-    v = np.clip(b / 200.0, 0, 1.2)                                    # outline brightness from icon 1
+    # the outline (agreed by all four icons), and each original's own outline colour at its brightest
+    s = np.minimum.reduce([blue, red, green, yel]) > 60
+    cols = {}
+    for n in (1, 2, 3, 4):
+        px = ic[n - 1][..., :3][s]
+        bright = px[px.max(1) >= np.percentile(px.max(1), 70)]
+        c = bright.mean(0)
+        cols[n] = tuple(np.clip(c * 255.0 / max(c.max(), 1), 0, 255))   # full brightness, the hue kept
+    cols.update(COLOURS)
+    # the original's footprint (alpha > 40), which the new icon fills
+    a0 = ic[0][..., 3]
+    ys = np.where(a0.max(1) > 40)[0]; xs = np.where(a0.max(0) > 40)[0]
+    fx0, fy0, fw, fh = xs[0], ys[0], xs[-1] - xs[0] + 1, ys[-1] - ys[0] + 1
+    # the pad: Kenney's outline filled in, its sticks / buttons / d-pad as recesses
+    N = 512
+    kp = os.path.join(ROOT, 'scripts', 'assets', 'kenney_input_prompts', 'controller_xboxone.png')
+    a = np.asarray(Image.open(kp).convert('RGBA').resize((N, N), Image.BICUBIC), np.float32)[..., 3] / 255
+    big = Image.new('L', (N + 2, N + 2), 0)
+    big.paste(Image.fromarray(((a > 0.5) * 255).astype(np.uint8)), (1, 1))
+    ImageDraw.floodfill(big, (0, 0), 128)
+    outside = np.asarray(big, np.uint8)[1:-1, 1:-1] == 128
+    shape = np.where(outside, a, np.maximum(mg.blur((~outside).astype(np.float32), 1.2), a))
+    holes = np.clip(shape - a, 0, 1) * (~outside)
+    pad = mg.gloss(shape, (70, 74, 82), (14, 15, 17), (0, 0, 0), np.zeros_like(shape), (255, 255, 255))
+    pad[..., :3] = pad[..., :3] * (1 - 0.7 * holes[..., None]) + np.array((30, 31, 35)) / 255 * 0.7 * holes[..., None]
+    width = 14
+    ring = np.clip(np.clip(mg.blur(shape, width / 2) * 3, 0, 1) - shape, 0, 1)
+    glow = np.clip(mg.blur(shape, width * 1.8) * 2, 0, 1) * 0.45 * (1 - shape)
+    edge = np.maximum(ring, glow)
     out = {}
-    for n, col in COLOURS.items():
-        im = ic[0].copy()
-        tint = np.array(col, float)[None, None, :] * v[..., None]
-        im[..., :3] = im[..., :3] * (1 - s[..., None]) + tint * s[..., None]
-        out[n] = np.clip(im, 0, 255).astype(np.uint8)
+    for n, col in cols.items():
+        o = np.dstack([np.zeros(shape.shape + (3,)) + np.array(col) / 255, edge])
+        al = pad[..., 3:4] + o[..., 3:4] * (1 - pad[..., 3:4])
+        rgb = (pad[..., :3] * pad[..., 3:4] + o[..., :3] * o[..., 3:4] * (1 - pad[..., 3:4])) / np.maximum(al, 1e-6)
+        im = Image.fromarray((np.clip(np.dstack([rgb, al]), 0, 1) * 255).astype(np.uint8), 'RGBA')
+        # the pad and its outline fill the original's footprint; the soft glow may spill past it
+        solid = np.asarray(im)[..., 3] > 150
+        sy = np.where(solid.any(1))[0]; sx = np.where(solid.any(0))[0]
+        bw, bh = sx[-1] - sx[0] + 1, sy[-1] - sy[0] + 1
+        k = min(fw / bw, fh / bh)
+        im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+        cx, cy = (sx[0] + bw / 2) * k, (sy[0] + bh / 2) * k        # the solid part's centre, scaled
+        canvas = Image.new('RGBA', (128, 128), (0, 0, 0, 0))
+        canvas.alpha_composite(im, (int(round(fx0 + fw / 2 - cx)), int(round(fy0 + fh / 2 - cy))))
+        out[n] = np.asarray(canvas, np.uint8)
     return out, [x.astype(np.uint8) for x in ic]
 
 
@@ -84,9 +126,9 @@ def main():
     a = ap.parse_args()
     icons, orig = make(a.src)
     with open(OUT, 'w', encoding='utf-8', newline='\n') as fh:
-        fh.write('/* Generated by scripts/make_pad_icons.py: choose-teams controller icons for pads 5-8\n'
-                 ' * (controller_1 with the outline in the pad colour; 128x128 RGBA). Do not edit. */\n')
-        fh.write('#define HITZ_PAD_ICON_COUNT 4\n')
+        fh.write('/* Generated by scripts/make_pad_icons.py: the controller icons for pads 1-8 (a modern pad\n'
+                 ' * with an outline in the pad colour; 128x128 RGBA). Do not edit. */\n')
+        fh.write('#define HITZ_PAD_ICON_COUNT %d\n' % len(icons))
         fh.write('static const char *const k_pad_icon_names[HITZ_PAD_ICON_COUNT] = { %s };\n'
                  % ', '.join('"controller_%d.tga"' % n for n in icons))
         fh.write('static const unsigned char k_pad_icon_rgba[HITZ_PAD_ICON_COUNT][128 * 128 * 4] = {\n')
@@ -98,11 +140,11 @@ def main():
             fh.write('  },\n')
         fh.write('};\n')
     print('wrote', OUT)
-    if a.preview:   # originals 1-4 on top, the new 5-8 below, on the menus' dark blue
-        sheet = Image.new('RGBA', (128 * 4, 256), (10, 20, 60, 255))
-        for k, im in enumerate(orig + list(icons.values())):
+    if a.preview:   # originals 1-4 on top, the new 1-8 below, on the menus' dark blue
+        sheet = Image.new('RGBA', (128 * 4, 128 * 3), (10, 20, 60, 255))
+        for k, im in enumerate(orig + [icons[n] for n in sorted(icons)]):
             sheet.alpha_composite(Image.fromarray(im, 'RGBA'), (128 * (k % 4), 128 * (k // 4)))
-        sheet.resize((128 * 4 * 2, 512), Image.NEAREST).save(a.preview)
+        sheet.save(a.preview)
 
 
 if __name__ == '__main__':

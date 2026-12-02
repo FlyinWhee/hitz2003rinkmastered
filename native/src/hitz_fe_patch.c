@@ -997,14 +997,15 @@ int hitz_rings_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const w
     return 1;
 }
 
-/* ------------------------------------------------------------------ controller icons for pads 5-8 */
+/* ------------------------------------------------------------------ controller icons for pads 1-8 */
 /* FE/images.cmn, FE/asynch.cmn: "RLTE", u32 0x1698, u32 count, 0x14 zero bytes, then count entries (u32 hash,
  * offset, size, 0), then the 'gmIX' chunks back to back (size = chunk + 8). The disc carries
- * controller_5..8.tga as 8x8 placeholders; the new icons (scripts/make_pad_icons.py) are appended
+ * controller_1..4.tga (Duke pads) and controller_5..8.tga as 8x8 placeholders; all eight are redrawn
+ * in the modern design (scripts/make_pad_icons.py), appended
  * as 8888 chunks and their entries pointed at them. The index hash is not the name's, so entries are
  * found by the name in the chunk they point to. */
 #include "hitz_pad_icons_data.h"
-#define PAD_ICONS_VERSION 1
+#define PAD_ICONS_VERSION 2   /* 2: all eight pads in the modern design (scripts/make_pad_icons.py) */
 
 static int pad_icons_one(const wchar_t *patch_dir, const wchar_t *game_dir, const wchar_t *mod_dir, const wchar_t *file)
 {
@@ -1071,7 +1072,7 @@ static int pad_icons_one(const wchar_t *patch_dir, const wchar_t *game_dir, cons
         found++;
     }
     if (found != HITZ_PAD_ICON_COUNT) {
-        fprintf(stderr, "[PATCH] pad icons: %u of %d placeholders found in %S; not patched\n", found, HITZ_PAD_ICON_COUNT, src);
+        fprintf(stderr, "[PATCH] pad icons: %u of %d icons found in %S; not patched\n", found, HITZ_PAD_ICON_COUNT, src);
         b_free(&out);
         return 0;
     }

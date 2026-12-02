@@ -8,7 +8,7 @@ Add to this list whenever something turns up; note where it lives so the replace
 
 | What | Where seen | Asset / location | Notes |
 |---|---|---|---|
-| Controller icons (Duke pad with Xbox logo) | choose teams (USER1-8) | `images.cmn`: `controller_1..4.tga` (disc), `controller_5..8.tga` (ours, `scripts/make_pad_icons.py`, recoloured from 1) | keep the coloured outline per pad; generic pad shape |
+| DONE (2026-12-01): controller icons, now a modern pad with an outline in the pad colour, all 8 (`scripts/make_pad_icons.py`) | choose teams (USER1-8) | `images.cmn`: `controller_1..4.tga` (disc), `controller_5..8.tga` (ours, `scripts/make_pad_icons.py`, recoloured from 1) | keep the coloured outline per pad; generic pad shape |
 | Large Xbox controller picture | pause > controllers (button layout screen) | `images.cmn`: `controller_right.tga` (256x256) | generic pad, or the pad SDL3 reports (type known) |
 | Button glyphs A/B/X/Y in Xbox colours, black and white buttons, L/R triggers | every prompt bar (SELECT, BACK, HELP, LOCK, TOGGLE STATS, USER NAME, ACCEPT), pause > controllers mapping list | FE packages (button images), `BACK_BUTTON.tga` (`\Project\Hitz2003\Art\FE\Textures\platSpecific\xbox\`) | match the connected pad (SDL3 gives the type); the "black" button is HELP |
 | "PRESS (A) TO CONTINUE" | choose teams, end of period | FE packages | glyph swap |
