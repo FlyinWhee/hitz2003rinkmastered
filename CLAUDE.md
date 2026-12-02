@@ -34,7 +34,12 @@ Next, in order:
    players=4` gives the original game; `HITZ_PLAYERS8=0` builds without the patches. Still to do:
    the user's test with 5-6 real pads at once.
 2. Presets: DONE (2026-12-01): REIGNITED OPTIONS > PRESENTATION Original / Enhanced (Custom), every
-   option under CUSTOMIZE.... Next: make the recomp menu feel more integrated with the game's.
+   option under CUSTOMIZE.... The menu now uses the pause menu's look.
+3. De-Xbox: DONE so far (2026-12-01, user-tested): modern gem button glyphs everywhere, the View
+   prompt (main menu grid, pause), HUD at the edges, loading fade instead of the controls card, and
+   the remappable controls screen (Options, pause menu, Reignited Options; docs/ENHANCEMENTS.md).
+   Left: controller pictures on choose teams, "CTR1" labels, save flow (docs/DE_XBOX.md). The
+   edition's name lives in native/src/hitz_brand.h (a rename is planned).
 
 Open issues:
 - Native controllers (2026-12-01) replace the USB bring-up that made boot input unreliable;
@@ -42,6 +47,6 @@ Open issues:
   Untested: several real pads at once, rumble.
 - Memory-card style save prompts still appear: what is saved and where it asks is mapped in
   docs/SAVES.md (`[POPUP]` / `[FE] pop-up` traces); next is the autosave design with the user.
-- Main-menu B → "exit game?" needs a confirmation pass; controller-matched button prompts;
+- Main-menu B → "exit game?" needs a confirmation pass;
   4 separate pads as separate players; a real scratched-ice texture.
 - Mod Studio / GameCube roster mod: tabled (no voice clips for new names, art style mismatch).
