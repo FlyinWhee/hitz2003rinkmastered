@@ -3705,9 +3705,10 @@ static int ws_samples_rt(const Nv2aTexture *t)
 /* HUD at the edges. A squeezed 2D draw normally lands in the 4:3 middle; side-anchored HUD pieces
  * instead move out by the pillarbox margin, keeping their 4:3 distance from the nearest edge. Pieces
  * are judged as groups, not one by one: each frame's squeezed 2D boxes are joined into touching
- * clusters (the clock's "2:44" and "1ST" are separate draws, the meters' caps are separate from their
+ * clusters (the clock's time and "1ST" are separate draws, the meters' caps are separate from their
  * bars), and a draw takes the side of the previous frame's cluster that contains it. A cluster moves
- * only when it sits in the top or bottom quarter of the screen and wholly on one side of the centre:
+ * only when it sits in the top or bottom quarter of the screen, wholly on one side of the centre and
+ * reaching into that side's outer quarter (ws_hud_side_of):
  * the clock and the pause panel straddle the centre and stay; mid-screen 2D (markers that follow the
  * players) stays. A draw no cluster contains yet (its first frame) is judged alone by the same rule. */
 typedef struct { float x0, y0, x1, y1; } WsBox;
@@ -3717,10 +3718,15 @@ static signed char s_hud_side[WS_HUD_MAX];
 static int s_hud_ncur, s_hud_ngrp;
 static float s_hud_w = 640.0f, s_hud_h = 480.0f;
 
+/* Edge-anchored: wholly one side of the centre and reaching into that side's outer quarter. The clock
+ * never qualifies, whatever its digits do ("1:57" is narrower than "2:44" and stops straddling the
+ * centre, which once split it from "1ST"); the team boxes and the boost meters always do. */
 static int ws_hud_side_of(const WsBox *b, float W, float H)
 {
     if (!(b->y1 < H * 0.25f || b->y0 > H * 0.75f)) return 0;
-    return b->x1 < W * 0.5f ? -1 : b->x0 > W * 0.5f ? 1 : 0;
+    if (b->x1 < W * 0.5f && b->x0 < W * 0.25f) return -1;
+    if (b->x0 > W * 0.5f && b->x1 > W * 0.75f) return 1;
+    return 0;
 }
 
 /* the clip-space shift for one squeezed draw (0: centred as before) */
