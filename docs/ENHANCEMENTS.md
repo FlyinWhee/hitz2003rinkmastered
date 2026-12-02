@@ -47,7 +47,7 @@ away.
 | Menu patches (built by the game at start-up) | — | `hitz_fe_patch.c`, `kernel_path.c` (`s_patch_dir`) | `RECOMP_NO_PATCHES=1` |
 | Mods (overlay folder, per-mod saves) | `[mods] active=<name>` | `kernel_path.c` (`mod_init`) | active= (empty) |
 | Mod textures (Dolphin pack import) | `mods\<name>\textures` | `backend_d3d11.c` (`mod_tex_key`, `pack_scan`), `scripts/mods/gc_textures.py` | delete/rename the folder |
-| Hitz Mod Studio (tabled) | `modstudio.bat` | `scripts/modstudio/` | — |
+| Hitz Mod Studio: teams / players editor, art review, and Import > Today's NHL (current rosters, sizes, positions, suggested ratings, NHL.com portraits; players appended as new records) | `modstudio.bat` | `scripts/modstudio/` (`nhl.py` the NHL import and portraits, `hitzdata.py` the database layouts and the game's name key) | — |
 | Native controllers (no USB bring-up; hot-plug; rumble) | `[input] native_pads` | `hitz_pads.c`, XAPI wrappers in `recomp_manual.c` | native_pads=0 |
 | 6 players, 3v3 (rings, icons, bars, pause screens for pads 5-6; mini games stay at 4) | `[input] players` | `scripts/xbe_patches.py` / `gen_patches.py` set `players8`, `hitz_pads.c`, `hitz_fe_patch.c` (rings, icons); docs/SIX_PLAYER.md | players=4 (or build with `HITZ_PLAYERS8=0`) |
 | SDL3 controllers (up to 8, any kind, Steam Input) | `[input] backend` | `overrides/sdl3_pads.c`, `overrides/xinput_device.c` (SDL3.dll loaded at run time) | backend=xinput |

@@ -50,4 +50,7 @@ Open issues:
   Untested: several real pads at once, rumble.
 - Saves: franchise autosave untested in a real franchise (docs/SAVES.md).
 - 4 separate pads as separate players; a real scratched-ice texture.
-- Mod Studio / GameCube roster mod: tabled (no voice clips for new names, art style mismatch).
+- Mod Studio (2026-12-02, user's priorities): 1 NHL roster + portrait import DONE (Studio Import tab);
+  next 3) 32 teams (Vegas, Seattle: art keys are code tables indexed by team slot), 4) 3D logo
+  generator, 5) jersey generator, 2) face picker (heads/faces keyed by the player name), then name
+  calls (speech) / AI voices and arenas with centre-ice logos.

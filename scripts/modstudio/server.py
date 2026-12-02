@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(HERE, '..', 'mods'))
 import hitzdata  # noqa: E402
 import gc_import  # noqa: E402
 import art  # noqa: E402
+import nhl  # noqa: E402
 
 SETTINGS = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'NHLHitz2003', 'settings.ini')
 
@@ -94,6 +95,12 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, (art.image if q.get('full') else art.thumb)(safe_mod(q['mod']), int(q['i']), q.get('kind', 'mod')), 'image/png')
                 except (OSError, KeyError, IndexError):
                     self._send(404, {'error': 'no image'})
+            elif u.path == '/api/portrait.png':
+                png = nhl.portrait_png(safe_mod(q['mod']) if q.get('mod') else None, q.get('first', ''), q.get('last', ''))
+                if png:
+                    self._send(200, png, 'image/png')
+                else:
+                    self._send(404, {'error': 'no portrait'})
             elif u.path == '/api/art/guesses':
                 self._send(200, art.guesses())
             elif u.path == '/api/data':
@@ -110,9 +117,13 @@ class Handler(BaseHTTPRequestHandler):
             body = self._body()
             if u.path == '/api/save':
                 mod = safe_mod(body['mod'])
-                files = hitzdata.encode(hitzdata.read_files(mod), body.get('data', {}))
+                data = body.get('data', {})
+                files = hitzdata.encode(hitzdata.read_files(mod), data)
                 hitzdata.save(mod, files)
-                self._send(200, {'ok': True})
+                # portraits: headshots of imported players (fetched once, cached), then the mod's bundle
+                nhl.fetch_portraits(mod, [p for p in data.get('players', []) if p.get('headshot')])
+                added = nhl.build_portrait_bundle(mod)
+                self._send(200, {'ok': True, 'portraits': added})
             elif u.path == '/api/activate':
                 set_active(safe_mod(body['mod']) if body.get('mod') else '')
                 self._send(200, list_mods())
@@ -124,6 +135,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, art.revert(safe_mod(body['mod']), int(body['i'])))
             elif u.path == '/api/art/import':
                 self._send(200, art.run_import(safe_mod(body['mod']), body['gc'], body['pack'], bool(body.get('ice'))))
+            elif u.path == '/api/nhl/import':
+                mod = safe_mod(body['mod'])
+                res = nhl.import_current(mod)
+                new = [p for p in res['staged']['players'] if p.get('headshot')]
+                res['notes'].append('%d portrait(s) downloaded.' % nhl.fetch_portraits(mod, new))
+                self._send(200, res)
+            elif u.path == '/api/portrait':
+                d = nhl.portrait_dir(safe_mod(body['mod']))
+                f = os.path.join(d, nhl.portrait_name(body['first'], body['last']))
+                self._send(200, {'png': __import__('base64').b64encode(open(f, 'rb').read()).decode() if os.path.exists(f) else ''})
             elif u.path == '/api/import_gc':
                 self._send(200, import_gc(body['source']))
             else:

@@ -41,6 +41,10 @@
   .art .meta .nm { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .tag { font-size:11px; padding:0 6px; border-radius:8px; background:#2a2e36; color:var(--dim); }
   .tag.bad { color:var(--bad); } .tag.cus { color:var(--accent); }
+  img.pt { width: 20px; height: 40px; object-fit: fill; vertical-align: middle; background: #223; border-radius: 2px; }
+  .roster { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 0 10px 12px; }
+  .rp img.pt { margin-right: 5px; }
+  details { margin: 2px 0; } summary { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -110,16 +114,20 @@ function renderPlayers() {
     const t = teamOf(p.id);
     const txt = k => `<td><input data-p="${p.index}" data-k="${k}" value="${p[k].replace(/"/g,'&quot;')}"></td>`;
     const num = k => `<td><input class="num" type="number" data-p="${p.index}" data-k="${k}" value="${p[k]}"></td>`;
-    return `<tr class="${ch?'changed':''}"><td class="muted">${p.id}</td>${txt('first')}${txt('last')}${num('number')}${RATINGS.map(r => num(r[0])).join('')}
+    const pic = `/api/portrait.png?mod=${encodeURIComponent(state.mod)}&first=${encodeURIComponent(p.first)}&last=${encodeURIComponent(p.last)}`;
+    const pos = `<td><select data-pos="${p.index}">${['G','C','W','D'].map((n, i) => `<option value="${i}"${p.position === i ? ' selected' : ''}>${n}</option>`).join('')}</select></td>`;
+    return `<tr class="${ch?'changed':''}"><td><img class="pt" loading="lazy" src="${pic}" onerror="this.style.visibility='hidden'"></td><td class="muted">${p.id}</td>${txt('first')}${txt('last')}${num('number')}${pos}${RATINGS.map(r => num(r[0])).join('')}
       <td><select data-move="${p.index}"><option value="">— none —</option>${opts}</select></td></tr>`;
   }).join('');
   $('#view').innerHTML = `<div class="bar"><select id="tf"><option value="">All players</option>${opts}</select>
       <input id="ps" placeholder="Search name" value="${state.search}"><span class="muted">${list.length > 150 ? 'first 150 of ' : ''}${list.length} shown · ratings are the raw values (0–100); the game shows roughly 30 + 0.7 × raw</span></div>
-    <table><thead><tr><th>ID</th><th>First</th><th>Last</th><th>#</th>${RATINGS.map(r => `<th>${r[1]}</th>`).join('')}<th>Team</th></tr></thead><tbody>${rows}</tbody></table>`;
+    <table><thead><tr><th></th><th>ID</th><th>First</th><th>Last</th><th>#</th><th>Pos</th>${RATINGS.map(r => `<th>${r[1]}</th>`).join('')}<th>Team</th></tr></thead><tbody>${rows}</tbody></table>`;
   $('#tf').value = state.team; $('#tf').onchange = e => { state.team = e.target.value; render(); };
   $('#ps').oninput = e => { state.search = e.target.value; clearTimeout(window._st); window._st = setTimeout(render, 250); };
   $('#view').querySelectorAll('input[data-p]').forEach(i => i.oninput = () => {
     const p = state.data.players[+i.dataset.p]; p[i.dataset.k] = i.type === 'number' ? +i.value : i.value; i.closest('tr').classList.add('changed'); mark(); });
+  $('#view').querySelectorAll('select[data-pos]').forEach(s => s.onchange = () => {
+    state.data.players[+s.dataset.pos].position = +s.value; s.closest('tr').classList.add('changed'); mark(); });
   $('#view').querySelectorAll('select[data-move]').forEach(s => {
     const p = state.data.players[+s.dataset.move], t = teamOf(p.id); s.value = t ? t.index : '';
     s.onchange = () => {
@@ -201,7 +209,16 @@ async function renderArt() {
 function renderImport() {
   const imp = state.imp;
   let review = '';
-  if (imp) {
+  if (imp && imp.source === 'nhl') {
+    const byId = {}; imp.staged.players.forEach(p => byId[p.id] = p);
+    const teams = imp.diff.teams.map(d => imp.staged.teams[d.index]);
+    review = `<div class="card"><b>Review — today's NHL</b><ul>${imp.notes.map(n => `<li>${n}</li>`).join('')}</ul>
+      Applied as a whole: the ${teams.length} NHL teams get their current names, arenas and rosters; every player is added as a new
+      player (the game's own players stay, for the legends and international teams).
+      <div class="bar" style="margin-top:8px"><button class="primary" id="napply">Apply to this mod</button></div></div>
+      ${teams.map(t => `<details><summary><b>${t.abbr}</b> ${t.city} ${t.name} · ${t.arena} · ${t.roster.length} players</summary>
+        <div class="roster">${t.roster.map(id => { const p = byId[id]; return `<span class="rp"><img class="pt" loading="lazy" src="/api/portrait.png?mod=${encodeURIComponent(state.mod)}&first=${encodeURIComponent(p.first)}&last=${encodeURIComponent(p.last)}" onerror="this.style.visibility='hidden'">${p.number} ${p.first} ${p.last} <span class="muted">${'GCWD'[p.position]}</span></span>`; }).join('')}</div></details>`).join('')}`;
+  } else if (imp) {
     const pc = imp.diff.players, tc = imp.diff.teams;
     const fmt = (ch) => Object.entries(ch).map(([k, [a, b]]) => k === 'roster' ? `roster ${a.length}→${b.length}` : `${k}: <span class="old">${a}</span> <span class="new">${b}</span>`).join(' · ');
     review = `<div class="card"><b>Review</b> — ${tc.length} team(s) and ${pc.length} player(s) differ from the original game. Untick anything you do not want, then apply.
@@ -209,12 +226,26 @@ function renderImport() {
       <h3>Teams</h3><table><tbody>${tc.map((d, i) => `<tr><td><input type="checkbox" class="ck" data-kind="teams" data-i="${i}" checked></td><td>${teamName(imp.staged.teams[d.index])}</td><td>${fmt(d.changes)}</td></tr>`).join('')}</tbody></table>
       <h3>Players</h3><table><tbody>${pc.slice(0, 1200).map((d, i) => { const p = imp.staged.players[d.index]; return `<tr><td><input type="checkbox" class="ck" data-kind="players" data-i="${i}" checked></td><td>${p.first} ${p.last}</td><td>${fmt(d.changes)}</td></tr>`; }).join('')}</tbody></table>`;
   }
-  $('#view').innerHTML = `<div class="card"><b>Import a GameCube roster mod</b> (e.g. the NHL Hitz Legacy “Root” zip). Nothing is written until you apply and save.
+  $('#view').innerHTML = `<div class="card"><b>Today's NHL</b> — current rosters, numbers, positions, sizes and portraits from NHL.com, ratings suggested from this season and last.
+      <div class="bar" style="margin-top:8px"><button id="nhl">Fetch current NHL rosters</button><span class="status" id="nst"></span></div></div>
+    <div class="card"><b>Import a GameCube roster mod</b> (e.g. the NHL Hitz Legacy “Root” zip). Nothing is written until you apply and save.
       <div class="bar" style="margin-top:8px"><input id="src" size="70" placeholder="Path to the mod's .zip or extracted folder" value="${state.src||''}"><button id="go">Analyse</button><span class="status" id="ist"></span></div></div>${review}`;
   $('#go').onclick = async () => {
     state.src = $('#src').value; $('#ist').textContent = 'Reading…';
     try { state.imp = await api('/api/import_gc', { source: state.src }); render(); } catch (e) { $('#ist').textContent = e.message; }
   };
+  $('#nhl').onclick = async () => {
+    if (!state.mod) { alert('Choose or create a mod first (top left).'); return; }
+    $('#nst').textContent = 'Fetching rosters, stats and headshots… (the first time takes a minute)';
+    try { state.imp = await api('/api/nhl/import', { mod: state.mod }); state.imp.source = 'nhl'; render(); } catch (e) { $('#nst').textContent = e.message; }
+  };
+  if (imp && imp.source === 'nhl') {
+    $('#napply').onclick = () => {
+      state.data = JSON.parse(JSON.stringify(imp.staged)); state.imp = null; state.tab = 'teams'; render(); mark();
+      alert('Applied. Check the Teams and Players tabs (filter Players by team), then Save: saving also builds the portraits.');
+    };
+    return;
+  }
   if (!imp) return;
   $('#all').onclick = () => document.querySelectorAll('.ck').forEach(c => c.checked = true);
   $('#none').onclick = () => document.querySelectorAll('.ck').forEach(c => c.checked = false);
