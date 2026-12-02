@@ -645,10 +645,50 @@ static void quit_draw(void);
 /* The in-game RECOMP SETTINGS screen: the same settings in the game's own look (hitz_menu.c).
  * Opened from Pause > Options > RECOMP SETTINGS (FE package patch + pause hook); F1 stays as it was. */
 #define IT_CLEAR 100                         /* the in-game screen only: delete the saves */
-static const int GM_ITEMS[] = { IT_RES, IT_WIDE, IT_FS, IT_STRETCH, IT_FPS, IT_VSYNC, IT_AA, IT_ANISO, IT_PAA,
-                                IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_INTRO, IT_CLEAR, IT_QUIT };
+#define IT_PRESET 101                        /* the in-game screen only: PRESENTATION Original / Enhanced */
+#define IT_ADV 102                           /* the in-game screen only: open the advanced page */
+/* Two pages: the top one (presentation, fullscreen, customize, clear progress, exit) and CUSTOMIZE...
+ * (every option; B / Esc goes back up). */
+static const int GM_TOP[] = { IT_PRESET, IT_FS, IT_ADV, IT_CLEAR, IT_QUIT };
+static const int GM_ADV[] = { IT_RES, IT_WIDE, IT_FS, IT_STRETCH, IT_FPS, IT_VSYNC, IT_AA, IT_ANISO, IT_PAA,
+                              IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_INTRO };
+static int s_gm_page;                        /* 0 top, 1 advanced */
+#define GM_ITEMS (s_gm_page ? GM_ADV : GM_TOP)
+#define GM_COUNT (s_gm_page ? (int)(sizeof GM_ADV / sizeof GM_ADV[0]) : (int)(sizeof GM_TOP / sizeof GM_TOP[0]))
+#define GM_MAX ((int)(sizeof GM_ADV / sizeof GM_ADV[0]))
 static int s_q_mode;                         /* the confirm prompt: 0 exit game, 1 clear progress */
-#define GM_COUNT ((int)(sizeof GM_ITEMS / sizeof GM_ITEMS[0]))
+
+/* PRESENTATION presets: every setting that changes the look (fullscreen and vsync are the display's
+ * business and stay). Original: the game as it shipped, at its own resolution. Enhanced: the
+ * recomp's look (the user's picks, 2026-12-01). Anything else shows as Custom. */
+static const struct { int it, orig, enh; } PRESETS[] = {
+    { IT_RES, 1, 2 }, { IT_WIDE, 0, 1 }, { IT_STRETCH, 0, 0 }, { IT_FPS, 1, 1 }, { IT_AA, 0, 1 },
+    { IT_ANISO, 0, 1 }, { IT_PAA, 0, 1 }, { IT_SHARP, 0, 1 }, { IT_COLOR, 0, 0 }, { IT_SSAO, 0, 1 },
+    { IT_BLOOM, 0, 0 }, { IT_HAZE, 0, 1 }, { IT_SHEEN, 0, 1 }, { IT_SCRATCH, 0, 1 }, { IT_RBLUR, 0, 2 },
+    { IT_ICE, 0, 0 }, { IT_HIRES, 0, 0 }, { IT_INTRO, 0, 2 },
+};
+#define PRESET_N ((int)(sizeof PRESETS / sizeof PRESETS[0]))
+static int set_get(int i);
+static void set_put(int i, int v);
+static int preset_get(void)                  /* 0 Original, 1 Enhanced, 2 Custom */
+{
+    int k, orig = 1, enh = 1;
+    for (k = 0; k < PRESET_N; k++) {
+        int v = set_get(PRESETS[k].it);
+        if (v != PRESETS[k].orig) orig = 0;
+        if (v != PRESETS[k].enh) enh = 0;
+    }
+    return orig ? 0 : enh ? 1 : 2;
+}
+static void preset_put(int p)
+{
+    int k;
+    for (k = 0; k < PRESET_N; k++) {
+        int v = p ? PRESETS[k].enh : PRESETS[k].orig;
+        if (set_get(PRESETS[k].it) != v) set_put(PRESETS[k].it, v);
+    }
+    fprintf(stderr, "[VIDEO] presentation: %s\n", p ? "Enhanced" : "Original");
+}
 
 static const char *gm_label(int it)
 {
@@ -667,6 +707,8 @@ static const char *gm_label(int it)
     case IT_RBLUR: return "REFLECTIONS:";
     case IT_QUIT: return "EXIT GAME";
     case IT_CLEAR: return "CLEAR PROGRESS";
+    case IT_PRESET: return "PRESENTATION:";
+    case IT_ADV: return "CUSTOMIZE...";
     }
     return "";
 }
@@ -694,6 +736,10 @@ static const char *gm_help(int it)
     case IT_RBLUR: return "HOW SHARP PLAYERS AND BOARDS REFLECT IN THE ICE";
     case IT_QUIT: return "CLOSE NHL HITZ 2003";
     case IT_CLEAR: return "DELETE SAVED SETTINGS, RECORDS AND SEASONS";
+    case IT_PRESET: return preset_get() == 0 ? "THE GAME AS IT SHIPPED, AT ITS OWN RESOLUTION"
+                         : preset_get() == 1 ? "SHARPER, WIDER, WITH THE RECOMP'S LIGHTING AND ICE"
+                         : "YOUR OWN MIX FROM ADVANCED SETTINGS";
+    case IT_ADV: return "EVERY DISPLAY AND GRAPHICS OPTION";
     }
     return "";
 }
@@ -701,7 +747,8 @@ static const char *gm_help(int it)
 static void gm_value(int it, char *out, size_t n)
 {
     int v = set_get(it);
-    if (it == IT_QUIT || it == IT_CLEAR) { out[0] = 0; return; }
+    if (it == IT_QUIT || it == IT_CLEAR || it == IT_ADV) { out[0] = 0; return; }
+    if (it == IT_PRESET) { int p = preset_get(); snprintf(out, n, "%s", p == 0 ? "ORIGINAL" : p == 1 ? "ENHANCED" : "CUSTOM"); return; }
     switch (it) {
     case IT_RES:
         if (v == 0) snprintf(out, n, "MATCH DISPLAY");
@@ -734,8 +781,8 @@ static int gm_draw(void)
     HGDIOBJ oldbm;
     BLENDFUNCTION bf;
     SIZE sz;
-    HmRow rows[GM_COUNT];
-    char vals[GM_COUNT][40];
+    HmRow rows[GM_MAX];
+    char vals[GM_MAX][40];
     HmScreen sc;
 
     if (!hm_ready()) return 0;
@@ -748,11 +795,12 @@ static int gm_draw(void)
         gm_value(GM_ITEMS[i], vals[i], sizeof vals[i]);
         rows[i].label = gm_label(GM_ITEMS[i]);
         rows[i].value = vals[i];
-        rows[i].arrows = GM_ITEMS[i] != IT_QUIT && GM_ITEMS[i] != IT_CLEAR;
+        rows[i].arrows = GM_ITEMS[i] != IT_QUIT && GM_ITEMS[i] != IT_CLEAR && GM_ITEMS[i] != IT_ADV;
         rows[i].disabled = 0;
     }
-    sc.title = "recomp settings"; sc.rows = rows; sc.count = GM_COUNT; sc.sel = s_set_sel;
-    sc.help = gm_help(GM_ITEMS[s_set_sel]); sc.accept_text = GM_ITEMS[s_set_sel] == IT_QUIT || GM_ITEMS[s_set_sel] == IT_CLEAR ? "SELECT" : "CHANGE";
+    sc.title = s_gm_page ? "customize" : "recomp settings"; sc.rows = rows; sc.count = GM_COUNT; sc.sel = s_set_sel;
+    sc.help = gm_help(GM_ITEMS[s_set_sel]);
+    sc.accept_text = GM_ITEMS[s_set_sel] == IT_QUIT || GM_ITEMS[s_set_sel] == IT_CLEAR || GM_ITEMS[s_set_sel] == IT_ADV ? "SELECT" : "CHANGE";
     memset(&bi, 0, sizeof bi);
     bi.bmiHeader.biSize = sizeof bi.bmiHeader;
     bi.bmiHeader.biWidth = cw; bi.bmiHeader.biHeight = -ch;
@@ -764,6 +812,21 @@ static int gm_draw(void)
     oldbm = SelectObject(mdc, bm);
     hm_draw((uint32_t *)bits, cw, ch, &sc);
     GdiFlush();
+    {   /* RECOMP_MENU_DUMP=<file.bmp>: the settings screen as drawn (scripted testing; frame dumps do
+         * not see the overlay window) */
+        const char *dp = getenv("RECOMP_MENU_DUMP");
+        FILE *df = dp && *dp ? fopen(dp, "wb") : NULL;
+        if (df) {
+            BITMAPFILEHEADER fh;
+            BITMAPINFOHEADER ih = bi.bmiHeader;
+            memset(&fh, 0, sizeof fh);
+            fh.bfType = 0x4D42; fh.bfOffBits = sizeof fh + sizeof ih;
+            fh.bfSize = fh.bfOffBits + (DWORD)cw * (DWORD)ch * 4u;
+            fwrite(&fh, sizeof fh, 1, df); fwrite(&ih, sizeof ih, 1, df);
+            fwrite(bits, 4, (size_t)cw * (size_t)ch, df);
+            fclose(df);
+        }
+    }
     bf.BlendOp = AC_SRC_OVER; bf.BlendFlags = 0; bf.SourceConstantAlpha = 255; bf.AlphaFormat = AC_SRC_ALPHA;
     sz.cx = cw; sz.cy = ch;
     UpdateLayeredWindow(s_q_hwnd, sdc, &o, &sz, mdc, &p0, 0, &bf, ULW_ALPHA);
@@ -940,9 +1003,22 @@ static int set_key(WPARAM w, LPARAM l, int down)
 {
     int repeat = (l & (1L << 30)) != 0;
     if (!down) return 1;
-    if (w == VK_ESCAPE || w == VK_F1) { if (!repeat) quit_close(); return 1; }
+    if (s_set_style == 1 && s_gm_page && w == VK_ESCAPE) {   /* advanced page: B goes back up */
+        if (!repeat) { s_gm_page = 0; s_set_sel = 2; set_draw(); }   /* back on CUSTOMIZE... */
+        return 1;
+    }
+    if (w == VK_ESCAPE || w == VK_F1) { if (!repeat) { s_gm_page = 0; quit_close(); } return 1; }
     if (s_set_style == 1) {                       /* the in-game screen: its own list of settings */
         if (w == VK_UP || w == VK_DOWN) s_set_sel = (s_set_sel + (w == VK_UP ? GM_COUNT - 1 : 1)) % GM_COUNT;
+        else if (GM_ITEMS[s_set_sel] == IT_ADV) {
+            if ((w == VK_RETURN || w == VK_SPACE || w == VK_RIGHT) && !repeat) { s_gm_page = 1; s_set_sel = 0; }
+            else return 1;
+        }
+        else if (GM_ITEMS[s_set_sel] == IT_PRESET) {
+            if (w == VK_LEFT || w == VK_RIGHT || ((w == VK_RETURN || w == VK_SPACE) && !repeat))
+                preset_put(preset_get() == 1 ? 0 : 1);   /* Custom goes to Enhanced */
+            else return 1;
+        }
         else if (GM_ITEMS[s_set_sel] == IT_QUIT || GM_ITEMS[s_set_sel] == IT_CLEAR) {
             if ((w == VK_RETURN || w == VK_SPACE) && !repeat) {   /* the confirm prompt takes over */
                 s_q_mode = GM_ITEMS[s_set_sel] == IT_CLEAR;
@@ -1169,7 +1245,7 @@ static void gm_open_poll(void)
     if (at > 0 && (int)g.flips >= at) { at = -1; s_menu_request = 1; }
     if (InterlockedExchange(&s_exit_request, 0) && !s_q_active) { s_q_mode = 0; quit_open(); return; }
     if (!InterlockedExchange(&s_menu_request, 0) || s_q_active) return;
-    s_set_style = 1;
+    s_set_style = 1; s_gm_page = 0;
     s_set_active = 1; s_set_sel = 0; s_set_armed = 0;
     quit_open();
     if (!s_set_style) set_draw();                 /* fell back to the plain menu */

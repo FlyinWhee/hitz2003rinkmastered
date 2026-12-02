@@ -91,6 +91,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_PLAYERS=<n>` | overrides `[input] players` |
 | `RECOMP_USB_HOTPLUG=0` | turns controller hot-plug off (on by default) |
 | `RECOMP_MENU_AT=<frame>` | opens the settings menu at frame N (scripted testing) |
+| `RECOMP_MENU_DUMP=<file.bmp>` | writes the in-game settings screen to a BMP on every redraw (frame dumps do not see the overlay; needs a non-minimised window) |
 | `RECOMP_NO_PATCHES=1` | ignore the `patches\` layer (original menus) |
 | `RECOMP_MOD=<name>` | activate a mod for this run (overrides `[mods] active`) |
 | `RECOMP_MOD_LOG=1/2` | log keyed textures (hits, or hits and misses) — for mapping mod textures |

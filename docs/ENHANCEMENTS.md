@@ -51,11 +51,14 @@ away.
 | last_run.log | — | `main.c` | redirect stderr yourself |
 | 8 hardware pad slots (6/8-player groundwork) | — | `scripts/xbe_patches.py` (set `pads8`), `hitz_pads.h` (`HITZ_PAD_SLOTS_VA`) | — (4-player play unchanged) |
 
-The RECOMP SETTINGS rows (also the F1 screen): RENDER SCALE, WIDESCREEN, FULLSCREEN, STRETCH IMAGE,
-FRAME RATE, VSYNC, ANTI-ALIASING, TEXTURE FILTER, SMOOTH EDGES, SHARPENING, COLOR,
-AMBIENT OCCLUSION, BLOOM, ARENA HAZE, ICE SHEEN, ICE SCRATCHES, REFLECTIONS, FAST BOOT,
-CLEAR PROGRESS, EXIT GAME. The list is `GM_ITEMS` in `backend_d3d11.c`; labels and help lines
-are `gm_label` / `gm_help`.
+RECOMP SETTINGS has two pages. The top one: PRESENTATION (ORIGINAL / ENHANCED, CUSTOM when the
+customize rows match neither), FULLSCREEN, CUSTOMIZE..., CLEAR PROGRESS, EXIT GAME. CUSTOMIZE... (B goes
+back up): RENDER SCALE, WIDESCREEN, FULLSCREEN, STRETCH IMAGE, FRAME RATE, VSYNC, ANTI-ALIASING,
+TEXTURE FILTER, SMOOTH EDGES, SHARPENING, COLOR, AMBIENT OCCLUSION, BLOOM, ARENA HAZE, ICE SHEEN,
+ICE SCRATCHES, REFLECTIONS, FAST BOOT. The lists are `GM_TOP` / `GM_ADV` in `backend_d3d11.c`;
+labels and help lines are `gm_label` / `gm_help`. The presets are the `PRESETS` table (Original: 1x,
+4:3, every enhancement off, fast boot off; Enhanced: the user's picks). Fullscreen and vsync are
+not part of a preset. The F1 screen keeps the flat list of every setting.
 
 ## Entry hooks (`native/src/recomp_manual.c`)
 

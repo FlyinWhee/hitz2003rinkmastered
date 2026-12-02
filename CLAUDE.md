@@ -33,7 +33,8 @@ Next, in order:
 1. 6-player support, 3v3: DONE and the default build (2026-12-01; docs/SIX_PLAYER.md). `[input]
    players=4` gives the original game; `HITZ_PLAYERS8=0` builds without the patches. Still to do:
    the user's test with 5-6 real pads at once.
-2. Presets for the visual settings (Original / Enhanced / Custom).
+2. Presets: DONE (2026-12-01): RECOMP SETTINGS > PRESENTATION Original / Enhanced (Custom), every
+   option under CUSTOMIZE.... Next: make the recomp menu feel more integrated with the game's.
 
 Open issues:
 - Native controllers (2026-12-01) replace the USB bring-up that made boot input unreliable;
