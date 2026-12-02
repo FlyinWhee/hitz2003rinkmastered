@@ -42,6 +42,6 @@ the FE files) are not yet checked.
 | What | Where seen | Notes |
 |---|---|---|
 | Memory-card style save prompts, "memory unit" / "Xbox Dashboard" / "free blocks" texts | every save/load screen, a settings prompt after trivia | silent saves / autosave: map in [SAVES.md](SAVES.md) |
-| "CTR1".."CTR8" labels | pause > controllers (`CTR%d`, `sub_000E0AA0`) | maybe "PAD 1" or the controller's name |
+| (fine as is, user 2026-12-02; no longer shown on the controls screen) "CTR1".."CTR8" labels | pause > controllers (`CTR%d`, `sub_000E0AA0`) | maybe "PAD 1" or the controller's name |
 | "USER1".."USER8" default names | choose teams, stats | the game's profile names; keep, see SIX_PLAYER.md |
 | VIBRATION ON/OFF wording | pause > controllers | fine as is; works through SDL3 rumble |

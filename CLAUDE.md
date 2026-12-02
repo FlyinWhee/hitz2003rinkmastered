@@ -47,6 +47,5 @@ Open issues:
   Untested: several real pads at once, rumble.
 - Memory-card style save prompts still appear: what is saved and where it asks is mapped in
   docs/SAVES.md (`[POPUP]` / `[FE] pop-up` traces); next is the autosave design with the user.
-- Main-menu B → "exit game?" needs a confirmation pass;
-  4 separate pads as separate players; a real scratched-ice texture.
+- 4 separate pads as separate players; a real scratched-ice texture.
 - Mod Studio / GameCube roster mod: tabled (no voice clips for new names, art style mismatch).
