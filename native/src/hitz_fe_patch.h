@@ -9,6 +9,7 @@
 
 #define HITZ_FE_EVT_SETTINGS "RECOMP SELECTED"   /* pause > options > RECOMP SETTINGS */
 #define HITZ_FE_EVT_EXIT     "RECOMP EXIT"       /* B on the main menu */
+#define HITZ_FE_EVT_RESET    "RECOMP RESET"      /* Options > RESET PROGRESS (was SAVE OPTIONS) */
 
 /* FEHash (the game's sub_00172650): h = -1; h = h * 33 + upper(c) */
 uint32_t hitz_fehash(const char *s);

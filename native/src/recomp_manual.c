@@ -158,6 +158,20 @@ void sub_000FB840_enter(void)
         hitz_exit_request();
     }
 }
+/* Options: 0xFCA40 is the options screens' message handler (vtable 0x2C5544 slot 2; it only notes
+ * Button_Pressed). The patched options_main package sends RECOMP RESET from RESET PROGRESS (where SAVE
+ * OPTIONS was); here that opens "reset progress?". */
+extern void hitz_reset_request(void);  /* backend_d3d11.c */
+void sub_000FCA40_enter(void)
+{
+    uint32_t msg = *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u);
+    static uint32_t want;
+    if (!want) want = hitz_fehash(HITZ_FE_EVT_RESET);
+    if (msg == want) {
+        fprintf(stderr, "[MENU] Options > RESET PROGRESS: confirm prompt\n");
+        hitz_reset_request();
+    }
+}
 /* Front-end trace: 0x176AD0 opens an FEng package as a pop-up over the current screen (savesettings.fng
  * from the settings-changed check at 0x11D02D, for one). One line per screen, so the save prompts can
  * be followed and answered by the recomp. */
@@ -232,6 +246,7 @@ void sub_00023E70_enter(void) { }   /* the Linux renderer does not widen yet */
 void sub_00037210_enter(void) { }
 void sub_000C7A20_enter(void) { }
 void sub_000FB840_enter(void) { }
+void sub_000FCA40_enter(void) { }
 #endif
 
 

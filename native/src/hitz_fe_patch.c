@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FE_PATCH_VERSION 9   /* 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 11  /* 10-11: no SAVE entries, RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -705,6 +705,175 @@ static int patch_pause_list(Pkg *pk)
     return 1;
 }
 
+/* ------------------------------------------------------------------ no save entries
+ * The game saves by itself (hitz_autosave.c), so the menus' own SAVE entries go: SAVE SEASON / PLAYOFFS /
+ * TOURNEY / SAVE on the central screens, and Options' SAVE OPTIONS becomes RESET PROGRESS (the recomp's
+ * confirm prompt; it used to be in the edition's own menu). A central-screen entry is a pair: a text
+ * object and an invisible hit-area button (type 1) whose Button_Highlight forwards to the text. The pair
+ * is deleted, the routing lists (Targ) forget it, the package's button count (Butn) drops by one, and the
+ * entries below it move up one row (text and button alike), so the list has no hole. Focus moves between
+ * the middle entries are the engine's own; the explicit wrap-arounds never name these entries. */
+static int obj_msgs(const Buf *o, Msgs *ms)   /* an object's message responses; 0 when it has none */
+{
+    Flds fs;
+    int i, ok = 0;
+    ms->n = 0;
+    if (!f_parse(o->p, o->n, &fs)) { free(fs.f); return 0; }
+    for (i = 0; i < fs.n; i++)
+        if (f_is(&fs.f[i], "MsgR")) { ok = msgr_parse(fs.f[i].v, fs.f[i].n, ms); break; }
+    free(fs.f);
+    return ok;
+}
+static float obj_y(const Buf *o)
+{
+    Flds fs;
+    uint8_t pos[8];
+    float y = 0;
+    if (f_parse(o->p, o->n, &fs) && obj_pos(&fs, pos)) memcpy(&y, pos + 4, 4);
+    free(fs.f);
+    return y;
+}
+static int find_guid(Pkg *pk, uint32_t guid)
+{
+    int i;
+    for (i = 0; i < pk->objs.n; i++)
+        if (!memcmp(pk->objs.v[i].tag, "FOb\xea", 4) && obj_guid(&pk->objs.v[i].d) == guid) return i;
+    return -1;
+}
+static int move_obj(Pkg *pk, int i, float dy)
+{
+    Buf nb = { 0 };
+    if (!clone_object(&pk->objs.v[i].d, &nb, obj_guid(&pk->objs.v[i].d), NULL, NULL, 0.0f, dy, -1)) { b_free(&nb); return 0; }
+    b_free(&pk->objs.v[i].d);
+    pk->objs.v[i].d = nb;
+    return 1;
+}
+static void nodes_remove(Nodes *ns, int at)
+{
+    b_free(&ns->v[at].d);
+    memmove(ns->v + at, ns->v + at + 1, sizeof(Node) * (ns->n - at - 1));
+    ns->n--;
+}
+static void strip_targ(uint32_t *vals, int *n, int cap, void *ctx)
+{
+    const uint32_t *gone = (const uint32_t *)ctx;
+    int k, w = 1;
+    (void)cap;
+    for (k = 1; k < *n; k++) if (vals[k] != gone[0] && vals[k] != gone[1]) vals[w++] = vals[k];
+    if (*n > 0) *n = w;
+}
+
+#define MAX_PAIRS 24
+static int remove_menu_entry(Pkg *pk, const char *text_name)
+{
+    static Msgs ms;
+    uint32_t hl = hitz_fehash("Button_Highlight"), gone[2];
+    int bt[MAX_PAIRS], tx[MAX_PAIRS], np = 0, i, j, k, ti = find_obj(pk, text_name), p0 = -1, p1 = -1;
+    float ty0, ty1 = 1e9f;
+    if (ti < 0) return 0;
+    for (i = 0; i < pk->objs.n && np < MAX_PAIRS; i++) {      /* the menu: buttons and the text each lights */
+        if (memcmp(pk->objs.v[i].tag, "FOb\xea", 4) || !obj_msgs(&pk->objs.v[i].d, &ms)) continue;
+        for (j = 0; j < ms.n; j++)
+            if (ms.m[j].m == hl)
+                for (k = 0; k < ms.m[j].n; k++)
+                    if (ms.m[j].r[k].k == 1 && ms.m[j].r[k].t && (tx[np] = find_guid(pk, ms.m[j].r[k].t)) >= 0 && tx[np] != i) {
+                        bt[np] = i;
+                        if (tx[np] == ti) p0 = np;
+                        np++;
+                        j = ms.n;
+                        break;
+                    }
+    }
+    if (p0 < 0) return 0;
+    ty0 = obj_y(&pk->objs.v[ti].d);
+    for (i = 0; i < np; i++) {                                 /* the entry right below it */
+        float y = obj_y(&pk->objs.v[tx[i]].d);
+        if (i != p0 && y > ty0 && y < ty1) { ty1 = y; p1 = i; }
+    }
+    if (p1 >= 0) {
+        float dyt = ty0 - ty1, dyb = obj_y(&pk->objs.v[bt[p0]].d) - obj_y(&pk->objs.v[bt[p1]].d);
+        for (i = 0; i < np; i++)
+            if (i != p0 && obj_y(&pk->objs.v[tx[i]].d) > ty0)
+                if (!move_obj(pk, tx[i], dyt) || !move_obj(pk, bt[i], dyb)) return 0;
+    }
+    gone[0] = obj_guid(&pk->objs.v[ti].d);
+    gone[1] = obj_guid(&pk->objs.v[bt[p0]].d);
+    for (i = 0; i < pk->top.n; i++)                            /* nothing at package level may point at them */
+        if (!memcmp(pk->top.v[i].tag, "PkgR", 4) && msgr_parse(pk->top.v[i].d.p, pk->top.v[i].d.n, &ms))
+            for (j = 0; j < ms.n; j++)
+                for (k = 0; k < ms.m[j].n; k++)
+                    if (ms.m[j].r[k].v == gone[0] || ms.m[j].r[k].v == gone[1] ||
+                        ms.m[j].r[k].t == gone[0] || ms.m[j].r[k].t == gone[1]) return 0;
+    i = ti > bt[p0] ? ti : bt[p0];
+    j = ti > bt[p0] ? bt[p0] : ti;
+    nodes_remove(&pk->objs, i);
+    nodes_remove(&pk->objs, j);
+    retarget(pk, strip_targ, gone);
+    for (i = 0; i < pk->objs.n; i++)
+        if (!memcmp(pk->objs.v[i].tag, "Butn", 4) && pk->objs.v[i].d.n >= 4 && rd32(pk->objs.v[i].d.p) > 0)
+            wr32(pk->objs.v[i].d.p, rd32(pk->objs.v[i].d.p) - 1);
+    return 1;
+}
+static int patch_no_save_season(Pkg *pk) { return remove_menu_entry(pk, "save season"); }
+static int patch_no_save_tourney(Pkg *pk) { return remove_menu_entry(pk, "save tourney"); }
+static int patch_no_save_playoffs(Pkg *pk) { return remove_menu_entry(pk, "SAVE PLAYOFFS"); }
+static int patch_no_save_cup(Pkg *pk) { return remove_menu_entry(pk, "SAVE"); }
+
+/* Options: SAVE OPTIONS -> RESET PROGRESS. The text is renamed (the list's labels are centred on their
+ * position with their left edges lined up at x -236, so it moves by half the change in width); its
+ * button no longer leaves the screen for savesettings.fng but tells the code RECOMP RESET (the options
+ * screens' message handler, hooked in recomp_manual.c), which opens the confirm prompt. */
+static int patch_options_reset(Pkg *pk)
+{
+    static Msgs ms;
+    const char *old = "SAVE OPTIONS", *nw = "RESET PROGRESS";
+    int ti = find_obj(pk, "icon save options"), bi, i, j, done = 0;
+    uint32_t bp = hitz_fehash("Button_Pressed");
+    Buf nb = { 0 };
+    float x0, dx;
+    Flds fs;
+    uint8_t pos[8];
+    if (ti < 0) return 0;
+    bi = -1;
+    for (i = 0; i < pk->objs.n && bi < 0; i++) {              /* the button that lights it */
+        if (memcmp(pk->objs.v[i].tag, "FOb\xea", 4) || i == ti || !obj_msgs(&pk->objs.v[i].d, &ms)) continue;
+        for (j = 0; j < ms.n; j++)
+            if (ms.m[j].m == bp && ms.m[j].n && ms.m[j].r[ms.m[j].n - 1].t == obj_guid(&pk->objs.v[ti].d)) bi = i;
+    }
+    if (bi < 0) return 0;
+    if (!f_parse(pk->objs.v[ti].d.p, pk->objs.v[ti].d.n, &fs) || !obj_pos(&fs, pos)) { free(fs.f); return 0; }
+    free(fs.f);
+    memcpy(&x0, pos, 4);
+    dx = (x0 + 236.0f) * (ital_width(nw, 1.0f) / ital_width(old, 1.0f) - 1.0f);
+    if (!clone_object(&pk->objs.v[ti].d, &nb, obj_guid(&pk->objs.v[ti].d), NULL, nw, dx, 0.0f, -1)) { b_free(&nb); return 0; }
+    b_free(&pk->objs.v[ti].d);
+    pk->objs.v[ti].d = nb;
+    {   /* the button: Button_Pressed now only sends RECOMP RESET to the code */
+        Flds bf;
+        Buf out = { 0 };
+        if (!f_parse(pk->objs.v[bi].d.p, pk->objs.v[bi].d.n, &bf)) { free(bf.f); return 0; }
+        for (i = 0; i < bf.n; i++) {
+            const Fld *f = &bf.f[i];
+            if (f_is(f, "MsgR") && msgr_parse(f->v, f->n, &ms)) {
+                Buf v = { 0 };
+                for (j = 0; j < ms.n; j++)
+                    if (ms.m[j].m == bp) {
+                        ms.m[j].n = 1;
+                        ms.m[j].r[0].k = 2; ms.m[j].r[0].v = hitz_fehash(HITZ_FE_EVT_RESET); ms.m[j].r[0].t = 0;
+                        done = 1;
+                    }
+                msgr_build(&v, &ms);
+                f_put(&out, f, v.p, (uint32_t)v.n);
+                b_free(&v);
+            } else f_put(&out, f, f->v, f->n);
+        }
+        free(bf.f);
+        b_free(&pk->objs.v[bi].d);
+        pk->objs.v[bi].d = out;
+    }
+    return done;
+}
+
 /* The new controls screen (on unless RECOMP_NEW_CONTROLS=0): Options > Controllers keeps its title,
  * navigation and transitions, but everything else on it (lists, frames, the Duke picture, prompts) is
  * moved far off screen; the renderer draws the recomp's panels in its place, sliding with the game's
@@ -797,7 +966,10 @@ uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n)
             { "PAUSE_LIST_OPTIONS.fng", patch_pause_options, 1 }, { "mainmenu.fng", patch_main_menu, 1 },
             { "H_MAINMENU.fng", patch_help_main, 0 }, { "PAUSE_LIST_MAIN.fng", patch_pause_list, 0 },
             { "PAUSE_LIST_MAIN_FRANCHISE.fng", patch_pause_list, 0 },
-            { "configure_controller.fng", patch_controllers, 0 } };
+            { "configure_controller.fng", patch_controllers, 0 },
+            { "seasoncentral.fng", patch_no_save_season, 0 }, { "tourneycentral.fng", patch_no_save_tourney, 0 },
+            { "playoffcentral.fng", patch_no_save_playoffs, 0 }, { "stanleycupcentral.fng", patch_no_save_cup, 0 },
+            { "midwaycupcentral.fng", patch_no_save_cup, 0 }, { "options_main.fng", patch_options_reset, 0 } };
         int which = -1, k2;
         Pkg pk;
         Buf nb = { 0 };

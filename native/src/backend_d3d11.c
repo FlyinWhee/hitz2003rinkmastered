@@ -274,8 +274,8 @@ static int msaa_effective(void)
     return cache[want];
 }
 
-#define SET_ITEMS 23
-enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_CLOSE, IT_QUIT };
+#define SET_ITEMS 24
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_TRIVIA, IT_CLOSE, IT_QUIT };
 
 static int cfg_path(char *out, size_t n)
 {
@@ -495,7 +495,7 @@ static void settings_load(void)
 }
 
 static const char *const SET_LABEL[SET_ITEMS] = {
-    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Ambient occlusion", "Bloom", "Arena haze", "Ice sheen", "Ice scratches", "Reflections", "Hi-res textures", "Fast boot screens", "HUD at the edges", "Close menu", "Quit game" };
+    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Ambient occlusion", "Bloom", "Arena haze", "Ice sheen", "Ice scratches", "Reflections", "Hi-res textures", "Fast boot screens", "HUD at the edges", "Skip trivia", "Close menu", "Quit game" };
 static const char *const SET_RES[6] = {
     "Match display", "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440",
     "4x  2560x1920", "5x  3200x2400" };
@@ -522,7 +522,7 @@ static int set_count(int i)
     case IT_ANISO: case IT_WIDE: return 5;
     case IT_FPS: return 6;
     case IT_AA: return 4;
-    case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_PAA: case IT_COLOR: case IT_ICE: case IT_HUD: return 2;
+    case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_PAA: case IT_COLOR: case IT_ICE: case IT_HUD: case IT_TRIVIA: return 2;
     case IT_INTRO: return 3;
     case IT_SHARP: return 4;
     case IT_SSAO: return 3;
@@ -552,6 +552,7 @@ static int set_get(int i)
     case IT_INTRO: { int v = cfg_get_s("startup", "fast_intro", 1); return v < 0 ? 0 : v > 2 ? 2 : v; }
     case IT_STRETCH: return s_stretch ? 1 : 0;
     case IT_HUD: return s_hud_edges;
+    case IT_TRIVIA: return cfg_get_s("saves", "skip_trivia", 0) ? 1 : 0;
     case IT_VSYNC: return g.vsync ? 1 : 0;
     case IT_HIRES: return s_hires ? 1 : 0;
     case IT_FPS: return s_fpsi;
@@ -583,7 +584,7 @@ static const char *set_text(int i)
     case IT_FPS: return SET_FPS[v];
     case IT_AA: return SET_AA[v];
     case IT_ANISO: return SET_ANISO[v];
-    case IT_FS: case IT_VSYNC: case IT_HUD: return SET_OFFON[v];
+    case IT_FS: case IT_VSYNC: case IT_HUD: case IT_TRIVIA: return SET_OFFON[v];
     case IT_INTRO: return v == 2 ? "Skip to the intro movie (next launch)" : v ? "Fast (next launch)" : "Off (next launch)";
     case IT_HIRES: return !pack_installed() ? "Not installed" : s_scale_f < 2.0f ? "Needs 2x or higher" : SET_OFFON[v];
     }
@@ -629,6 +630,10 @@ static void set_put(int i, int v)
     case IT_VSYNC: g.vsync = v; cfg_put("vsync", v); break;
     case IT_HUD: s_hud_edges = v; cfg_put("hud_edges", v); break;
     case IT_INTRO: cfg_put_s("startup", "fast_intro", v); break;
+    case IT_TRIVIA: {
+        extern void hitz_autosave_set_skip_trivia(int on);   /* hitz_autosave.c */
+        cfg_put_s("saves", "skip_trivia", v); hitz_autosave_set_skip_trivia(v); break;
+    }
     case IT_PAA: s_pp_fxaa = v; cfg_put_s("post", "fxaa", v); break;
     case IT_ICE: s_ice_mode = v; cfg_put_s("ice", "mode", v); break;
     case IT_SHARP: s_pp_sharp = v; cfg_put_s("post", "sharpen", v); break;
@@ -653,15 +658,16 @@ static void set_put(int i, int v)
 static void quit_draw(void);
 /* The in-game RECOMP SETTINGS screen: the same settings in the game's own look (hitz_menu.c).
  * Opened from Pause > Options > RECOMP SETTINGS (FE package patch + pause hook); F1 stays as it was. */
-#define IT_CLEAR 100                         /* the in-game screen only: delete the saves */
+#define IT_CLEAR 100                         /* delete the saves: Options > RESET PROGRESS (no longer a row here) */
 #define IT_PRESET 101                        /* the in-game screen only: PRESENTATION Original / Enhanced */
 #define IT_ADV 102                           /* the in-game screen only: open the advanced page */
 #define IT_CTRL 103                          /* the in-game screen only: open the controls page */
-/* Two pages: the top one (presentation, fullscreen, customize, clear progress, exit) and CUSTOMIZE...
- * (every option; B / Esc goes back up). */
-static const int GM_TOP[] = { IT_PRESET, IT_FS, IT_ADV, IT_CTRL, IT_CLEAR, IT_QUIT };
+/* Two pages: the top one (presentation, fullscreen, customize, controllers, exit) and CUSTOMIZE...
+ * (every option; B / Esc goes back up). Clearing progress is the game's Options > RESET PROGRESS now
+ * (where SAVE OPTIONS was: the game saves by itself), which opens the same confirm prompt. */
+static const int GM_TOP[] = { IT_PRESET, IT_FS, IT_ADV, IT_CTRL, IT_QUIT };
 static const int GM_ADV[] = { IT_RES, IT_WIDE, IT_HUD, IT_FS, IT_STRETCH, IT_FPS, IT_VSYNC, IT_AA, IT_ANISO, IT_PAA,
-                              IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_INTRO };
+                              IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_INTRO, IT_TRIVIA };
 static int s_gm_page;                        /* 0 top, 1 advanced, 2 controls (its own screen) */
 #define GM_ITEMS (s_gm_page == 1 ? GM_ADV : GM_TOP)
 #define GM_COUNT (s_gm_page == 1 ? (int)(sizeof GM_ADV / sizeof GM_ADV[0]) : (int)(sizeof GM_TOP / sizeof GM_TOP[0]))
@@ -710,6 +716,7 @@ static const char *gm_label(int it)
     case IT_PAA: return "SMOOTH EDGES:";      case IT_SHARP: return "SHARPENING:";
     case IT_COLOR: return "COLOR:";           case IT_INTRO: return "FAST BOOT:";
     case IT_HUD: return "HUD AT EDGES:";
+    case IT_TRIVIA: return "SKIP TRIVIA:";
     case IT_SSAO: return "AMBIENT OCCLUSION:";
     case IT_BLOOM: return "BLOOM:";
     case IT_HAZE: return "ARENA HAZE:";
@@ -741,6 +748,7 @@ static const char *gm_help(int it)
     case IT_COLOR: return "ORIGINAL OR SLIGHTLY RICHER COLOR";
     case IT_INTRO: return "SKIP GOES STRAIGHT TO THE INTRO MOVIE. NEXT LAUNCH";
     case IT_HUD: return "SCORES AND BOOST METERS OUT BY THE SCREEN EDGES";
+    case IT_TRIVIA: return "NO TRIVIA QUESTION AFTER A MATCH (THE GAME STILL SAVES)";
     case IT_SSAO: return "SOFT CONTACT SHADING ON THE ICE, BOARDS AND CROWD";
     case IT_BLOOM: return "A SOFT GLOW ON THE GOAL LIGHT AND ARENA LIGHTS";
     case IT_HAZE: return "A FAINT HAZE OVER THE FAR STANDS AND RAFTERS";
@@ -886,7 +894,7 @@ static int gm_quit_draw(void)
     bm = CreateDIBSection(sdc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
     if (!bm || !bits) { if (bm) DeleteObject(bm); DeleteDC(mdc); ReleaseDC(NULL, sdc); return 1; }
     oldbm = SelectObject(mdc, bm);
-    hm_draw_confirm((uint32_t *)bits, cw, ch, s_q_mode ? "clear progress?" : "exit game?", yn, 2, s_q_sel);
+    hm_draw_confirm((uint32_t *)bits, cw, ch, s_q_mode ? "reset progress?" : "exit game?", yn, 2, s_q_sel);
     GdiFlush();
     bf.BlendOp = AC_SRC_OVER; bf.BlendFlags = 0; bf.SourceConstantAlpha = 255; bf.AlphaFormat = AC_SRC_ALPHA;
     sz.cx = cw; sz.cy = ch;
@@ -1267,6 +1275,8 @@ static void set_open(void)
 void hitz_menu_request(void) { InterlockedExchange(&s_menu_request, 1); }
 static volatile LONG s_exit_request;
 void hitz_exit_request(void) { InterlockedExchange(&s_exit_request, 1); }   /* B on the main menu */
+static volatile LONG s_reset_request;
+void hitz_reset_request(void) { InterlockedExchange(&s_reset_request, 1); } /* Options > RESET PROGRESS */
 
 static void gm_open_poll(void)
 {
@@ -1274,6 +1284,7 @@ static void gm_open_poll(void)
     if (at == -2) { const char *e = getenv("RECOMP_MENU_AT"); at = e ? atoi(e) : -1; }   /* debug: open at frame N */
     if (at > 0 && (int)g.flips >= at) { at = -1; s_menu_request = 1; }
     if (InterlockedExchange(&s_exit_request, 0) && !s_q_active) { s_q_mode = 0; quit_open(); return; }
+    if (InterlockedExchange(&s_reset_request, 0) && !s_q_active) { s_q_mode = 1; quit_open(); return; }
     if (!InterlockedExchange(&s_menu_request, 0) || s_q_active) return;
     s_set_style = 1; s_gm_page = 0;
     s_set_active = 1; s_set_sel = 0; s_set_armed = 0;
