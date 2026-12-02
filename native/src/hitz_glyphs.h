@@ -4,7 +4,7 @@
 #define HITZ_GLYPHS_H
 #include <stdint.h>
 
-enum { HG_A, HG_B, HG_X, HG_Y, HG_LB, HG_RB, HG_LT, HG_RT, HG_LTRT, HG_COUNT };
+enum { HG_A, HG_B, HG_X, HG_Y, HG_LB, HG_RB, HG_LT, HG_RT, HG_LTRT, HG_VIEW, HG_COUNT };
 
 /* 0 when RECOMP_ORIGINAL_GLYPHS=1 (a debug switch to compare against the 2002 art), else 1 */
 int hitz_glyphs_on(void);

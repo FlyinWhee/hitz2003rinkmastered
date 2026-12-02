@@ -11,7 +11,7 @@ typedef struct {
 } HmRow;
 
 typedef struct {
-    const char *title;      /* "REIGNITED OPTIONS": header, left (the title font is the game's) */
+    const char *title;      /* the options screen's name (hitz_brand.h): header, left (the game's title font) */
     const char *tag;        /* header, right (where the pause menu shows the period); may be NULL */
     const HmRow *rows;
     int count, sel;

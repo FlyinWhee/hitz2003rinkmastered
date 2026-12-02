@@ -19,6 +19,7 @@
 
 #include "hitz_menu.h"
 #include "hitz_glyphs.h"
+#include "hitz_brand.h"
 
 extern BOOL xbox_translate_path(const char *xbox_path, WCHAR *host_path_buf, DWORD buf_size);
 
@@ -449,7 +450,7 @@ void hm_draw_confirm(uint32_t *px, int cw, int ch, const char *title, const char
 
 /* The settings screen in the pause menu's layout: a black panel with the title in its header, the help
  * line in the strip below it, the rows in a centred list box between two blue side panels carrying
- * REIGNITED / EDITION watermarks (where the pause menu has AWAY / HOME), and A / B under it. Each row is
+ * the edition's name as watermarks (hitz_brand.h; "REIGNITED" / "EDITION") (where the pause menu has AWAY / HOME), and A / B under it. Each row is
  * one centred line: the label (yellow when highlighted), then its value in cyan between yellow arrows. */
 void hm_draw(uint32_t *px, int cw, int ch, const HmScreen *sc)
 {
@@ -467,8 +468,9 @@ void hm_draw(uint32_t *px, int cw, int ch, const HmScreen *sc)
 
     panel(&c, X0, Y0, X1, Y1, sc->title, sc->tag, sc->help ? sc->help : "");
     for (i = 0; i < 2; i++) {                                                    /* the side panels */
-        static const char *const mark[2] = { "REIGNITED", "EDITION" };
+        const char *const mark[2] = { hitz_caps(HITZ_EDITION), hitz_caps(HITZ_EDITION_WORD) };
         float cx = i ? X1 - 10 - side / 2 : X0 + 10 + side / 2, ms = 1.5f, mw = text_width(F_TITLE, mark[0], 1.0f);
+        if (text_width(F_TITLE, mark[1], 1.0f) > mw) mw = text_width(F_TITLE, mark[1], 1.0f);   /* the longer word */
         if (mw * ms > bb - bt - 24) ms = (bb - bt - 24) / mw;                    /* both words the same size */
         box(&c, cx - side / 2, bt, cx + side / 2, bb, 7, SIDE_BLUE, OUTLINE);
         text_up(&c, F_TITLE, mark[i], cx, (bt + bb) / 2, ms, 14, 14, 92, 225);

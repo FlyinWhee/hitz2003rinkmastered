@@ -24,6 +24,7 @@
 #endif
 #include "hitz_menu.h"
 #include "hitz_glyphs.h"
+#include "hitz_brand.h"
 #include <windows.h>
 #include <tlhelp32.h>
 #include <dbghelp.h>      /* types only (RECOMP_FLIPTIME_PROF); dbghelp.dll is loaded at run time */
@@ -743,10 +744,10 @@ static const char *gm_help(int it)
     case IT_SHEEN: return "THE ARENA LIGHTS GLINT ON FRESH ICE";
     case IT_SCRATCH: return "SKATE MARKS IN THE ICE, CATCHING THE LIGHT";
     case IT_RBLUR: return "HOW SHARP PLAYERS AND BOARDS REFLECT IN THE ICE";
-    case IT_QUIT: return "CLOSE NHL HITZ 2003";
+    case IT_QUIT: { static char q[200]; snprintf(q, sizeof q, "CLOSE %s", hitz_caps(HITZ_FULL_NAME)); return q; }
     case IT_CLEAR: return "DELETE SAVED SETTINGS, RECORDS AND SEASONS";
     case IT_PRESET: return preset_get() == 0 ? "THE GAME AS IT SHIPPED, AT ITS OWN RESOLUTION"
-                         : preset_get() == 1 ? "SHARPER, WIDER, WITH REIGNITED LIGHTING AND ICE"
+                         : preset_get() == 1 ? "SHARPER AND WIDER, WITH NEW LIGHTING AND ICE"
                          : "YOUR OWN MIX FROM ADVANCED SETTINGS";
     case IT_ADV: return "EVERY DISPLAY AND GRAPHICS OPTION";
     }
@@ -807,7 +808,7 @@ static int gm_draw(void)
         rows[i].arrows = GM_ITEMS[i] != IT_QUIT && GM_ITEMS[i] != IT_CLEAR && GM_ITEMS[i] != IT_ADV;
         rows[i].disabled = 0;
     }
-    sc.title = "REIGNITED OPTIONS"; sc.tag = s_gm_page ? "CUSTOMIZE" : NULL; sc.rows = rows; sc.count = GM_COUNT; sc.sel = s_set_sel;
+    sc.title = hitz_caps(HITZ_OPTIONS_NAME); sc.tag = s_gm_page ? "CUSTOMIZE" : NULL; sc.rows = rows; sc.count = GM_COUNT; sc.sel = s_set_sel;
     sc.help = gm_help(GM_ITEMS[s_set_sel]);
     sc.accept_text = GM_ITEMS[s_set_sel] == IT_QUIT || GM_ITEMS[s_set_sel] == IT_CLEAR || GM_ITEMS[s_set_sel] == IT_ADV ? "SELECT" : "CHANGE";
     memset(&bi, 0, sizeof bi);
@@ -1467,9 +1468,9 @@ static int init_window_and_device(void)
     RegisterClassA(&wc);
     g.hwnd = CreateWindowExA(0, wc.lpszClassName, 
 #ifdef NHL_RELEASE
-        "NHL Hitz 2003",
+        HITZ_FULL_NAME,
 #else
-        "NHL Hitz 2003 - D3D11 back end",
+        HITZ_FULL_NAME " - D3D11 back end",
 #endif
 
                              WS_OVERLAPPEDWINDOW | WS_VISIBLE, 100, 100, 656, 519,

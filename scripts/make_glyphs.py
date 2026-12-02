@@ -30,15 +30,18 @@ OUT = os.path.join(ROOT, 'native', 'src', 'hitz_glyphs_data.h')
 SIZE = 128
 
 # glyph ids (hitz_glyphs.h HG_*), in order
-GLYPHS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'ltrt']
+GLYPHS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'ltrt', 'view']
 COL = {'a': (124, 194, 66), 'b': (232, 69, 44), 'x': (46, 143, 224), 'y': (246, 184, 28)}
 # the game's textures -> glyph
 TEXTURES = {'accept_button.tga': 'a', 'back_button.tga': 'b', 'secondary_button.tga': 'x', 'secondary_2.tga': 'y',
             'help_button.tga': 'lb', 'tertiary_left.tga': 'rb', 'left_trigger.tga': 'lt', 'right_trigger.tga': 'rt',
-            'toggle_button.tga': 'ltrt'}
-# font sheet characters -> glyph (help_text 149, a wide black oval, is not identified yet: left as is)
+            'toggle_button.tga': 'ltrt',
+            # the View button (opens the edition's options) has no Duke counterpart: it takes the place of
+            # circle_hilight.tga, a 32x32 texture no package names and no session drew (texture dumps)
+            'circle_hilight.tga': 'view'}
+# font sheet characters -> glyph (help_text 146-149 appear in no text; 149, a wide oval, carries View)
 FONT_CELLS = {'help_text.tga': {140: 'a', 141: 'b', 142: 'y', 143: 'x', 144: 'lt', 145: 'rt', 146: 'ltrt',
-                                147: 'lb', 148: 'rb'},
+                                147: 'lb', 148: 'rb', 149: 'view'},
               'med_ital_15.tga': {140: 'a', 141: 'b'}}
 
 
@@ -141,6 +144,11 @@ def font_sheets(path):
                         x, y, w, h = (int(v) for v in struct.unpack_from('<4f', d, g + 4))
                         fx, fy, fw, fh = footprint(img, x, y, w, h)     # where the old button sat in its cell
                         cells.append((FONT_CELLS[name][code], x, y, w, h, x + fx, y + fy, fw, fh))
+                # View sits where A does in its cell (149's own oval is wide and short)
+                a = [c for c in cells if c[0] == 'a']
+                if a:
+                    cells = [c if c[0] != 'view' else c[:5] + (c[1] + a[0][5] - a[0][1], c[2] + a[0][6] - a[0][2]) + a[0][7:]
+                             for c in cells]
                 out.append((pxhash(img), img.shape[1], img.shape[0], name, cells))
             p = end
         else:
@@ -197,7 +205,7 @@ def gem(btn):
         sh, le = masks('xbox_button_' + btn)
         c = np.array(COL[btn], np.float32)
         return gloss(sh, tuple(np.clip(c * 1.1 + 15, 0, 255)), tuple(c * 0.40), tuple(c * 0.25), le, (250, 250, 250))
-    sh, le = masks('xbox_' + btn)
+    sh, le = masks('xbox_button_view' if btn == 'view' else 'xbox_' + btn)
     a = gloss(sh, (58, 60, 64), (8, 8, 10), (200, 200, 205), le, (245, 245, 245))
     ring = np.clip(sh - np.clip((blur(sh, 2.5) - 0.55) / 0.3, 0, 1), 0, 1) * sh   # a light rim, like the
     a[..., :3] = a[..., :3] * (1 - 0.8 * ring[..., None]) + 0.82 * 0.8 * ring[..., None]   # original L / R border
@@ -235,7 +243,7 @@ def placed(parts, box, tw0, th0):
 def build_glyphs(boxes):
     out = {}
     for g in GLYPHS:
-        box, tw0, th0 = boxes[g]
+        box, tw0, th0 = boxes['a' if g == 'view' else g]   # View matches the A glyph beside it
         out[g] = placed([gem('lt'), gem('rt')] if g == 'ltrt' else [gem(g)], box, tw0, th0)
     return out
 

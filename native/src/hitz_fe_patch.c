@@ -4,8 +4,12 @@
  *   Pause > Options   a RECOMP SETTINGS button under ADVANCED OPTIONS (a clone of it). Pressing it
  *                     flashes like the others and fires RECOMP SELECTED, which the pause handler hook
  *                     (sub_000C7A20_enter, recomp_manual.c) turns into the recomp's settings screen.
- *   Main menu         a [B] EXIT GAME prompt under [A] SELECT, and a package response turning
- *                     Pad_Back into RECOMP EXIT for the screen's code (sub_000FB840_enter).
+ *   Main menu         a 2x2 prompt grid: [A] SELECT [LB] HELP / [B] QUIT [View] <edition>, and a
+ *                     package response turning Pad_Back into RECOMP EXIT for the screen's code
+ *                     (sub_000FB840_enter). Its help page (H_MAINMENU) gains a line for the options.
+ *   Pause lists       [View] <edition> left of [A] SELECT (PAUSE_LIST_MAIN, its franchise twin).
+ * The View glyph is circle_hilight.tga, which the glyph layer draws as View (hitz_glyphs.c); the
+ * edition's names come from hitz_brand.h and are part of the cache stamp, so a rename rebuilds.
  *
  * hitz_fe_patch_ensure() writes the result to %LOCALAPPDATA%\NHLHitz2003\patches\FE\packages.cmn,
  * which kernel_path.c serves in place of the disc's. A stamp next to it records the patch version
@@ -17,12 +21,14 @@
  * Inside objects, fields are a 2-byte tag + u16 length, except the nested ObjD, Scrp and MsgR
  * (4-byte tag + u32). scripts/mods/feng.py reads the same format and dumps packages for study. */
 #include "hitz_fe_patch.h"
+#include "hitz_brand.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define FE_PATCH_VERSION 4   /* 4: EXIT GAME clear of the B glyph; 3: the pause button reads REIGNITED OPTIONS */
+#define FE_PATCH_VERSION 8   /* 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
 /* ------------------------------------------------------------------ bytes */
@@ -315,18 +321,35 @@ static int obj_pos(const Flds *fs, uint8_t pos[8])
     return 0;
 }
 
-/* a copy of any object: new guid/name, optional text and resource, moved by (dx, dy) in every script */
+/* a copy of any object: new guid/name, optional text and resource, moved by (dx, dy) in every script.
+ * Each script keys its own position (the third Kd: id, x, y), and they need not agree (the pause list's
+ * A icon sits at y 5 in Init and 6 elsewhere): every position any script keys is moved. */
 static int clone_object(const Buf *src, Buf *out, uint32_t guid, const char *name, const char *text,
                         float dx, float dy, int res)
 {
     Flds fs;
-    uint8_t pos[8], np[8];
-    float x, y;
-    int i, j;
-    if (!f_parse(src->p, src->n, &fs) || !obj_pos(&fs, pos)) { free(fs.f); return 0; }
-    memcpy(&x, pos, 4); memcpy(&y, pos + 4, 4);
-    x += dx; y += dy;
-    memcpy(np, &x, 4); memcpy(np + 4, &y, 4);
+    uint8_t pos[8][8], np[8][8];
+    int i, j, k, npos = 0;
+    if (!f_parse(src->p, src->n, &fs) || !obj_pos(&fs, pos[0])) { free(fs.f); return 0; }
+    npos = 1;
+    for (i = 0; i < fs.n; i++)                       /* the other scripts' positions */
+        if (f_is(&fs.f[i], "Scrp")) {
+            Flds sf;
+            int nk = 0;
+            f_parse(fs.f[i].v, fs.f[i].n, &sf);
+            for (j = 0; j < sf.n; j++)
+                if (f_is(&sf.f[j], "Kd") && ++nk == 3 && sf.f[j].n >= 12) {
+                    for (k = 0; k < npos && memcmp(pos[k], sf.f[j].v + 4, 8); k++) {}
+                    if (k == npos && npos < 8) memcpy(pos[npos++], sf.f[j].v + 4, 8);
+                }
+            free(sf.f);
+        }
+    for (k = 0; k < npos; k++) {
+        float x, y;
+        memcpy(&x, pos[k], 4); memcpy(&y, pos[k] + 4, 4);
+        x += dx; y += dy;
+        memcpy(np[k], &x, 4); memcpy(np[k] + 4, &y, 4);
+    }
     for (i = 0; i < fs.n; i++) {
         const Fld *f = &fs.f[i];
         Buf v = { 0 };
@@ -340,7 +363,8 @@ static int clone_object(const Buf *src, Buf *out, uint32_t guid, const char *nam
                     size_t p = 0;
                     b_put(&kv, sf.f[j].v, sf.f[j].n);
                     while (p + 8 <= kv.n) {
-                        if (!memcmp(kv.p + p, pos, 8)) { memcpy(kv.p + p, np, 8); p += 8; }
+                        for (k = 0; k < npos && memcmp(kv.p + p, pos[k], 8); k++) {}
+                        if (k < npos) { memcpy(kv.p + p, np[k], 8); p += 8; }
                         else p++;
                     }
                     f_put(&v, &sf.f[j], kv.p, (uint32_t)kv.n);
@@ -534,7 +558,7 @@ static int patch_pause_options(Pkg *pk)
     memset(&pressed, 0, sizeof pressed);
     pressed.n = 1; pressed.r[0].k = 1; pressed.r[0].v = hitz_fehash("accept"); pressed.r[0].t = guid;
     /* the new button flashes (its own 'accept') and fires RECOMP SELECTED; the list stays as it is */
-    if (!clone_button(&pk->objs.v[ai].d, &nb, guid, "REIGNITED OPTIONS", 24.0f,
+    if (!clone_button(&pk->objs.v[ai].d, &nb, guid, hitz_caps(HITZ_OPTIONS_NAME), 24.0f,
                       "ADVANCED OPTIONS SELECTED", HITZ_FE_EVT_SETTINGS, &pressed)) { b_free(&nb); return 0; }
     /* wrap-around: ADVANCED goes down to us, we go down to GAME, GAME goes up to us */
     if (!retarget_focus(&pk->objs.v[ai].d, downs, 3, guid) || !retarget_focus(&pk->objs.v[gi].d, ups, 3, guid)) { b_free(&nb); return 0; }
@@ -563,35 +587,69 @@ static int patch_pause_options(Pkg *pk)
     return 1;
 }
 
-typedef struct { uint32_t from[2], to[2]; } MainTarg;
+/* The width of a prompt word in MED_ITAL_15 (the prompts' font) at `scale`: the font's own advances for
+ * ' ' .. 'Z' (FE/fonts.cmn), so labels can be placed by where their text starts. */
+static float ital_width(const char *t, float scale)
+{
+    static const unsigned char adv[59] = {
+        6, 9, 8, 16, 14, 25, 20, 5, 9, 9, 14, 17, 8, 9, 8, 10,             /* ' ' .. '/' */
+        18, 12, 17, 16, 18, 17, 18, 16, 17, 18, 8, 9, 14, 14, 14, 13,      /* '0' .. '?' */
+        14, 23, 20, 17, 21, 18, 18, 18, 20, 10, 13, 19, 15, 25, 20, 20,    /* '@' .. 'O' */
+        20, 20, 19, 18, 17, 18, 17, 25, 19, 18, 17 };                      /* 'P' .. 'Z' */
+    float w = 0;
+    for (; *t; t++) {
+        int c = (unsigned char)*t;
+        if (c >= 'a' && c <= 'z') c -= 32;
+        w += (c >= ' ' && c <= 'Z' ? adv[c - ' '] : 14) * scale;
+    }
+    return w;
+}
+
+/* copies are message targets wherever their originals are (shown and hidden with them) */
+typedef struct { int n; uint32_t from[8], to[8]; } MainTarg;
 static void main_targ(uint32_t *vals, int *n, int cap, void *ctx)
 {
     MainTarg *t = (MainTarg *)ctx;
     int k, j, n0 = *n;
     for (k = 1; k < n0; k++)
-        for (j = 0; j < 2; j++)
+        for (j = 0; j < t->n; j++)
             if (vals[k] == t->from[j] && *n < cap) vals[(*n)++] = t->to[j];
+}
+
+/* clone object `at` into a new object inserted after `after`, and target it where `at` is */
+static int add_copy(Pkg *pk, MainTarg *t, int at, int *after, uint32_t guid, const char *name, const char *text,
+                    float dx, float dy, int res)
+{
+    Buf b = { 0 };
+    if (!clone_object(&pk->objs.v[at].d, &b, guid, name, text, dx, dy, res)) { b_free(&b); return 0; }
+    t->from[t->n] = obj_guid(&pk->objs.v[at].d); t->to[t->n] = guid; t->n++;
+    if (!nodes_insert(&pk->objs, *after + 1, "FOb\xea", &b)) { b_free(&b); return 0; }
+    (*after)++;
+    return 1;
 }
 
 static int patch_main_menu(Pkg *pk)
 {
-    int ii = find_obj(pk, "ACCEPT_BUTTON Copy(59)"), ti = find_obj(pk, "SELECT HELP Copy(60)"), res, i;
-    Buf icon = { 0 }, label = { 0 };
+    int ii = find_obj(pk, "ACCEPT_BUTTON Copy(59)"), ti = find_obj(pk, "SELECT HELP Copy(60)"), res, vres, i, after;
     MainTarg t;
     if (ii < 0 || ti < 0) return 0;
     res = add_resource(pk, "\\Project\\Hitz2003\\Art\\FE\\Textures\\platSpecific\\xbox\\BACK_BUTTON.tga", 1);
-    if (res < 0) return 0;
-    /* a second line under [A] SELECT: the icon under A, the text 4 units right of where SELECT starts (clear of the B glyph) */
-    if (!clone_object(&pk->objs.v[ii].d, &icon, GUID_BASE + 2, "RECOMP EXIT BUTTON", NULL, -130.0f, 26.0f, res) ||
-        !clone_object(&pk->objs.v[ti].d, &label, GUID_BASE + 3, "RECOMP EXIT HELP", "EXIT GAME", -100.0f, 26.0f, -1)) {
-        b_free(&icon); b_free(&label);
-        return 0;
-    }
-    t.from[0] = obj_guid(&pk->objs.v[ii].d); t.to[0] = GUID_BASE + 2;
-    t.from[1] = obj_guid(&pk->objs.v[ti].d); t.to[1] = GUID_BASE + 3;
-    if (!nodes_insert(&pk->objs, ti + 1, "FOb\xea", &icon) || !nodes_insert(&pk->objs, ti + 2, "FOb\xea", &label)) {
-        b_free(&icon); b_free(&label);
-        return 0;
+    vres = add_resource(pk, VIEW_TEXTURE, 1);
+    if (res < 0 || vres < 0) return 0;
+    /* A second row, one line (26) down: [B] QUIT under [A] SELECT and [View] <edition> under [LB] HELP.
+     * The labels are centred on their position (Sj 5), so each is placed by its width to start 13 units
+     * right of its icon's centre, as SELECT (icon -254, text from -241) and HELP (-124, -111) do. The
+     * copies come from the HELP pair: icon at -124, label centred at -80, MED_ITAL_15 at 0.8. */
+    {
+        const char *quit = "QUIT", *ed = hitz_caps(HITZ_EDITION);
+        float qdx = (-241.0f + ital_width(quit, 0.8f) / 2) + 80.0f, edx = (-111.0f + ital_width(ed, 0.8f) / 2) + 80.0f;
+        memset(&t, 0, sizeof t);
+        after = ti;
+        if (!add_copy(pk, &t, ii, &after, GUID_BASE + 2, "RECOMP EXIT BUTTON", NULL, -130.0f, 26.0f, res) ||
+            !add_copy(pk, &t, ti, &after, GUID_BASE + 3, "RECOMP EXIT HELP", quit, qdx, 26.0f, -1) ||
+            !add_copy(pk, &t, ii, &after, GUID_BASE + 4, "RECOMP OPTIONS BUTTON", NULL, 0.0f, 26.0f, vres) ||
+            !add_copy(pk, &t, ti, &after, GUID_BASE + 5, "RECOMP OPTIONS HELP", ed, edx, 26.0f, -1))
+            return 0;
     }
     /* B: the package passes Pad_Back on to the screen's code as RECOMP EXIT (kind 2 = to the code);
      * the game never sees Pad_Back on this screen itself */
@@ -603,6 +661,45 @@ static int patch_main_menu(Pkg *pk)
             msgr_build(&pk->top.v[i].d, &ms);
         }
     retarget(pk, main_targ, &t);   /* wherever the HELP prompt is a message target, so are we */
+    return 1;
+}
+
+/* the main menu's help page: a line for the edition's options under OPTIONS (the white line and its
+ * cyan name, copied 28 units down: the page's own spacing). \x95 is the help font's button cell that
+ * the glyph layer draws as View. */
+static int patch_help_main(Pkg *pk)
+{
+    int wi = find_obj(pk, "MED_BOLD_16(1644)"), ci = find_obj(pk, "MED_BOLD_16(1662)"), after;
+    char line[160];
+    MainTarg t;
+    if (wi < 0 || ci < 0) return 0;
+    snprintf(line, sizeof line, "%s - PRESS \x95 ANY TIME FOR DISPLAY AND GRAPHICS", hitz_caps(HITZ_OPTIONS_NAME));
+    memset(&t, 0, sizeof t);
+    after = ci > wi ? ci : wi;
+    if (!add_copy(pk, &t, wi, &after, GUID_BASE + 6, "RECOMP HELP LINE", line, 0.0f, 28.0f, -1) ||
+        !add_copy(pk, &t, ci, &after, GUID_BASE + 7, "RECOMP HELP NAME", hitz_caps(HITZ_OPTIONS_NAME), 0.0f, 28.0f, -1))
+        return 0;
+    retarget(pk, main_targ, &t);
+    return 1;
+}
+
+/* the pause lists: [View] <edition> left of [A] SELECT. Those labels are left-aligned (Sj 0) 13 units right
+ * of their icon (A at 137, SELECT from 150, MED_ITAL_15 at 0.7); the copy ends 8 units clear of the A. */
+static int patch_pause_list(Pkg *pk)
+{
+    int ai = find_obj(pk, "ACCEPT_BUTTON(202)"), si = find_obj(pk, "MED_ITAL_15(203)"), vres, after;
+    const char *name = hitz_caps(HITZ_EDITION);
+    float dx = -(13.0f + ital_width(name, 0.7f) + 8.0f + 12.0f);   /* text end at the A's left edge (-12) - 8 */
+    MainTarg t;
+    if (ai < 0 || si < 0) return 0;
+    vres = add_resource(pk, VIEW_TEXTURE, 1);
+    if (vres < 0) return 0;
+    memset(&t, 0, sizeof t);
+    after = si > ai ? si : ai;
+    if (!add_copy(pk, &t, ai, &after, GUID_BASE + 8, "RECOMP OPTIONS BUTTON", NULL, dx, 0.0f, vres) ||
+        !add_copy(pk, &t, si, &after, GUID_BASE + 9, "RECOMP OPTIONS HELP", name, dx, 0.0f, -1))
+        return 0;
+    retarget(pk, main_targ, &t);
     return 1;
 }
 
@@ -644,14 +741,26 @@ uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n)
         b_put(&e[i].d, d, sz);
     }
     for (i = 0; i < ne && ok; i++) {
-        int pause = e[i].nl == 22 && !memcmp(e[i].name, "PAUSE_LIST_OPTIONS.fng", 22);
-        int mainm = e[i].nl == 12 && !memcmp(e[i].name, "mainmenu.fng", 12);
+        /* the first two are required (the patch is refused without them); the others are extras a mod's
+         * own menus may lack, left as they are then */
+        static const struct { const char *name; int (*fn)(Pkg *); int required; } P[] = {
+            { "PAUSE_LIST_OPTIONS.fng", patch_pause_options, 1 }, { "mainmenu.fng", patch_main_menu, 1 },
+            { "H_MAINMENU.fng", patch_help_main, 0 }, { "PAUSE_LIST_MAIN.fng", patch_pause_list, 0 },
+            { "PAUSE_LIST_MAIN_FRANCHISE.fng", patch_pause_list, 0 } };
+        int which = -1, k2;
         Pkg pk;
         Buf nb = { 0 };
-        if (!pause && !mainm) continue;
-        if (!pkg_parse(e[i].d.p, e[i].d.n, &pk) || !(pause ? patch_pause_options(&pk) : patch_main_menu(&pk))) {
-            fprintf(stderr, "[PATCH] %.*s: not the package the menu patch expects\n", (int)e[i].nl, e[i].name);
-            ok = 0;
+        for (k2 = 0; k2 < (int)(sizeof P / sizeof P[0]); k2++)
+            if (e[i].nl == strlen(P[k2].name) && !memcmp(e[i].name, P[k2].name, e[i].nl)) which = k2;
+        if (which < 0) continue;
+        if (!pkg_parse(e[i].d.p, e[i].d.n, &pk) || !P[which].fn(&pk)) {
+            fprintf(stderr, "[PATCH] %.*s: not the package the menu patch expects%s\n", (int)e[i].nl, e[i].name,
+                    P[which].required ? "" : " (an extra: left as it is)");
+            if (P[which].required) ok = 0;
+        } else if (!P[which].required) {
+            pkg_build(&pk, &nb);
+            b_free(&e[i].d);
+            e[i].d = nb;
         } else {
             pkg_build(&pk, &nb);
             b_free(&e[i].d);
@@ -729,7 +838,8 @@ int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, cons
         fprintf(stderr, "[PATCH] menus: %S not found; original menus\n", src);
         return 0;
     }
-    snprintf(want, sizeof want, "hitz-fe-patch %d\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION, src,
+    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
+             HITZ_FULL_NAME, HITZ_OPTIONS_NAME, src,
              fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
     old = read_all(stamp_path, &hn);
     if (old && hn < sizeof have) { memcpy(have, old, hn); have[hn] = 0; } else have[0] = 0;

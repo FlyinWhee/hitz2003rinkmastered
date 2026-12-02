@@ -27,7 +27,7 @@ away.
 |---|---|---|---|
 | Widescreen (Hor+ in matches, 4:3 menus) | WIDESCREEN / `[display] widescreen` 0 off, 1 auto, 2 16:9, 3 16:10, 4 21:9 | `backend_d3d11.c` (`ws_*`, `rt_phys_w`), hooks `0x23E70`, `0x37210`, `0xA61B0` | widescreen=0 |
 | HUD at the edges (wide matches: team boxes and boost meters keep their 4:3 distance from the screen edges; the clock and centred panels stay) | HUD AT EDGES / `[display] hud_edges` 0/1 (default 1; Enhanced 1, Original 0) | `backend_d3d11.c` `ws_hud_offset` / `ws_hud_frame_end` (2D boxes clustered per frame; a cluster in the top or bottom quarter, wholly one side of centre, moves out by the pillarbox margin); the offset is `pad1.y` in the three vertex shaders | hud_edges=0 |
-| Modern button glyphs (Xbox One layout in the game's gem style: A B X Y, black -> LB, white -> RB, L/R -> LT/RT; prompt bars, help and tutorial text, the Reignited Options prompts) | always on (no menu switch, by the user's call); `RECOMP_ORIGINAL_GLYPHS=1` for comparison | `hitz_glyphs.c` (+ generated `hitz_glyphs_data.h` from `scripts/make_glyphs.py`, Kenney Input Prompts CC0 in `scripts/assets/kenney_input_prompts`); matched by decoded-texture content hash in `backend_d3d11.c` `glyph_gpu` before the texture pack. Whole textures (`accept_button.tga` ...) become 128x128 glyphs fitted into the original's footprint; the font sheets `help_text` / `med_ital_15` are rebuilt at run time from the game's own pixels at 4x with the button cells redrawn (no game art in the exe). Help-font code 149 (a wide oval) is not identified and stays | RECOMP_ORIGINAL_GLYPHS=1 |
+| Modern button glyphs (Xbox One layout in the game's gem style: A B X Y, black -> LB, white -> RB, L/R -> LT/RT; prompt bars, help and tutorial text, the Reignited Options prompts) | always on (no menu switch, by the user's call); `RECOMP_ORIGINAL_GLYPHS=1` for comparison | `hitz_glyphs.c` (+ generated `hitz_glyphs_data.h` from `scripts/make_glyphs.py`, Kenney Input Prompts CC0 in `scripts/assets/kenney_input_prompts`); matched by decoded-texture content hash in `backend_d3d11.c` `glyph_gpu` before the texture pack. Whole textures (`accept_button.tga` ...) become 128x128 glyphs fitted into the original's footprint; the font sheets `help_text` / `med_ital_15` are rebuilt at run time from the game's own pixels at 4x with the button cells redrawn (no game art in the exe). Help-font code 149 (a wide oval no text uses) carries the View glyph; `circle_hilight.tga` (unused) too | RECOMP_ORIGINAL_GLYPHS=1 |
 | Fast boot screens (FAST: x6; SKIP: x12, hidden, logo movies skipped, ~5 s to the intro movie) | FAST BOOT / `[startup] fast_intro` | `host_time.c` (`xbox_time_ff_*`), `main.c`, `kernel_bridge.c` (ends at the first movie), `recomp_manual.c` (`skip_intro`: Z_MidwayLogo -> Z_FMV), `backend_d3d11.c` (hidden), `ohci.c` (pauses during USB bring-up) | fast_intro=0 |
 | Frame rate cap, VSync, render scale (Match display), MSAA, anisotropy, fullscreen, stretch | FRAME RATE, VSYNC, RENDER SCALE, ... / `[display]` keys | `backend_d3d11.c`, `config.c` | per row |
 | Smart defaults, per-monitor DPI | — | `main.c`, `backend_d3d11.c` defaults | — |
@@ -87,13 +87,27 @@ responses are decoded by `scripts/mods/feng.py` (`python feng.py dump PAUSE_LIST
 The game patches its own menus at start-up (`native/src/hitz_fe_patch.c`, called from
 `mod_init` in `kernel_path.c`): it writes `%LOCALAPPDATA%\NHLHitz2003\patches\FE\packages.cmn`
 with
-- Pause > Options: a RECOMP SETTINGS button cloned from ADVANCED OPTIONS, wired into the list's
+- Pause > Options: a REIGNITED OPTIONS button cloned from ADVANCED OPTIONS, wired into the list's
   wrap-around; its ACCEPT script fires `RECOMP SELECTED`.
-- Main menu: a [B] EXIT GAME prompt (BACK_BUTTON.tga added as a resource) and a package response
-  turning Pad_Back into `RECOMP EXIT` for the code.
+- Main menu: a 2x2 prompt grid, `[A] SELECT [LB] HELP` / `[B] QUIT [View] REIGNITED` (BACK_BUTTON.tga
+  and the View slot added as resources), and a package response turning Pad_Back into `RECOMP EXIT`.
+  Labels there are centred (Sj 5), so copies are placed by text width (`ital_width`, MED_ITAL_15's
+  advances) to start 13 units right of their icon, as the originals do.
+- Main menu help page (H_MAINMENU): a REIGNITED OPTIONS line under OPTIONS, with the View glyph inline
+  (help-font code 149). Pause lists (PAUSE_LIST_MAIN, _FRANCHISE): `[View] REIGNITED` left of `[A] SELECT`.
+  These three are extras: a mod lacking them keeps its own; the first two are required.
+- The View glyph has no Duke counterpart: it takes `circle_hilight.tga`'s place (no package names it, no
+  session drew it), which the glyph layer draws as View. `clone_object` moves every position any of the
+  object's scripts keys (the pause A icon's Init and APPEAR keys differ).
+
+The edition's names live in one header, `native/src/hitz_brand.h` (`HITZ_EDITION`, `HITZ_EDITION_FULL`,
+`HITZ_FULL_NAME`, `HITZ_OPTIONS_NAME`); menus take `hitz_caps()` of them. They feed the options screen,
+its watermarks, the prompts, the pause button, the help line, the Quit help ("CLOSE NHL HITZ 2003
+REIGNITED EDITION") and the window title, and they are part of the menus' cache stamp: renaming the
+edition there rebuilds the patched menus on the next launch.
 
 There is nothing to run by hand and no launcher has to know about it: every launch path starts the
-same exe. `patches\menus.stamp` records `FE_PATCH_VERSION`, the source file, its size and its time;
+same exe. `patches\menus.stamp` records `FE_PATCH_VERSION`, the edition names, the source file, its size and its time;
 any change rebuilds the file (well under a second). The source is the active mod's
 `FE\packages.cmn` when the mod has one, else the disc's, so the patches layer is served before the
 mod layer. If the packages are not what the patch expects, the patched file is deleted and the
