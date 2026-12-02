@@ -23,6 +23,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include "hitz_menu.h"
+#include "hitz_glyphs.h"
 #include <windows.h>
 #include <tlhelp32.h>
 #include <dbghelp.h>      /* types only (RECOMP_FLIPTIME_PROF); dbghelp.dll is loaded at run time */
@@ -2886,7 +2887,7 @@ static int pack_gpu_make(int i, const PackImg *im, PackGpu *p)
     if (SUCCEEDED(hr))
         hr = ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)p->tex, NULL, &p->srv);
     if (FAILED(hr)) {
-        logf_("pack texture %ux%u fmt %d failed 0x%08lX (%s)\n", im->w, im->h, (int)im->fmt, (unsigned long)hr, s_pack[i].path);
+        logf_("pack texture %ux%u fmt %d failed 0x%08lX (%s)\n", im->w, im->h, (int)im->fmt, (unsigned long)hr, i >= 0 ? s_pack[i].path : "built-in");
         if (p->tex) ID3D11Texture2D_Release(p->tex);
         memset(p, 0, sizeof *p);
         return 0;
@@ -2980,6 +2981,31 @@ static PackGpu *pack_gpu_get(int i, PackGpu *tmp, int *owned)
         pack_gpu_trim();
     }
     return p;
+}
+
+/* Modern button glyphs (hitz_glyphs.c): the GPU texture replacing a game texture with this content hash
+ * (its Xbox button art, or a font sheet with button characters), made once and kept for the run (a
+ * dozen textures at most); NULL for every other texture. */
+static PackGpu *glyph_gpu(uint64_t ph, const Nv2aTexture *t)
+{
+    static struct { uint64_t hash; PackGpu gpu; int ok; } c[16];
+    static int n;
+    uint32_t ow = 0, oh = 0, *px;
+    PackImg im;
+    int i;
+    if (!ph) return NULL;
+    for (i = 0; i < n; i++) if (c[i].hash == ph) return c[i].ok ? &c[i].gpu : NULL;
+    if (n >= 16 || !(px = hitz_glyphs_replace(ph, t->width, t->height, s_scratch, &ow, &oh))) return NULL;
+    memset(&im, 0, sizeof im);
+    im.buf = px; im.data = (const uint8_t *)px; im.w = ow; im.h = oh; im.mips = 1;
+    im.fmt = DXGI_FORMAT_B8G8R8A8_UNORM; im.size = (size_t)ow * oh * 4;
+    c[n].hash = ph;
+    c[n].ok = pack_gpu_make(-1, &im, &c[n].gpu);
+    free(px);
+    fprintf(stderr, "[GLYPH] texture %016llX (%ux%u) -> modern glyphs %ux%u%s\n", (unsigned long long)ph,
+            t->width, t->height, ow, oh, c[n].ok ? "" : " (GPU texture failed: original kept)");
+    fflush(stderr);
+    return c[n++].ok ? &c[n - 1].gpu : NULL;
 }
 
 /* A texture-cache entry drawn from the game's pixels while its pack image decoded: switch to the pack
@@ -3141,8 +3167,10 @@ static TexEntry *get_texture(const Nv2aTexture *t)
         }
     }
 
-    pi = pack_find(ph);
-    if (pi < 0 && s_nmodtex) {                                       /* the active mod's art */
+    pg = glyph_gpu(ph, t);                                           /* modern button glyphs (hitz_glyphs.c) */
+    pi = pg ? -1 : pack_find(ph);
+    if (pg) pg_owned = 0;
+    if (!pg && pi < 0 && s_nmodtex) {                                /* the active mod's art */
         uint64_t mk = mod_tex_key(t);
         static int ml = -1;
         pi = pack_find_mod(mk);
@@ -3152,7 +3180,7 @@ static TexEntry *get_texture(const Nv2aTexture *t)
                     t->color, t->width, t->height, (unsigned long long)mk);
     }
     pg_loads = s_pack_load_n;
-    pg = pi >= 0 ? pack_gpu_get(pi, &pg_tmp, &pg_owned) : NULL;
+    if (!pg) pg = pi >= 0 ? pack_gpu_get(pi, &pg_tmp, &pg_owned) : NULL;
     {   /* RECOMP_PACK_LOG=1: one line per guest texture given a pack image (which guest textures keep changing) */
         static int pl = -1;
         if (pl < 0) pl = getenv("RECOMP_PACK_LOG") && *getenv("RECOMP_PACK_LOG") != '0';

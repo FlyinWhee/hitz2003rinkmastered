@@ -22,7 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FE_PATCH_VERSION 3   /* 3: the pause button reads REIGNITED OPTIONS */
+#define FE_PATCH_VERSION 4   /* 4: EXIT GAME clear of the B glyph; 3: the pause button reads REIGNITED OPTIONS */
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
 /* ------------------------------------------------------------------ bytes */
@@ -581,9 +581,9 @@ static int patch_main_menu(Pkg *pk)
     if (ii < 0 || ti < 0) return 0;
     res = add_resource(pk, "\\Project\\Hitz2003\\Art\\FE\\Textures\\platSpecific\\xbox\\BACK_BUTTON.tga", 1);
     if (res < 0) return 0;
-    /* a second line under [A] SELECT: the icon under A, the text starting where SELECT starts */
+    /* a second line under [A] SELECT: the icon under A, the text 4 units right of where SELECT starts (clear of the B glyph) */
     if (!clone_object(&pk->objs.v[ii].d, &icon, GUID_BASE + 2, "RECOMP EXIT BUTTON", NULL, -130.0f, 26.0f, res) ||
-        !clone_object(&pk->objs.v[ti].d, &label, GUID_BASE + 3, "RECOMP EXIT HELP", "EXIT GAME", -104.0f, 26.0f, -1)) {
+        !clone_object(&pk->objs.v[ti].d, &label, GUID_BASE + 3, "RECOMP EXIT HELP", "EXIT GAME", -100.0f, 26.0f, -1)) {
         b_free(&icon); b_free(&label);
         return 0;
     }

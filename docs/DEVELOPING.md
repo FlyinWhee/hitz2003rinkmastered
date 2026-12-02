@@ -92,6 +92,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_PLAYERS=<n>` | overrides `[input] players` |
 | `RECOMP_USB_HOTPLUG=0` | turns controller hot-plug off (on by default) |
 | `RECOMP_MENU_AT=<frame>` | opens the settings menu at frame N (scripted testing) |
+| `RECOMP_ORIGINAL_GLYPHS=1` | keeps the 2002 Xbox button art instead of the modern glyphs (comparison only; the modern glyphs have no menu switch) |
 | `RECOMP_MENU_DUMP=<file.bmp>` | writes the in-game settings screen to a BMP on every redraw (frame dumps do not see the overlay; needs a non-minimised window) |
 | `RECOMP_NO_PATCHES=1` | ignore the `patches\` layer (original menus) |
 | `RECOMP_MOD=<name>` | activate a mod for this run (overrides `[mods] active`) |

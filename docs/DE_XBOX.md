@@ -13,6 +13,30 @@ Add to this list whenever something turns up; note where it lives so the replace
 | Button glyphs A/B/X/Y in Xbox colours, black and white buttons, L/R triggers | every prompt bar (SELECT, BACK, HELP, LOCK, TOGGLE STATS, USER NAME, ACCEPT), pause > controllers mapping list | FE packages (button images), `BACK_BUTTON.tga` (`\Project\Hitz2003\Art\FE\Textures\platSpecific\xbox\`) | match the connected pad (SDL3 gives the type); the "black" button is HELP |
 | "PRESS (A) TO CONTINUE" | choose teams, end of period | FE packages | glyph swap |
 
+### Button glyph inventory (2026-12-01; DONE: all rows below but help 149 now show the modern glyphs, see ENHANCEMENTS.md)
+
+Two places draw them: textures in `FE/images.cmn` + `FE/asynch.cmn` (prompt bars; package counts
+from the packages' resource lists), and special characters in `FE/fonts.cmn` (inline in help and
+tutorial text: `help_text` font codes 140-149, `med_ital_15` codes 140-141). The modern button is
+what our input layer maps the Duke button to (`xinput_device.c`: black = LB, white = RB).
+
+| Duke button | Texture (packages using it) | Font char | Modern (Xbox One) |
+|---|---|---|---|
+| A | `accept_button.tga` (152) | help 140, ital 140 | A |
+| B | `back_button.tga` (145) | help 141, ital 141 | B |
+| X | `secondary_button.tga` (77) | help 143 | X |
+| Y | `secondary_2.tga` (55) | help 142 | Y |
+| Black | `help_button.tga` (90) | help 147 | LB |
+| White | `tertiary_left.tga` (36) | help 148 | RB |
+| L trigger | `left_trigger.tga` (36) | help 144 | LT |
+| R trigger | `right_trigger.tga` (36) | help 145 | RT |
+| L+R together | `toggle_button.tga` (66) | help 146 | LT + RT |
+| ? (black oval, wide) | none | help 149 | to identify (Start or Back?) |
+
+Also: the controller icons and `controller_right.tga` above, `octoframe.tga` (configure_controller
+frame), and help-font `<` `>` `\` (direction marks, not Xbox-specific). In-match textures (outside
+the FE files) are not yet checked.
+
 ## Text and flow
 
 | What | Where seen | Notes |

@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "hitz_menu.h"
+#include "hitz_glyphs.h"
 
 extern BOOL xbox_translate_path(const char *xbox_path, WCHAR *host_path_buf, DWORD buf_size);
 
@@ -170,6 +171,19 @@ static void load(void)
                 fonts != NULL, images != NULL);
         fflush(stderr);
         return;
+    }
+    if (hitz_glyphs_on()) {   /* the modern A / B glyphs (hitz_glyphs.c), as the game's own prompts show */
+        static const int map[2][2] = { { I_ACCEPT, HG_A }, { I_BACK, HG_B } };
+        int k, gw, gh;
+        for (k = 0; k < 2; k++) {
+            const uint32_t *g = hitz_glyph_px(map[k][1], &gw, &gh);
+            if (!g) continue;
+            free(s_img[map[k][0]].px);
+            s_img[map[k][0]].px = (uint32_t *)malloc((size_t)gw * gh * 4);
+            if (!s_img[map[k][0]].px) { s_img[map[k][0]].w = s_img[map[k][0]].h = 0; continue; }
+            memcpy(s_img[map[k][0]].px, g, (size_t)gw * gh * 4);
+            s_img[map[k][0]].w = gw; s_img[map[k][0]].h = gh;
+        }
     }
     {   /* arrow_32 points left; turn it a quarter turn clockwise so it points up */
         HmImage *a = &s_img[I_ARROW];
