@@ -724,7 +724,6 @@ static const char *gm_label(int it)
     case IT_SCRATCH: return "ICE SCRATCHES:";
     case IT_RBLUR: return "REFLECTIONS:";
     case IT_QUIT: return "EXIT GAME";
-    case IT_CLEAR: return "CLEAR PROGRESS";
     case IT_PRESET: return "PRESENTATION:";
     case IT_ADV: return "CUSTOMIZE...";
     case IT_CTRL: return "CONTROLLERS...";
@@ -756,7 +755,6 @@ static const char *gm_help(int it)
     case IT_SCRATCH: return "SKATE MARKS IN THE ICE, CATCHING THE LIGHT";
     case IT_RBLUR: return "HOW SHARP PLAYERS AND BOARDS REFLECT IN THE ICE";
     case IT_QUIT: { static char q[200]; snprintf(q, sizeof q, "CLOSE %s", hitz_caps(HITZ_FULL_NAME)); return q; }
-    case IT_CLEAR: return "DELETE SAVED SETTINGS, RECORDS AND SEASONS";
     case IT_PRESET: return preset_get() == 0 ? "THE GAME AS IT SHIPPED, AT ITS OWN RESOLUTION"
                          : preset_get() == 1 ? "SHARPER AND WIDER, WITH NEW LIGHTING AND ICE"
                          : "YOUR OWN MIX FROM ADVANCED SETTINGS";
@@ -6587,7 +6585,7 @@ static void fade_frame(RenderTarget *best)
 
 /* ---- The autosave icon ---------------------------------------------------------------------------------
  * While the game saves by itself (hitz_autosave.c) a small disk shows in the bottom-right corner of the
- * screen: it fades in, stays at least ~1 s (a save takes a fraction of that, and the player should see
+ * 4:3 picture (saves happen in the menus): it fades in, stays at least ~1 s (a save takes a fraction of that, and the player should see
  * that it happened), breathes gently while the write is in flight, and fades out. Drawn here, in the
  * frame, so frame dumps show it too; the picture is made once, procedurally (no asset). */
 #define SI_SIZE 64
@@ -6671,7 +6669,11 @@ static void save_icon_frame(RenderTarget *best)
     W = rt_phys_w(best->w, best->h); H = rt_phys_h(best->h);
     size = floorf((float)H * 30.0f / 480.0f + 0.5f);
     m = floorf((float)H * 22.0f / 480.0f + 0.5f);
-    x0 = (float)W - m - size; y0 = (float)H - m - size;
+    {   /* the bottom-right corner of the 4:3 picture: saves happen in the menus, which stay 4:3 */
+        float pw = (float)H * 4.0f / 3.0f, ox = ((float)W - pw) / 2.0f;
+        if (ox < 0) { ox = 0; pw = (float)W; }
+        x0 = floorf(ox + pw - m - size + 0.5f); y0 = (float)H - m - size;
+    }
     rt_resolve(best);
     {
         D3D11_VIEWPORT vp;

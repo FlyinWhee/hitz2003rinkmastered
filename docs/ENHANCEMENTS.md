@@ -42,7 +42,8 @@ away.
 | Experimental "enhanced ice" (old, off) | ICE (F1 list only) / `[ice] mode` | `d3d11_rc_hlsl.h` `ice_post`, `hitz_ice_textures.h` | mode=0 (default) |
 | In-game REIGNITED OPTIONS screen (the "Reignited Edition" branding for the recomp's options) + exit / clear-progress prompts | Pause > Options > REIGNITED OPTIONS, F1, controller Back | `hitz_menu.c` (drawing), `backend_d3d11.c` (`gm_*`, `quit_*`), hooks `0xC7A20`, `0xFB840`, `hitz_fe_patch.c` | F1 menu is the fallback |
 | Controls screen with remapping (Options > Controllers, the pause menu's CONTROLLERS, and Reignited Options > CONTROLLERS...): per-pad button swaps applied only during play, vibration per pad, apply to all, help; slides in and out with the game's own transitions | on by default; `RECOMP_NEW_CONTROLS=0` keeps the game's screen; remaps in `[controls] padN`, `vibrationN` | `backend_d3d11.c` (`cc_*`), `hitz_menu.c` (`hm_controls_region`, `hm_draw_controls`), `hitz_pads.c` (`controls_apply`, `hitz_pads_screen_input`, `hitz_pads_raw`), `hitz_fe_patch.c` (`patch_controllers`) | RECOMP_NEW_CONTROLS=0 |
-| Clear progress | CLEAR PROGRESS row | `kernel_path.c` `hitz_clear_progress`, `backend_d3d11.c` `clear_and_restart` | — |
+| Reset progress (deletes the saves, restarts) | Options > RESET PROGRESS (where SAVE OPTIONS was) | `hitz_fe_patch.c` `patch_options_reset` (sends RECOMP RESET), hook `0xFCA40`, `kernel_path.c` `hitz_clear_progress`, `backend_d3d11.c` `clear_and_restart` | — |
+| Autosave: settings after every match (instead of the trivia save prompt) and on leaving Options; the season / tourney when its central screen returns after a match and when it is left for the main menu; a new one takes the first free slot. Franchise: after a match and on leaving it. All three season slots taken: the game's slot screen once. A disk icon (bottom right of the 4:3 picture, fades, at least ~1 s) shows each save. The game's SAVE entries are gone (franchise too) | SKIP TRIVIA / `[saves] skip_trivia` (default 0) | `hitz_autosave.c` (the game's save job, no screens; docs/SAVES.md), hooks `0x11D070` (trivia), `0x2B2631` (pump), FE trace (`hitz_autosave_screen`); `kernel_path.c` `hitz_save_slots_used`; `backend_d3d11.c` `save_icon_frame`; `hitz_fe_patch.c` `remove_menu_entry` | — (always on) |
 | Menu patches (built by the game at start-up) | — | `hitz_fe_patch.c`, `kernel_path.c` (`s_patch_dir`) | `RECOMP_NO_PATCHES=1` |
 | Mods (overlay folder, per-mod saves) | `[mods] active=<name>` | `kernel_path.c` (`mod_init`) | active= (empty) |
 | Mod textures (Dolphin pack import) | `mods\<name>\textures` | `backend_d3d11.c` (`mod_tex_key`, `pack_scan`), `scripts/mods/gc_textures.py` | delete/rename the folder |
@@ -56,10 +57,11 @@ away.
 | 8 hardware pad slots (6/8-player groundwork) | — | `scripts/xbe_patches.py` (set `pads8`), `hitz_pads.h` (`HITZ_PAD_SLOTS_VA`) | — (4-player play unchanged) |
 
 REIGNITED OPTIONS (formerly RECOMP SETTINGS; "Reignited Edition" is the branding for everything the recomp adds) has two pages. The top one: PRESENTATION (ORIGINAL / ENHANCED, CUSTOM when the
-customize rows match neither), FULLSCREEN, CUSTOMIZE..., CLEAR PROGRESS, EXIT GAME. CUSTOMIZE... (B goes
+customize rows match neither), FULLSCREEN, CUSTOMIZE..., CONTROLLERS..., EXIT GAME (resetting progress is
+Options > RESET PROGRESS in the game's own menu now). CUSTOMIZE... (B goes
 back up): RENDER SCALE, WIDESCREEN, FULLSCREEN, STRETCH IMAGE, FRAME RATE, VSYNC, ANTI-ALIASING,
 TEXTURE FILTER, SMOOTH EDGES, SHARPENING, COLOR, AMBIENT OCCLUSION, BLOOM, ARENA HAZE, ICE SHEEN,
-ICE SCRATCHES, REFLECTIONS, FAST BOOT. The lists are `GM_TOP` / `GM_ADV` in `backend_d3d11.c`;
+ICE SCRATCHES, REFLECTIONS, FAST BOOT, SKIP TRIVIA. The lists are `GM_TOP` / `GM_ADV` in `backend_d3d11.c`;
 labels and help lines are `gm_label` / `gm_help`. The presets are the `PRESETS` table (Original: 1x,
 4:3, every enhancement off, fast boot off; Enhanced: the user's picks). Fullscreen and vsync are
 not part of a preset. The F1 screen keeps the flat list of every setting.
@@ -73,6 +75,8 @@ not part of a preset. The F1 screen keeps the flat list of every setting.
 | `sub_000A61B0_enter` | match update callback (defined after the platform `#if`, both builds) | marks the match session (widescreen gating) |
 | `sub_000C7A20_enter` | pause screen message handler | FEHash("RECOMP SELECTED") `0x18CC126E` opens RECOMP SETTINGS |
 | `sub_000FB840_enter` | main menu message handler (vtable `0x2C52C4` slot 2) | FEHash("RECOMP EXIT") `0xE6C572BF` (the patched package's answer to B) opens "exit game?" |
+| `sub_000FCA40_enter` | options screens' message handler (vtable `0x2C5544` slot 2) | FEHash("RECOMP RESET") from Options > RESET PROGRESS opens "reset progress?" |
+| `sub_0011D070_enter` | trivia screen update (this = the screen) | answers the "save your settings?" prompt with a silent save (or skips trivia): `hitz_autosave_trivia` |
 | `sub_00135D40_enter` | next full FE screen | `[FE] screen <name>` trace |
 | `sub_00176AD0_enter` | FE pop-up package | `[FE] pop-up <name>` trace (save prompts are found this way) |
 
@@ -123,7 +127,7 @@ The settings screen itself is drawn by the recomp (`hitz_menu.c`) with the game'
 icons (`FE/images.cmn`), in the in-game pause menu's layout (`PauseMenu_SEASON.fng`; 640x480 design
 space, centre origin): a black panel of rounded outlined boxes drawn anti-aliased (header with the
 title and a page tag, the blue help strip, blue side panels with rotated REIGNITED / EDITION
-watermarks, a centred list whose values share one column). The "exit game?" / "clear progress?"
+watermarks, a centred list whose values share one column). The "exit game?" / "reset progress?"
 prompts use the same panel. It lives in a layered window over the game; the game is paused while
 it is up. Check it with `RECOMP_MENU_DUMP=<file.bmp>` writes the overlay as drawn.
 

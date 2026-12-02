@@ -98,7 +98,7 @@ never offered (leaving Season Central for the main menu asks only to confirm lea
 is manual-only in the original. Triggers agreed: **after every match** (where trivia asks) save the
 settings and the current season / tourney / franchise; **on leaving Options** save the settings.
 
-### A save with no screen (proved 2026-12-02, `RECOMP_TRY_SAVE=1`)
+### A save with no screen (proved 2026-12-02)
 
 The settings save runs silently with the game's own job object, built outside any screen:
 
@@ -115,7 +115,54 @@ thread): the experiment starts from the main-menu message hook and drives the jo
 `SaveImage.xbx` and `hitz20-03.db` written exactly as the screen writes them; the next boot loads it
 with no complaint.
 
+## Autosave as built (2026-12-02, `native/src/hitz_autosave.c`)
+
+- **The job's routines** (vtable `0x2C8F30`): `[1]` `0x124880` (job op 3: most likely the delete; the
+  I/O object does nothing itself for op 3, unverified), `[2]` `0x124AD0` the load (op 2, the I/O
+  object's read; done: state `0x1A`), `[3]` `0x124E20` the save (op 1 new / 4 overwrite). Setup
+  `0x124720` is the container listing (op 5); a load needs it finished first, a save does not.
+- **The engine.** One job, built once in guest heap memory (`xbox_HeapAlloc`), reused for every save:
+  setup `0x124720(type)`, then `0x124E20(type, name, previous)` (previous = the name: overwrite; 0: a
+  new file), then `0x123FC0` once a frame until the job's operation (`+0x5E5AC`) is 0 again. The
+  result is `+4` (4 = saved; 5 / 0xB / 0xC / 0x11 = no device, full, failed). The flag at `0x2F5B58`
+  that the save code clears while writing is put back afterwards. Saves queue and run one at a time.
+  A save takes 2 frames (~40 ms) on this drive.
+- **What and when.** Settings (type 0): when trivia ends after a match (the prompt is answered no,
+  "Forward Delay" / "Leave All" posted as the no button does, `+0x178` asked / `+0x179` answer of the
+  trivia screen) and when Options is left for the main menu. Season / playoffs (type 1, `SEASONS`) and
+  tourney (type 2, `TOURNEYS`): half a second after a central screen opens following a match (the
+  central screen's code sets the slot mode after the screen trace), and when the main menu comes
+  back (then `0x44DA50` is cleared: no slot is current any more). Which one: the game mode
+  (`[0x4911D4]+0x1C`: 1 franchise, 2 season, 4 tourney) and the slot mode `0x44D8C0` (which the
+  slot screen and the central screens' constructors set: 0/1 load/save season, 2/3 playoffs, 4/5
+  tourney).
+- **New seasons / tourneys.** A central screen with `0x44DA50` empty gets the first free slot of
+  three (slots are the files' ".N" suffix in the container folder, `kernel_path.c`
+  `hitz_save_slots_used`), named as the slot screen names a new slot (`"SEASON %c"` / `"PLAYOFF %c"` /
+  `"TOURNEY %c"`, letter A + slot) plus `.N`, written to `0x44DA50` so the game uses it from then on.
+  All three taken: the game's slot screen opens once (`LAUNCH SAVE SEASON` / `LAUNCH SAVE PLAYOFFS` /
+  `LAUNCH SAVE` posted to the central screen's package, which links it to `loadseason.fng`; the
+  central screen's constructor has already set the save mode), so the player picks one to overwrite;
+  offered once until the main menu.
+- **The menus.** The central screens' SAVE entries are deleted from their packages; Options' SAVE
+  OPTIONS is RESET PROGRESS; SKIP TRIVIA (`[saves] skip_trivia`) answers the trivia screen on its first
+  frame. The disk icon: `backend_d3d11.c` `save_icon_frame`, while `hitz_autosave_active()`.
+- **Franchise** (built 2026-12-02; the full path waits on a test in a real franchise). One
+  `FRANCHISE.db` holds up to five franchise teams (a checksum dword, then five `0xE04`-byte slots; empty:
+  first dword 0). The game's franchise memory-card screen (`0xF7F40`) serializes the current team
+  (`0x193260(team [0x44D8A8], slot)`) into the slot the player picked, checksums (`0x193150`) and saves
+  `(3, 0, 0)`; the whole-list serializer `0x194890` is dead code. The autosave: list, load the file
+  (none yet: start blank), find the current team's slot the way the loader `0x1948F0` assigned it (the
+  j-th non-empty slot, j = team - first franchise index `[[0x4B4F9C]+0x28]+0x1C`; a team added since:
+  the first empty slot), serialize, checksum, save. When: after a match, when globe.fng /
+  headquarters.fng comes back (game mode 1), and when the main menu comes back after a hub was up.
+  SAVE FRANCHISE is gone from headquarters and the quick menu (whose wrap-around now joins EXIT
+  FRANCHISE and TEAM REPORT).
+
 ## Open questions for the design
+
+- The user's idea (2026-12-02): DELETE SEASON (and tourney / franchise) with the same picker, and NEW
+  SEASON greyed out while all three slots are taken. `0x124880` is the likely delete.
 
 - Is one autosave point per kind enough (settings: on leaving options / after profile changes;
   season/tourney/franchise: after every game and on leaving the central screen), or do players

@@ -32,6 +32,9 @@ extern void sub_00124720(void);   /* job setup(type): what Save Options' ctor ru
 extern void sub_00124E20(void);   /* save(type, name, previous name) */
 extern void sub_00123FC0(void);   /* job update(float dt) */
 extern void sub_00176A40(void);   /* FE manager: post a message to the packages */
+extern void sub_00124AD0(void);   /* load(type, name): job op 2 = read (0x124880, op 3, is the delete) */
+extern void sub_00193260(void);   /* serialize franchise team (team index, slot) */
+extern void sub_00193150(void);   /* checksum (data, size) */
 
 #define G32(a) (*(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + (uint32_t)(a)))
 #define G8(a)  (*(volatile uint8_t *)((uintptr_t)g_xbox_mem_offset + (uint32_t)(a)))
@@ -98,12 +101,36 @@ static int game_mode(void)
     return g ? (int)G32(g + 0x1C) : -1;
 }
 
+static void fe_post(const char *msg);
+static char s_central[40];             /* the central screen up now ("" when none) */
+static int s_slot_asked;               /* the slot screen was offered (once until the main menu) */
+static int s_fr_active;                /* a franchise hub has been up since the main menu */
+
+/* All three slots taken: the game's own slot screen, opened the way the central screen's SAVE entry
+ * did (its package links "LAUNCH SAVE ..." to loadseason.fng; the central screen's constructor has
+ * set the slot mode to save). The player picks a slot to overwrite (and names it); the slot screen
+ * writes 0x44DA50, and every autosave after that goes there. Offered once per visit. */
+static void offer_slot_screen(void)
+{
+    const char *launch = !_stricmp(s_central, "playoffcentral.fng") ? "LAUNCH SAVE PLAYOFFS"
+                       : !_stricmp(s_central, "stanleycupcentral.fng") || !_stricmp(s_central, "midwaycupcentral.fng") ? "LAUNCH SAVE"
+                       : s_central[0] ? "LAUNCH SAVE SEASON" : NULL;
+    if (!launch || s_slot_asked) return;
+    s_slot_asked = 1;
+    fe_post(launch);
+    fprintf(stderr, "[AUTOSAVE] every slot taken: the slot screen (%s on %s)\n", launch, s_central);
+}
+
 /* the season / tourney being played, if any: its save type, and its file (assigned now if new) */
 void hitz_autosave_progress(const char *why)
 {
     int mode = game_mode(), slot = (int)G32(VA_SLOT_MODE), type, used, k, fresh = 0;
     char *cur = GSTR(VA_SLOT_NAME);
     const char *prefix, *container;
+    if (mode == 1) {                   /* franchise: one file; only once a franchise hub has been up */
+        if (s_fr_active) queue(3, "FRANCHISE.db", 0);
+        return;
+    }
     if (mode == 2 && (slot == 1 || slot == 3)) { type = 1; container = "SEASONS"; prefix = slot == 3 ? "PLAYOFF" : "SEASON"; }
     else if (mode == 4 && slot == 5) { type = 2; container = "TOURNEYS"; prefix = "TOURNEY"; }
     else return;
@@ -111,7 +138,8 @@ void hitz_autosave_progress(const char *why)
         used = hitz_save_slots_used(container);
         for (k = 0; k < 3 && used >= 0 && (used & (1 << k)); k++) ;
         if (used < 0 || k == 3) {
-            fprintf(stderr, "[AUTOSAVE] %s: no free %s slot, not saved\n", why, type_name(type));
+            fprintf(stderr, "[AUTOSAVE] %s: no free %s slot\n", why, type_name(type));
+            offer_slot_screen();
             return;
         }
         sprintf(cur, "%s %c.%d", prefix, 'A' + k, k + 1);
@@ -121,32 +149,120 @@ void hitz_autosave_progress(const char *why)
     queue(type, cur, fresh);
 }
 
-/* start the first queued save; 0 when it could not start */
-static int start(const Item *it)
+/* the save itself: 0x124E20(type, name, previous name: overwrite that file, or 0: a new one) */
+static int write_start(int type, const char *name, int fresh)
 {
     REGS_SAVE;
-    if (!s_job) {
-        s_job = xbox_HeapAlloc(JOB_SIZE, 4096);
-        if (!s_job) { REGS_RESTORE; fprintf(stderr, "[AUTOSAVE] no guest memory for the save job\n"); return 0; }
-        memset(GSTR(s_job), 0, JOB_SIZE);
-        g_ecx = s_job; push(0x00125590u); sub_00125590();
-    }
-    s_io_flag = G8(VA_IO_BUSY);
-    strcpy(GSTR(s_job + JOB_NAME), it->name);
+    strcpy(GSTR(s_job + JOB_NAME), name);
     G32(s_job + JOB_STATUS) = 0;
-    g_ecx = s_job; push((uint32_t)it->type); push(0x00124720u); sub_00124720();
     g_ecx = s_job;
-    push(it->fresh || it->type == 3 ? 0 : s_job + JOB_NAME);         /* previous name: overwrite that file */
-    push(it->type == 3 ? 0 : s_job + JOB_NAME);
-    push((uint32_t)it->type);
+    push(fresh ? 0 : s_job + JOB_NAME);
+    push(s_job + JOB_NAME);                       /* type 3 ignores it: always FRANCHISE.db */
+    push((uint32_t)type);
     push(0x00124E20u);
     sub_00124E20();
     REGS_RESTORE;
     if (G32(s_job + JOB_STATUS) == 2) {
-        fprintf(stderr, "[AUTOSAVE] %s \"%s\" refused (state %X)\n", type_name(it->type), it->name, G32(s_job + JOB_STATE));
-        G8(VA_IO_BUSY) = s_io_flag;
+        fprintf(stderr, "[AUTOSAVE] %s \"%s\" refused (state %X)\n", type_name(type), name, G32(s_job + JOB_STATE));
         return 0;
     }
+    return 1;
+}
+
+/* Franchise. FRANCHISE.db holds up to five franchise teams: a checksum dword (the sum of the rest), then
+ * five 0xE04-byte slots (empty: first dword 0). Loading it (0x1948F0) adds the non-empty slots in order
+ * after the league's teams, from the franchise list's first index ([[game]+0x28]+0x1C); the franchise
+ * memory-card screen saves by serializing the current team ([0x44D8A8], 0x193260) into the slot picked,
+ * over the file as loaded, checksummed by 0x193150. Here: the file is loaded into the job, the current
+ * team's slot found the way the loader assigned it (the j-th non-empty slot; a team added since, the
+ * first empty one), written, and saved back. */
+#define FR_BUF   0x59E90u
+#define FR_SIZE  0x4618u
+#define FR_SLOT  0xE04u
+#define VA_GAMEDB 0x004B4F9Cu
+#define VA_FR_TEAM 0x0044D8A8u
+static int fr_loaded_ok;
+
+static int franchise_load_start(void)
+{
+    REGS_SAVE;
+    memset(GSTR(s_job + FR_BUF), 0, FR_SIZE);
+    G32(s_job + JOB_STATUS) = 0;
+    g_ecx = s_job; push(0); push(3); push(0x00124AD0u); sub_00124AD0();   /* load(type 3, no name) */
+    REGS_RESTORE;
+    return 1;
+}
+
+static int franchise_compose(int *exists)
+{
+    uint32_t buf = s_job + FR_BUF, db = G32(VA_GAMEDB), team = G32(VA_FR_TEAM), first, sum = 0, i;
+    int j, k, n = 0, slot = -1;
+    *exists = 0;
+    if (!db || !G32(db + 0x28)) return 0;
+    first = G32(G32(db + 0x28) + 0x1C);
+    j = (int)(team - first);
+    if (j < 0 || j >= 5) { fprintf(stderr, "[AUTOSAVE] franchise: team %u is not a franchise team (first %u)\n", team, first); return 0; }
+    for (i = 1; i < FR_SIZE / 4; i++) sum += G32(buf + 4 * i);
+    if (!fr_loaded_ok || sum != G32(buf)) memset(GSTR(buf), 0, FR_SIZE);   /* none, or damaged: start clean */
+    else *exists = 1;
+    for (k = 0; k < 5; k++)                                     /* the j-th non-empty slot */
+        if (G32(buf + 4 + k * FR_SLOT) && n++ == j) { slot = k; break; }
+    if (slot < 0)                                               /* a team added since: the first empty slot */
+        for (k = 0; k < 5; k++) if (!G32(buf + 4 + k * FR_SLOT)) { slot = k; break; }
+    if (slot < 0) return 0;
+    {
+        REGS_SAVE;
+        g_ecx = db; push(buf + 4 + (uint32_t)slot * FR_SLOT); push(team); push(0x00193260u); sub_00193260();
+        g_ecx = db; push(FR_SIZE); push(buf); push(0x00193150u); sub_00193150();
+        G32(buf) = g_eax;
+        REGS_RESTORE;
+    }
+    fprintf(stderr, "[AUTOSAVE] franchise: team %u into slot %d of %s\n", team, slot + 1, *exists ? "FRANCHISE.db" : "a new FRANCHISE.db");
+    return 1;
+}
+
+/* RECOMP_AUTOSAVE_TEST=franchise-new: an empty franchise file (no teams), to test the load path */
+static int franchise_blank(void)
+{
+    memset(GSTR(s_job + FR_BUF), 0, FR_SIZE);
+    return 1;
+}
+
+/* start the first queued save; 0 when it could not start */
+static int s_phase;                     /* franchise: 3 listing, 1 loading, 2 saving */
+static int start(const Item *it)
+{
+    if (!s_job) {
+        REGS_SAVE;
+        s_job = xbox_HeapAlloc(JOB_SIZE, 4096);
+        if (!s_job) { REGS_RESTORE; fprintf(stderr, "[AUTOSAVE] no guest memory for the save job\n"); return 0; }
+        memset(GSTR(s_job), 0, JOB_SIZE);
+        g_ecx = s_job; push(0x00125590u); sub_00125590();
+        REGS_RESTORE;
+    }
+    s_io_flag = G8(VA_IO_BUSY);
+    {                                  /* setup: the container listing (what the save screens' ctors run) */
+        REGS_SAVE;
+        uint32_t e0 = G32(s_job + 0x5E8E0u);
+        g_ecx = s_job; push((uint32_t)it->type); push(0x00124720u); sub_00124720();
+        REGS_RESTORE;
+        if (getenv("RECOMP_AUTOSAVE_TEST"))
+            fprintf(stderr, "[AUTOSAVE] setup(%d): io error %X -> %X, op %X%c", it->type, e0, G32(s_job + 0x5E8E0u), G32(s_job + JOB_OP), 10);
+    }
+    if (it->type == 3) {               /* no FRANCHISES container yet: nothing to load (a load would never end) */
+        int c = hitz_save_slots_used("FRANCHISES"), exists;
+        if (c >= 0 && (c & 0x100)) { s_phase = 3; return 1; }   /* the listing first, then the load */
+        s_phase = 2;
+        fr_loaded_ok = 0;
+        if (!(it->fresh ? franchise_blank() : franchise_compose(&exists)) || !write_start(3, "FRANCHISE.db", 1)) {
+            fprintf(stderr, "[AUTOSAVE] franchise not saved%c", 10);
+            G8(VA_IO_BUSY) = s_io_flag;
+            return 0;
+        }
+        return 1;
+    }
+    s_phase = 2;
+    if (!write_start(it->type, it->name, it->fresh)) { G8(VA_IO_BUSY) = s_io_flag; return 0; }
     return 1;
 }
 
@@ -184,6 +300,24 @@ void hitz_autosave_pump(void)
     }
     s_frames++;
     if (G32(s_job + JOB_OP) && now - s_t0 < 15000) return;
+    if (s_phase == 3 && !G32(s_job + JOB_OP)) {          /* franchise: listed; now the load */
+        fprintf(stderr, "[AUTOSAVE] franchise: listed (state %X), loading%c", G32(s_job + JOB_STATE), 10);
+        s_phase = 1;
+        franchise_load_start();
+        return;
+    }
+    if (s_phase == 1 && !G32(s_job + JOB_OP)) {          /* franchise: loaded (or none yet): now the save */
+        int exists;
+        fr_loaded_ok = G32(s_job + JOB_STATE) == 0x1A;
+        s_phase = 2;
+        if ((s_q[0].fresh ? franchise_blank() : franchise_compose(&exists)) && write_start(3, "FRANCHISE.db", s_q[0].fresh ? 0 : !exists)) return;
+        fprintf(stderr, "[AUTOSAVE] franchise not saved\n");
+        G8(VA_IO_BUSY) = s_io_flag;
+        s_busy = 0;
+        pop();
+        if (!s_qn) InterlockedExchange(&s_active, 0);
+        return;
+    }
     fprintf(stderr, "[AUTOSAVE] %s \"%s\" %s (state %X, %d frames, %u ms)\n", type_name(s_q[0].type), s_q[0].name,
             G32(s_job + JOB_OP) ? "TIMED OUT" : G32(s_job + JOB_STATE) == 4 ? "saved" : "FAILED",
             G32(s_job + JOB_STATE), s_frames, (unsigned)(now - s_t0));
@@ -252,6 +386,10 @@ static int is_central(const char *n)
            !_stricmp(n, "stanleycupcentral.fng") || !_stricmp(n, "midwaycupcentral.fng") ||
            !_stricmp(n, "tourneycentral.fng");
 }
+static int is_franchise_hub(const char *n)
+{
+    return !_stricmp(n, "globe.fng") || !_stricmp(n, "headquarters.fng");
+}
 static int is_options(const char *n)
 {
     return !_strnicmp(n, "options_", 8) || !_stricmp(n, "configure_controller.fng") ||
@@ -268,16 +406,25 @@ void hitz_autosave_screen(const char *name)
     if (is_options(name)) { in_options = 1; return; }
     if (!_stricmp(name, "mainmenu.fng")) {
         if (in_options) { hitz_autosave_settings(); fprintf(stderr, "[AUTOSAVE] left Options\n"); }
-        if (GSTR(VA_SLOT_NAME)[0]) {   /* leaving a season / tourney: its last state, then no slot is current */
+        if (GSTR(VA_SLOT_NAME)[0] || s_fr_active) {   /* leaving: the last state, then nothing is current */
             hitz_autosave_progress("left for the main menu");
             GSTR(VA_SLOT_NAME)[0] = 0;
         }
+        s_fr_active = 0;
         in_options = 0;
         played = 0;
+        s_central[0] = 0;
+        s_slot_asked = 0;
         return;
     }
     if (!_stricmp(name, "bg.fng") || !_stricmp(name, "savesettings.fng")) return;   /* backdrops, our own */
     in_options = 0;
+    if (is_central(name)) { strncpy(s_central, name, sizeof s_central - 1); s_central[sizeof s_central - 1] = 0; }
+    else s_central[0] = 0;
+    if (is_franchise_hub(name) && game_mode() == 1) {
+        s_fr_active = 1;
+        if (played) { s_progress_why = "back from a match"; s_progress_due = GetTickCount() + 500; if (!s_progress_due) s_progress_due = 1; played = 0; }
+    }
     if (is_central(name) && (played || !GSTR(VA_SLOT_NAME)[0])) {
         /* decided a moment later: the central screen's code sets the slot mode (0x44D8C0) after this */
         s_progress_why = played ? "back from a match" : "new";
@@ -290,6 +437,9 @@ void hitz_autosave_screen(const char *name)
  *   settings      save the settings;
  *   <name>        save the season in memory as a new file of that name ("ZTEST C.3");
  *   over:<name>   the same, overwriting that file;
+ *   franchise     the franchise save (from the main menu it loads FRANCHISE.db, then finds no current
+ *                 franchise team and stops: the load path);
+ *   franchise-new an empty FRANCHISE.db (no teams), so the load path has a file to read;
  *   slots         only log which season / tourney slots are taken. */
 void hitz_autosave_test(void)
 {
@@ -300,6 +450,8 @@ void hitz_autosave_test(void)
     if (!(t = getenv("RECOMP_AUTOSAVE_TEST")) || !*t) return;
     if (!_stricmp(t, "settings")) hitz_autosave_settings();
     else if (!_strnicmp(t, "over:", 5)) queue(1, t + 5, 0);
+    else if (!_stricmp(t, "franchise")) queue(3, "FRANCHISE.db", 0);   /* loads; saves only with a franchise team */
+    else if (!_stricmp(t, "franchise-new")) queue(3, "FRANCHISE.db", 1);   /* an empty FRANCHISE.db */
     else if (_stricmp(t, "slots")) queue(1, t, 1);
     fprintf(stderr, "[AUTOSAVE] test: %s (slots taken: seasons %X, tourneys %X)\n", t,
             hitz_save_slots_used("SEASONS"), hitz_save_slots_used("TOURNEYS"));

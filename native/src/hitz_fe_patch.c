@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FE_PATCH_VERSION 11  /* 10-11: no SAVE entries, RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 12  /* 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -819,6 +819,96 @@ static int patch_no_save_tourney(Pkg *pk) { return remove_menu_entry(pk, "save t
 static int patch_no_save_playoffs(Pkg *pk) { return remove_menu_entry(pk, "SAVE PLAYOFFS"); }
 static int patch_no_save_cup(Pkg *pk) { return remove_menu_entry(pk, "SAVE"); }
 
+static uint32_t obj_parent(const Buf *o);
+static int patch_no_save_franchise(Pkg *pk) { return remove_menu_entry(pk, "SAVE FRANCHISE"); }
+
+/* add focus moves (kind 256) for the given pad messages to an object that has none for them */
+static int add_focus(Buf *obj, const uint32_t *msgs, int nm, uint32_t guid)
+{
+    static Msgs ms;
+    Flds fs;
+    Buf out = { 0 };
+    int i, k, done = 0;
+    if (!f_parse(obj->p, obj->n, &fs)) { free(fs.f); return 0; }
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        if (f_is(f, "MsgR") && msgr_parse(f->v, f->n, &ms)) {
+            Buf v = { 0 };
+            for (k = 0; k < nm && ms.n < 64; k++) {
+                ms.m[ms.n].m = msgs[k]; ms.m[ms.n].n = 1;
+                ms.m[ms.n].r[0].k = 256; ms.m[ms.n].r[0].v = guid; ms.m[ms.n].r[0].t = 0;
+                ms.n++;
+            }
+            msgr_build(&v, &ms);
+            f_put(&out, f, v.p, (uint32_t)v.n);
+            b_free(&v);
+            done = 1;
+        } else f_put(&out, f, f->v, f->n);
+    }
+    free(fs.f);
+    if (!done) { b_free(&out); return 0; }
+    b_free(obj);
+    *obj = out;
+    return 1;
+}
+typedef struct { uint32_t from, to; const uint32_t *ups; } QuickTarg;
+static void quick_targ(uint32_t *vals, int *n, int cap, void *ctx)
+{   /* Pad_Up routing that went to the removed entry goes to the new top one; anything else forgets it */
+    const QuickTarg *q = (const QuickTarg *)ctx;
+    int k, w = 1, up = *n > 0 && (vals[0] == q->ups[0] || vals[0] == q->ups[1] || vals[0] == q->ups[2]);
+    (void)cap;
+    for (k = 1; k < *n; k++) {
+        if (vals[k] != q->from) vals[w++] = vals[k];
+        else if (up) vals[w++] = q->to;
+    }
+    if (*n > 0) *n = w;
+}
+
+/* The franchise quick menu (spn_quick menu.fng): its entries are buttons themselves, top to bottom SAVE
+ * FRANCHISE, TEAM REPORT, TASK LIST, STATS, OPTIONS, EXIT FRANCHISE, with explicit wrap-around (EXIT goes
+ * down to SAVE, SAVE up to EXIT). SAVE goes: EXIT now goes down to the next entry, which goes up to EXIT,
+ * and the entries move up a row. */
+static int patch_quick_menu(Pkg *pk)
+{
+    static Msgs ms;
+    uint32_t downs[3] = { hitz_fehash("Pad_Down"), hitz_fehash("Pad_DownLeft"), hitz_fehash("Pad_DownRight") };
+    uint32_t ups[3] = { hitz_fehash("Pad_Up"), hitz_fehash("Pad_UpLeft"), hitz_fehash("Pad_UpRight") };
+    uint32_t hl = hitz_fehash("Button_Highlight"), sg, eg, ng = 0, parent;
+    int si = find_obj(pk, "SAVE FRANCHISE"), ei = find_obj(pk, "EXIT FRANCHISE"), ni = -1, i;
+    float sy, ny = 1e9f;
+    QuickTarg q;
+    if (si < 0 || ei < 0) return 0;
+    sg = obj_guid(&pk->objs.v[si].d); eg = obj_guid(&pk->objs.v[ei].d);
+    parent = obj_parent(&pk->objs.v[si].d);
+    sy = obj_y(&pk->objs.v[si].d);
+    for (i = 0; i < pk->objs.n; i++) {                         /* the entry right below SAVE */
+        int j, is_item = 0;
+        float y;
+        if (i == si || memcmp(pk->objs.v[i].tag, "FOb\xea", 4) || obj_parent(&pk->objs.v[i].d) != parent) continue;
+        if (!obj_msgs(&pk->objs.v[i].d, &ms)) continue;
+        for (j = 0; j < ms.n; j++) if (ms.m[j].m == hl) is_item = 1;
+        y = obj_y(&pk->objs.v[i].d);
+        if (is_item && y > sy && y < ny) { ny = y; ni = i; }
+    }
+    if (ni < 0) return 0;
+    ng = obj_guid(&pk->objs.v[ni].d);
+    if (!retarget_focus(&pk->objs.v[ei].d, downs, 3, ng) || !add_focus(&pk->objs.v[ni].d, ups, 3, eg)) return 0;
+    for (i = 0; i < pk->objs.n; i++) {                         /* the entries below move up a row */
+        int j, is_item = 0;
+        if (i == si || memcmp(pk->objs.v[i].tag, "FOb\xea", 4) || obj_parent(&pk->objs.v[i].d) != parent) continue;
+        if (!obj_msgs(&pk->objs.v[i].d, &ms)) continue;
+        for (j = 0; j < ms.n; j++) if (ms.m[j].m == hl) is_item = 1;
+        if (is_item && obj_y(&pk->objs.v[i].d) > sy && !move_obj(pk, i, sy - ny)) return 0;
+    }
+    q.from = sg; q.to = ng; q.ups = ups;
+    retarget(pk, quick_targ, &q);
+    nodes_remove(&pk->objs, si);
+    for (i = 0; i < pk->objs.n; i++)
+        if (!memcmp(pk->objs.v[i].tag, "Butn", 4) && pk->objs.v[i].d.n >= 4 && rd32(pk->objs.v[i].d.p) > 0)
+            wr32(pk->objs.v[i].d.p, rd32(pk->objs.v[i].d.p) - 1);
+    return 1;
+}
+
 /* Options: SAVE OPTIONS -> RESET PROGRESS. The text is renamed (the list's labels are centred on their
  * position with their left edges lined up at x -236, so it moves by half the change in width); its
  * button no longer leaves the screen for savesettings.fng but tells the code RECOMP RESET (the options
@@ -969,7 +1059,8 @@ uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n)
             { "configure_controller.fng", patch_controllers, 0 },
             { "seasoncentral.fng", patch_no_save_season, 0 }, { "tourneycentral.fng", patch_no_save_tourney, 0 },
             { "playoffcentral.fng", patch_no_save_playoffs, 0 }, { "stanleycupcentral.fng", patch_no_save_cup, 0 },
-            { "midwaycupcentral.fng", patch_no_save_cup, 0 }, { "options_main.fng", patch_options_reset, 0 } };
+            { "midwaycupcentral.fng", patch_no_save_cup, 0 }, { "options_main.fng", patch_options_reset, 0 },
+            { "headquarters.fng", patch_no_save_franchise, 0 }, { "spn_quick menu.fng", patch_quick_menu, 0 } };
         int which = -1, k2;
         Pkg pk;
         Buf nb = { 0 };

@@ -38,14 +38,16 @@ Next, in order:
 3. De-Xbox: DONE so far (2026-12-01, user-tested): modern gem button glyphs everywhere, the View
    prompt (main menu grid, pause), HUD at the edges, loading fade instead of the controls card, and
    the remappable controls screen (Options, pause menu, Reignited Options; docs/ENHANCEMENTS.md).
-   Left: controller pictures on choose teams, "CTR1" labels, save flow (docs/DE_XBOX.md). The
-   edition's name lives in native/src/hitz_brand.h (a rename is planned).
+   Choose-teams controller icons done too. Save flow: autosave DONE for settings, seasons and
+   tourneys (2026-12-02, docs/SAVES.md; disk icon, no prompts, SAVE entries removed, Options >
+   RESET PROGRESS, SKIP TRIVIA), franchise built too; waiting on the user's playtest (post-match,
+   new season, franchise). Next idea: DELETE SEASON + NEW SEASON greyed when the slots are full. The edition's name lives in native/src/hitz_brand.h
+   (a rename is planned).
 
 Open issues:
 - Native controllers (2026-12-01) replace the USB bring-up that made boot input unreliable;
   scripted runs 6/6; the user confirmed hot-plug with a real pad (off at boot, on, off again).
   Untested: several real pads at once, rumble.
-- Memory-card style save prompts still appear: what is saved and where it asks is mapped in
-  docs/SAVES.md (`[POPUP]` / `[FE] pop-up` traces); next is the autosave design with the user.
+- Saves: franchise autosave untested in a real franchise (docs/SAVES.md).
 - 4 separate pads as separate players; a real scratched-ice texture.
 - Mod Studio / GameCube roster mod: tabled (no voice clips for new names, art style mismatch).

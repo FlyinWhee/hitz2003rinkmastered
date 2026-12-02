@@ -499,7 +499,8 @@ int hitz_clear_progress(void)
 
 /* Autosave (native/src/hitz_autosave.c): which numbered slots of a save container are taken. A
  * container is a folder UDATA\<title>\<id>\ whose SaveMeta.xbx (UTF-16) reads Name=<container>; the
- * season / tourney slot screen names its files "<name>.<slot>" (slot 1..3). Bit n-1 set: slot n used. */
+ * season / tourney slot screen names its files "<name>.<slot>" (slot 1..3). Bit n-1 set: slot n used;
+ * 0x100 set: the container exists. */
 int hitz_save_slots_used(const char *container)
 {
     WCHAR top[MAX_PATH], pat[MAX_PATH], sub[MAX_PATH], want[64], meta[256];
@@ -535,6 +536,7 @@ int hitz_save_slots_used(const char *container)
                 WIN32_FIND_DATAW ff;
                 HANDLE hf;
                 if (wcsncmp(m, want, wl) || (m[wl] && m[wl] != L'\r' && m[wl] != L'\n')) continue;
+                used |= 0x100;
                 swprintf_s(pat, MAX_PATH, L"%s\\%s\\*", title, fe.cFileName);
                 hf = FindFirstFileW(pat, &ff);
                 if (hf == INVALID_HANDLE_VALUE) continue;
