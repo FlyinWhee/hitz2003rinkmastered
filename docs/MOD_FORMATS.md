@@ -17,6 +17,10 @@ jerseys, faces, name calls, arenas) start from. Addresses are guest VAs in `defa
   listed (322 on the NHL teams) are players cut from players.db. Ratings by position in those
   lineups: r78 is defence (Lidstrom 96, Pronger 98, Mario 37); r63 looks like power (Chara 95),
   0 for some stars (unset).
+- **The overall** (byte 59) is not in the file: `0x1958E0` computes it at load as a weighted mean,
+  skaters speed 4, passing 2, shooting 2, checking 2, toughness 1; goalies 3, 3, 3, 3, 1 (weights at
+  `0x300358` / `0x30036C`). Defence (r78) and r63 do not count. The game shows ratings as about
+  30 + 0.7 x raw; the original NHL teams average 76.6 shown (spread 3.1, COL 82 .. TB 70).
 
 ## The name key (portraits, heads, faces)
 

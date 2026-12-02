@@ -105,7 +105,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, art.guesses())
             elif u.path == '/api/data':
                 mod = q.get('mod')
-                self._send(200, hitzdata.decode(hitzdata.read_files(safe_mod(mod) if mod else None)))
+                data = hitzdata.decode(hitzdata.read_files(safe_mod(mod) if mod else None))
+                if mod:
+                    nhl.attach_notes(safe_mod(mod), data['players'])
+                self._send(200, data)
             else:
                 self._send(404, {'error': 'not found'})
         except Exception as e:
@@ -122,6 +125,7 @@ class Handler(BaseHTTPRequestHandler):
                 hitzdata.save(mod, files)
                 # portraits: headshots of imported players (fetched once, cached), then the mod's bundle
                 nhl.fetch_portraits(mod, [p for p in data.get('players', []) if p.get('headshot')])
+                nhl.save_notes(mod, data.get('players', []))
                 added = nhl.build_portrait_bundle(mod)
                 self._send(200, {'ok': True, 'portraits': added})
             elif u.path == '/api/activate':
@@ -137,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, art.run_import(safe_mod(body['mod']), body['gc'], body['pack'], bool(body.get('ice'))))
             elif u.path == '/api/nhl/import':
                 mod = safe_mod(body['mod'])
-                res = nhl.import_current(mod)
+                res = nhl.import_current(mod, balance=float(body.get('balance', 1.0)))
                 new = [p for p in res['staged']['players'] if p.get('headshot')]
                 res['notes'].append('%d portrait(s) downloaded.' % nhl.fetch_portraits(mod, new))
                 self._send(200, res)

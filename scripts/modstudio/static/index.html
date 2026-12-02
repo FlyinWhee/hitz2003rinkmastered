@@ -70,6 +70,13 @@ async function api(path, body) {
 }
 function dirty() { return JSON.stringify(state.data) !== JSON.stringify(state.orig); }
 function mark() { $('#save').disabled = !state.mod || !dirty(); }
+// the game's own overall (0x1958E0): skaters speed 4, passing 2, shooting 2, checking 2, toughness 1;
+// goalies 3, 3, 3, 3, 1 -- shown as the game shows ratings (30 + 0.7 x raw)
+function ovr(p) { const w = p.position === 0 ? [3,3,3,3,1] : [4,2,2,2,1];
+  const v = [p.speed, p.passing, p.shooting, p.checking, p.toughness]; let a = 0, n = 0;
+  v.forEach((x, i) => { a += x * w[i]; n += w[i]; }); return Math.round(30 + 0.7 * a / n); }
+function teamOvr(t) { const ps = t.roster.map(id => state.data.players.find(p => p.id === id)).filter(Boolean);
+  return ps.length ? (ps.reduce((a, p) => a + ovr(p), 0) / ps.length).toFixed(1) : '-'; }
 function teamName(t) { return t.abbr ? `${t.abbr} — ${t.city} ${t.name}` : `#${t.index}`; }
 function teamOf(id) { return state.data.teams.find(t => t.roster.includes(id)); }
 
@@ -96,10 +103,10 @@ function renderTeams() {
   const rows = state.data.teams.filter(t => t.abbr).map(t => {
     const o = state.orig.teams[t.index], ch = JSON.stringify(t) !== JSON.stringify(o);
     const cell = k => `<td><input data-t="${t.index}" data-k="${k}" value="${(t[k]||'').replace(/"/g,'&quot;')}"></td>`;
-    return `<tr class="${ch?'changed':''}"><td class="muted">${t.index}</td>${cell('abbr')}${cell('city')}${cell('name')}${cell('full')}${cell('arena')}${cell('location')}<td><span class="pill">${t.roster.length} players</span></td></tr>`;
+    return `<tr class="${ch?'changed':''}"><td class="muted">${t.index}</td>${cell('abbr')}${cell('city')}${cell('name')}${cell('full')}${cell('arena')}${cell('location')}<td><span class="pill">${t.roster.length} players</span></td><td>${teamOvr(t)}</td></tr>`;
   }).join('');
   $('#view').innerHTML = `<div class="bar muted">Team names show in menus and the HUD. Abbreviations are 3 letters.</div>
-    <table><thead><tr><th>#</th><th>Abbr</th><th>City</th><th>Name</th><th>Full name</th><th>Arena</th><th>Location</th><th>Roster</th></tr></thead><tbody>${rows}</tbody></table>`;
+    <table><thead><tr><th>#</th><th>Abbr</th><th>City</th><th>Name</th><th>Full name</th><th>Arena</th><th>Location</th><th>Roster</th><th title="average of the lineup's overalls">OVR</th></tr></thead><tbody>${rows}</tbody></table>`;
   $('#view').querySelectorAll('input').forEach(i => i.oninput = () => { state.data.teams[+i.dataset.t][i.dataset.k] = i.value; i.closest('tr').classList.add('changed'); mark(); });
 }
 
@@ -116,16 +123,17 @@ function renderPlayers() {
     const num = k => `<td><input class="num" type="number" data-p="${p.index}" data-k="${k}" value="${p[k]}"></td>`;
     const pic = `/api/portrait.png?mod=${encodeURIComponent(state.mod)}&first=${encodeURIComponent(p.first)}&last=${encodeURIComponent(p.last)}`;
     const pos = `<td><select data-pos="${p.index}">${['G','C','W','D'].map((n, i) => `<option value="${i}"${p.position === i ? ' selected' : ''}>${n}</option>`).join('')}</select></td>`;
-    return `<tr class="${ch?'changed':''}"><td><img class="pt" loading="lazy" src="${pic}" onerror="this.style.visibility='hidden'"></td><td class="muted">${p.id}</td>${txt('first')}${txt('last').replace('<td>', `<td title="${p.basis||''}">`)}${num('number')}${pos}${RATINGS.map(r => num(r[0])).join('')}
+    return `<tr class="${ch?'changed':''}"><td><img class="pt" loading="lazy" src="${pic}" onerror="this.style.visibility='hidden'"></td><td class="muted">${p.id}</td>${txt('first')}${txt('last').replace('<td>', `<td title="${p.basis||''}">`)}${num('number')}${pos}<td class="ovr">${ovr(p)}</td><td class="muted">${p.ref_ovr || ''}</td>${RATINGS.map(r => num(r[0])).join('')}
       <td><select data-move="${p.index}"><option value="">— none —</option>${opts}</select></td></tr>`;
   }).join('');
   $('#view').innerHTML = `<div class="bar"><select id="tf"><option value="">All players</option>${opts}</select>
       <input id="ps" placeholder="Search name" value="${state.search}"><span class="muted">${list.length > 150 ? 'first 150 of ' : ''}${list.length} shown · ratings are the raw values (0–100); the game shows roughly 30 + 0.7 × raw</span></div>
-    <table><thead><tr><th></th><th>ID</th><th>First</th><th>Last</th><th>#</th><th>Pos</th>${RATINGS.map(r => `<th>${r[1]}</th>`).join('')}<th>Team</th></tr></thead><tbody>${rows}</tbody></table>`;
+    <table><thead><tr><th></th><th>ID</th><th>First</th><th>Last</th><th>#</th><th>Pos</th><th title="the game's overall, from speed, passing, shooting, checking and toughness">OVR</th><th title="EA SPORTS NHL 27, for reference">NHL 27</th>${RATINGS.map(r => `<th>${r[1]}</th>`).join('')}<th>Team</th></tr></thead><tbody>${rows}</tbody></table>`;
   $('#tf').value = state.team; $('#tf').onchange = e => { state.team = e.target.value; render(); };
   $('#ps').oninput = e => { state.search = e.target.value; clearTimeout(window._st); window._st = setTimeout(render, 250); };
   $('#view').querySelectorAll('input[data-p]').forEach(i => i.oninput = () => {
-    const p = state.data.players[+i.dataset.p]; p[i.dataset.k] = i.type === 'number' ? +i.value : i.value; i.closest('tr').classList.add('changed'); mark(); });
+    const p = state.data.players[+i.dataset.p]; p[i.dataset.k] = i.type === 'number' ? +i.value : i.value; i.closest('tr').classList.add('changed');
+    i.closest('tr').querySelector('td.ovr').textContent = ovr(p); mark(); });
   $('#view').querySelectorAll('select[data-pos]').forEach(s => s.onchange = () => {
     state.data.players[+s.dataset.pos].position = +s.value; s.closest('tr').classList.add('changed'); mark(); });
   $('#view').querySelectorAll('select[data-move]').forEach(s => {
@@ -217,8 +225,9 @@ function renderImport() {
       (2 goalies, 9 skaters); the players are added as new players (the game's own stay, for the legends and international teams).
       Hover a name for the stats its ratings come from.
       <div class="bar" style="margin-top:8px"><button class="primary" id="napply">Apply to this mod</button></div></div>
-      ${teams.map(t => `<details><summary><b>${t.abbr}</b> ${t.city} ${t.name} · ${t.arena} · ${t.roster.length} players</summary>
-        <div class="roster">${t.roster.map(id => { const p = byId[id]; return `<span class="rp"><img class="pt" loading="lazy" src="/api/portrait.png?mod=${encodeURIComponent(state.mod)}&first=${encodeURIComponent(p.first)}&last=${encodeURIComponent(p.last)}" onerror="this.style.visibility='hidden'"><span title="${p.basis||''}">${p.number} ${p.first} ${p.last}</span> <span class="muted">${'GCWD'[p.position]} · SPD ${p.speed} SHT ${p.shooting} PAS ${p.passing} CHK ${p.checking}</span></span>`; }).join('')}</div></details>`).join('')}`;
+      ${teams.map(t => { const ps = t.roster.map(id => byId[id]); const to = (ps.reduce((a, p) => a + ovr(p), 0) / ps.length).toFixed(1);
+        return `<details><summary><b>${t.abbr}</b> ${t.city} ${t.name} · team OVR <b>${to}</b> · ${t.arena}</summary>
+        <div class="roster">${t.roster.map(id => { const p = byId[id]; return `<span class="rp"><img class="pt" loading="lazy" src="/api/portrait.png?mod=${encodeURIComponent(state.mod)}&first=${encodeURIComponent(p.first)}&last=${encodeURIComponent(p.last)}" onerror="this.style.visibility='hidden'"><span title="${p.basis||''}">${p.number} ${p.first} ${p.last}</span> <span class="muted">${'GCWD'[p.position]} · OVR <b>${ovr(p)}</b>${p.ref_ovr ? ` (NHL 27: ${p.ref_ovr})` : ''}</span></span>`; }).join('')}</div></details>`; }).join('')}`;
   } else if (imp) {
     const pc = imp.diff.players, tc = imp.diff.teams;
     const fmt = (ch) => Object.entries(ch).map(([k, [a, b]]) => k === 'roster' ? `roster ${a.length}→${b.length}` : `${k}: <span class="old">${a}</span> <span class="new">${b}</span>`).join(' · ');
@@ -229,7 +238,9 @@ function renderImport() {
   }
   $('#view').innerHTML = `<div class="card"><b>Today's NHL</b> — each team's best 11 (2 goalies, 9 skaters) by the last two seasons, with numbers, positions, sizes and NHL.com portraits;
       ratings from their stats and NHL EDGE skating data, placed on the game's own rating spread.
-      <div class="bar" style="margin-top:8px"><button id="nhl">Fetch current NHL rosters</button><span class="status" id="nst"></span></div></div>
+      <div class="bar" style="margin-top:8px"><label title="1: teams as far apart as the players make them (never more than the original game's teams); lower: closer together">Team balance
+      <select id="nbal"><option value="1">As the players make them</option><option value="0.7">Closer</option><option value="0.4">Much closer</option><option value="0">Even</option></select></label>
+      <button id="nhl">Fetch current NHL rosters</button><span class="status" id="nst"></span></div></div>
     <div class="card"><b>Import a GameCube roster mod</b> (e.g. the NHL Hitz Legacy “Root” zip). Nothing is written until you apply and save.
       <div class="bar" style="margin-top:8px"><input id="src" size="70" placeholder="Path to the mod's .zip or extracted folder" value="${state.src||''}"><button id="go">Analyse</button><span class="status" id="ist"></span></div></div>${review}`;
   $('#go').onclick = async () => {
@@ -239,7 +250,7 @@ function renderImport() {
   $('#nhl').onclick = async () => {
     if (!state.mod) { alert('Choose or create a mod first (top left).'); return; }
     $('#nst').textContent = 'Fetching rosters, stats and headshots… (the first time takes a minute)';
-    try { state.imp = await api('/api/nhl/import', { mod: state.mod }); state.imp.source = 'nhl'; render(); } catch (e) { $('#nst').textContent = e.message; }
+    try { state.imp = await api('/api/nhl/import', { mod: state.mod, balance: +$('#nbal').value }); state.imp.source = 'nhl'; render(); } catch (e) { $('#nst').textContent = e.message; }
   };
   if (imp && imp.source === 'nhl') {
     $('#napply').onclick = () => {

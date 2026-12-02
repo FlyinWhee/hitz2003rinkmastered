@@ -294,7 +294,139 @@ def _rate(entries, quant):
                 e['ratings'][k] = _at(quant.get((pos, k)), 0.05 + 0.92 * (trust * want[k] + (1 - trust) * 0.3))
 
 
-def import_current(mod, log=print):
+# The game's own overall (0x1958E0, computed at load into byte 59): a weighted mean of five ratings.
+# Skaters: speed 4, passing 2, shooting 2, checking 2, toughness 1; goalies 3, 3, 3, 3, 1.
+OVR_W = {False: {'speed': 4, 'passing': 2, 'shooting': 2, 'checking': 2, 'toughness': 1},
+         True: {'speed': 3, 'passing': 3, 'shooting': 3, 'checking': 3, 'toughness': 1}}
+FLOOR, CEIL = 30, 97                    # where shifted ratings stop (the game's own sit within ~30..99)
+
+
+def game_ovr(p):
+    w = OVR_W[p['position'] == 0]
+    return sum(p[k] * c for k, c in w.items()) / float(sum(w.values()))
+
+
+def shown(v):
+    return int(30 + 0.7 * v + 0.5)
+
+
+def _game_team_stats(base):
+    """the original game's NHL lineups: per position the sorted overalls; the teams' mean and spread"""
+    P = {p['id']: p for p in base['players']}
+    pos, means = {}, []
+    for t in base['teams'][:30]:
+        ps = [P[i] for i in t['roster'] if i in P]
+        for p in ps:
+            pos.setdefault(p['position'], []).append(game_ovr(p))
+        means.append(sum(game_ovr(p) for p in ps) / len(ps))
+    m = sum(means) / len(means)
+    sd = (sum((x - m) ** 2 for x in means) / len(means)) ** 0.5
+    return {k: sorted(v) for k, v in pos.items()}, m, sd
+
+
+def _shift_to(p, target, keep_speed=True):
+    """move a player's overall to `target` keeping his profile: going up, his strengths take most of it
+    (as far as their room allows: a sniper gets more shooting before he gets checking); going down, his
+    weaknesses do. A skater's measured skating speed takes only a small share."""
+    w = OVR_W[p['position'] == 0]
+    keys = list(w)
+    for _ in range(6):
+        need = (target - game_ovr(p)) * sum(w.values())        # weighted rating points to add (or remove)
+        if abs(need) < 0.5:
+            break
+        up = need > 0
+
+        def share(k):
+            v = p[k] / 100.0
+            s = max(0, (CEIL - p[k]) if up else (p[k] - FLOOR)) * ((v * v) if up else (1 - v) ** 2 + 0.05)
+            return s * (0.3 if keep_speed and p['position'] != 0 and k == 'speed' else 1.0)
+        room = {k: share(k) for k in keys}
+        total = sum(w[k] * room[k] for k in keys)
+        if total <= 0:
+            break
+        c = min(1.0, abs(need) / total)
+        for k in keys:
+            step = c * max(0, room[k])
+            p[k] = max(min(p[k], FLOOR), min(max(p[k], CEIL), int(round(p[k] + (step if up else -step)))))
+
+
+def _calibrate(entries, lineups, base, balance=1.0):
+    """player overalls first: each player's value rank within his position becomes an overall taken from
+    the game's own lineups at that rank (the league's best get what the game's stars have); then team
+    balance: the league's average is the original game's, and the spread between teams is never wider
+    than the original game's (balance < 1 narrows it further); finally each player's ratings are moved
+    to his overall, keeping his profile"""
+    pos_ovr, m0, sd0 = _game_team_stats(base)
+    groups = {}
+    for e in entries:
+        groups.setdefault(e['position'], []).append(e)
+    for pos, es in groups.items():
+        ranks = _rank([_value(e) for e in es])
+        d = pos_ovr.get(pos) or [60]
+        for e, r in zip(es, ranks):
+            e['target'] = _at(d, 0.08 + 0.9 * r)
+    means = {ab: sum(e['target'] for e in es) / len(es) for ab, es in lineups.items() if es}
+    m1 = sum(means.values()) / len(means)
+    sd1 = (sum((v - m1) ** 2 for v in means.values()) / len(means)) ** 0.5 or 1.0
+    for ab, es in lineups.items():
+        if ab not in means:
+            continue
+        # the league's level is the original game's; the spread between teams is what the players give,
+        # only ever narrowed (to the original game's spread at most, and further with balance < 1)
+        want = m0 + (means[ab] - m1) * min(1.0, sd0 / sd1) * balance
+        for e in es:
+            e['target'] += want - means[ab]
+    for e in entries:
+        p = dict(e['ratings'], position=e['position'])
+        _shift_to(p, e['target'])
+        e['ratings'].update({k: p[k] for k in RATING_KEYS})
+
+
+# ---------------------------------------------------------------------------------------- reference
+EA_TEAMS = ['anaheim-ducks', 'winnipeg-jets', 'boston-bruins', 'buffalo-sabres', 'calgary-flames',
+            'carolina-hurricanes', 'chicago-blackhawks', 'colorado-avalanche', 'columbus-blue-jackets', 'dallas-stars',
+            'detroit-red-wings', 'edmonton-oilers', 'florida-panthers', 'los-angeles-kings', 'minnesota-wild',
+            'montreal-canadiens', 'nashville-predators', 'new-jersey-devils', 'new-york-islanders', 'new-york-rangers',
+            'ottawa-senators', 'philadelphia-flyers', 'utah-mammoth', 'pittsburgh-penguins', 'san-jose-sharks',
+            'st-louis-blues', 'tampa-bay-lightning', 'toronto-maple-leafs', 'vancouver-canucks', 'washington-capitals',
+            'vegas-golden-knights', 'seattle-kraken']   # EA's team ids are this order: 0..31
+
+
+def ea_reference():
+    """EA SPORTS NHL's published ratings (each team's page lists its top players), for comparison only:
+    {(first, last) in plain lowercase: {'ovr', 'team', 'pos'}}. Nothing of it goes into the mod."""
+    import re
+
+    def one(i):
+        try:
+            html = _get('https://www.ea.com/games/nhl/ratings/teams-ratings/%s/%d' % (EA_TEAMS[i], i), binary=True,
+                        max_age=86400).decode('utf-8', 'replace')
+            m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
+            items = json.loads(m.group(1))['props']['pageProps']['ratingsEntries']['items'] if m else []
+        except Exception:
+            items = []
+        return [((ascii_text(x['firstName'], 40).lower(), ascii_text(x['lastName'], 40).lower()),
+                 {'ovr': x.get('overallRating'), 'team': EA_TEAMS[i],
+                  'pos': (x.get('position') or {}).get('shortLabel', '') if isinstance(x.get('position'), dict) else ''})
+                for x in items]
+    out = {}
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        for rows in ex.map(one, range(len(EA_TEAMS))):
+            out.update(rows)
+            for (first, last), v in rows:                   # "Mike" here may be "Michael" there
+                out.setdefault((last, v['team']), v)
+    return out
+
+
+def ref_for(ref, first, last, slot):
+    """the reference entry for a player: by name, else by last name on the same team"""
+    hit = ref.get((first.lower(), last.lower()))
+    if not hit and 0 <= slot < len(EA_TEAMS):
+        hit = ref.get((last.lower(), EA_TEAMS[slot]))
+    return hit or {}
+
+
+def import_current(mod, log=print, balance=1.0):
     """today's league, staged on top of the mod's (or the game's) data: {'staged', 'diff', 'notes'}.
     Each NHL team gets the game's lineup (2 goalies, 9 skaters), its best by the last two seasons."""
     base = hitzdata.decode(hitzdata.read_files(mod))
@@ -341,6 +473,11 @@ def import_current(mod, log=print):
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         list(ex.map(edge, entries))
     _rate(entries, quant)
+    _calibrate(entries, lineups, hitzdata.decode(hitzdata.read_files(None)), balance)
+    try:
+        ref = ea_reference()
+    except Exception:
+        ref = {}
     tmpl = {}                                          # bytes the NHL cannot give (appearance / style)
     for p in base['players']:
         tmpl.setdefault(p['position'], []).append(p['index'])
@@ -360,6 +497,7 @@ def import_current(mod, log=print):
              'number': e['number'], 'position': e['position'], 'shoots': e['shoots'], 'height': e['height'],
              'height_cm': e['height_cm'], 'weight': e['weight'], 'weight_kg': e['weight_kg'],
              'nhl_id': e['nhl_id'], 'headshot': e['headshot'], 'nhl_team': e['team'],
+             'ref_ovr': ref_for(ref, e['first'], e['last'], SLOTS.index(e['team'])).get('ovr'),
              'basis': ('%d GP, sv %.3f, GAA %.2f' % (s['gp'], s['sv'] or 0, s['gaa'] or 0)) if e['position'] == 0 else
                       ('%d GP, %.2f G/GP, %.2f A/GP, %.1f hits/GP, %.1f PIM/GP%s' % (
                           s['gp'], s['g'], s['a'], s['hits'], s['pim'],
@@ -387,7 +525,11 @@ def import_current(mod, log=print):
              % (len(entries), cur, prev),
              'Ratings: each from its own stats (goals and shot speed for shooting, assists for passing, hits and weight '
              'for checking, PIM for toughness, NHL EDGE skating speed for %d of the skaters), ranked among the imported '
-             'players and placed on the game\'s own spread per position.' % edged,
+             'players and placed on the game\'s own spread per position; then each player\'s overall is set from his '
+             'rank (the league\'s best get the game\'s star overalls) and the teams are spread like the original game\'s '
+             '(balance %.1f), keeping every player\'s profile and measured speed.' % (edged, balance),
+             'NHL 27 overalls (EA SPORTS, for comparison only) found for %d players.'
+             % sum(1 for e in entries if ref_for(ref, e['first'], e['last'], SLOTS.index(e['team']))),
              'Not placed yet (the game has 30 NHL slots): %s.' % ', '.join(NOT_PLACED)]
     return {'staged': staged, 'diff': hitzdata.diff(base, staged), 'notes': notes}
 
@@ -508,3 +650,36 @@ def portrait_png(mod, first, last):
     out = io.BytesIO()
     Image.fromarray(texcodec.xb_decode(d, c), 'RGBA').save(out, 'PNG')
     return out.getvalue()
+
+
+# ---------------------------------------------------------------------------------------- notes
+NOTE_KEYS = ('ref_ovr', 'basis', 'nhl_id', 'nhl_team')
+
+
+def _notes_path(mod):
+    return os.path.join(hitzdata.MODS, mod, 'studio', 'players.json')
+
+
+def save_notes(mod, players):
+    """what the Studio knows about imported players beyond the game's records (the NHL 27 reference, the
+    stats behind the ratings), kept beside the mod by player id"""
+    notes = {}
+    path = _notes_path(mod)
+    if os.path.exists(path):
+        notes = json.load(open(path))
+    for p in players:
+        n = {k: p[k] for k in NOTE_KEYS if p.get(k) is not None}
+        if n:
+            notes[str(p['id'])] = n
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w') as fh:
+        json.dump(notes, fh)
+
+
+def attach_notes(mod, players):
+    path = _notes_path(mod)
+    if not os.path.exists(path):
+        return
+    notes = json.load(open(path))
+    for p in players:
+        p.update(notes.get(str(p['id']), {}))
