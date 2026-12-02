@@ -53,6 +53,7 @@ at the end ("Keeping the docs current").
 | `[display] widescreen` | 0 off, 1 auto (default), 2 16:9, 3 16:10, 4 21:9 |
 | `[display] fullscreen` | 1 (default) / 0 windowed |
 | `[display] stretch` | 0 (default) / 1 stretch 4:3 to the window |
+| `[controls] vibration1`..`vibration8` | 1 (default) / 0: the rumble the game asks for is dropped for that pad (the controls screen's VIBRATION) |
 | `[controls] pad1`..`pad8` | remapped buttons per pad: eight digits, digit i = the button the game sees for physical button i (0 A, 1 B, 2 X, 3 Y, 4 Black/LB, 5 White/RB, 6 LT, 7 RT); default `01234567`. Applied only while a match is played (the match update ran in the last 100 ms), never in menus or the pause menu (`hitz_pads.c` `controls_apply`) |
 | `[display] hud_edges` | 1 (default) HUD at the screen edges in wide matches / 0 HUD in the 4:3 middle (`RECOMP_WS_TRACE` logs the `[WS] hud cluster` decisions) |
 | `[display] frame_rate` | cap in Hz: 30, 60 (default), 120, 144, 240, 0 uncapped (breaks the game's screen timers) |
@@ -93,7 +94,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_PLAYERS=<n>` | overrides `[input] players` |
 | `RECOMP_USB_HOTPLUG=0` | turns controller hot-plug off (on by default) |
 | `RECOMP_MENU_AT=<frame>` | opens the settings menu at frame N (scripted testing) |
-| `RECOMP_CONTROLS_POC=1` | proof of concept of the new controls screen: Options > Controllers keeps the game's title, navigation and transitions, its content is moved off screen (`hitz_fe_patch.c` `patch_controllers`) and the recomp's two panels slide in and out with the game's timing (`backend_d3d11.c` `cc_frame`, drawn by `hm_controls_region`). Mock content, nothing remapped. `RECOMP_CC_DELAY_IN` / `RECOMP_CC_DELAY_OUT` retune the start frames (measured: 1 and 0) |
+| `RECOMP_CONTROLS_POC=1` | proof of concept of the new controls screen: Options > Controllers keeps the game's title, navigation and transitions, its content is moved off screen (`hitz_fe_patch.c` `patch_controllers`) and the recomp's two panels slide in and out with the game's timing (`backend_d3d11.c` `cc_frame` / `cc_input`, drawn by `hm_controls_region`). Live: A then a button remaps (the two swap; the d-pad or 4 s cancels), Y resets, LB help, LT/RT switch pads, the side panel has vibration, apply to all pads, reset. While it is up the game sees only B (`hitz_pads_screen_input`). `RECOMP_CC_DELAY_IN` / `RECOMP_CC_DELAY_OUT` retune the start frames (measured: 1 and 0) |
 | `RECOMP_CONTROLS_LOG=1` | logs each remapped press during play (`[CONTROLS] pad N: physical i -> game j`) |
 | `RECOMP_MATCH_LOG=1` | match-update calls per 30 frames: about 30 while a match is played, 0 when paused (the remap's "in play" test) |
 | `RECOMP_FB_DUMP_BURST=<flag file>` | with `RECOMP_FB_DUMP`: when the file appears, the next 90 presented frames are all dumped (screen transitions frame by frame), and screen changes / B presses are logged with their frame numbers |

@@ -34,5 +34,13 @@ int      hitz_pads_peek(int p, uint8_t out[22]);
  * settings.ini [controls] padN. set returns 0 for a map that is not a permutation. */
 void     hitz_controls_get(int p, uint8_t map[8]);
 int      hitz_controls_set(int p, const uint8_t map[8]);
+/* per-pad vibration ([controls] vibrationN, default on): the rumble the game asks for is dropped when off */
+int      hitz_controls_vibration(int p);
+void     hitz_controls_set_vibration(int p, int on);
+/* 1 when a pad is connected and counted as a player (port p) */
+int      hitz_pads_present(int p);
+/* The controls screen owns the pads while it is up: 0 the game reads them as usual, 1 it sees only B
+ * (to go back with its own transition), 2 it sees nothing (waiting for a new button, the help panel). */
+void     hitz_pads_screen_input(int mode);
 
 #endif

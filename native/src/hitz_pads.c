@@ -340,6 +340,36 @@ int hitz_controls_set(int p, const uint8_t map[8])
     return 1;
 }
 
+/* the controls screen's input ownership (hitz_pads_screen_input) and per-pad vibration */
+static volatile int s_screen_input;
+static int s_vib[HITZ_PADS_MAX] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+
+void hitz_pads_screen_input(int mode) { s_screen_input = mode; }
+
+int hitz_pads_present(int p) { return p >= 0 && p < HITZ_PADS_MAX && (present_mask() & (1u << p)) != 0; }
+
+int hitz_controls_vibration(int p)
+{
+    char ini[MAX_PATH], key[16];
+    if (p < 0 || p >= HITZ_PADS_MAX) return 1;
+    if (s_vib[p] < 0) {
+        map_ini(ini);
+        snprintf(key, sizeof key, "vibration%d", p + 1);
+        s_vib[p] = ini[0] ? (GetPrivateProfileIntA("controls", key, 1, ini) != 0) : 1;
+    }
+    return s_vib[p];
+}
+
+void hitz_controls_set_vibration(int p, int on)
+{
+    char ini[MAX_PATH], key[16];
+    if (p < 0 || p >= HITZ_PADS_MAX) return;
+    s_vib[p] = on ? 1 : 0;
+    map_ini(ini);
+    snprintf(key, sizeof key, "vibration%d", p + 1);
+    if (ini[0]) WritePrivateProfileStringA("controls", key, on ? "1" : "0", ini);
+}
+
 /* is a match being played right now (not paused, not in a menu)? */
 static int controls_live(void)
 {
@@ -395,6 +425,11 @@ uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)
     if (p < HITZ_PADS_MAX) {
         memcpy(s_peek[p], s, 22);      /* the pad as pressed (the controls screen reads this) */
         controls_apply(p, s);          /* the game gets the remapped buttons, during play only */
+        if (s_screen_input) {          /* the controls screen owns the pad: the game sees B at most */
+            uint8_t b = s_screen_input == 1 ? s[7] : 0;
+            memset(s + 4, 0, 18);
+            s[7] = b;
+        }
     }
     return ERROR_SUCCESS;
 }
@@ -417,6 +452,7 @@ uint32_t hitz_pads_set_state(uint32_t h, uint32_t fb_va)
     if (p < 0 || !s_pad[p].open) return ERROR_DEVICE_NOT_CONNECTED;
     memcpy(&l, f + 0x42, 2);
     memcpy(&r, f + 0x44, 2);
+    if (!hitz_controls_vibration(p)) l = r = 0;   /* the controls screen's VIBRATION: OFF */
     rumble(p, l, r);
     memset(f, 0, 4);                   /* dwStatus: done */
     return ERROR_SUCCESS;
@@ -455,4 +491,8 @@ uint32_t hitz_pads_set_state(uint32_t h, uint32_t va) { (void)h; (void)va; retur
 int hitz_pads_peek(int p, uint8_t out[22]) { (void)p; (void)out; return 0; }
 void hitz_controls_get(int p, uint8_t map[8]) { int i; (void)p; for (i = 0; i < 8; i++) map[i] = (uint8_t)i; }
 int hitz_controls_set(int p, const uint8_t map[8]) { (void)p; (void)map; return 0; }
+void hitz_pads_screen_input(int mode) { (void)mode; }
+int hitz_pads_present(int p) { return p == 0; }
+int hitz_controls_vibration(int p) { (void)p; return 1; }
+void hitz_controls_set_vibration(int p, int on) { (void)p; (void)on; }
 #endif

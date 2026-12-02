@@ -6094,7 +6094,7 @@ static int s_cc_sel, s_cc_dirty = 1;
 static uint8_t s_cc_prev[HITZ_PADS_MAX][22];
 #define CC_SPEED 12.0f
 #define CC_TRAVEL 360.0f
-static const struct { float x0, y0, w, h; } CC_REGION[2] = { { -300, -158, 352, 362 }, { 44, -125, 266, 310 } };
+static const struct { float x0, y0, w, h; } CC_REGION[2] = { { -300, -158, 352, 362 }, { 44, -125, 266, 330 } };
 static struct { ID3D11Texture2D *tex; ID3D11ShaderResourceView *srv; int w, h; float s; } s_cc_tex[2];
 static ID3D11VertexShader *s_cc_vs;
 static ID3D11PixelShader *s_cc_ps;
@@ -6117,15 +6117,17 @@ static int cc_delay(int out)
 
 /* recomp_manual.c, at every full-screen change ([FE] screen ...) */
 static void fade_start(void);
+static void cc_open(void);
+static void cc_input_mode(void);
 void hitz_fe_screen(const char *name)
 {
     if (!_stricmp(name, "BEGIN_LOADING.fng")) fade_start();   /* the pre-match loading: fade instead */
     if (getenv("RECOMP_FB_DUMP_BURST")) fprintf(stderr, "[FE] screen %s at flip %u\n", name, (unsigned)g.flips);
     if (!cc_enabled()) return;
     if (!_stricmp(name, "configure_controller.fng")) {
-        s_cc_state = 1; s_cc_t0 = g.flips; s_cc_sel = 0; s_cc_dirty = 1;
+        cc_open();
         fprintf(stderr, "[CC] controls screen at flip %u\n", (unsigned)g.flips);
-    } else s_cc_state = 0;
+    } else { s_cc_state = 0; cc_input_mode(); }
 }
 
 static int cc_setup(void)
@@ -6169,6 +6171,108 @@ static int cc_setup(void)
     return 1;
 }
 
+/* the screen's rows: the game button each stands for (A B X Y White RT LT, in the game's own order:
+ * pass / select player, guard puck / checking, ...) and the glyph of each physical button */
+static const int CC_ROW_BTN[7] = { 0, 1, 2, 3, 5, 7, 6 };
+static const int CC_PHYS_GLYPH[8] = { HG_A, HG_B, HG_X, HG_Y, HG_LB, HG_RB, HG_LT, HG_RT };
+static int s_cc_pad, s_cc_focus, s_cc_side, s_cc_wait = -1, s_cc_help;
+static uint32_t s_cc_wait_t, s_cc_note_t;
+static const char *s_cc_note;
+
+static void cc_note(const char *n) { s_cc_note = n; s_cc_note_t = g.flips; s_cc_dirty = 1; }
+
+/* the game sees B at most while the screen is up (it goes back with its own transition), nothing at all
+ * while a new button is awaited or the help is open */
+static void cc_input_mode(void)
+{
+    hitz_pads_screen_input(s_cc_state == 1 ? (s_cc_wait >= 0 || s_cc_help ? 2 : 1) : 0);
+}
+
+/* the screen opens: start where the game left the pads (a held A is not a press) */
+static void cc_open(void)
+{
+    int p;
+    s_cc_state = 1; s_cc_t0 = g.flips; s_cc_sel = 0; s_cc_focus = 0; s_cc_side = 0; s_cc_wait = -1;
+    s_cc_help = 0; s_cc_note = NULL; s_cc_dirty = 1; s_cc_pad = 0;
+    for (p = 0; p < HITZ_PADS_MAX; p++) if (hitz_pads_present(p)) { s_cc_pad = p; break; }
+    for (p = 0; p < HITZ_PADS_MAX; p++) if (!hitz_pads_peek(p, s_cc_prev[p])) memset(s_cc_prev[p], 0, 22);
+    cc_input_mode();
+}
+
+static void cc_assign(int row, int phys)
+{
+    uint8_t m[8];
+    int d = CC_ROW_BTN[row], old = 0, i;
+    hitz_controls_get(s_cc_pad, m);
+    for (i = 0; i < 8; i++) if (m[i] == d) old = i;
+    if (old != phys) { m[old] = m[phys]; m[phys] = (uint8_t)d; }   /* the two buttons swap */
+    hitz_controls_set(s_cc_pad, m);
+}
+
+/* one pad's presses this frame (edges against the last frame) */
+static void cc_input(int p, const uint8_t *st, const uint8_t *pv)
+{
+    int i, up = (st[4] & 1) && !(pv[4] & 1), down = (st[4] & 2) && !(pv[4] & 2);
+    int left = (st[4] & 4) && !(pv[4] & 4), right = (st[4] & 8) && !(pv[4] & 8), ed[8];
+    for (i = 0; i < 8; i++) ed[i] = st[6 + i] > 0x40 && pv[6 + i] <= 0x40;
+    if (s_cc_wait >= 0) {                        /* waiting: the pad being set up picks the button */
+        if (p != s_cc_pad) return;
+        if (up || down || left || right) { s_cc_wait = -1; s_cc_dirty = 1; return; }
+        for (i = 0; i < 8; i++)
+            if (ed[i]) { cc_assign(s_cc_wait, i); s_cc_wait = -1; s_cc_dirty = 1; return; }
+        return;
+    }
+    if (s_cc_help) {                             /* the help panel: LB or B closes it */
+        if (ed[4] || ed[1]) { s_cc_help = 0; s_cc_dirty = 1; }
+        return;
+    }
+    if (ed[1]) {                                 /* B: the game goes back; the panels slide out with it */
+        float f = (float)((int)(g.flips - s_cc_t0) - cc_delay(0));
+        s_cc_off_t1 = f < 0 ? -CC_TRAVEL : (-CC_TRAVEL + CC_SPEED * f > 0 ? 0 : -CC_TRAVEL + CC_SPEED * f);
+        s_cc_state = 2; s_cc_t1 = g.flips;
+        return;
+    }
+    if (ed[4]) { s_cc_help = 1; s_cc_dirty = 1; return; }
+    if (ed[6] || ed[7]) {                        /* LT / RT: the previous / next connected pad */
+        int k, n = s_cc_pad;
+        for (k = 0; k < HITZ_PADS_MAX; k++) {
+            n = (n + (ed[7] ? 1 : HITZ_PADS_MAX - 1)) % HITZ_PADS_MAX;
+            if (hitz_pads_present(n)) break;
+        }
+        if (n != s_cc_pad) { s_cc_pad = n; s_cc_note = NULL; s_cc_dirty = 1; }
+        return;
+    }
+    if (right && !s_cc_focus) { s_cc_focus = 1; s_cc_dirty = 1; }
+    if (left && s_cc_focus) { s_cc_focus = 0; s_cc_dirty = 1; }
+    if (up || down) {
+        if (s_cc_focus) s_cc_side = (s_cc_side + (down ? 1 : 2)) % 3;
+        else s_cc_sel = (s_cc_sel + (down ? 1 : 6)) % 7;
+        s_cc_dirty = 1;
+    }
+    if (ed[0]) {
+        if (!s_cc_focus) { s_cc_wait = s_cc_sel; s_cc_wait_t = g.flips; s_cc_dirty = 1; }
+        else if (s_cc_side == 0) {
+            hitz_controls_set_vibration(s_cc_pad, !hitz_controls_vibration(s_cc_pad));
+            cc_note(hitz_controls_vibration(s_cc_pad) ? "VIBRATION ON" : "VIBRATION OFF");
+        } else if (s_cc_side == 1) {
+            uint8_t m[8];
+            int q, v = hitz_controls_vibration(s_cc_pad);
+            hitz_controls_get(s_cc_pad, m);
+            for (q = 0; q < HITZ_PADS_MAX; q++) { hitz_controls_set(q, m); hitz_controls_set_vibration(q, v); }
+            cc_note("APPLIED TO ALL PADS");
+        } else {
+            static const uint8_t id[8] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+            hitz_controls_set(s_cc_pad, id);
+            cc_note("BACK TO THE DEFAULT BUTTONS");
+        }
+    }
+    if (ed[3] && !s_cc_focus) {                  /* Y: this pad back to the defaults */
+        static const uint8_t id[8] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+        hitz_controls_set(s_cc_pad, id);
+        cc_note("BACK TO THE DEFAULT BUTTONS");
+    }
+}
+
 /* (re)draw a side's panel at s pixels per design unit into its texture */
 static int cc_render(int side, float s)
 {
@@ -6176,12 +6280,23 @@ static int cc_render(int side, float s)
     uint32_t *px;
     static const char *const with_[7] = { "PASS", "GUARD PUCK", "SHOOT", "DEKE", "ON FIRE", "TURBO", "DUMP PUCK" };
     static const char *const without_[7] = { "SELECT PLAYER", "CHECKING", "STICK CHECK", "DEKE", "ON FIRE", "TURBO", "BLOCK PUCK" };
-    static const int glyph[7] = { HG_A, HG_B, HG_X, HG_Y, HG_RB, HG_RT, HG_LT };
+    static char pad[16];
+    uint8_t m[8];
     HmControls c;
-    int i;
+    int i, q;
     memset(&c, 0, sizeof c);
-    for (i = 0; i < 7; i++) { c.with_puck[i] = with_[i]; c.without_puck[i] = without_[i]; c.glyph[i] = glyph[i]; }
-    c.rows = 7; c.sel = s_cc_sel; c.pad = "PLAYER 1"; c.device = "XBOX ONE CONTROLLER"; c.vibration = 1;
+    hitz_controls_get(s_cc_pad, m);
+    for (i = 0; i < 7; i++) {
+        c.with_puck[i] = with_[i]; c.without_puck[i] = without_[i]; c.glyph[i] = HG_A;
+        for (q = 0; q < 8; q++) if (m[q] == CC_ROW_BTN[i]) c.glyph[i] = CC_PHYS_GLYPH[q];   /* who does it now */
+    }
+    for (q = 0; q < 8; q++) if (m[q] != q) c.custom = 1;
+    snprintf(pad, sizeof pad, "PLAYER %d", s_cc_pad + 1);
+    c.rows = 7; c.sel = s_cc_sel; c.focus = s_cc_focus; c.side_sel = s_cc_side; c.waiting = s_cc_wait;
+    c.pulse = (int)(127 + 127 * sinf((float)g.flips * 0.15f)); c.help = s_cc_help;
+    c.pad = pad; c.device = hitz_pads_present(s_cc_pad) ? "CONNECTED" : "NOT CONNECTED";
+    c.vibration = hitz_controls_vibration(s_cc_pad);
+    c.note = s_cc_note && g.flips - s_cc_note_t < 150 ? s_cc_note : NULL;
     if (s_cc_tex[side].tex && (s_cc_tex[side].w != w || s_cc_tex[side].h != h)) {
         ID3D11ShaderResourceView_Release(s_cc_tex[side].srv); ID3D11Texture2D_Release(s_cc_tex[side].tex);
         memset(&s_cc_tex[side], 0, sizeof s_cc_tex[side]);
@@ -6214,19 +6329,15 @@ static void cc_frame(RenderTarget *best)
     int side, p;
     float ox;
     if (!s_cc_state || !best || !best->rtv) return;
-    for (p = 0; p < HITZ_PADS_MAX; p++) {              /* input: what the game read, edges only */
+    for (p = 0; p < HITZ_PADS_MAX; p++) {              /* input: the pads as pressed, edges only */
         uint8_t st[22];
         if (!hitz_pads_peek(p, st)) continue;
-        if (s_cc_state == 1 && st[7] > 0x40 && s_cc_prev[p][7] <= 0x40) {    /* B: the game goes back */
-            float f = (float)((int)(g.flips - s_cc_t0) - cc_delay(0));
-            s_cc_off_t1 = f < 0 ? -CC_TRAVEL : (-CC_TRAVEL + CC_SPEED * f > 0 ? 0 : -CC_TRAVEL + CC_SPEED * f);
-            s_cc_state = 2; s_cc_t1 = g.flips;
-            fprintf(stderr, "[CC] back at flip %u\n", (unsigned)g.flips);
-        }
-        if (s_cc_state == 1 && (st[4] & 0x02) && !(s_cc_prev[p][4] & 0x02)) { s_cc_sel = (s_cc_sel + 1) % 7; s_cc_dirty = 1; }
-        if (s_cc_state == 1 && (st[4] & 0x01) && !(s_cc_prev[p][4] & 0x01)) { s_cc_sel = (s_cc_sel + 6) % 7; s_cc_dirty = 1; }
+        if (s_cc_state == 1) cc_input(p, st, s_cc_prev[p]);
         memcpy(s_cc_prev[p], st, 22);
     }
+    if (s_cc_wait >= 0 && g.flips - s_cc_wait_t > 240) { s_cc_wait = -1; s_cc_dirty = 1; }   /* 4 s: given up */
+    if (s_cc_wait >= 0 || (s_cc_note && g.flips - s_cc_note_t < 152)) s_cc_dirty = 1;      /* the pulse, the note */
+    cc_input_mode();
     if (s_cc_state == 1) {
         float f = (float)((int)(g.flips - s_cc_t0) - cc_delay(0));
         off = f < 0 ? -CC_TRAVEL : -CC_TRAVEL + CC_SPEED * f;
@@ -6234,7 +6345,7 @@ static void cc_frame(RenderTarget *best)
     } else {
         float f = (float)((int)(g.flips - s_cc_t1) - cc_delay(1));
         off = s_cc_off_t1 - CC_SPEED * (f < 0 ? 0 : f);
-        if (off <= -CC_TRAVEL) { s_cc_state = 0; return; }
+        if (off <= -CC_TRAVEL) { s_cc_state = 0; cc_input_mode(); return; }
     }
     if (off <= -CC_TRAVEL || !cc_setup()) return;
     W = rt_phys_w(best->w, best->h); H = rt_phys_h(best->h);

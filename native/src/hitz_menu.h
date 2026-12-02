@@ -19,13 +19,21 @@ typedef struct {
     const char *accept_text;
 } HmScreen;
 
-/* The controls screen (proof of concept): one row per button, its two actions and its glyph */
+/* The controls screen: one row per action pair (with / without the puck) and the glyph of the button
+ * that does it; a side panel for the pad (vibration, apply to all, reset) */
 typedef struct {
     const char *with_puck[8], *without_puck[8];
     int glyph[8];           /* HG_* (hitz_glyphs.h) */
     int rows, sel;          /* sel: the highlighted row */
+    int focus;              /* 0 the list, 1 the side panel */
+    int side_sel;           /* side panel: 0 vibration, 1 apply to all pads, 2 reset to defaults */
+    int waiting;            /* the row waiting for its new button, -1 none */
+    int pulse;              /* 0..255, the waiting row's pulse */
+    int help;               /* the help panel over the list */
+    int custom;             /* the layout differs from the default */
     const char *pad, *device;
     int vibration;
+    const char *note;       /* a short confirmation in the side panel ("APPLIED TO ALL PADS"), or NULL */
 } HmControls;
 
 int hm_ready(void);         /* the game's fonts and frame art loaded (once) */
