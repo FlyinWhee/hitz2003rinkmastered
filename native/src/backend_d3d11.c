@@ -6574,6 +6574,123 @@ static void fade_frame(RenderTarget *best)
     }
 }
 
+/* ---- The autosave icon ---------------------------------------------------------------------------------
+ * While the game saves by itself (hitz_autosave.c) a small disk shows in the bottom-right corner of the
+ * screen: it fades in, stays at least ~1 s (a save takes a fraction of that, and the player should see
+ * that it happened), breathes gently while the write is in flight, and fades out. Drawn here, in the
+ * frame, so frame dumps show it too; the picture is made once, procedurally (no asset). */
+#define SI_SIZE 64
+#define SI_IN_MS 250
+#define SI_MIN_MS 1100
+#define SI_OUT_MS 400
+static ID3D11Texture2D *s_si_tex;
+static ID3D11ShaderResourceView *s_si_srv;
+static int s_si_fail;
+
+static float si_rbox(float x, float y, float x0, float y0, float x1, float y1, float r)
+{   /* signed distance to a rounded box (negative inside) */
+    float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f, hx = (x1 - x0) * 0.5f - r, hy = (y1 - y0) * 0.5f - r;
+    float qx = fabsf(x - cx) - hx, qy = fabsf(y - cy) - hy;
+    float ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0;
+    float in = qx > qy ? qx : qy;
+    return sqrtf(ox * ox + oy * oy) + (in < 0 ? in : 0) - r;
+}
+
+static int si_make(void)
+{   /* a floppy: white body with the top-right corner cut, dark shutter (with its slot) and label, a soft
+     * dark rim so it reads on bright ice and dark menus alike; premultiplied BGRA, 4x4 supersampled */
+    static uint32_t px[SI_SIZE * SI_SIZE];
+    D3D11_TEXTURE2D_DESC td;
+    D3D11_SUBRESOURCE_DATA sd;
+    int x, y, i, j;
+    if (s_si_srv || s_si_fail) return !s_si_fail;
+    s_si_fail = 1;
+    for (y = 0; y < SI_SIZE; y++)
+        for (x = 0; x < SI_SIZE; x++) {
+            float r = 0, gg = 0, b = 0, a = 0;
+            for (j = 0; j < 4; j++)
+                for (i = 0; i < 4; i++) {
+                    float fx = x + (i + 0.5f) / 4, fy = y + (j + 0.5f) / 4;
+                    float body = si_rbox(fx, fy, 8, 8, 56, 56, 5);
+                    float cut = (fx - fy - 38.0f) * 0.7071f;            /* the cut corner, top right */
+                    float d = body > cut ? body : cut;
+                    if (d <= 0) {
+                        int dark = 0;
+                        if (fx >= 20 && fx <= 44 && fy <= 25) dark = !(fx >= 34 && fx <= 40 && fy >= 11 && fy <= 21);
+                        if (si_rbox(fx, fy, 16, 33, 48, 52, 2.5f) <= 0) dark = 1;
+                        if (dark) { r += 0.11f; gg += 0.15f; b += 0.21f; } else { r += 1; gg += 1; b += 1; }
+                        a += 1;
+                    } else if (d <= 3.0f) {
+                        a += 0.55f * (1 - d / 3.0f);                    /* the rim, fading outwards */
+                    }
+                }
+            r /= 16; gg /= 16; b /= 16; a /= 16;
+            px[y * SI_SIZE + x] = ((uint32_t)(a * 255 + 0.5f) << 24) | ((uint32_t)(r * 255 + 0.5f) << 16) |
+                                  ((uint32_t)(gg * 255 + 0.5f) << 8) | (uint32_t)(b * 255 + 0.5f);
+        }
+    memset(&td, 0, sizeof td);
+    td.Width = td.Height = SI_SIZE; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_IMMUTABLE; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    sd.pSysMem = px; sd.SysMemPitch = SI_SIZE * 4; sd.SysMemSlicePitch = 0;
+    if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &td, &sd, &s_si_tex))) return 0;
+    if (FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)s_si_tex, NULL, &s_si_srv))) return 0;
+    s_si_fail = 0;
+    return 1;
+}
+
+static void save_icon_frame(RenderTarget *best)
+{
+    extern int hitz_autosave_active(void);
+    static int on;
+    static DWORD t_on, t_off;          /* shown since; fading out since (0: not fading) */
+    DWORD now = GetTickCount();
+    float a, size, m, x0, y0;
+    UINT W, H;
+    if (hitz_autosave_active()) {
+        if (!on) { on = 1; t_on = now; t_off = 0; }
+        else if (t_off) { t_on = now - SI_IN_MS; t_off = 0; }          /* another save while fading: back up */
+    } else if (on && !t_off && now - t_on >= SI_MIN_MS) t_off = now;
+    if (!on || !best || !best->rtv) return;
+    if (t_off && now - t_off >= SI_OUT_MS) { on = 0; t_off = 0; return; }
+    a = (float)(now - t_on) / SI_IN_MS;
+    if (a > 1) a = 1;
+    if (t_off) { float o = 1 - (float)(now - t_off) / SI_OUT_MS; if (o < a) a = o; }
+    a *= 0.82f + 0.18f * cosf((float)(now - t_on) * 0.0063f);           /* a slow breath while it is up */
+    if (a <= 0 || !cc_setup() || !si_make()) return;
+    W = rt_phys_w(best->w, best->h); H = rt_phys_h(best->h);
+    size = floorf((float)H * 30.0f / 480.0f + 0.5f);
+    m = floorf((float)H * 22.0f / 480.0f + 0.5f);
+    x0 = (float)W - m - size; y0 = (float)H - m - size;
+    rt_resolve(best);
+    {
+        D3D11_VIEWPORT vp;
+        ID3D11ShaderResourceView *none = NULL;
+        float r[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+        r[0] = x0 / W * 2 - 1; r[1] = 1 - y0 / H * 2; r[2] = (x0 + size) / W * 2 - 1; r[3] = 1 - (y0 + size) / H * 2;
+        r[7] = a;
+        vp.TopLeftX = 0; vp.TopLeftY = 0; vp.Width = (float)W; vp.Height = (float)H; vp.MinDepth = 0; vp.MaxDepth = 1;
+        batch_flush();
+        ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 1, &best->rtv, NULL);
+        ID3D11DeviceContext_RSSetViewports(g.ctx, 1, &vp);
+        ID3D11DeviceContext_RSSetState(g.ctx, NULL);
+        ID3D11DeviceContext_OMSetDepthStencilState(g.ctx, NULL, 0);
+        ID3D11DeviceContext_OMSetBlendState(g.ctx, s_cc_blend, NULL, 0xFFFFFFFFu);
+        ID3D11DeviceContext_IASetInputLayout(g.ctx, NULL);
+        ID3D11DeviceContext_IASetPrimitiveTopology(g.ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+        ID3D11DeviceContext_VSSetShader(g.ctx, s_cc_vs, NULL, 0);
+        ID3D11DeviceContext_GSSetShader(g.ctx, NULL, NULL, 0);
+        ID3D11DeviceContext_PSSetShader(g.ctx, s_cc_ps, NULL, 0);
+        ID3D11DeviceContext_PSSetSamplers(g.ctx, 0, 1, &s_cc_smp);
+        ID3D11DeviceContext_VSSetConstantBuffers(g.ctx, 0, 1, &s_cc_cb);
+        ID3D11DeviceContext_PSSetConstantBuffers(g.ctx, 0, 1, &s_cc_cb);
+        ID3D11DeviceContext_UpdateSubresource(g.ctx, (ID3D11Resource *)s_cc_cb, 0, NULL, r, 0, 0);
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &s_si_srv);
+        ID3D11DeviceContext_Draw(g.ctx, 4, 0);
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &none);
+        bind_invalidate();
+    }
+}
+
 static uint32_t s_dump_burst_until;   /* RECOMP_FB_DUMP_BURST */
 static void be_flip(void)
 {
@@ -6640,15 +6757,10 @@ static void be_flip(void)
             }
         }
     }
-    {   /* RECOMP_TRY_SAVE=<frame>: the save experiment (recomp_manual.c hitz_try_save) */
-        static int at = -2;
-        extern void hitz_try_save_request(void);
-        if (at == -2) { const char *e = getenv("RECOMP_TRY_SAVE"); at = e ? atoi(e) : -1; }
-        if (at > 0 && (int)g.flips >= at) { at = -1; hitz_try_save_request(); }   /* runs on the game thread */
-    }
     cc_watch();                                       /* is the controls screen up (pause menu too)? */
     cc_frame(best);                                   /* the controls screen */
     fade_frame(best);                                 /* the loading fade (over everything) */
+    save_icon_frame(best);                            /* the autosave disk icon */
     {   /* RECOMP_MATCH_LOG=1: match-update calls per 30 frames (is play running?) */
         static int ml = -1;
         static unsigned last;

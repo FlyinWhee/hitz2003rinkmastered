@@ -146,14 +146,12 @@ void sub_000C7A20_enter(void)
  * 0x2C52C4). Pad_Back itself never reaches it, so the patched mainmenu package (hitz_fe_patch.c) turns B
  * into RECOMP EXIT for the code, and shows a B EXIT GAME prompt; here that opens "exit game?". */
 extern void hitz_exit_request(void);   /* backend_d3d11.c */
-void hitz_try_save(void);
-static volatile long s_try_save;                          /* RECOMP_TRY_SAVE: run on the next main-menu message */
-void hitz_try_save_request(void) { s_try_save = 1; }
+void hitz_autosave_test(void);                            /* hitz_autosave.c: RECOMP_AUTOSAVE_TEST */
 void sub_000FB840_enter(void)
 {
     uint32_t msg = *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u);
     static uint32_t want;
-    if (s_try_save) { s_try_save = 0; hitz_try_save(); }  /* the game thread, between messages */
+    hitz_autosave_test();
     if (!want) want = hitz_fehash(HITZ_FE_EVT_EXIT);
     if (msg == want) {                 /* the patched package's response to B */
         fprintf(stderr, "[MENU] B on the main menu: exit prompt\n");
@@ -222,7 +220,9 @@ static void fe_trace(const char *what)
     {   /* the recomp's own screens follow the game's: full screens and the menus loaded over them
          * (Options > Controllers arrives as a pop-up package), by file name */
         const char *base = strrchr(buf, '\\');
+        extern void hitz_autosave_screen(const char *name);   /* hitz_autosave.c */
         hitz_fe_screen(base ? base + 1 : buf);
+        hitz_autosave_screen(base ? base + 1 : buf);
     }
 }
 #else
@@ -283,10 +283,10 @@ void sub_002B2454(void)   /* XInputGetCapabilities(handle, caps) */
     sub_002B2454_gen();
 }
 extern void sub_002B2631_gen(void);
-void hitz_save_pump(void);
+void hitz_autosave_pump(void);
 void sub_002B2631(void)   /* XInputGetState(handle, state) */
 {
-    hitz_save_pump();                  /* a save job in flight: its per-frame update (game thread) */
+    hitz_autosave_pump();              /* autosaves: started and driven once a frame (game thread) */
     if (hitz_pads_is_handle(PADS_ARG(1))) { pads_ret(hitz_pads_get_state(PADS_ARG(1), PADS_ARG(2)), 2); return; }
     sub_002B2631_gen();
 }
@@ -438,56 +438,10 @@ static void hitz_group_done(void)
     sub_0003D650();
 }
 
-/* Save experiment (RECOMP_TRY_SAVE=<frame>, backend_d3d11.c calls this on the game thread): a settings
- * save job built in spare guest memory, its setup run, then the save itself, with no screen. The job
- * (ctor 0x125590, vtable 0x2C8F30, ~0x5E5B4 bytes plus an I/O object) is the one Save Options keeps at
- * screen + 0xDF1C; Save Options runs job.124720(0) in its ctor and job->vtable[3] = 124E20(0,
- * "hitz20-03.db", "hitz20-03.db") on Overwrite. docs/SAVES.md. */
-extern void sub_00125590(void);
-extern void sub_00124720(void);
-extern void sub_00124E20(void);
-#define SAVE_JOB_VA 0x00620000u
-static DWORD s_save_pump_until;                     /* hitz_save_pump drives the job until this tick */
-#define G32(p) (*(uint32_t *)((uintptr_t)g_xbox_mem_offset + (uint32_t)(p)))
-static void guest_push(uint32_t v) { g_esp -= 4; G32(g_esp) = v; }
-void hitz_try_save(void)
-{
-    uint32_t eax = g_eax, ebx = g_ebx, ecx = g_ecx, edx = g_edx, esi = g_esi, edi = g_edi, ebp = g_ebp, esp = g_esp;
-    memset((uint8_t *)g_xbox_mem_offset + SAVE_JOB_VA, 0, 0x70000);
-    g_esp -= 0x100;                               /* below whatever the caller has on its stack */
-    g_ecx = SAVE_JOB_VA; guest_push(0x00125590u); sub_00125590();
-    fprintf(stderr, "[TRYSAVE] job built: vtable %08X kind %X\n", G32(SAVE_JOB_VA), G32(SAVE_JOB_VA + 4));
-    g_ecx = SAVE_JOB_VA; guest_push(0); guest_push(0x00124720u); sub_00124720();
-    fprintf(stderr, "[TRYSAVE] setup -> eax %08X\n", g_eax);
-    g_ecx = SAVE_JOB_VA; guest_push(0x002C5F98u); guest_push(0x002C5F98u); guest_push(0); guest_push(0x00124E20u); sub_00124E20();
-    fprintf(stderr, "[TRYSAVE] save -> eax %08X (esp %s)\n", g_eax, g_esp == esp - 0x100 ? "balanced" : "UNBALANCED");
-    fflush(stderr);
-    g_eax = eax; g_ebx = ebx; g_ecx = ecx; g_edx = edx; g_esi = esi; g_edi = edi; g_ebp = ebp; g_esp = esp;
-    s_save_pump_until = GetTickCount() + 10000;
-}
-
-/* the job's update (0x123FC0, thiscall, float dt): what the save screen runs every frame ("Update Mem
- * Card"); it drives the job's I/O and calls its completion callback when done */
-extern void sub_00123FC0(void);
-void hitz_save_pump(void)
-{
-    static DWORD last;
-    static int n;
-    DWORD now;
-    uint32_t eax, ebx, ecx, edx, esi, edi, ebp, esp, dtbits;
-    float dt = 1.0f / 60.0f;
-    if (!s_save_pump_until) return;
-    now = GetTickCount();
-    if ((int)(now - s_save_pump_until) > 0) { s_save_pump_until = 0; fprintf(stderr, "[TRYSAVE] pumped %d frames\n", n); return; }
-    if (now - last < 15) return;
-    last = now;
-    memcpy(&dtbits, &dt, 4);
-    eax = g_eax; ebx = g_ebx; ecx = g_ecx; edx = g_edx; esi = g_esi; edi = g_edi; ebp = g_ebp; esp = g_esp;
-    g_esp -= 0x100;
-    g_ecx = SAVE_JOB_VA; guest_push(dtbits); guest_push(0x00123FC0u); sub_00123FC0();
-    n++;
-    g_eax = eax; g_ebx = ebx; g_ecx = ecx; g_edx = edx; g_esi = esi; g_edi = edi; g_ebp = ebp; g_esp = esp;
-}
+/* The trivia screen's update (this = the screen): its "save your settings?" prompt becomes a silent
+ * save (hitz_autosave.c), or the whole screen is skipped ([saves] skip_trivia). */
+void hitz_autosave_trivia(uint32_t self);
+void sub_0011D070_enter(void) { hitz_autosave_trivia(g_ecx); }
 
 static void hitz_load_batch(void)
 {
