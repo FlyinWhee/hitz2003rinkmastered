@@ -6640,6 +6640,12 @@ static void be_flip(void)
             }
         }
     }
+    {   /* RECOMP_TRY_SAVE=<frame>: the save experiment (recomp_manual.c hitz_try_save) */
+        static int at = -2;
+        extern void hitz_try_save_request(void);
+        if (at == -2) { const char *e = getenv("RECOMP_TRY_SAVE"); at = e ? atoi(e) : -1; }
+        if (at > 0 && (int)g.flips >= at) { at = -1; hitz_try_save_request(); }   /* runs on the game thread */
+    }
     cc_watch();                                       /* is the controls screen up (pause menu too)? */
     cc_frame(best);                                   /* the controls screen */
     fade_frame(best);                                 /* the loading fade (over everything) */

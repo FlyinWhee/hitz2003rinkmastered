@@ -98,6 +98,23 @@ never offered (leaving Season Central for the main menu asks only to confirm lea
 is manual-only in the original. Triggers agreed: **after every match** (where trivia asks) save the
 settings and the current season / tourney / franchise; **on leaving Options** save the settings.
 
+### A save with no screen (proved 2026-12-02, `RECOMP_TRY_SAVE=1`)
+
+The settings save runs silently with the game's own job object, built outside any screen:
+
+1. construct the job in spare guest memory (`0x620000`): `0x125590` (thiscall) = base ctor `0x123E20`
+   + vtable `0x2C8F30` (kind `+4 = 0x1E`, ~`0x5E5B4` bytes with an I/O object at `+0x5E5B4`);
+2. setup `job.0x124720(0)` (Save Options' ctor does this), returns 1;
+3. save `job->vtable[3]` = `0x124E20(0, "hitz20-03.db", "hitz20-03.db")`, returns 1: this only starts it;
+4. drive it: `job.0x123FC0(float dt)` every frame (the screen's "Update Mem Card"); it advances the I/O
+   object and calls the job's completion callback (`+0x18`, argument `+0x24`) when done.
+
+Run on the game thread (guest registers are thread-local; the renderer's frame handler is another
+thread): the experiment starts from the main-menu message hook and drives the job from the
+`XInputGetState` wrapper (the game reads the pads every frame). Result: the container, `SaveMeta.xbx`,
+`SaveImage.xbx` and `hitz20-03.db` written exactly as the screen writes them; the next boot loads it
+with no complaint.
+
 ## Open questions for the design
 
 - Is one autosave point per kind enough (settings: on leaving options / after profile changes;
