@@ -117,3 +117,20 @@ index order kept; the game searches it linearly).
 
 `Sound/BaSpeech.*` (announcers, ~350 MB) and `PlSpeech.*` are "SPEECHMAN" banks (sentence tables,
 part ids, lookup tables): names are called by id, not by text. Not decoded yet.
+
+## Uniforms (`jerseys.py`)
+
+`Jerseys/JerseysComp.cmn`: LZSS-compressed bundle entries named by the lowercase x33 hash of
+`<art>_h` / `<art>_a` (512x512 uniform sheet; `_h` is worn by the home team), `<art>_hBAK` (256x256
+back for the name and number), `<art>_h09` (512x256 digits), `<art>_hAZ` (256x128 name letters),
+`HE<art>hA` (128x128 helmet); `<art>` as `logos.SLOT_ART`. The sheet's layout (a numbered grid in a
+match) is in `jerseys.py`'s docstring: the jersey front in the middle bottom (the model stretches
+its lower rows: `FRONT_F2Y`), the back above it upside down, sleeves at the sides (cuff outside),
+pants top left, socks top right, gloves bottom left.
+
+`jerseys.py` builds an all-white uniform (the shading every team's sheet shares) from the user's game
+files, cached; a uniform spec (body colour, hem stripes as fractions of the torso from the bottom,
+sleeve bands as fractions of the arm from the cuff, collar, pants, socks, number colours) is painted
+over it and the crest printed in (the NHL's dark-background logo on dark jerseys). Teams in
+`GENERATE` get new uniforms; the others keep the game's, home and away swapped (today's NHL wears
+the dark one at home).

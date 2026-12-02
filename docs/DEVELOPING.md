@@ -30,6 +30,7 @@ at the end ("Keeping the docs current").
 | List / check the XBE patches | `.venv\Scripts\python scripts\xbe_patches.py` (writes `analysis/patched/default.xbe`) |
 | Mod Studio | `modstudio.bat` (its Logos tab renders SVGs with `resvg-py`: `.venv\Scripts\python -m pip install resvg-py`) |
 | Team logos into a mod, without the Studio | `.venv\Scripts\python scripts\modstudio\logos.py <mod> [slots]` |
+| Team uniforms into a mod | `.venv\Scripts\python scripts\modstudio\jerseys.py <mod> [NHL abbrs] [--refresh-base]` |
 
 - **XBE patches**: the recompile stage reads `analysis/patched/default.xbe`, a copy of the game
   with the operand changes listed in `scripts/xbe_patches.py` (each checks the original value).

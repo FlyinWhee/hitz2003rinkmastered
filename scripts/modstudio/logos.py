@@ -475,9 +475,11 @@ def _orig(rec):
     return Image.fromarray(np.ascontiguousarray(texcodec.xb_decode(rec['data'], rec['c']))).convert('RGBA')
 
 
-def nhl_svg(abbr):
+def nhl_svg(abbr, variant='light'):
+    """the NHL's logo SVG: 'light' (for light backgrounds) or 'dark' (for dark ones: white details)"""
     import nhl
-    return nhl._get(SVG_URL % abbr, binary=True, max_age=30 * 86400).decode('utf-8')
+    url = SVG_URL % abbr if variant == 'light' else SVG_URL.replace('_light', '_dark') % abbr
+    return nhl._get(url, binary=True, max_age=30 * 86400).decode('utf-8')
 
 
 def slot_looks(slot, logo, pennant=False):
