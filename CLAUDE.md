@@ -8,6 +8,8 @@ toggle back to the original look.
 Start here:
 - [docs/ENHANCEMENTS.md](docs/ENHANCEMENTS.md) — what each feature is, where its code lives,
   entry hooks, the FE (menu) patching, the 3D post pipeline, USB input, mods.
+- [docs/MOD_FORMATS.md](docs/MOD_FORMATS.md) — the game data the Mod Studio edits: databases, the name
+  key for portraits / heads / faces, bundles, how team art is chosen.
 - [docs/DEVELOPING.md](docs/DEVELOPING.md) — build/run, settings.ini and env var reference,
   testing without the user, pitfalls, and the docs refresh procedure.
 - Upstream's docs: `README.md`, `STATUS.md`, `docs/` (Linux, installers, textures).
