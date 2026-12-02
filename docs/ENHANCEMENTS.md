@@ -101,9 +101,13 @@ the patch changes.** `RECOMP_NO_PATCHES=1` turns the layer off. `hitz_fe_patch.c
 own as a test tool (`cl /DHITZ_FE_PATCH_TEST hitz_fe_patch.c`, then `fetest <in.cmn> <out.cmn>`).
 
 The settings screen itself is drawn by the recomp (`hitz_menu.c`) with the game's own fonts
-(`FE/fonts.cmn`: TITLE_18, MED_BOLD_16, MED_ITAL_15; glyph table + DXT3 atlas) and frame pieces
-(`FE/images.cmn`), laid out from `options_display.fng`'s coordinates (640x480 design space,
-centre origin). It lives in a layered window over the game; the game is paused while it is up.
+(`FE/fonts.cmn`: TITLE_18, MED_BOLD_16, MED_ITAL_15; glyph table + DXT3 atlas) and arrows / A-B
+icons (`FE/images.cmn`), in the in-game pause menu's layout (`PauseMenu_SEASON.fng`; 640x480 design
+space, centre origin): a black panel of rounded outlined boxes drawn anti-aliased (header with the
+title and a page tag, the blue help strip, blue side panels with rotated REIGNITED / EDITION
+watermarks, a centred list whose values share one column). The "exit game?" / "clear progress?"
+prompts use the same panel. It lives in a layered window over the game; the game is paused while
+it is up. Check it with `RECOMP_MENU_DUMP=<file.bmp>` writes the overlay as drawn.
 
 ## The 3D post pipeline (`backend_d3d11.c`, "3D post-processing (before the HUD)")
 

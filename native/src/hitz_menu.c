@@ -2,10 +2,10 @@
  *
  * Everything on it comes from the game's front-end files, read once from the disc (or mod/patch)
  * copy: the fonts in FE\fonts.cmn (TITLE_18, MED_BOLD_16, MED_ITAL_15: glyph tables + DXT3 atlases)
- * and the frame pieces, arrows and button icons in FE\images.cmn. The layout follows the game's
- * Display Options package (options_display.fng): a 640x480 design space centred on the screen, a
- * black panel with bevelled sides and folder strips, labels in white, values in cyan between yellow
- * arrows, the highlighted row in yellow, and an A / B help bar under the frame.
+ * and the arrows and button icons in FE\images.cmn. The layout follows the game's in-game pause menu
+ * (PauseMenu_SEASON.fng) in a 640x480 design space centred on the screen: a black panel of rounded,
+ * outlined boxes (header, see-through strip, blue side panels, a dark centred list), labels in white,
+ * values in cyan between yellow arrows, the highlighted row in yellow, and A / B under the panel.
  *
  * Output is premultiplied BGRA (for UpdateLayeredWindow). No D3D, no game state: backend_d3d11.c
  * supplies the rows and owns the window. */
@@ -26,13 +26,9 @@ typedef struct { float x, y, w, h, adv, xo, yo; } HmGlyph;
 typedef struct { HmImage tex; HmGlyph g[256]; int have[256]; float line; } HmFont;
 
 enum { F_TITLE, F_BOLD, F_ITAL, F_COUNT };
-enum { I_SIDE, I_TOPF_OUT, I_TOPF_MID, I_BOTF_OUT, I_BOTF_MID, I_TVERT, I_TTOP, I_TBOT, I_ARROW, I_ACCEPT, I_BACK,
-       I_COUNT };
+enum { I_ARROW, I_ACCEPT, I_BACK, I_COUNT };
 static const char *const k_font_names[F_COUNT] = { "title_18.tga", "med_bold_16.tga", "med_ital_15.tga" };
-static const char *const k_img_names[I_COUNT] = {
-    "main_side.tga", "main_top_folder_outer.tga", "main_top_folder_middle.tga", "main_bot_folder_outer.tga",
-    "main_bot_folder_mid.tga", "main_t_vertical.tga", "main_t_top_2.tga", "main_t_bottom.tga", "arrow_32.tga",
-    "accept_button.tga", "back_button.tga" };
+static const char *const k_img_names[I_COUNT] = { "arrow_32.tga", "accept_button.tga", "back_button.tga" };
 
 static HmFont s_font[F_COUNT];
 static HmImage s_img[I_COUNT];
@@ -221,9 +217,10 @@ static void fill(Canvas *c, float x0, float y0, float x1, float y1, int r, int g
 }
 
 /* a region (sx, sy, sw, sh) of img drawn into the design-space box centred at (cx, cy), size (w, h);
- * negative w / h mirror it, like the game's sizes do. Bilinear, tinted by (tr, tg, tb, ta). */
-static void blit(Canvas *c, const HmImage *img, float sx, float sy, float sw, float sh,
-                 float cx, float cy, float w, float h, int tr, int tg, int tb, int ta)
+ * negative w / h mirror it, like the game's sizes do. Bilinear, tinted by (tr, tg, tb, ta). rot 1 turns
+ * the region a quarter turn anticlockwise first (w / h are then the turned box's). */
+static void blit_rot(Canvas *c, const HmImage *img, float sx, float sy, float sw, float sh,
+                     float cx, float cy, float w, float h, int rot, int tr, int tg, int tb, int ta)
 {
     int flipx = w < 0, flipy = h < 0, X0, X1, Y0, Y1, x, y;
     float aw = fabsf(w), ah = fabsf(h), px0 = SX(c, cx - aw / 2), py0 = SY(c, cy - ah / 2);
@@ -241,7 +238,8 @@ static void blit(Canvas *c, const HmImage *img, float sx, float sy, float sw, fl
             uint32_t q[4];
             if (u < 0 || u > 1) continue;
             if (flipx) u = 1 - u;
-            fx = sx + u * sw - 0.5f; fy = sy + v * sh - 0.5f;
+            if (rot) { fx = sx + (1 - v) * sw - 0.5f; fy = sy + u * sh - 0.5f; }  /* source top -> left edge */
+            else { fx = sx + u * sw - 0.5f; fy = sy + v * sh - 0.5f; }
             if (fx < sx) fx = sx; if (fy < sy) fy = sy;
             if (fx > sx + sw - 1) fx = sx + sw - 1; if (fy > sy + sh - 1) fy = sy + sh - 1;
             ix = (int)fx; iy = (int)fy; wx = fx - ix; wy = fy - iy;
@@ -267,6 +265,12 @@ static void blit(Canvas *c, const HmImage *img, float sx, float sy, float sw, fl
             }
         }
     }
+}
+
+static void blit(Canvas *c, const HmImage *img, float sx, float sy, float sw, float sh,
+                 float cx, float cy, float w, float h, int tr, int tg, int tb, int ta)
+{
+    blit_rot(c, img, sx, sy, sw, sh, cx, cy, w, h, 0, tr, tg, tb, ta);
 }
 
 static void image(Canvas *c, int i, float cx, float cy, float w, float h, int r, int g, int b, int a)
@@ -304,28 +308,57 @@ static void text(Canvas *c, int f, const char *t, float x, float y, float scale,
     }
 }
 
-/* The frame of options_display.fng around a panel centred at (fx, fy), w x h. The numbers are the
- * package's own (its 520x260 panel is centred at (0, -6)): MAIN_SIDE bars at +-258, the folder strips
- * 4 above / 6 below the panel, the outer folder pieces at +-250 / +-258, and the T divider's caps
- * 3 inside the top and 1 inside the bottom with a black patch hiding the bottom strip's edge under it. */
-static void frame(Canvas *c, float fx, float fy, float w, float h, float divider)
+/* the same, turned a quarter turn anticlockwise (reads bottom to top), centred on (x, y): the pause
+ * menu's AWAY / HOME watermarks */
+static void text_up(Canvas *c, int f, const char *t, float x, float y, float scale, int r, int g, int b, int a)
 {
-    float l = fx - w / 2, r = fx + w / 2, t = fy - h / 2, b = fy + h / 2;
-    fill(c, l, t, r, b, 0, 0, 0, 236);                                         /* polygon_black (200 in the game; the pause list is behind ours) */
-    image(c, I_SIDE, l + 2, fy + 1, 16, h - 20, 255, 255, 255, 255);           /* MAIN_SIDE x2 */
-    image(c, I_SIDE, r - 2, fy + 1, -16, h - 20, 255, 255, 255, 255);
-    image(c, I_TOPF_MID, fx, t - 4, w - 40, 32, 255, 255, 255, 255);          /* top folder strip */
-    image(c, I_TOPF_OUT, l + 10, t - 4, 32, 32, 255, 255, 255, 255);
-    image(c, I_TOPF_OUT, r - 10, t - 4, -32, 32, 255, 255, 255, 255);
-    image(c, I_BOTF_MID, fx, b + 6, w - 20, 32, 255, 255, 255, 255);          /* bottom folder strip */
-    image(c, I_BOTF_OUT, l + 2, b + 6, -16, 32, 255, 255, 255, 255);
-    image(c, I_BOTF_OUT, r - 2, b + 6, 16, 32, 255, 255, 255, 255);
-    if (divider > -1000) {                                                    /* the T divider */
-        image(c, I_TVERT, divider, fy, 32, h + 10, 255, 255, 255, 255);
-        image(c, I_TTOP, divider, t + 3, 32, 16, 255, 255, 255, 255);
-        image(c, I_TBOT, divider, b - 1, 32, 16, 255, 255, 255, 255);
-        fill(c, divider - 16, b + 2, divider + 16, b + 14, 0, 0, 0, 255);   /* polygon_black(1657) */
+    HmFont *ft = &s_font[f];
+    float pen = -text_width(f, t, scale) / 2, top, hmax = 0;
+    const char *q;
+    for (q = t; *q; q++)                                                         /* centre the letters' band */
+        if (ft->have[(unsigned char)toupper((unsigned char)*q)] && ft->g[(unsigned char)toupper((unsigned char)*q)].h > hmax)
+            hmax = ft->g[(unsigned char)toupper((unsigned char)*q)].h;
+    top = -hmax * scale / 2;
+    for (; *t; t++) {
+        unsigned ch = (unsigned char)*t;
+        HmGlyph *gl;
+        if (!ft->have[ch]) ch = ft->have[(unsigned char)toupper(ch)] ? (unsigned char)toupper(ch) : ' ';
+        if (!ft->have[ch]) continue;
+        gl = &ft->g[ch];
+        if (gl->w > 0 && gl->h > 0) {
+            float ox = pen + (gl->xo + gl->w / 2) * scale, oy = top + (gl->h / 2) * scale;
+            blit_rot(c, &ft->tex, gl->x, gl->y, gl->w, gl->h, x + oy, y - ox, gl->h * scale, gl->w * scale, 1, r, g, b, a);
+        }
+        pen += gl->adv * scale;
     }
+}
+
+/* A rounded box like the pause menu's: (x0, y0)-(x1, y1) in design space, corner radius rad, a fill and
+ * a thin light outline just inside the edge. Anti-aliased at any window size (the game's own frame
+ * pieces are 16-pixel textures; drawn directly the boxes stay crisp at 4K). */
+static void box(Canvas *c, float x0, float y0, float x1, float y1, float rad,
+                int fr, int fg, int fb, int fa, int lr, int lg, int lb, int la)
+{
+    float px0 = SX(c, x0), py0 = SY(c, y0), px1 = SX(c, x1), py1 = SY(c, y1);
+    float cx = (px0 + px1) / 2, cy = (py0 + py1) / 2, hw = (px1 - px0) / 2, hh = (py1 - py0) / 2;
+    float rr = rad * c->s, lw = 1.25f * c->s;
+    int X0 = (int)floorf(px0) - 1, X1 = (int)ceilf(px1) + 1, Y0 = (int)floorf(py0) - 1, Y1 = (int)ceilf(py1) + 1, x, y;
+    if (lw < 1.0f) lw = 1.0f;
+    if (rr > hw) rr = hw;
+    if (rr > hh) rr = hh;
+    if (X0 < 0) X0 = 0; if (Y0 < 0) Y0 = 0; if (X1 > c->cw) X1 = c->cw; if (Y1 > c->ch) Y1 = c->ch;
+    for (y = Y0; y < Y1; y++)
+        for (x = X0; x < X1; x++) {
+            float qx = fabsf(x + 0.5f - cx) - (hw - rr), qy = fabsf(y + 0.5f - cy) - (hh - rr);
+            float mx = qx > 0 ? qx : 0, my = qy > 0 ? qy : 0, in = qx > qy ? qx : qy;
+            float d = sqrtf(mx * mx + my * my) + (in < 0 ? in : 0) - rr;           /* < 0 inside */
+            float af = 0.5f - d, al = lw / 2 + 0.5f - fabsf(d + lw / 2);
+            uint32_t *p = &c->px[(size_t)y * c->cw + x];
+            if (af <= 0) continue;
+            if (af > 1) af = 1;
+            if (fa) blend(p, fr, fg, fb, (int)(fa * af));
+            if (la && al > 0) blend(p, lr, lg, lb, (int)(la * (al > 1 ? 1 : al)));
+        }
 }
 
 static void setup(Canvas *c, uint32_t *px, int cw, int ch)
@@ -337,19 +370,46 @@ static void setup(Canvas *c, uint32_t *px, int cw, int ch)
     for (i = 0; i < cw * ch; i++) px[i] = 0xB4000000u;                          /* the game behind, dimmed */
 }
 
-/* the help bar: a dark band over the game's own prompts (the pause list keeps drawing its SELECT /
- * BACK there), then ours where Display Options puts them */
-static void prompts(Canvas *c, const char *accept, const char *back)
+/* the pause menu's colours (sampled from the game's own pause screen) */
+#define OUTLINE 175, 178, 184, 255
+#define PANEL_BLACK 0, 0, 0, 238      /* the frame between the boxes; opaque enough to hide the game's own
+                                         Options screen when opened from Pause > Options */
+#define SIDE_BLUE 52, 52, 240, 160
+#define LIST_DARK 18, 18, 20, 200
+
+/* The panel: black, rounded, outlined; a header row (left / right text in the title font, where the
+ * pause menu has its clock and period) and, when strip is not NULL, the see-through strip under it
+ * ("PAUSED BY USER 1") */
+static void panel(Canvas *c, float x0, float y0, float x1, float y1, const char *left, const char *right,
+                  const char *strip)
 {
-    fill(c, -320, 158, 320, 196, 0, 0, 0, 150);
-    fill(c, -320, 162, 320, 192, 0, 0, 0, 120);
-    if (accept) {
-        image(c, I_ACCEPT, -112, 175, 32, 32, 255, 255, 255, 255);
-        text(c, F_ITAL, accept, -94, 175, 0.7f, 0, 255, 255, 255, 255);
-    }
+    float sl = 0.9f, sr = 0.7f;
+    box(c, x0, y0, x1, y1, 12, PANEL_BLACK, 120, 122, 128, 255);
+    if (right && right[0])                                                       /* keep the two apart */
+        while (sl > 0.6f && text_width(F_TITLE, left, sl) + text_width(F_TITLE, right, sr) > x1 - x0 - 46) {
+            sl -= 0.05f; sr -= 0.04f;
+        }
+    if (left && left[0]) text(c, F_TITLE, left, x0 + 13, y0 + 15, sl, 0, 255, 255, 255, 255);
+    if (right && right[0]) text(c, F_TITLE, right, x1 - 13, y0 + 15, sr, 2, 255, 255, 255, 255);
+    if (!strip) return;
+    box(c, x0 + 10, y0 + 30, x1 - 10, y0 + 52, 7, 0, 0, 0, 70, OUTLINE);
+    text(c, F_BOLD, strip, (x0 + x1) / 2, y0 + 41.5f, 0.6f, 1, 70, 70, 238, 255);
+}
+
+/* A and B under the panel's right edge, where the pause menu puts its A SELECT */
+static void prompts(Canvas *c, float right, float y, const char *accept, const char *back)
+{
+    float x = right;
     if (back) {
-        image(c, I_BACK, 163, 175, 32, 32, 255, 255, 255, 255);
-        text(c, F_ITAL, back, 181, 175, 0.7f, 0, 255, 255, 255, 255);
+        x -= text_width(F_ITAL, back, 0.7f);
+        text(c, F_ITAL, back, x, y, 0.7f, 0, 255, 255, 255, 255);
+        image(c, I_BACK, x - 14, y, 32, 32, 255, 255, 255, 255);
+        x -= 44;
+    }
+    if (accept) {
+        x -= text_width(F_ITAL, accept, 0.7f);
+        text(c, F_ITAL, accept, x, y, 0.7f, 0, 255, 255, 255, 255);
+        image(c, I_ACCEPT, x - 14, y, 32, 32, 255, 255, 255, 255);
     }
 }
 
@@ -357,61 +417,93 @@ void hm_draw_confirm(uint32_t *px, int cw, int ch, const char *title, const char
 {
     Canvas c;
     int i;
-    const float fy = -6.0f, ph = 30.0f + 28.0f * n;
+    const float w = 260.0f, lh = 26.0f, y0 = -60.0f, ly0 = y0 + 30, ly1 = ly0 + 16 + lh * n, y1 = ly1 + 10;
+    char up[64];
     setup(&c, px, cw, ch);
     if (!hm_ready()) return;
-    frame(&c, 0, fy, 300, ph, -10000);
-    text(&c, F_TITLE, title, 0, fy - ph / 2 - 30, 1.0f, 1, 255, 255, 255, 255);
+    for (i = 0; title[i] && i < 63; i++) up[i] = (char)toupper((unsigned char)title[i]);
+    up[i] = 0;
+    panel(&c, -w / 2, y0, w / 2, y1, up, NULL, NULL);
+    box(&c, -w / 2 + 10, ly0, w / 2 - 10, ly1, 7, LIST_DARK, OUTLINE);
     for (i = 0; i < n; i++) {
-        float y = fy - (n - 1) * 14.0f + i * 28.0f;
-        if (i == sel) {
-            text(&c, F_BOLD, choices[i], 0, y, 1.0f, 1, 255, 240, 0, 255);
-            image(&c, I_ARROW, -70, y - 1, -22, 22, 255, 240, 0, 255);       /* pointing at the choice */
-            image(&c, I_ARROW, 70, y - 1, 22, 22, 255, 240, 0, 255);
-        } else text(&c, F_BOLD, choices[i], 0, y, 1.0f, 1, 255, 255, 255, 255);
+        float y = ly0 + 8 + lh * (i + 0.5f);
+        if (i == sel) text(&c, F_BOLD, choices[i], 0, y, 1.0f, 1, 255, 240, 0, 255);
+        else text(&c, F_BOLD, choices[i], 0, y, 1.0f, 1, 255, 255, 255, 255);
     }
-    prompts(&c, "SELECT", "BACK");
+    prompts(&c, w / 2, y1 + 20, "SELECT", "BACK");
 }
 
+/* The settings screen in the pause menu's layout: a black panel with the title in its header, the help
+ * line in the strip below it, the rows in a centred list box between two blue side panels carrying
+ * REIGNITED / EDITION watermarks (where the pause menu has AWAY / HOME), and A / B under it. Each row is
+ * one centred line: the label (yellow when highlighted), then its value in cyan between yellow arrows. */
 void hm_draw(uint32_t *px, int cw, int ch, const HmScreen *sc)
 {
     Canvas c;
     int i, first, shown;
-    const float row_h = 25.0f, label_x = -40.0f, val_x = 121.0f, arrow_l = -5.0f, arrow_r = 247.0f;
-    const float fx = 0.0f, fy = -6.0f, pw = 520.0f, ph = 260.0f, divider = -18.0f;
+    const float X0 = -245, X1 = 245, Y0 = -172, Y1 = 142;          /* the panel */
+    const float bt = Y0 + 58, bb = Y1 - 10;                         /* the body boxes */
+    const float side = 66, lx0 = X0 + 10 + side + 6, lx1 = X1 - 10 - side - 6;
+    const float row_h = sc->count <= 6 ? 30.0f : 25.0f, aw = 18, gap = 6;   /* short lists: the pause list's size */
     const int rows_max = 8;
     float y0;
 
     setup(&c, px, cw, ch);
     if (!hm_ready()) return;
 
-    frame(&c, fx, fy, pw, ph, divider);
-    text(&c, F_TITLE, sc->title, fx, fy - ph / 2 - 30, 1.0f, 1, 255, 255, 255, 255);
+    panel(&c, X0, Y0, X1, Y1, sc->title, sc->tag, sc->help ? sc->help : "");
+    for (i = 0; i < 2; i++) {                                                    /* the side panels */
+        static const char *const mark[2] = { "REIGNITED", "EDITION" };
+        float cx = i ? X1 - 10 - side / 2 : X0 + 10 + side / 2, ms = 1.5f, mw = text_width(F_TITLE, mark[0], 1.0f);
+        if (mw * ms > bb - bt - 24) ms = (bb - bt - 24) / mw;                    /* both words the same size */
+        box(&c, cx - side / 2, bt, cx + side / 2, bb, 7, SIDE_BLUE, OUTLINE);
+        text_up(&c, F_TITLE, mark[i], cx, (bt + bb) / 2, ms, 14, 14, 92, 225);
+    }
+    box(&c, lx0, bt, lx1, bb, 7, LIST_DARK, OUTLINE);                           /* the list */
 
     shown = sc->count < rows_max ? sc->count : rows_max;
     first = sc->sel - rows_max / 2;                                             /* keep the highlight in view */
     if (first > sc->count - shown) first = sc->count - shown;
     if (first < 0) first = 0;
-    y0 = -89.0f;                                                                /* the game's first row */
-    for (i = 0; i < shown; i++) {
-        const HmRow *r = &sc->rows[first + i];
-        int sel = first + i == sc->sel, a = r->disabled ? 110 : 255;
-        float y = y0 + i * row_h;
-        if (sel) text(&c, F_BOLD, r->label, label_x, y, 0.9f, 2, 255, 240, 0, a);   /* the game's highlight */
-        else text(&c, F_BOLD, r->label, label_x, y, 0.9f, 2, 255, 255, 255, a);
-        text(&c, F_BOLD, r->value, val_x, y, 0.9f, 1, 0, 255, 255, a);             /* values: cyan */
-        if (sel && r->arrows && !r->disabled) {
-            image(&c, I_ARROW, arrow_l, y - 1, 22, 22, 255, 240, 0, 255);
-            image(&c, I_ARROW, arrow_r, y - 1, -22, 22, 255, 240, 0, 255);
+    {   /* rows with a value line up on one column (labels end at col, values start after the arrow), the
+         * block centred in the list; rows without one (CUSTOMIZE..., EXIT GAME) centre like the pause list */
+        float s = sc->count <= 6 ? 1.05f : 0.9f, lw_max = 0, vw_max = 0, col = 0;
+        for (;;) {
+            lw_max = vw_max = 0;
+            for (i = 0; i < sc->count; i++) {
+                const HmRow *r = &sc->rows[i];
+                float wl = text_width(F_BOLD, r->label, s), wv;
+                if (!r->value || !r->value[0]) continue;
+                wv = text_width(F_BOLD, r->value, s);
+                if (wl > lw_max) lw_max = wl;
+                if (wv > vw_max) vw_max = wv;
+            }
+            if (lw_max + gap + 2 * aw + vw_max <= lx1 - lx0 - 16 || s < 0.6f) break;
+            s -= 0.05f;
+        }
+        col = -(lw_max + gap + 2 * aw + vw_max) / 2 + lw_max;
+        y0 = (bt + bb) / 2 - (shown - 1) * row_h / 2;                            /* centred, like the pause list */
+        for (i = 0; i < shown; i++) {
+            const HmRow *r = &sc->rows[first + i];
+            int sel = first + i == sc->sel, a = r->disabled ? 110 : 255, lr = 255, lg = sel ? 240 : 255, lb = sel ? 0 : 255;
+            float y = y0 + i * row_h, x;
+            if (!r->value || !r->value[0]) {
+                text(&c, F_BOLD, r->label, 0, y, s, 1, lr, lg, lb, a);
+                continue;
+            }
+            text(&c, F_BOLD, r->label, col, y, s, 2, lr, lg, lb, a);             /* yellow: the game's highlight */
+            x = col + gap + aw;
+            text(&c, F_BOLD, r->value, x, y, s, 0, 0, 255, 255, a);              /* values: cyan */
+            if (r->arrows && sel && !r->disabled) {
+                image(&c, I_ARROW, x - aw / 2 - 1, y - 1, 18, 18, 255, 240, 0, 255);
+                image(&c, I_ARROW, x + text_width(F_BOLD, r->value, s) + aw / 2 + 1, y - 1, -18, 18, 255, 240, 0, 255);
+            }
         }
     }
     if (first > 0)                                                               /* more above / below */
-        blit(&c, &s_arrow_up, 0, 0, (float)s_arrow_up.w, (float)s_arrow_up.h, val_x, y0 - row_h * 0.75f, 16, 16, 255, 240, 0, 200);
+        blit(&c, &s_arrow_up, 0, 0, (float)s_arrow_up.w, (float)s_arrow_up.h, 0, bt + 7, 14, 14, 255, 240, 0, 220);
     if (first + shown < sc->count)
-        blit(&c, &s_arrow_up, 0, 0, (float)s_arrow_up.w, (float)s_arrow_up.h, val_x, y0 + (shown - 0.25f) * row_h, 16, -16, 255, 240, 0, 200);
+        blit(&c, &s_arrow_up, 0, 0, (float)s_arrow_up.w, (float)s_arrow_up.h, 0, bb - 7, 14, -14, 255, 240, 0, 220);
 
-    if (sc->help && sc->help[0])                                                  /* in the bottom folder strip */
-        text(&c, F_ITAL, sc->help, fx, fy + ph / 2 + 6, 0.62f, 1, 225, 230, 240, 255);
-
-    prompts(&c, sc->accept_text ? sc->accept_text : "SELECT", "BACK");
+    prompts(&c, X1, Y1 + 20, sc->accept_text ? sc->accept_text : "SELECT", "BACK");
 }
