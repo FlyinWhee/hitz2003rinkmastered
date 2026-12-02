@@ -9,9 +9,9 @@ Add to this list whenever something turns up; note where it lives so the replace
 | What | Where seen | Asset / location | Notes |
 |---|---|---|---|
 | DONE (2026-12-01): controller icons, now a modern pad with an outline in the pad colour, all 8 (`scripts/make_pad_icons.py`) | choose teams (USER1-8) | `images.cmn`: `controller_1..4.tga` (disc), `controller_5..8.tga` (ours, `scripts/make_pad_icons.py`, recoloured from 1) | keep the coloured outline per pad; generic pad shape |
-| Large Xbox controller picture | pause > controllers (button layout screen) | `images.cmn`: `controller_right.tga` (256x256) | generic pad, or the pad SDL3 reports (type known) |
-| Button glyphs A/B/X/Y in Xbox colours, black and white buttons, L/R triggers | every prompt bar (SELECT, BACK, HELP, LOCK, TOGGLE STATS, USER NAME, ACCEPT), pause > controllers mapping list | FE packages (button images), `BACK_BUTTON.tga` (`\Project\Hitz2003\Art\FE\Textures\platSpecific\xbox\`) | match the connected pad (SDL3 gives the type); the "black" button is HELP |
-| "PRESS (A) TO CONTINUE" | choose teams, end of period | FE packages | glyph swap |
+| DONE (2026-12-01): large Xbox controller picture, no longer shown (the new controls screen replaces that screen) | pause > controllers (button layout screen) | `images.cmn`: `controller_right.tga` (256x256) | generic pad, or the pad SDL3 reports (type known) |
+| DONE (2026-12-01): button glyphs A/B/X/Y in Xbox colours, black and white buttons, L/R triggers (modern gem glyphs) | every prompt bar (SELECT, BACK, HELP, LOCK, TOGGLE STATS, USER NAME, ACCEPT), pause > controllers mapping list | FE packages (button images), `BACK_BUTTON.tga` (`\Project\Hitz2003\Art\FE\Textures\platSpecific\xbox\`) | match the connected pad (SDL3 gives the type); the "black" button is HELP |
+| DONE (2026-12-01): "PRESS (A) TO CONTINUE" (the glyph swap covers it) | choose teams, end of period | FE packages | glyph swap |
 
 ### Button glyph inventory (2026-12-01; DONE: all rows below but help 149 now show the modern glyphs, see ENHANCEMENTS.md)
 
