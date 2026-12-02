@@ -317,7 +317,7 @@ def _rate(entries, quant):
 OVR_W = {False: {'speed': 4, 'passing': 2, 'shooting': 2, 'checking': 2, 'toughness': 1},
          True: {'speed': 3, 'passing': 3, 'shooting': 3, 'checking': 3, 'toughness': 1}}
 FLOOR, CEIL = 30, 97                    # where shifted ratings stop (the game's own sit within ~30..99)
-STAR_HOLD = 0.7                         # how much a league-best player resists his team's results
+STAR_HOLD = 0.7                         # how much a team's leaders resist its results (0..1)
 
 
 def game_ovr(p):
@@ -467,7 +467,14 @@ def _calibrate(entries, lineups, base, balance=1.0, strength=None):
         # results move a team's depth more than its stars (a league-best player moves 30% of the
         # team's shift, the weakest 100%), and the team's average still lands on its target
         mean = sum(e['target'] for e in es) / len(es)
-        wts = [1.0 - STAR_HOLD * e.get('r01', 0.5) for e in es]
+        # stars keep their place: the league's top 10% at a position do not move at all, and neither do
+        # a team's two best skaters and its best goalie (moving at most 30%); depth takes the rest
+        lead = set(id(e) for e in sorted([e for e in es if e['position']], key=lambda e: -e.get('r01', 0))[:2])
+        lead |= set(id(e) for e in sorted([e for e in es if not e['position']], key=lambda e: -e.get('r01', 0))[:1])
+        wts = []
+        for e in es:
+            w = min(1.0, max(0.0, (0.9 - e.get('r01', 0.5)) / 0.3))
+            wts.append(min(w, 1.0 - STAR_HOLD) if id(e) in lead else w)
         step = (want - mean) / (sum(wts) / len(wts))
         for e, w in zip(es, wts):
             e['target'] += step * w
