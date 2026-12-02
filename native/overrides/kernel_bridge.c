@@ -4327,6 +4327,29 @@ static NTSTATUS bridge_create_file_impl(
             fprintf(stderr, "  [FILE] %s (disp %u opts 0x%X from 0x%08X) -> 0x%08X\n",
                     gpath, (unsigned)disposition, (unsigned)options,
                     g_xbox_kernel_caller, status);
+        {   /* PROJECT OVERRIDE (NHL Hitz 2003): RECOMP_SAVE_STACK=1 -- for a save-drive file (U:), the
+             * return addresses on the guest stack (code addresses right after a call), to find the
+             * game's save and load routines (docs/SAVES.md) */
+            static int ss = -1;
+            if (ss < 0) ss = getenv("RECOMP_SAVE_STACK") != NULL;
+            if (ss && gpath[0] == 'U' && gpath[1] == ':') {
+                extern uint32_t g_esp;
+                const uint8_t *m = (const uint8_t *)xbox_GetMemoryOffset();
+                uint32_t sp, n = 0;
+                fprintf(stderr, "  [SAVESTACK] %s:", gpath);
+                for (sp = g_esp; sp < g_esp + 0x800u && n < 24; sp += 4) {
+                    uint32_t v;
+                    memcpy(&v, m + sp, 4);
+                    if (v < 0x11005u || v > 0x20C4F0u) continue;
+                    if (m[v - 5] == 0xE8 || (m[v - 6] == 0xFF && (m[v - 5] & 0x38) == 0x10) ||
+                        (m[v - 2] == 0xFF && (m[v - 1] & 0x38) == 0x10) || (m[v - 3] == 0xFF && (m[v - 2] & 0x38) == 0x10)) {
+                        fprintf(stderr, " %06X", v);
+                        n++;
+                    }
+                }
+                fprintf(stderr, "\n");
+            }
+        }
     }
     fflush(stderr);
     return st;

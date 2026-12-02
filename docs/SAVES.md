@@ -47,6 +47,27 @@ The log (`%LOCALAPPDATA%\NHLHitz2003\last_run.log`) shows:
   ` / `), e.g. the save-settings question;
 - `[FILE] U:\<id>\...` for every save-file open (disp 2/5 = written).
 
+## The save code (2026-12-02, traced with `RECOMP_SAVE_STACK=1`)
+
+`RECOMP_SAVE_STACK=1` logs, for every file opened on the save drive (`U:`), the return addresses on
+the guest stack (`[SAVESTACK]`). A settings save (Options > Save Options > Xbox Hard Disk >
+Overwrite) runs:
+
+- `105A80`: the settings save itself (it names `hitz20-03.db`), a method of the Save Options screen
+  (ctor `105520`): it reads that screen's state (the device and slot picked).
+- `124E20`: one of four kind-switching routines (`124720`, `124880`, `124AD0`, `124E20` all push
+  the names `SEASONS` / `TOURNEYS` / `FRANCHISES` / `FRANCHISE.db` from `0x2C83CC`..`0x2C83FC`; the
+  settings name `SETTINGS` is at `0x2C839C`): it finds or creates the save container
+  (`U:\<id>`, then `SaveMeta.xbx`, `SaveImage.xbx`).
+- The data file (`hitz20-03.db`) is written afterwards by the game's file helpers (`43A00`,
+  `44566`) from a queued job (a different stack), so a save finishes asynchronously.
+- While the save screens are up they poll the drive constantly (listing saves, free space):
+  thousands of `U:\` opens a minute from `105818` / `1059B1` / `10582F`.
+
+The Save Options flow itself: SELECT WHERE TO SAVE (a spinning Xbox console model, "Xbox Hard
+Disk / 50000+ free blocks"), then "Are you sure you want to overwrite your settings data?" with
+**Continue without saving** first and Overwrite second.
+
 ## Open questions for the design
 
 - Is one autosave point per kind enough (settings: on leaving options / after profile changes;
