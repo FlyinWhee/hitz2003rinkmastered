@@ -235,7 +235,14 @@ def main():
     ap.add_argument('--port', type=int, default=8023)
     ap.add_argument('--no-browser', action='store_true')
     a = ap.parse_args()
-    srv = ThreadingHTTPServer(('127.0.0.1', a.port), Handler)
+    # no address reuse: on Windows it lets a second server bind a port another one still answers on
+    ThreadingHTTPServer.allow_reuse_address = False
+    try:
+        srv = ThreadingHTTPServer(('127.0.0.1', a.port), Handler)
+    except OSError:
+        print('Port %d is taken: another Hitz Mod Studio is already running. Close it (its window, or end its '
+              'python.exe) and start this again, or use --port.' % a.port)
+        sys.exit(1)
     url = 'http://127.0.0.1:%d/' % a.port
     print('Hitz Mod Studio on', url)
     if not a.no_browser:
