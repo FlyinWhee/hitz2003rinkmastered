@@ -572,15 +572,15 @@ def player_mesh(path=None):
     'ksPX' model: 0x10 u32 batch count, u32 vertex block offset (from 0x18); 0x18 name; 0x58 hash;
     0x64 materials, 0x40 bytes each (name ...); bone table; per batch a record (u16 its vertex count,
     u8 id, u8 parts, u32 parts' offset, 12 bytes) whose parts are (u16 index count, u8 material, u8 1
-    = strip, u32 offset of u16 indices counted from the batch's first vertex); vertices 36 bytes: xyz, 4 bone bytes, 4 s16 weights, 4 bytes,
-    uv."""
+    = strip, u32 offset of u16 indices counted from the batch's first vertex); vertices 36 bytes: xyz, 4 bone bytes
+    (weight k's bone is byte k; v1 UB_OGL in the skinning program), 4 s16 weights, 4 bytes, uv."""
     import struct
     d = open(path or os.path.join(logos.XBOX, 'Player', 'playerx.pck'), 'rb').read()
     nbatch, voff = struct.unpack('<II', d[0x10:0x18])
     nmat = struct.unpack('<I', d[8:12])[0]
     mats = [d[0x64 + 0x40 * i:0x64 + 0x40 * i + 0x30].split(b'\0')[0].decode('latin-1') for i in range(nmat)]
     # vertices
-    a, pos, uv = 0x18 + voff, [], []
+    a, pos, uv, bones, weights = 0x18 + voff, [], [], [], []
     while a + 36 <= len(d):
         px, py, pz = struct.unpack('<3f', d[a:a + 12])
         u, v = struct.unpack('<2f', d[a + 28:a + 36])
@@ -589,16 +589,17 @@ def player_mesh(path=None):
         if u > 1.5 or v > 1.5:
             u, v = u / 256.0, v / 256.0
         pos.append((px, py, pz)); uv.append((u, v))
+        bones.append(list(d[a + 12:a + 16]))
+        weights.append([round(w / 32767.0, 5) for w in struct.unpack('<4h', d[a + 16:a + 24])])
         a += 36
         if d[a:a + 4] == b'ksPX' or d[a + 2:a + 6] == b'ksPX':
             break
     nv = len(pos)
     # batches -> parts -> strips
     parts = {m: [] for m in mats}
-    b = 0x18 + 0x11ec                           # the first batch record (after the bone list)
     # find the batch records: (u16, u8 id 1.., u8 n) + u32 offset whose parts point at index data
     recs = []
-    for o in range(0x18 + 0x340, 0x18 + voff - 8, 4):
+    for o in range(0x64 + 0x40 * nmat, 0x18 + voff - 8, 4):
         cnt, bid, n = struct.unpack('<HBB', d[o:o + 4])
         off = struct.unpack('<I', d[o + 4:o + 8])[0] + 0x18
         if bid == len(recs) + 1 and 0 < n <= 32 and o < off < 0x18 + voff:
@@ -618,4 +619,139 @@ def player_mesh(path=None):
                     continue
                 tris.append(t if i % 2 == 0 else (t[1], t[0], t[2]))
         base += nverts
-    return dict(positions=[list(p) for p in pos], uvs=[list(t) for t in uv], parts={k: v for k, v in parts.items() if v})
+    return dict(positions=[list(p) for p in pos], uvs=[list(t) for t in uv], bones=bones, weights=weights,
+                parts={k: v for k, v in parts.items() if v})
+
+
+# The model is built in a skating stance (knees bent, leaning on the stick). The Studio shows it standing:
+# each limb turned about its joint, found where two bones share vertices, then linear-blend skinned
+# with the vertices' own weights. Bones (byte / 3): 0 pelvis, 1 8 9 spine to chest, 2 3 4 left thigh,
+# shin, skate, 5 6 7 the right; 12 13 14 15.. left shoulder, upper arm, forearm, glove; 20 21 22 23.. right.
+_PARENT = {1: 0, 8: 1, 9: 8, 12: 9, 13: 12, 14: 13, 15: 14, 16: 15, 17: 15, 18: 15, 19: 15,
+           20: 9, 21: 20, 22: 21, 23: 22, 24: 23, 25: 23, 26: 23, 27: 23,
+           2: 0, 3: 2, 4: 3, 5: 0, 6: 5, 7: 6}
+_STAND = dict(spine=(0, 0.06, 1), thighL=(-0.08, 0.03, -1), shinL=(-0.03, -0.02, -1),
+              thighR=(0.08, 0.03, -1), shinR=(0.03, -0.02, -1), armL=(-0.3, 0.05, -1), foreL=(-0.08, 0.3, -1),
+              armR=(0.3, 0.05, -1), foreR=(0.08, 0.3, -1))
+
+
+def _rot_between(a, b):
+    a = a / np.linalg.norm(a); b = b / np.linalg.norm(b)
+    v = np.cross(a, b); c = float(a @ b); s = float(np.linalg.norm(v))
+    if s < 1e-9:
+        return np.eye(3)
+    k = v / s
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    return np.eye(3) + s * K + (1 - c) * K @ K
+
+
+def standing(m, cfg=_STAND):
+    """m (player_mesh) with its positions moved from the skating stance to a standing pose."""
+    P = np.array(m['positions'], np.float64)
+    B = np.array(m['bones']) // 3
+    W = np.array(m['weights'], np.float64)
+
+    def joint(a, b):                     # where bones a and b blend
+        return P[((B == a) & (W > 0.05)).any(1) & ((B == b) & (W > 0.05)).any(1)].mean(0)
+
+    def own(b):                          # the vertices bone b mostly carries
+        return P[((B == b) & (W >= 0.5)).any(1)]
+
+    def top(b):
+        q = own(b)
+        return q[q[:, 2] > q[:, 2].max() - 0.04].mean(0)
+
+    def unit(v):
+        v = np.array(v, float)
+        return v / np.linalg.norm(v)
+
+    J = dict(spine=joint(0, 1), neck=top(9), hipL=joint(0, 2), hipR=joint(0, 5), kneeL=joint(2, 3),
+             kneeR=joint(5, 6), ankleL=top(4), ankleR=top(7), shL=joint(12, 13), elL=joint(13, 14),
+             shR=joint(20, 21), elR=joint(21, 22), gloveL=own(15).mean(0), gloveR=own(23).mean(0))
+    T = {0: (np.eye(3), np.zeros(3))}
+
+    def world(b):
+        if b not in T:
+            T[b] = world(_PARENT[b])     # no turn of its own: moves with its parent
+        return T[b]
+
+    def turn(b, R, j):                   # bone b turned by R (in its parent's frame) about rest point j
+        Rp, tp = world(_PARENT[b])
+        T[b] = (Rp @ R, Rp @ (j - R @ j) + tp)
+
+    def aim(b, j, frm, to):              # turn b about j so that frm points along world direction to
+        Rp, _ = world(_PARENT[b])
+        turn(b, _rot_between(frm - j, Rp.T @ unit(to)), j)
+
+    aim(1, J['spine'], J['neck'], cfg['spine'])
+    Rp, _ = world(1)                     # square the shoulders (the stance rolls them towards the stick)
+    d = Rp @ (J['shR'] - J['shL'])
+    turn(8, Rp.T @ _rot_between(d, np.array([d[0], 0.0, 0.0])) @ Rp, joint(1, 8))
+    for s, th, sh, sk in (('L', 2, 3, 4), ('R', 5, 6, 7)):
+        aim(th, J['hip' + s], J['knee' + s], cfg['thigh' + s])
+        aim(sh, J['knee' + s], J['ankle' + s], cfg['shin' + s])
+        turn(sk, world(sh)[0].T, J['ankle' + s])     # the skate keeps its rest orientation: flat
+    for s, up, fore in (('L', 13, 14), ('R', 21, 22)):
+        aim(up, J['sh' + s], J['el' + s], cfg['arm' + s])
+        aim(fore, J['el' + s], J['glove' + s], cfg['fore' + s])
+    R = np.stack([world(b)[0] if b in _PARENT else np.eye(3) for b in range(28)])
+    t = np.stack([world(b)[1] if b in _PARENT else np.zeros(3) for b in range(28)])
+    out = np.zeros_like(P)
+    for k in range(4):
+        bi = B[:, k]
+        out += W[:, k, None] * (np.einsum('nij,nj->ni', R[bi], P) + t[bi])
+    return dict(m, positions=np.round(out, 5).tolist())
+
+
+# The head: a player's head model (Heads/HeadsNew.cmn, under the name key) is also his helmet: its
+# phair (the shell) and ppads (ear pieces) take the team's helmet texture HE<art><h|a>A; the rest (pface,
+# sternum = neck, pteeth, pmouth) his face texture (Heads/FacesComp.cmn), which the preview leaves out:
+# a plain head under the helmet. It is stored upright in its own frame, facing -y; the body faces +y,
+# so the preview turns it round and sits its neck in the collar.
+HEAD = ('Adam', 'Oates')
+HEAD_PARTS = {'phair': 'helmet', 'ppads': 'helmet', 'sternum': 'head', 'pface': 'head',
+              'pteeth': 'head', 'pmouth': 'head'}
+
+
+def _head_entry(fname, first, last):
+    import hitzdata
+    import lzss
+    buf = open(os.path.join(logos.XBOX, 'Heads', fname), 'rb').read()
+    ents = {h: (o, u, p) for h, o, u, p in lzss.entries(buf, 'little')}
+    e = ents.get(hitzdata.name_key(first, last))
+    if not e:
+        return None
+    o, u, p = e
+    return lzss.decompress(buf[o:o + p], u) if p else buf[o:o + u]
+
+
+def figure():
+    """the preview's skater: the standing body (player_mesh, standing) and a head wearing the helmet,
+    as {positions (z up), uvs, parts: {material: triangles}}; head parts named by HEAD_PARTS."""
+    import tempfile
+    body = standing(player_mesh())
+    P = np.array(body['positions']); U = list(body['uvs'])
+    parts = dict(body['parts'])
+    d = _head_entry('HeadsNew.cmn', *HEAD)
+    if d:
+        with tempfile.NamedTemporaryFile(suffix='.pck', delete=False) as fh:
+            fh.write(d)
+        try:
+            head = player_mesh(fh.name)
+        finally:
+            os.unlink(fh.name)
+        H = np.array(head['positions']) * [-1, -1, 1]            # turned round to face +y
+        jer = sorted({i for t in body['parts']['pjersey'] for i in t})
+        collar = P[jer][P[jer][:, 2] > P[jer][:, 2].max() - 0.05]
+        neck = sorted({i for t in head['parts'].get('sternum', []) for i in t}) or range(len(H))
+        lift = collar[:, 2].max() - 0.075 - H[neck][:, 2].min()   # the neck's flare inside the collar
+        H += [collar[:, 0].mean() - H[neck][:, 0].mean(), collar[:, 1].mean() - H[neck][:, 1].mean(), lift]
+        base, mid = len(P), H.mean(0)
+        for k, tris in head['parts'].items():
+            T = np.array(tris)
+            a, b, c = H[T[:, 0]], H[T[:, 1]], H[T[:, 2]]
+            out = np.einsum('ij,ij->i', np.cross(b - a, c - a), (a + b + c) / 3 - mid) < 0
+            T[out] = T[out][:, [1, 0, 2]]                         # wound outwards (the strips mix them)
+            parts.setdefault(HEAD_PARTS.get(k, k), []).extend((T + base).tolist())
+        P = np.vstack([P, H]); U += head['uvs']
+    return dict(positions=np.round(P, 5).tolist(), uvs=U, parts=parts)

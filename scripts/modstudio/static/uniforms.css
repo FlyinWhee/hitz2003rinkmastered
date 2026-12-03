@@ -162,14 +162,18 @@ main.ue-full { padding: 0 !important; }
 
 /* the stage: sheet, 3D model, or both side by side */
 .ue-stagebox { width: 100%; display: flex; justify-content: center; align-items: center; gap: 16px; flex: 1; min-height: 0; }
-.ue-stagebox.both { display: grid; grid-template-columns: minmax(260px, 0.72fr) minmax(0, 1.28fr); align-items: stretch; }
-.ue-stagebox.both .ue-canvas { align-self: center; width: 100%; }
-.ue-stagebox. d .ue-3d { width: 100%; height: 100%; }
-.ue-3d { position: relative; min-height: 360px; border-radius: 12px; overflow: hidden;
-  background: radial-gradient(ellipse at 50% 35%, #2b313b, #15181d 70%); box-shadow: inset 0 0 0 1px #ffffff0d, 0 10px 40px #0008; }
+.ue-stagebox.v-both { display: grid; grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.2fr); align-items: stretch; }
+.ue-stagebox.v-both .ue-canvas, .ue-stagebox.v-both .ue-keepsheet { align-self: center; width: 100%; }
+.ue-stagebox.v-3d { align-items: stretch; }
+.ue-stagebox.v-3d .ue-3d { flex: 1; width: 100%; }
+.ue-3d { position: relative; min-height: 420px; border-radius: 12px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 30%, #333a46, #171a20 62%, #111317); box-shadow: inset 0 0 0 1px #ffffff0d, 0 10px 40px #0008; }
 .ue-3d canvas { display: block; position: absolute; inset: 0; }
-.ue-3d-views { position: absolute; top: 10px; left: 10px; z-index: 2; display: inline-flex; padding: 3px; border-radius: 9px; background: #0d0f12cc; border: 1px solid var(--ue-line); }
+.ue-3d-views { position: absolute; top: 10px; z-index: 2; display: inline-flex; padding: 3px; border-radius: 9px; background: #0d0f12cc; border: 1px solid var(--ue-line); }
+.ue-3d-views { left: 10px; }
 .ue-3d-views button { border: 0; background: transparent; color: var(--ue-dim); padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
 .ue-3d-views button:hover { color: var(--ue-text); background: #2c313a; }
 .ue-3d-hint { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; color: var(--ue-faint); font-size: 11.5px; pointer-events: none; }
-@media (max-width: 1060px) { .ue-stagebox.both { grid-template-columns: 1fr; } .ue-3d { min-height: 420px; } }
+.ue-keepsheet { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; align-items: start; max-width: 1100px; }
+.ue-keepsheet img { width: 100%; border-radius: 6px; box-shadow: 0 10px 40px #000a; }
+@media (max-width: 1060px) { .ue-stagebox.v-both { grid-template-columns: 1fr; } .ue-3d { min-height: 460px; } }

@@ -1,8 +1,9 @@
-// Hitz Mod Studio: the game's skater model (Player/playerx.pck) wearing the uniform being edited.
-// The uniform parts take the live sheet (512x512) and the back panel the name-and-number sheet (256x256);
-// orbit with the mouse, scroll to zoom, right-drag to pan.
+// Hitz Mod Studio: the game's skater model (Player/playerx.pck) wearing a uniform, standing, with a
+// plain head wearing the team's helmet (jerseys.figure).
+// The uniform parts take the uniform sheet (512x512), the back panel the name-and-number sheet (256x256).
 import * as THREE from './vendor/three.module.min.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
+import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 
 const SHEET_PARTS = ['pjersey', 'ppants', 'psocks', 'cooperalls', 'pgloveL', 'pgloveR'];
 const BACK_PARTS = ['numbers'];
@@ -10,66 +11,112 @@ let MODEL = null;
 
 export class Viewer {
   constructor(el) {
-    this.el = el;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    el.appendChild(this.renderer.domElement);
+    this.el = el; el.viewer = this;                  // (for tests and the console)
+    const R = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    R.outputColorSpace = THREE.SRGBColorSpace;
+    R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
+    R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+    el.appendChild(R.domElement);
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true; this.controls.dampingFactor = 0.12;
-    this.controls.minDistance = 0.6; this.controls.maxDistance = 6;
-    this.scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x3a3226, 1.15));
-    const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(1.6, 2.4, 2.8); this.scene.add(key);
-    const rim = new THREE.DirectionalLight(0x9fb6ff, 0.7); rim.position.set(-2, 1.5, -2.5); this.scene.add(rim);
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(0.75, 48), new THREE.MeshBasicMaterial({ color: 0x0b0d10, transparent: true, opacity: 0.55 }));
-    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.045; this.scene.add(floor);
+    const pm = new THREE.PMREMGenerator(R);
+    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.55;
+    this.camera = new THREE.PerspectiveCamera(28, 1, 0.05, 50);
+    this.controls = new OrbitControls(this.camera, R.domElement);
+    this.controls.enableDamping = true; this.controls.dampingFactor = 0.1;
+    this.controls.minDistance = 0.8; this.controls.maxDistance = 8;
+    // studio lights: a warm key from the front left with a soft shadow, a cool rim from behind, a low fill
+    const key = new THREE.DirectionalLight(0xfff4e6, 2.2); key.position.set(-1.8, 3.2, -2.6);
+    key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 6; key.shadow.bias = -0.0006;
+    Object.assign(key.shadow.camera, { left: -1.4, right: 1.4, top: 2.4, bottom: -0.4, near: 0.5, far: 9 });
+    this.scene.add(key);
+    const rim = new THREE.DirectionalLight(0xbcd2ff, 1.4); rim.position.set(2.4, 2.2, 2.8); this.scene.add(rim);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.45); fill.position.set(2, 0.6, -2); this.scene.add(fill);
+    this.scene.add(new THREE.HemisphereLight(0xdde6ff, 0x2a2520, 0.35));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(1.6, 64), new THREE.ShadowMaterial({ opacity: 0.38 }));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; this.scene.add(ground);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.9, 64), new THREE.MeshBasicMaterial({ color: 0x0a0c10, transparent: true, opacity: 0.45 }));
+    disc.rotation.x = -Math.PI / 2; disc.position.y = -0.002; this.scene.add(disc);
+
     this.sheetCanvas = document.createElement('canvas'); this.sheetCanvas.width = this.sheetCanvas.height = 512;
     this.backCanvas = document.createElement('canvas'); this.backCanvas.width = this.backCanvas.height = 256;
-    this.sheetTex = this.tex(this.sheetCanvas); this.backTex = this.tex(this.backCanvas);
+    this.helmCanvas = document.createElement('canvas'); this.helmCanvas.width = this.helmCanvas.height = 128;
+    this.sheetTex = this.tex(this.sheetCanvas); this.backTex = this.tex(this.backCanvas); this.helmTex = this.tex(this.helmCanvas);
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el);
     this.alive = true;
-    const loop = () => { if (!this.alive) return; this.controls.update(); this.renderer.render(this.scene, this.camera); requestAnimationFrame(loop); };
-    this.ready = this.load().then(() => { this.view('front'); this.resize(); loop(); });
+    const loop = () => {
+      if (!this.alive) return;
+      this.controls.update(); R.render(this.scene, this.camera);
+      requestAnimationFrame(loop);
+    };
+    this.ready = this.load().then(() => { this.skin(); this.face(); this.view('front'); this.resize(); loop(); });
   }
 
   tex(canvas) {
     const t = new THREE.CanvasTexture(canvas);
     t.flipY = false;                                    // the game's v runs down the picture
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     return t;
   }
 
   async load() {
     if (!MODEL) MODEL = await (await fetch('/api/uniform/model')).json();
-    const P = MODEL.positions, U = MODEL.uvs;
-    const pos = new Float32Array(P.length * 3), uv = new Float32Array(U.length * 2);
-    P.forEach((p, i) => { pos[3 * i] = p[0]; pos[3 * i + 1] = p[2]; pos[3 * i + 2] = -p[1]; });     // z up -> y up
-    U.forEach((t, i) => { uv[2 * i] = t[0]; uv[2 * i + 1] = t[1]; });
+    const n = MODEL.positions.length;
+    this.rest = new Float32Array(n * 3);
+    MODEL.positions.forEach((p, i) => this.rest.set(p, 3 * i));
+    this.pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+    const uv = new Float32Array(n * 2);
+    MODEL.uvs.forEach((t, i) => { uv[2 * i] = t[0]; uv[2 * i + 1] = t[1]; });
+    this.uvAttr = new THREE.BufferAttribute(uv, 2);
+    this.geoms = [];
     this.group = new THREE.Group();
-    const plain = (c, r = 0.7) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0.05, side: THREE.DoubleSide });
+    const plain = (c, r = 0.6) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0.05, side: THREE.DoubleSide });
+    const cloth = map => new THREE.MeshStandardMaterial({ map, roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
     for (const [name, tris] of Object.entries(MODEL.parts)) {
       if (name.startsWith('NUMBER')) continue;          // the number decals are drawn by the game itself
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      g.setIndex(tris.flat());
-      g.computeVertexNormals();
-      let m;
-      if (SHEET_PARTS.includes(name)) m = new THREE.MeshStandardMaterial({ map: this.sheetTex, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
-      else if (BACK_PARTS.includes(name)) m = new THREE.MeshStandardMaterial({ map: this.backTex, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
-      else if (name.startsWith('pskate')) m = plain(0x1a1c20, 0.45);
-      else m = plain(0x777777);
-      this.group.add(new THREE.Mesh(g, m));
+      g.setAttribute('position', this.pos); g.setAttribute('uv', this.uvAttr); g.setIndex(tris.flat());
+      const m = SHEET_PARTS.includes(name) ? cloth(this.sheetTex) : BACK_PARTS.includes(name) ? cloth(this.backTex)
+        : name === 'helmet' ? new THREE.MeshStandardMaterial({ map: this.helmTex, roughness: 0.35, metalness: 0.05, side: THREE.DoubleSide })
+        : name === 'head' ? plain(0xb08a74, 0.75)
+        : name.startsWith('pskate') ? plain(0x15171b, 0.35) : plain(0x6f6f6f);
+      const mesh = new THREE.Mesh(g, m); mesh.castShadow = true;
+      this.geoms.push(g); this.group.add(mesh);
     }
-    const box = new THREE.Box3().setFromObject(this.group);
-    this.center = box.getCenter(new THREE.Vector3()); this.size = box.getSize(new THREE.Vector3());
     this.scene.add(this.group);
+    // the jersey front: where the crest sits on the sheet (~x 205..307, y 345..420 of 512)
+    this.crest = [...new Set((MODEL.parts.pjersey || []).flat())].filter(i => {
+      const t = MODEL.uvs[i]; return t[0] > 0.40 && t[0] < 0.60 && t[1] > 0.67 && t[1] < 0.82; });
   }
 
-  // the texture: the editor's preview image (sheet 0..512, back 520..776 of a 776x512 picture)
+  // the standing pose (served by jerseys.standing), the model's z-up turned to three.js's y-up
+  skin() {
+    const n = this.rest.length / 3, out = this.pos.array, P = this.rest;
+    for (let i = 0; i < n; i++) { out[3 * i] = P[3 * i]; out[3 * i + 1] = P[3 * i + 2]; out[3 * i + 2] = -P[3 * i + 1]; }
+    this.pos.needsUpdate = true;
+    for (const g of this.geoms) { g.computeVertexNormals(); g.computeBoundingSphere(); }
+  }
+
+  // turn the player to face the camera's "front" (-z), from where his crest is
+  face() {
+    const a = this.pos.array;
+    let cx = 0, cz = 0, fx = 0, fz = 0;
+    const n = a.length / 3;
+    for (let i = 0; i < n; i++) { cx += a[3 * i]; cz += a[3 * i + 2]; }
+    cx /= n; cz /= n;
+    for (const i of this.crest) { fx += a[3 * i] - cx; fz += a[3 * i + 2] - cz; }
+    const yaw = Math.atan2(fx, fz);                   // the crest's direction from the body's centre
+    this.group.rotation.y = Math.PI - yaw;            // ... turned to face -z
+    this.group.position.set(0, 0, 0);
+    this.group.updateMatrixWorld();
+    const box = new THREE.Box3().setFromObject(this.group);
+    const c = box.getCenter(new THREE.Vector3());
+    this.group.position.set(-c.x, -box.min.y, -c.z);
+    this.height = box.max.y - box.min.y;
+  }
+
+  // the editor's preview image (sheet 0..512, back 520..776 of a 776x512 picture)
   setTexture(img) {
     if (!img || !img.naturalWidth) return;
     this.sheetCanvas.getContext('2d').drawImage(img, 0, 0, 512, 512, 0, 0, 512, 512);
@@ -77,12 +124,23 @@ export class Viewer {
     this.sheetTex.needsUpdate = true; this.backTex.needsUpdate = true;
   }
 
+  // the helmet (the game's HE<art><side>A, 128x128)
+  setHelmet(img) {
+    if (!img || !img.naturalWidth) return;
+    this.helmCanvas.getContext('2d').drawImage(img, 0, 0, 128, 128); this.helmTex.needsUpdate = true;
+  }
+
+  // the game's own uniform: its sheet and back as separate pictures
+  setTextures(sheet, back) {
+    if (sheet && sheet.naturalWidth) { this.sheetCanvas.getContext('2d').drawImage(sheet, 0, 0, 512, 512); this.sheetTex.needsUpdate = true; }
+    if (back && back.naturalWidth) { this.backCanvas.getContext('2d').drawImage(back, 0, 0, 256, 256); this.backTex.needsUpdate = true; }
+  }
+
   view(which) {
-    if (!this.center) return;
-    const c = this.center, d = Math.max(this.size.y, 1.2) * 2.1;
-    const dir = { front: [0, 0.08, -1], back: [0, 0.08, 1], left: [-1, 0.08, 0], right: [1, 0.08, 0], three: [-0.7, 0.18, -0.75] }[which] || [0, 0, 1];
-    this.controls.target.set(c.x, c.y + this.size.y * 0.08, c.z);
-    this.camera.position.set(c.x + dir[0] * d, c.y + this.size.y * 0.08 + dir[1] * d, c.z + dir[2] * d);
+    const h = this.height || 1.7, d = h * 2.05, ty = h * 0.55;
+    const dir = { front: [0, 0.1, -1], back: [0, 0.1, 1], left: [-1, 0.1, 0], right: [1, 0.1, 0], three: [-0.72, 0.2, -0.72] }[which] || [0, 0.1, -1];
+    this.controls.target.set(0, ty, 0);
+    this.camera.position.set(dir[0] * d, ty + dir[1] * d, dir[2] * d);
     this.controls.update();
   }
 

@@ -33,7 +33,7 @@ export async function mount(root, ctx) {
 class Editor {
   constructor(root, ctx) {
     this.root = root; this.api = ctx.api; this.mod = ctx.state.mod; this.ctx = ctx;
-    this.side = 'home'; this.view = window.innerWidth > 1350 ? 'both' : 'edit'; this.regions = false; this.split = 256; this.filter = 'all'; this.q = '';
+    this.side = 'home'; this.view = '3d'; this.regions = false; this.split = 256; this.filter = 'all'; this.q = '';
     this.active = 'body'; this.inflight = false; this.pending = false; this.sel = null;
   }
 
@@ -126,11 +126,12 @@ class Editor {
     const R = this.root, tm = this.info(), tmpl = this.st.mode === 'template';
     R.querySelector('.ue-title img').src = `/api/logos/img?mod=${encodeURIComponent(this.mod)}&slot=${tm.slot}&look=face`;
     R.querySelector('.ue-title h1').textContent = `${tm.city} ${tm.name}`;
-    R.querySelector('.ue-title span').textContent = tmpl ? `Template · ${this.side === 'home' ? 'home (dark)' : 'away (white)'}` : "The game's uniforms, home and away swapped";
+    R.querySelector('.ue-title span').textContent = (tmpl ? 'Template · ' : "The game's uniform · ") + (this.side === 'home' ? 'home (dark)' : 'away (white)');
+    if (!tmpl && this.view === 'compare') this.view = 'both';
     R.querySelectorAll('.ue-seg').forEach(g => {
       const cur = { mode: this.st.mode, side: this.side, view: this.view }[g.dataset.g];
-      g.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === cur); });
-      if (g.dataset.g !== 'mode') g.style.display = tmpl ? '' : 'none';
+      g.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === cur);
+        if (g.dataset.g === 'view' && b.dataset.v === 'compare') b.style.display = tmpl ? '' : 'none'; });
     });
     R.querySelector('.ue-reg').parentElement.style.display = tmpl ? '' : 'none';
     R.querySelector('.ue-copy').textContent = this.side === 'home' ? 'Copy placement to away' : 'Copy placement to home';
@@ -156,24 +157,24 @@ class Editor {
   // ------------------------------------------------------------------ stage
   stage() {
     const W = this.root.querySelector('.ue-canvas-wrap');
-    const origUrl = side => `/api/uniform/original.png?abbr=${this.team}&side=${side}`;
+    const tmpl = this.st.mode === 'template', gameSide = this.side === 'home' ? 'a' : 'h';    // the game's dark one is worn at home
+    const origUrl = (side, part = '') => `/api/uniform/original.png?abbr=${this.team}&side=${side}${part ? '&part=' + part : ''}`;
     if (this.viewer) { this.viewer.dispose(); this.viewer = null; }
     this.img = null; this.svg = null; this.canvas = null;
-    if (this.st.mode !== 'template') {
-      W.innerHTML = `<div class="ue-keep">
-        <figure><img src="${origUrl('a')}"><figcaption>Home · the game's dark uniform</figcaption></figure>
-        <figure><img src="${origUrl('h')}"><figcaption>Away · the game's white uniform</figcaption></figure></div>`;
-      return;
-    }
     const v = this.view, with3d = v === 'both' || v === '3d', withSheet = v !== '3d';
-    const sheet = `<div class="ue-canvas"><img class="sheet" alt="">${v === 'compare' ? `<img class="orig" src="${origUrl(this.side === 'home' ? 'a' : 'h')}">` : ''}
-      <svg viewBox="0 0 ${SW} ${SH}"></svg></div>`;
     const model = `<div class="ue-3d"><div class="ue-3d-views">${['front', 'back', 'left', 'three'].map(k => `<button data-cam="${k}">${{ front: 'Front', back: 'Back', left: 'Side', three: '¾' }[k]}</button>`).join('')}</div>
-      <div class="ue-3d-hint">Drag to turn · scroll to zoom</div></div>`;
-    W.innerHTML = `<div class="ue-stagebox ${v}">${with3d ? model : ''}${withSheet ? sheet : ''}</div>
-      <div class="ue-under"><div class="ue-hint">${v === 'compare' ? "Drag the divider: left the game's own, right the template" : v === '3d' ? "The game's skater model wearing the template" : 'Drag the gold handles · scroll over the crest to resize · arrow keys nudge the last one moved'}</div>
+      <div class="ue-3d-hint">Drag to turn · scroll to zoom · right-drag to move</div></div>`;
+    let sheet = '';
+    if (withSheet && tmpl) sheet = `<div class="ue-canvas"><img class="sheet" alt="">${v === 'compare' ? `<img class="orig" src="${origUrl(gameSide)}">` : ''}
+      <svg viewBox="0 0 ${SW} ${SH}"></svg></div>`;
+    if (withSheet && !tmpl) sheet = `<div class="ue-keepsheet"><img src="${origUrl(gameSide)}" alt=""><img src="${origUrl(gameSide, 'BAK')}" alt=""></div>`;
+    W.innerHTML = `<div class="ue-stagebox v-${v}">${with3d ? model : ''}${sheet}</div>
+      <div class="ue-under"><div class="ue-hint">${!tmpl ? "The game's own uniform, as worn " + (this.side === 'home' ? 'at home' : 'away') + ' after the swap'
+        : v === 'compare' ? "Drag the divider: left the game's own, right the template"
+        : v === '3d' ? 'The template on the game\u2019s skater · switch to 3D + sheet to drag the stripes and crest'
+        : 'Drag the gold handles · scroll over the crest to resize · arrow keys nudge the last one moved'}</div>
       <div class="ue-coord"></div></div>`;
-    if (withSheet) {
+    if (withSheet && tmpl) {
       this.canvas = W.querySelector('.ue-canvas');
       this.svg = W.querySelector('svg');
       this.img = W.querySelector('img.sheet');
@@ -185,14 +186,20 @@ class Editor {
       const box = W.querySelector('.ue-3d');
       import('/static/model3d.js').then(m => {
         if (!box.isConnected) return;
-        this.viewer = new m.Viewer(box);
-        this.viewer.ready.then(() => { if (this.prevImg && this.prevImg.complete) this.viewer.setTexture(this.prevImg); });
-        box.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => this.viewer.view(b.dataset.cam));
+        const vw = this.viewer = new m.Viewer(box);
+        vw.ready.then(() => {
+          const hl = new Image(); hl.onload = () => vw.setHelmet(hl); hl.src = origUrl(gameSide, 'HE');   // the game's helmet (templates have none yet)
+          if (tmpl) { if (this.prevImg && this.prevImg.complete) vw.setTexture(this.prevImg); }
+          else {
+            const a = new Image(), b = new Image();
+            a.onload = () => vw.setTextures(a, null); b.onload = () => vw.setTextures(null, b);
+            a.src = origUrl(gameSide); b.src = origUrl(gameSide, 'BAK');
+          }
+        });
+        box.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => vw.view(b.dataset.cam));
       }).catch(e => { box.innerHTML = '<p class="ue-note" style="padding:16px">The 3D view could not start: ' + h(e.message) + '</p>'; });
     }
-    this.preview();
-    this.overlay();
-    this.compareClip();
+    if (tmpl) { this.preview(); this.overlay(); this.compareClip(); }
   }
 
   pt(e) {

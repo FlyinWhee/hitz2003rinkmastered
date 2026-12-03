@@ -7,6 +7,7 @@ Serves http://127.0.0.1:<port>/ (this machine only) and opens it in the browser.
 """
 import argparse
 import configparser
+import io
 import json
 import os
 import sys
@@ -135,15 +136,14 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/uniform/model':        # the skater model, for the 3D preview
                 global _MODEL
                 if _MODEL is None:
-                    _MODEL = json.dumps(jerseys.player_mesh()).encode()
+                    _MODEL = json.dumps(jerseys.figure()).encode()
                 self._send(200, _MODEL)
             elif u.path == '/api/uniform/original.png':
                 im = jerseys.original(q['abbr'], q.get('side', 'h'), q.get('part', ''))
                 if im is None:
                     self._send(404, {'error': 'no texture'})
                 else:
-                    import io as _io
-                    b = _io.BytesIO(); im.save(b, 'PNG'); self._send(200, b.getvalue(), 'image/png')
+                    b = io.BytesIO(); im.save(b, 'PNG'); self._send(200, b.getvalue(), 'image/png')
             elif u.path == '/api/art/guesses':
                 self._send(200, art.guesses())
             elif u.path == '/api/data':

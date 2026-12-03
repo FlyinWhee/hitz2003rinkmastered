@@ -147,6 +147,19 @@ u8 id, u8 parts, u32 offset of its parts, 12 bytes); a part: (u16 index count, u
 triangle strip, u32 offset of u16 indices, counted from the batch's first vertex). Vertices, 36
 bytes: position (floats, metres, z up, already placed: no skinning needed for the rest pose), 4
 bone bytes (vertex-shader constant offsets: multiples of 3), 4 s16 weights (32767 = 1), 4 bytes,
-uv (0..1, or texel units /256 for the linear textures). `jerseys.player_mesh()` reads it. The head
-is not in it (the heads bundle). The uniform parts (pjersey, ppants, psocks, cooperalls, gloves) use
-the uniform sheet; `numbers` (the back panel) the name-and-number back.
+uv (0..1, or texel units /256 for the linear textures). `jerseys.player_mesh()` reads it. The uniform
+parts (pjersey, ppants, psocks, cooperalls, gloves) use the uniform sheet; `numbers` (the back panel)
+the name-and-number back.
+
+The model is built in a skating stance (knees bent, leaning on the stick). Bones (byte / 3): 0 pelvis,
+1 8 9 spine to chest, 2 3 4 left thigh / shin / skate, 5 6 7 the right, 12 13 14 15.. left shoulder /
+upper arm / forearm / glove, 20 21 22 23.. the right; a joint is where two bones share vertices.
+`jerseys.standing()` turns the limbs about those joints into a standing pose (the preview's).
+The game's own front-end poses don't fit this model: Choose Jerseys draws other models
+(`Player/player.pck` "player", 28 bones; `Player/Equipment/EquipFE.pck` "player", 27 bones).
+
+The head and helmet are not in it: each head in `Heads/HeadsNew.cmn` (a `ksPX` model under the name
+key, stored upright facing -y) carries the helmet. Its phair (the shell) and ppads (ear pieces) take the
+helmet texture `HE<art><h|a>A`; pface, sternum (the neck), pteeth and pmouth the face texture
+(`Heads/FacesComp.cmn`, a 512x512 DXT1 under the same key). All 299 heads share the same helmet mesh.
+`jerseys.figure()` puts one head, untextured, on the standing body, wearing the team's helmet.
