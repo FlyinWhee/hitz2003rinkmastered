@@ -105,6 +105,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_CONTROLS_LOG=1` | logs each remapped press during play (`[CONTROLS] pad N: physical i -> game j`) |
 | `RECOMP_MATCH_LOG=1` | match-update calls per 30 frames: about 30 while a match is played, 0 when paused (the remap's "in play" test) |
 | `RECOMP_FB_DUMP_BURST=<flag file>` | with `RECOMP_FB_DUMP`: when the file appears, the next 90 presented frames are all dumped (screen transitions frame by frame), and screen changes / B presses are logged with their frame numbers |
+| `RECOMP_MESH_DUMP=<dir>` (+ `RECOMP_MESH_EVERY=<n>`, default 120; `RECOMP_MESH_FRAMES=<n>`, default 30) | every n-th frame, every GPU draw's data (vertex-program constants, attribute layout, indices, raw vertices) and its textures' keys to `<dir>/mesh_<flip>_<n>.bin`, for up to that many frames; read with `scripts/modstudio/meshdump.py`. How the Studio learned the Choose Jerseys skater and helmet (docs/MOD_FORMATS.md) |
 | `RECOMP_ORIGINAL_GLYPHS=1` | keeps the 2002 Xbox button art instead of the modern glyphs (comparison only; the modern glyphs have no menu switch) |
 | `RECOMP_MENU_DUMP=<file.bmp>` | writes the in-game settings screen to a BMP on every redraw (frame dumps do not see the overlay; needs a non-minimised window) |
 | `RECOMP_NO_PATCHES=1` | ignore the `patches\` layer (original menus) |

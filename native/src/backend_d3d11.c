@@ -4538,6 +4538,55 @@ static void ssao_note_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRender
     }
 }
 
+/* RECOMP_MESH_DUMP=<dir>: every RECOMP_MESH_EVERY-th frame (default 120), write each GPU-vertex-program
+ * draw's whole data block -- constants, attribute descriptors, indices, raw vertices -- with its
+ * textures' keys (mod_tex_key) to <dir>/mesh_<flip>_<n>.bin: 'MSH1', flip, draw n, nidx, block bytes,
+ * fixed_function, tex_valid bits, 4 x u64 keys, then the block (layout in nv2a_pbx.h). At most
+ * RECOMP_MESH_FRAMES frames (default 30). The Mod Studio reads the game's models and their placement
+ * from it (scripts/modstudio/meshdump.py). Diagnostic, off by default. */
+static void mesh_dump(const Nv2aBatchExt *x, const Nv2aGpuVs *gv)
+{
+    static int init, every = 120, frames_max = 30, frames;
+    static const char *dir;
+    static uint32_t cur_flip = 0xFFFFFFFFu, n;
+    static int active;
+    if (!init) {
+        const char *e;
+        init = 1;
+        dir = getenv("RECOMP_MESH_DUMP");
+        if ((e = getenv("RECOMP_MESH_EVERY")) && atoi(e) > 0) every = atoi(e);
+        if ((e = getenv("RECOMP_MESH_FRAMES")) && atoi(e) > 0) frames_max = atoi(e);
+        if (dir) fprintf(stderr, "[MESH] dumping a frame's draws every %d frames (max %d) to %s\n", every, frames_max, dir);
+    }
+    if (!dir || !gv || !gv->block) return;
+    if (g.flips != cur_flip) {
+        cur_flip = g.flips; n = 0;
+        active = frames < frames_max && (g.flips % (uint32_t)every) == 0;
+        if (active) frames++;
+    }
+    if (!active) return;
+    {
+        char path[512];
+        FILE *f;
+        uint32_t hdr[7];
+        uint64_t keys[4];
+        int k;
+        snprintf(path, sizeof path, "%s/mesh_%06u_%03u.bin", dir, (unsigned)g.flips, (unsigned)n);
+        f = fopen(path, "wb");
+        if (!f) return;
+        hdr[0] = 0x3148534Du; hdr[1] = g.flips; hdr[2] = n++; hdr[3] = gv->nidx;
+        hdr[4] = gv->block_bytes; hdr[5] = gv->fixed_function; hdr[6] = 0;
+        for (k = 0; k < 4; k++) {
+            keys[k] = x->tex_valid[k] ? mod_tex_key(&x->tex[k]) : 0;
+            if (x->tex_valid[k]) hdr[6] |= 1u << k;
+        }
+        fwrite(hdr, 4, 7, f);
+        fwrite(keys, 8, 4, f);
+        fwrite(gv->block, 1, gv->block_bytes, f);
+        fclose(f);
+    }
+}
+
 static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
 {
     const Nv2aRenderState *rs;
@@ -5033,6 +5082,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
     bind_viewports(g.ctx, 1, &vp);
     if (x && x->gpu) {                    /* the vertex program runs on the GPU */
+        mesh_dump(x, x->gpu);
         if (SUCCEEDED(upload_constants(g.ctx, g.cb_rc, &rcc, sizeof rcc))) {
             gvs_draw(x->gpu, &rcc, rc_srv, rc_smp);
         }

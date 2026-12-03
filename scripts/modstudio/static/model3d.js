@@ -1,5 +1,5 @@
-// Hitz Mod Studio: the game's skater model (Player/playerx.pck) wearing a uniform, standing, with a
-// plain head wearing the team's helmet (jerseys.figure).
+// Hitz Mod Studio: the skater as the game shows him on Choose Jerseys (jerseys.figure: Player/player.pck
+// in the game's pose, Equip.pck's helmet where the game puts it), wearing the uniform and helmet.
 // The uniform parts take the uniform sheet (512x512), the back panel the name-and-number sheet (256x256).
 import * as THREE from './vendor/three.module.min.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
@@ -74,12 +74,11 @@ export class Viewer {
     const plain = (c, r = 0.6) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0.05, side: THREE.DoubleSide });
     const cloth = map => new THREE.MeshStandardMaterial({ map, roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
     for (const [name, tris] of Object.entries(MODEL.parts)) {
-      if (name.startsWith('NUMBER')) continue;          // the number decals are drawn by the game itself
+      if (name.startsWith('NUMBER') || name === 'visor') continue;   // number decals: the game's own; no visor
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', this.pos); g.setAttribute('uv', this.uvAttr); g.setIndex(tris.flat());
       const m = SHEET_PARTS.includes(name) ? cloth(this.sheetTex) : BACK_PARTS.includes(name) ? cloth(this.backTex)
         : name === 'helmet' ? new THREE.MeshStandardMaterial({ map: this.helmTex, roughness: 0.35, metalness: 0.05, side: THREE.DoubleSide })
-        : name === 'head' ? plain(0xb08a74, 0.75)
         : name.startsWith('pskate') ? plain(0x15171b, 0.35) : plain(0x6f6f6f);
       const mesh = new THREE.Mesh(g, m); mesh.castShadow = true;
       this.geoms.push(g); this.group.add(mesh);
@@ -90,7 +89,7 @@ export class Viewer {
       const t = MODEL.uvs[i]; return t[0] > 0.40 && t[0] < 0.60 && t[1] > 0.67 && t[1] < 0.82; });
   }
 
-  // the standing pose (served by jerseys.standing), the model's z-up turned to three.js's y-up
+  // the game's z-up world turned to three.js's y-up
   skin() {
     const n = this.rest.length / 3, out = this.pos.array, P = this.rest;
     for (let i = 0; i < n; i++) { out[3 * i] = P[3 * i]; out[3 * i + 1] = P[3 * i + 2]; out[3 * i + 2] = -P[3 * i + 1]; }

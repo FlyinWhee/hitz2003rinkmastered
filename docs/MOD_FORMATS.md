@@ -137,29 +137,37 @@ recoloured. Per mod, `studio/uniforms.json` keeps each team's mode (`template`, 
 uniforms with home and away swapped, as today's NHL wears the dark one at home) and its two
 templates; the Studio's Uniforms tab edits them live against the game's own sheet.
 
-## The skater model (`Player/playerx.pck`, for the Studio's 3D preview)
+## The skater and his helmet (for the Studio's 3D preview)
 
-A `ksPX` chunk per level of detail ("player15" the detailed one, then "player33"). 0x08 material
-count (13: pskateL phair ppants psocks pskateR cooperalls numbers pjersey NUMBER_01 NUMBER_10 pgloveL
-pgloveR pface), 0x0C bone count (28), 0x10 batch count, 0x14 the vertex block's offset (from 0x18).
-Materials at 0x64 (0x40 bytes, the name first), then the bones. Each batch: (u16 its vertex count,
-u8 id, u8 parts, u32 offset of its parts, 12 bytes); a part: (u16 index count, u8 material, u8 1 =
-triangle strip, u32 offset of u16 indices, counted from the batch's first vertex). Vertices, 36
-bytes: position (floats, metres, z up, already placed: no skinning needed for the rest pose), 4
-bone bytes (vertex-shader constant offsets: multiples of 3), 4 s16 weights (32767 = 1), 4 bytes,
-uv (0..1, or texel units /256 for the linear textures). `jerseys.player_mesh()` reads it. The uniform
-parts (pjersey, ppants, psocks, cooperalls, gloves) use the uniform sheet; `numbers` (the back panel)
-the name-and-number back.
+Learned from a renderer capture of Choose Jerseys (`RECOMP_MESH_DUMP`, `scripts/modstudio/meshdump.py`),
+by finding each draw's vertex bytes in the game files and projecting the files' models with the
+captured matrices onto the captured frame (an exact overlay):
 
-The model is built in a skating stance (knees bent, leaning on the stick). Bones (byte / 3): 0 pelvis,
-1 8 9 spine to chest, 2 3 4 left thigh / shin / skate, 5 6 7 the right, 12 13 14 15.. left shoulder /
-upper arm / forearm / glove, 20 21 22 23.. the right; a joint is where two bones share vertices.
-`jerseys.standing()` turns the limbs about those joints into a standing pose (the preview's).
-The game's own front-end poses don't fit this model: Choose Jerseys draws other models
-(`Player/player.pck` "player", 28 bones; `Player/Equipment/EquipFE.pck` "player", 27 bones).
+- **The skater** is `Player/player.pck`'s "player" `ksPX` chunk (the in-game detailed model;
+  `Player/playerx.pck` holds lower levels of detail, "player15" / "player33"). 0x04 chunk size - 8,
+  0x08 material count (13: pskateL phair ppants psocks pskateR cooperalls numbers pjersey NUMBER_01
+  NUMBER_10 pgloveL pgloveR pface), 0x0C bone count (28), 0x10 batch count, 0x14 the vertex block's
+  offset (from 0x18). Materials at 0x64 (0x40 bytes, the name first), then the bones. Each batch
+  record: (u16 its vertex count, u8 id, u8 parts, u32 offset of its parts, 12 zero bytes); a part:
+  (u16 index count, u8 material, u8 1 = triangle strip, u32 offset of u16 indices, counted from the
+  batch's first vertex). Then each batch's vertices, 36 bytes: position (floats, metres, z up, in the
+  model's skating stance), 4 bone bytes, 4 s16 weights (32767 = 1), 4 bytes, uv (0..1, or texel units
+  /256); in player.pck each batch's vertices are followed by 12 more bytes per vertex (the chunk's size
+  tells). The game draws each part as one call: the uniform parts (pjersey, ppants, psocks,
+  cooperalls, pgloveL / R) with the uniform sheet, `numbers` with the name-and-number back.
+- **Skinning**: the vertex program reads bone byte b as constant 96 + b (rows of a 3x4 matrix, three
+  per bone, 28 bones in 96..179), blends by the weights, then 187..190 project and 58 / 59 are the
+  viewport. The skater's model space and the bones match only for the model actually drawn.
+- **The helmet** is `Player/Equipment/Equip.pck`'s `he00_0` (an `xoB` chunk, `logo3d.parse`; `he01_0`
+  the other style): a shell in material heatlaa.tga, drawn with the team's `HE<art><h|a>A` (its uvs
+  are that texture's layout: crests on the sides, vents, ear holes, chin strap), and a visor
+  (visor.tga) for players who wear one. It is drawn fixed-function: constants 0..3 are its whole
+  model-to-screen matrix (screen = rows 0, 1 / row 3, + constant 74); undoing the body's camera
+  (187..190 and the viewport) gives its world matrix, a turn and a uniform scale of about 1.1.
+- **The head** is drawn separately (its own model, `Heads/HeadsNew.cmn`, and transform); the
+  preview leaves it out.
 
-The head and helmet are not in it: each head in `Heads/HeadsNew.cmn` (a `ksPX` model under the name
-key, stored upright facing -y) carries the helmet. Its phair (the shell) and ppads (ear pieces) take the
-helmet texture `HE<art><h|a>A`; pface, sternum (the neck), pteeth and pmouth the face texture
-(`Heads/FacesComp.cmn`, a 512x512 DXT1 under the same key). All 299 heads share the same helmet mesh.
-`jerseys.figure()` puts one head, untextured, on the standing body, wearing the team's helmet.
+`jerseys.import_pose(capture, flip, player)` stores one captured player's 28 bone matrices and
+helmet matrix in `scripts/modstudio/data/choose_jerseys.json`; `jerseys.figure()` rebuilds that
+player from the game's own files with them (what `/api/uniform/model` serves).
+
