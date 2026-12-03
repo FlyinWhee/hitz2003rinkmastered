@@ -106,7 +106,10 @@ async function loadData() {
 
 function render() {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
-  ({ teams: renderTeams, players: renderPlayers, logos: renderLogos, uniforms: renderUniforms, art: renderArt, import: renderImport })[state.tab]();
+  // a tab that fails says so (a Studio server older than this page answers its newer routes "not found")
+  Promise.resolve().then(() => ({ teams: renderTeams, players: renderPlayers, logos: renderLogos, uniforms: renderUniforms, art: renderArt, import: renderImport })[state.tab]())
+    .catch(e => { $('#view').innerHTML = `<div class="card"><b>This tab could not load:</b> ${e.message}` +
+      (/not found/i.test(e.message) ? '<br>The Studio server is older than this page: close its window and start <code>modstudio.bat</code> again.' : '') + '</div>'; });
 }
 
 function renderTeams() {
