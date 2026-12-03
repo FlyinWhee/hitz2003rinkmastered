@@ -1,4 +1,4 @@
-<!-- docs-reviewed-at: 3c73c24 (see scripts/docs_check.py --mark) -->
+<!-- docs-reviewed-at: ed2f565 (see scripts/docs_check.py --mark) -->
 # Enhancements on this fork
 
 Everything on branch `enhancements/widescreen` after upstream commit `9e8968b`: what each
@@ -47,7 +47,7 @@ away.
 | Menu patches (built by the game at start-up) | — | `hitz_fe_patch.c`, `kernel_path.c` (`s_patch_dir`) | `RECOMP_NO_PATCHES=1` |
 | Mods (overlay folder, per-mod saves) | `[mods] active=<name>` | `kernel_path.c` (`mod_init`) | active= (empty) |
 | Mod textures (Dolphin pack import) | `mods\<name>\textures` | `backend_d3d11.c` (`mod_tex_key`, `pack_scan`), `scripts/mods/gc_textures.py` | delete/rename the folder |
-| Hitz Mod Studio: teams / players editor, art review, Import > Today's NHL (current rosters, sizes, positions, suggested ratings, NHL.com portraits; players appended as new records) and Logos (current team logos in the game's style, new 3D logo models) | `modstudio.bat` | `scripts/modstudio/` (`nhl.py` the NHL import and portraits, `logos.py` / `logo3d.py` the logos, `nhl_report.py` the same import as Markdown tables for tuning it: `nhl_report.py MTL EDM`, `--league`; `hitzdata.py` the database layouts and the game's name key) | — |
+| Hitz Mod Studio: teams / players editor, art review, Import > Today's NHL (current rosters, sizes, positions, suggested ratings, NHL.com portraits; players appended as new records) and Logos (current team logos in the game's style, new 3D logo models), Uniforms (keep the game's, swapped dark-at-home, or stripe templates with colours and live sliders: `jerseys.py`) | `modstudio.bat` | `scripts/modstudio/` (`nhl.py` the NHL import and portraits, `logos.py` / `logo3d.py` the logos, `nhl_report.py` the same import as Markdown tables for tuning it: `nhl_report.py MTL EDM`, `--league`; `hitzdata.py` the database layouts and the game's name key) | — |
 | Native controllers (no USB bring-up; hot-plug; rumble) | `[input] native_pads` | `hitz_pads.c`, XAPI wrappers in `recomp_manual.c` | native_pads=0 |
 | 6 players, 3v3 (rings, icons, bars, pause screens for pads 5-6; mini games stay at 4) | `[input] players` | `scripts/xbe_patches.py` / `gen_patches.py` set `players8`, `hitz_pads.c`, `hitz_fe_patch.c` (rings, icons); docs/SIX_PLAYER.md | players=4 (or build with `HITZ_PLAYERS8=0`) |
 | SDL3 controllers (up to 8, any kind, Steam Input) | `[input] backend` | `overrides/sdl3_pads.c`, `overrides/xinput_device.c` (SDL3.dll loaded at run time) | backend=xinput |

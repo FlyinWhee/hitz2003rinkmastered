@@ -129,8 +129,10 @@ its lower rows: `FRONT_F2Y`), the back above it upside down, sleeves at the side
 pants top left, socks top right, gloves bottom left.
 
 `jerseys.py` builds an all-white uniform (the shading every team's sheet shares) from the user's game
-files, cached; a uniform spec (body colour, hem stripes as fractions of the torso from the bottom,
-sleeve bands as fractions of the arm from the cuff, collar, pants, socks, number colours) is painted
-over it and the crest printed in (the NHL's dark-background logo on dark jerseys). Teams in
-`GENERATE` get new uniforms; the others keep the game's, home and away swapped (today's NHL wears
-the dark one at home).
+files, cached. A template (`DEFAULTS`: a stripe style from `STYLES` with colour roles body / c2 / c3 /
+c4, collar, shoulders, pants, gloves, socks, number colours; hem, sleeve and sock bands and the crest
+placed in the sheet's own pixels, as the originals were painted: no remapping) is painted over it,
+the crest printed in (the NHL's dark-background logo on dark jerseys), the digits and letters
+recoloured. Per mod, `studio/uniforms.json` keeps each team's mode (`template`, or `keep`: the game's
+uniforms with home and away swapped, as today's NHL wears the dark one at home) and its two
+templates; the Studio's Uniforms tab edits them live against the game's own sheet.

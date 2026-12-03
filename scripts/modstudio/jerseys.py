@@ -17,10 +17,12 @@ the gloves from Team Czech's plain one-colour pieces (their brightest channel, c
 built from the user's own game files and cached; nothing from the game ships with the Studio.
 
 Where things are on the sheet (grid test in a match, 2026-12-02):
-  jersey front  x 128..384, y 288..512 (the model stretches its lower rows: see FRONT_F2Y)
+  jersey front  x 128..384, y 288..512 (hem stripes ~y 440..505 on the originals)
   jersey back   x 128..384, y 0..256, upside down (hem at y 0)
   shoulder band x 100..412, y 228..300;  sleeves x 0..128 / 384..512, y 188..346, cuff at the
-  outer edge (x 0 / 512; the glove hides ~20 px), shoulder at the inner edge
+  outer edge (x 0 / 512), shoulder at the inner edge (sleeve bands ~25..50 px from the cuff)
+Everything is placed in the sheet's own pixels, as the original artists painted it (no remapping:
+the crest stays its own shape); the Studio's sliders move stripes and the crest.
   pants x 0..128, y 0..190;  socks x 384..512, y 0..128;  collar strip x 384..512, y 128..160
   gloves x 0..128, y 424..512;  pants' brand panels x 384..512, y 344..512
 """
@@ -40,9 +42,6 @@ CACHE = os.path.join(os.environ.get('LOCALAPPDATA', '.'), 'NHLHitz2003', 'modstu
 WHITE = 0.93                                     # the base's flat white cloth
 W3 = np.array([0.299, 0.587, 0.114], np.float32)
 
-# torso fraction (0 at the collar .. 1 at the hem) -> row of the sheet's jersey front
-FRONT_F2Y = [(0.0, 288), (0.15, 320), (0.27, 352), (0.37, 384), (0.57, 416), (0.73, 448), (0.87, 480), (1.0, 512)]
-CUFF_X = 20                                      # the glove covers the sleeve's first ~20 px
 
 
 # ------------------------------------------------------------------ the game's textures
@@ -173,11 +172,6 @@ def rgb(h):
     return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255
 
 
-def front_y(f):
-    xs, ys = zip(*FRONT_F2Y)
-    return float(np.interp(f, xs, ys))
-
-
 class Paint:
     def __init__(self, shade):
         self.sh = shade
@@ -194,50 +188,107 @@ class Paint:
         return np.clip(self.c * self.sh[..., None], 0, 1)
 
 
-def paint_sheet(u, shade, logo):
-    """the 512x512 uniform sheet for a uniform spec (see UNIFORMS)"""
+# Stripe styles, in the sheet's own pixels (the original artists painted the sheet flat, so it is
+# edited flat): each a list of (width px, colour role) stacked from the hem's bottom edge upward,
+# and from the sleeve's cuff side toward the shoulder; 'rest' runs to the end (the shoulder / the
+# jersey's bottom). Roles: body, c2 (main stripe), c3 (accent), c4 (second accent).
+STYLES = {
+    'none':    dict(hem=[], sleeve=[]),
+    'classic': dict(hem=[(10, 'c2'), (6, 'c3'), (10, 'c2')], sleeve=[(9, 'c2'), (5, 'c3'), (9, 'c2')]),
+    'single':  dict(hem=[(4, 'c3'), (14, 'c2'), (4, 'c3')], sleeve=[(3, 'c3'), (12, 'c2'), (3, 'c3')]),
+    'double':  dict(hem=[(8, 'c2'), (6, 'body'), (8, 'c2')], sleeve=[(7, 'c2'), (5, 'body'), (7, 'c2')]),
+    'triple':  dict(hem=[(6, 'c2'), (4, 'c3'), (6, 'c2'), (4, 'c3'), (6, 'c2')],
+                    sleeve=[(5, 'c2'), (3, 'c3'), (5, 'c2'), (3, 'c3'), (5, 'c2')]),
+    'block':   dict(hem=[('rest', 'c2'), (6, 'c3')],                       # a wide hem band to the bottom
+                    sleeve=[(4, 'c4'), (14, 'c3'), ('rest', 'c2')]),       # the upper sleeve in c2
+}
+# a template's settings, with their defaults (from the original sheets: hem stripes ~y 440..505 on the
+# front, sleeve bands ~25..50 px in from the cuff, crests ~(256, 378) ~100 px wide)
+DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4='#C8102E', collar='', yoke='',
+                pants='#1F1F1F', gloves='', socks='', helmet='',
+                num_fill='', num_in='', num_out='',
+                hem_y=500, hem_scale=1.0, sleeve_x=26, sleeve_scale=1.0, sock_y=60, sock_scale=1.0,
+                crest_x=256, crest_y=378, crest_w=100, crest_on=True)
+SHOULDER_X = 128                       # a sleeve's shoulder edge (from its cuff edge)
+BAK_SHIFT = 248                        # the name-and-number back: its hem is the front's, 248 px up
+
+
+def _role(t, role):
+    return t.get(role) or t['body'] if role != 'body' else t['body']
+
+
+def _stack(t, items, start, scale, end):
+    """[(from, to, colour)] for stripes stacked from `start` toward `end` (either direction)"""
+    out, pos, sgn = [], float(start), 1.0 if end > start else -1.0
+    for w, role in items:
+        if w == 'rest':
+            a, b = pos, float(end)
+        else:
+            a, b = pos, pos + sgn * w * scale
+        out.append((min(a, b), max(a, b), _role(t, role)))
+        pos = b
+    return out
+
+
+def paint_template(t, shade, logo):
+    """the 512x512 uniform sheet and the 256x256 back for a template (see DEFAULTS)"""
+    t = dict(DEFAULTS, **t)
+    st = STYLES.get(t['style'], STYLES['none'])
     p = Paint(shade)
-    p.rect(0, 0, 512, 512, u['body'])
-    # hem stripes: (from, to) as fractions of the torso height from the bottom of the jersey
-    for a, b, col in u.get('hem', []):
-        y0, y1 = front_y(1 - b), front_y(1 - a)
-        p.rect(128, y0, 384, y1, col)                           # front
-        p.rect(128, 512 - y1, 384, 512 - y0, col)               # back (upside down)
-    p.rect(100, 228, 412, 300, u.get('yoke'))
-    # sleeves: (from, to) as fractions of the arm from the cuff (0) to the shoulder (1)
-    for a, b, col in u.get('sleeve', []):
-        xa, xb = CUFF_X + a * (128 - CUFF_X), CUFF_X + b * (128 - CUFF_X)
-        if a <= 0:
-            xa = 0
-        p.rect(xa, 188, xb, 346, col)
-        p.rect(512 - xb, 188, 512 - xa, 346, col)
-    p.rect(384, 128, 512, 160, u.get('collar', u['body']))
-    p.rect(0, 0, 128, 192, u['pants'])
-    p.rect(384, 344, 512, 512, u['pants'])
-    p.rect(0, 424, 128, 512, u.get('gloves', u['pants']))
-    # socks: base, then bands as fractions from the top of the sock (knee) down
-    p.rect(384, 0, 512, 128, u.get('socks', u['body']))
-    for a, b, col in u.get('sock_bands', []):
-        p.rect(384, 128 * a, 512, 128 * b, col)
+    p.rect(0, 0, 512, 512, t['body'])
+    p.rect(100, 228, 412, 300, t['yoke'])
+    hem = _stack(t, st['hem'], t['hem_y'], t['hem_scale'], 288) if st['hem'] else []
+    if st['hem'] and st['hem'][0][0] == 'rest':            # block: the band runs from the bottom up
+        bottom = _stack(t, st['hem'][1:], t['hem_y'], t['hem_scale'], 288)
+        hem = [(t['hem_y'], 512, _role(t, st['hem'][0][1]))] + bottom
+    for a, b, col in hem:
+        p.rect(128, a, 384, b, col)                         # front
+        p.rect(128, 512 - b, 384, 512 - a, col)             # back, upside down
+    for a, b, col in _stack(t, st['sleeve'], t['sleeve_x'], t['sleeve_scale'], SHOULDER_X):
+        p.rect(a, 188, b, 346, col)                         # left sleeve: cuff at x 0
+        p.rect(512 - b, 188, 512 - a, 346, col)             # right sleeve: cuff at x 512
+    p.rect(384, 128, 512, 160, t['collar'] or t['c2'])
+    p.rect(0, 0, 128, 192, t['pants'])
+    p.rect(384, 344, 512, 512, t['pants'])
+    p.rect(0, 424, 128, 512, t['gloves'] or t['pants'])
+    p.rect(384, 0, 512, 128, t['socks'] or t['body'])
+    sock = [x for x in st['hem'] if x[0] != 'rest'] or st['sleeve']
+    for a, b, col in _stack(t, [x for x in sock if x[0] != 'rest'], t['sock_y'], t['sock_scale'], 128):
+        p.rect(384, a, 512, b, col)
     img = p.out()
-    if logo is not None:
-        img = print_logo(img, logo, 256, front_y(0.45), 86 * u.get('crest', 1.0), shade)
+    if logo is not None and t['crest_on']:
+        img = print_logo(img, logo, t['crest_x'], t['crest_y'], t['crest_w'], shade)
     return img
 
 
-def paint_back(u, shade):
-    """the 256x256 back the game prints the name and number on (upright, hem at the bottom)"""
+def paint_template_back(t, shade):
+    t = dict(DEFAULTS, **t)
+    st = STYLES.get(t['style'], STYLES['none'])
     p = Paint(shade)
-    p.rect(0, 0, 256, 256, u['body'])
-    for a, b, col in u.get('hem', []):
-        p.rect(0, 256 * (1 - b), 256, 256 * (1 - a), col)
-    if u.get('yoke'):
-        p.rect(0, 0, 256, 18, u['yoke'])
+    p.rect(0, 0, 256, 256, t['body'])
+    if st['hem'] and st['hem'][0][0] == 'rest':
+        hem = [(t['hem_y'], 512, _role(t, st['hem'][0][1]))] + _stack(t, st['hem'][1:], t['hem_y'], t['hem_scale'], 288)
+    else:
+        hem = _stack(t, st['hem'], t['hem_y'], t['hem_scale'], 288) if st['hem'] else []
+    for a, b, col in hem:
+        p.rect(0, a - BAK_SHIFT, 256, b - BAK_SHIFT, col)
+    if t['yoke']:
+        p.rect(0, 0, 256, 18, t['yoke'])
     return p.out()
 
 
+def numbers_colours(t):
+    t = dict(DEFAULTS, **t)
+    light = float(rgb(t['body']) @ W3) > 0.6
+    fill = t['num_fill'] or (t['c2'] if light else '#F4F4F4')
+    inner = t['num_in'] or (t['c3'] if t['c3'] and t['c3'] != fill else t['body'])
+    outer = t['num_out'] or (t['body'] if not light else t['c2'])
+    return fill, inner, outer
+
+
 def print_logo(img, logo, cx, cy, w, shade, strength=0.95):
-    """the crest printed into the cloth: its colours times the cloth's shading"""
+    """the crest printed into the cloth, flat on the sheet as the originals: its colours times the
+    cloth's shading"""
     lg = logos._fit(logo, w, w * 1.45)
     canvas = Image.new('RGBA', (img.shape[1], img.shape[0]))
     canvas.alpha_composite(lg, (int(round(cx - lg.width / 2)), int(round(cy - lg.height / 2))))
@@ -271,103 +322,124 @@ def recolour(arr, cols):
         base = lum[m].mean() if m.any() else 1
         out[m, :3] = np.clip(rgb(col) * (0.85 + 0.15 * lum[m, None] / max(base, 1e-3)), 0, 1)
     rest = alpha & ~np.isin(keys, by_depth)
-    if rest.any():                                   # anti-aliasing between colours: nearest new colour
+    if rest.any():
         out[rest, :3] = rgb(cols[min(len(cols) - 1, 1)])
     return (np.clip(out, 0, 1) * 255).astype(np.uint8)
-
-
-# ------------------------------------------------------------------ uniform specs
-def style(kind, body, c2, c3, **kw):
-    """a uniform from a stripe preset: body colour, main stripe colour c2, accent c3"""
-    if kind == 'classic':          # three hem stripes and three sleeve stripes (c2 c3 c2)
-        hem = [(0.06, 0.10, c2), (0.10, 0.125, c3), (0.125, 0.165, c2)]
-        sleeve = [(0.30, 0.37, c2), (0.37, 0.41, c3), (0.41, 0.48, c2)]
-    elif kind == 'block':          # a wide hem band with a thin accent above; upper sleeves in c2
-        hem = [(0.0, 0.16, c2), (0.16, 0.19, c3)]
-        sleeve = [(0.66, 1.0, c2), (0.50, 0.66, c3), (0.45, 0.50, c2)]
-    elif kind == 'single':         # one thick stripe edged in the accent
-        hem = [(0.05, 0.07, c3), (0.07, 0.15, c2), (0.15, 0.17, c3)]
-        sleeve = [(0.32, 0.34, c3), (0.34, 0.46, c2), (0.46, 0.48, c3)]
-    elif kind == 'double':         # two equal stripes
-        hem = [(0.06, 0.10, c2), (0.12, 0.16, c2)]
-        sleeve = [(0.32, 0.37, c2), (0.40, 0.45, c2)]
-    else:
-        hem, sleeve = [], []
-    u = dict(body=body, hem=hem, sleeve=sleeve, collar=c2, socks=body,
-             sock_bands=[(0.48, 0.56, c2), (0.56, 0.62, c3), (0.62, 0.70, c2)])
-    u.update(kw)
-    return u
-
-
-W_ = '#F4F4F4'
-# each NHL team's uniforms as of 2025-26 (home dark, away white), from the stripe presets; a first pass
-# to correct by eye in the editor. nums: (fill, inner outline, outer outline). helmet: its colour.
-def _team(kind, dark, c2, c3, pants, nums_home, nums_away, away_c2=None, away_c3=None, **kw):
-    home = style(kind, dark, c2, c3, pants=pants, numbers=nums_home, **kw)
-    away = style(kind, W_, away_c2 or dark, away_c3 or c3, pants=pants, numbers=nums_away,
-                 **{k: v for k, v in kw.items() if k not in ('yoke', 'socks')})
-    return dict(home=home, away=away)
-
-
-UNIFORMS = {
-    'ANA': _team('classic', '#111111', '#FC4C02', W_, '#111111', (W_, '#FC4C02', '#111111'), ('#111111', '#FC4C02', W_)),
-    'BOS': _team('classic', '#111111', '#FFB81C', W_, '#111111', ('#FFB81C', W_, '#111111'), ('#111111', '#FFB81C', W_)),
-    'BUF': _team('classic', '#003087', '#FFB81C', W_, '#003087', (W_, '#FFB81C', '#003087'), ('#003087', '#FFB81C', W_)),
-    'CGY': _team('classic', '#C8102E', '#111111', '#F1BE48', '#111111', (W_, '#111111', '#F1BE48'), ('#C8102E', '#111111', W_)),
-    'CAR': _team('classic', '#CE1126', '#111111', W_, '#111111', (W_, '#111111', '#CE1126'), ('#CE1126', '#111111', W_)),
-    'COL': _team('classic', '#6F263D', '#236192', W_, '#236192', (W_, '#236192', '#6F263D'), ('#6F263D', '#236192', W_)),
-    'CBJ': _team('single', '#002654', '#CE1126', W_, '#002654', (W_, '#CE1126', '#002654'), ('#002654', '#CE1126', W_)),
-    'DAL': _team('single', '#006847', '#111111', W_, '#111111', (W_, '#111111', '#006847'), ('#006847', '#111111', W_)),
-    'EDM': _team('classic', '#00205B', '#FF4C00', W_, '#00205B', (W_, '#FF4C00', '#00205B'), ('#00205B', '#FF4C00', W_),
-                 away_c2='#00205B', away_c3='#FF4C00'),
-    'FLA': _team('classic', '#C8102E', '#041E42', '#B9975B', '#041E42', (W_, '#041E42', '#B9975B'), ('#C8102E', '#041E42', '#B9975B')),
-    'LAK': _team('double', '#111111', W_, '#A2AAAD', '#111111', (W_, '#111111', W_), ('#111111', W_, '#111111'),
-                 away_c2='#111111'),
-    'MIN': _team('classic', '#154734', '#A6192E', '#EDDCB4', '#154734', ('#EDDCB4', '#A6192E', '#154734'), ('#154734', '#A6192E', '#EDDCB4')),
-    'NSH': _team('classic', '#FFB81C', '#041E42', W_, '#041E42', ('#041E42', W_, '#041E42'), ('#041E42', '#FFB81C', W_)),
-    'NJD': _team('classic', '#CE1126', '#111111', W_, '#111111', (W_, '#111111', '#CE1126'), ('#CE1126', '#111111', W_)),
-    'NYI': _team('classic', '#00539B', '#F47D30', W_, '#00539B', ('#F47D30', W_, '#00539B'), ('#00539B', '#F47D30', W_)),
-    'OTT': _team('classic', '#111111', '#C52032', W_, '#111111', (W_, '#C52032', '#111111'), ('#111111', '#C52032', W_),
-                 away_c2='#C52032', away_c3='#111111'),
-    'PHI': _team('single', '#F74902', '#111111', W_, '#111111', (W_, '#111111', '#F74902'), ('#F74902', '#111111', W_),
-                 yoke='#111111'),
-    'PIT': _team('classic', '#111111', '#FCB514', W_, '#111111', ('#FCB514', W_, '#111111'), ('#111111', '#FCB514', W_)),
-    'SJS': _team('classic', '#006D75', '#111111', W_, '#111111', (W_, '#111111', '#E57200'), ('#006D75', '#111111', W_)),
-    'STL': _team('classic', '#002F87', '#FCB514', '#041E42', '#041E42', (W_, '#FCB514', '#041E42'), ('#002F87', '#FCB514', W_),
-                 away_c2='#002F87', away_c3='#FCB514'),
-    'TBL': _team('double', '#002868', W_, W_, '#002868', (W_, '#002868', W_), ('#002868', W_, '#002868'), away_c2='#002868'),
-    'TOR': _team('double', '#00205B', W_, W_, '#00205B', (W_, '#00205B', W_), ('#00205B', W_, '#00205B'), away_c2='#00205B'),
-    'UTA': _team('classic', '#111111', '#6CACE4', W_, '#111111', (W_, '#6CACE4', '#111111'), ('#111111', '#6CACE4', W_)),
-    'VAN': _team('classic', '#00205B', '#00843D', W_, '#00205B', (W_, '#00843D', '#00205B'), ('#00205B', '#00843D', W_)),
-    'VGK': dict(home=dict(body='#B4975A', hem=[(0.0, 0.16, '#333F42'), (0.16, 0.19, W_)],
-                          sleeve=[(0.62, 1.0, '#333F42'), (0.45, 0.62, W_), (0.40, 0.45, '#C8102E')],
-                          collar='#333F42', pants='#333F42', socks='#B4975A',
-                          sock_bands=[(0.48, 0.66, '#333F42'), (0.66, 0.72, W_), (0.72, 0.75, '#C8102E')],
-                          numbers=(W_, '#333F42', '#B4975A')),
-                away=dict(body=W_, hem=[(0.0, 0.16, '#333F42'), (0.16, 0.19, '#B4975A')],
-                          sleeve=[(0.62, 1.0, '#333F42'), (0.45, 0.62, '#B4975A'), (0.40, 0.45, '#C8102E')],
-                          collar='#333F42', pants='#333F42', socks=W_,
-                          sock_bands=[(0.48, 0.66, '#333F42'), (0.66, 0.72, '#B4975A'), (0.72, 0.75, '#C8102E')],
-                          numbers=('#333F42', '#B4975A', W_))),
-    'WSH': _team('classic', '#C8102E', '#041E42', W_, '#041E42', (W_, '#041E42', '#C8102E'), ('#041E42', '#C8102E', W_),
-                 away_c2='#041E42', away_c3='#C8102E'),
-    'WPG': _team('classic', '#041E42', '#004C97', W_, '#041E42', (W_, '#004C97', '#041E42'), ('#041E42', '#004C97', W_)),
-    'SEA': _team('classic', '#001628', '#99D9D9', '#355464', '#001628', ('#99D9D9', '#355464', '#001628'), ('#001628', '#99D9D9', '#355464'),
-                 away_c2='#001628', away_c3='#99D9D9'),
-}
-# the teams whose uniforms are redrawn (a new team in the slot, or a look changed since 2002, as the
-# pennants: logos.PENNANT_NEW); every other team keeps its 2003 uniforms, home and away swapped (dark
-# at home). The specs above cover every team, for when one is switched over.
-GENERATE = set(logos.PENNANT_NEW)
-KEEP = set(UNIFORMS) | {'MTL', 'DET', 'NYR', 'CHI'}
-KEEP -= GENERATE
 
 
 def _is_dark(col):
     return float(rgb(col) @ W3) < 0.6
 
 
-# ------------------------------------------------------------------ into a mod
+# ------------------------------------------------------------------ team templates
+W_ = '#F4F4F4'
+
+
+def _pair(style, dark, c2, c3, pants, c4='', away_c2=None, away_c3=None, **kw):
+    """a team's two templates: the dark home one and the white away one (stripes in the dark colour)"""
+    home = dict(style=style, body=dark, c2=c2, c3=c3, c4=c4, pants=pants, **kw)
+    away = dict(style=style, body=W_, c2=away_c2 or dark, c3=away_c3 or (c2 if c2 != W_ else c3), c4=c4,
+                pants=pants, **{k: v for k, v in kw.items() if k not in ('yoke', 'socks')})
+    return dict(home=home, away=away)
+
+
+# starting points for the teams the editor redraws (first drafts, adjusted in the Studio's Uniforms tab)
+TEMPLATES = {
+    'ANA': _pair('classic', '#111111', '#FC4C02', W_, '#111111'),
+    'BOS': _pair('classic', '#111111', '#FFB81C', W_, '#111111'),
+    'BUF': _pair('classic', '#003087', '#FFB81C', W_, '#003087'),
+    'CGY': _pair('classic', '#C8102E', '#111111', '#F1BE48', '#111111'),
+    'CAR': _pair('classic', '#CE1126', '#111111', W_, '#111111'),
+    'COL': _pair('classic', '#6F263D', '#236192', W_, '#236192'),
+    'CBJ': _pair('single', '#002654', '#CE1126', W_, '#002654'),
+    'DAL': _pair('single', '#006847', '#111111', W_, '#111111'),
+    'EDM': _pair('classic', '#00205B', '#FF4C00', W_, '#00205B'),
+    'FLA': _pair('classic', '#C8102E', '#041E42', '#B9975B', '#041E42'),
+    'LAK': _pair('double', '#111111', W_, '#A2AAAD', '#111111', away_c2='#111111'),
+    'MIN': _pair('classic', '#154734', '#A6192E', '#EDDCB4', '#154734'),
+    'NSH': _pair('classic', '#FFB81C', '#041E42', W_, '#041E42', away_c2='#041E42', away_c3='#FFB81C'),
+    'NJD': _pair('classic', '#CE1126', '#111111', W_, '#111111'),
+    'NYI': _pair('classic', '#00539B', '#F47D30', W_, '#00539B'),
+    'OTT': _pair('classic', '#111111', '#C52032', W_, '#111111', away_c2='#C52032', away_c3='#111111'),
+    'PHI': _pair('single', '#F74902', '#111111', W_, '#111111', yoke='#111111'),
+    'PIT': _pair('classic', '#111111', '#FCB514', W_, '#111111'),
+    'SJS': _pair('classic', '#006D75', '#111111', W_, '#111111'),
+    'STL': _pair('classic', '#002F87', '#FCB514', '#041E42', '#041E42'),
+    'TBL': _pair('double', '#002868', W_, W_, '#002868', away_c2='#002868'),
+    'TOR': _pair('double', '#00205B', W_, W_, '#00205B', away_c2='#00205B'),
+    'UTA': _pair('classic', '#111111', '#6CACE4', W_, '#111111'),
+    'VAN': _pair('classic', '#00205B', '#00843D', W_, '#00205B'),
+    'VGK': _pair('block', '#B4975A', '#333F42', W_, '#333F42', c4='#C8102E', away_c2='#333F42', away_c3='#B4975A',
+                 hem_y=474, sleeve_x=24),
+    'WSH': _pair('classic', '#C8102E', '#041E42', W_, '#041E42', away_c2='#041E42', away_c3='#C8102E'),
+    'WPG': _pair('classic', '#041E42', '#004C97', W_, '#041E42'),
+    'SEA': _pair('classic', '#001628', '#99D9D9', '#355464', '#001628', away_c2='#001628', away_c3='#99D9D9'),
+}
+# redrawn by default (a new team in the slot, or the look changed since 2002, as the pennants); the
+# others keep the game's uniforms, home and away swapped (today's NHL wears the dark one at home)
+GENERATE = set(logos.PENNANT_NEW)
+
+
+# ------------------------------------------------------------------ per mod
+def _state_file(mod):
+    return os.path.join(logos._root(mod), 'studio', 'uniforms.json')
+
+
+def team_state(mod, ab):
+    """{'mode': 'template' | 'keep', 'home': {...}, 'away': {...}} for an NHL team in this mod"""
+    st = {}
+    f = _state_file(mod)
+    if os.path.exists(f):
+        st = json.load(open(f)).get(ab, {})
+    tp = TEMPLATES.get(ab) or _pair('classic', '#1F3F7A', W_, W_, '#1F1F1F')
+    return dict(mode=st.get('mode', 'template' if ab in GENERATE else 'keep'),
+                home=dict(DEFAULTS, **dict(tp['home'], **st.get('home', {}))),
+                away=dict(DEFAULTS, **dict(tp['away'], **st.get('away', {}))))
+
+
+def save_state(mod, ab, state):
+    f = _state_file(mod)
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    allst = json.load(open(f)) if os.path.exists(f) else {}
+    allst[ab] = dict(mode=state['mode'], home=state['home'], away=state['away'])
+    with open(f, 'w') as fh:
+        json.dump(allst, fh, indent=1)
+
+
+_LOGOS = {}
+
+
+def team_logos(mod, ab):
+    """(light-background crest, dark-background crest) for a team, cached"""
+    import nhl
+    slot = nhl.SLOT_OF[ab]
+    k = (mod, ab, logos.custom_path(mod, slot))
+    if k not in _LOGOS:
+        light = logos.source_for(mod, slot)
+        try:
+            dark = light if logos.custom_path(mod, slot) else logos.source_logo(svg=logos.nhl_svg(ab, 'dark'))
+        except Exception:       # noqa: BLE001
+            dark = light
+        _LOGOS[k] = (light, dark)
+    return _LOGOS[k]
+
+
+def render(mod, ab, t):
+    """(sheet, back) pictures for one template of a team"""
+    sheet_base, back_base = white_bases()
+    light, dark = team_logos(mod, ab)
+    crest = dark if _is_dark(t.get('body', W_)) else light
+    return paint_template(t, sheet_base, crest), paint_template_back(t, back_base)
+
+
+def original(ab, side, part=''):
+    """the game's own texture for a team (side 'h' / 'a'), as a picture"""
+    import nhl
+    art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
+    r = texture(('HE%s%sA' % (art, side)) if part == 'HE' else '%s_%s%s' % (art, side, part))
+    return Image.fromarray(r[0]) if r else None
+
+
 def _write(dest, keys, img, tag):
     if isinstance(img, np.ndarray):
         img = Image.fromarray(img if img.dtype == np.uint8 else (np.clip(img, 0, 1) * 255).astype(np.uint8))
@@ -375,61 +447,49 @@ def _write(dest, keys, img, tag):
         img.save(os.path.join(dest, '%016X_%s.png' % (k, tag)))
 
 
+PARTS = ('%s_%s', '%s_%sBAK', '%s_%s09', '%s_%sAZ', 'HE%s%sA')
+
+
 def build(mod, teams=None, log=print):
-    """every NHL team's uniforms into the mod (textures/uniforms/): generated from UNIFORMS, or the
-    game's own swapped (KEEP); home is the dark uniform"""
+    """the NHL teams' uniforms into the mod (textures/uniforms/): each team's template, or the game's
+    own with home and away swapped (dark at home)"""
     import nhl
-    sheet_base, back_base = white_bases()
     dest = os.path.join(logos._root(mod), 'textures', 'uniforms')
     os.makedirs(dest, exist_ok=True)
+    abs_ = sorted(nhl.SLOT_OF) if not teams else sorted(teams)
     for f in os.listdir(dest):
-        if f.endswith('.png'):
+        if f.endswith('.png') and f.split('_')[1] in abs_:
             os.remove(os.path.join(dest, f))
     n = 0
-    for slot, ab in sorted(((s, a) for a, s in nhl.SLOT_OF.items()), key=lambda x: x[1]):
-        if teams and ab not in teams:
-            continue
-        art = logos.SLOT_ART[slot][0]
+    for ab in abs_:
+        art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
         tex = {}
         for sd in 'ha':
-            for part in ('%s_%s', '%s_%sBAK', '%s_%s09', '%s_%sAZ', 'HE%s%sA'):
+            for part in PARTS:
                 r = texture(part % (art, sd))
                 if r is not None:
                     tex[part % (art, sd)] = r
-        if ab in KEEP:          # dark at home: each home texture gets the away picture and back
-            for part in ('%s_%s', '%s_%sBAK', '%s_%s09', '%s_%sAZ', 'HE%s%sA'):
+        st = team_state(mod, ab)
+        if st['mode'] != 'template':          # dark at home: each home texture gets the away picture
+            for part in PARTS:
                 h, a = part % (art, 'h'), part % (art, 'a')
                 if h in tex and a in tex:
                     _write(dest, tex[h][1], tex[a][0], '%s_%s' % (ab, h))
                     _write(dest, tex[a][1], tex[h][0], '%s_%s' % (ab, a))
                     n += 2
             continue
-        spec = UNIFORMS.get(ab)
-        if not spec:
-            log('  %s: no uniform spec' % ab)
-            continue
-        logo = logos.source_for(mod, slot)
-        try:                    # the crest on a dark jersey: the NHL's dark-background logo (white details)
-            dark = logo if logos.custom_path(mod, slot) else logos.source_logo(svg=logos.nhl_svg(ab, 'dark'))
-        except Exception:       # noqa: BLE001
-            dark = logo
         for sd, key in (('h', 'home'), ('a', 'away')):
-            u = spec[key]
-            crest = dark if _is_dark(u['body']) else logo
+            t = st[key]
             nm = '%s_%s' % (art, sd)
+            sheet, back = render(mod, ab, t)
             if nm in tex:
-                _write(dest, tex[nm][1], paint_sheet(u, sheet_base, crest), '%s_%s' % (ab, nm))
-                n += 1
+                _write(dest, tex[nm][1], sheet, '%s_%s' % (ab, nm)); n += 1
             if nm + 'BAK' in tex:
-                _write(dest, tex[nm + 'BAK'][1], paint_back(u, back_base), '%s_%sBAK' % (ab, nm))
-                n += 1
-            nums = u.get('numbers')
-            if nums:
-                for part in ('09', 'AZ'):
-                    if nm + part in tex:
-                        cols = nums if part == '09' else (nums[0], nums[1])
-                        _write(dest, tex[nm + part][1], recolour(tex[nm + part][0], cols), '%s_%s%s' % (ab, nm, part))
-                        n += 1
+                _write(dest, tex[nm + 'BAK'][1], back, '%s_%sBAK' % (ab, nm)); n += 1
+            fill, inner, outer = numbers_colours(t)
+            for part, cols in (('09', (fill, inner, outer)), ('AZ', (fill, inner))):
+                if nm + part in tex:
+                    _write(dest, tex[nm + part][1], recolour(tex[nm + part][0], cols), '%s_%s%s' % (ab, nm, part)); n += 1
     log('%d uniform texture(s) in %s' % (n, dest))
     return n
 

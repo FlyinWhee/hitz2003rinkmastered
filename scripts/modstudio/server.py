@@ -22,6 +22,7 @@ import gc_import  # noqa: E402
 import art  # noqa: E402
 import nhl  # noqa: E402
 import logos  # noqa: E402
+import jerseys  # noqa: E402
 
 SETTINGS = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'NHLHitz2003', 'settings.ini')
 
@@ -110,6 +111,21 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, png, 'image/png')
                 else:
                     self._send(404, {'error': 'no image'})
+            elif u.path == '/api/uniforms':
+                mod = safe_mod(q['mod'])
+                import nhl as _n
+                self._send(200, {'teams': [dict(abbr=ab, mode=jerseys.team_state(mod, ab)['mode'])
+                                           for ab in sorted(_n.SLOT_OF)],
+                                 'styles': list(jerseys.STYLES), 'defaults': jerseys.DEFAULTS})
+            elif u.path == '/api/uniform':
+                self._send(200, jerseys.team_state(safe_mod(q['mod']), q['abbr']))
+            elif u.path == '/api/uniform/original.png':
+                im = jerseys.original(q['abbr'], q.get('side', 'h'), q.get('part', ''))
+                if im is None:
+                    self._send(404, {'error': 'no texture'})
+                else:
+                    import io as _io
+                    b = _io.BytesIO(); im.save(b, 'PNG'); self._send(200, b.getvalue(), 'image/png')
             elif u.path == '/api/art/guesses':
                 self._send(200, art.guesses())
             elif u.path == '/api/data':
@@ -183,6 +199,29 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/logos/remove':          # the game's own logos again
                 logos.remove(safe_mod(body['mod']))
                 self._send(200, {'ok': True})
+            elif u.path == '/api/uniform/preview':     # a template's sheet and back, side by side
+                import io as _io
+                import numpy as _np
+                from PIL import Image as _Im
+                sheet, back = jerseys.render(safe_mod(body['mod']), body['abbr'], body['t'])
+                out = _Im.new('RGB', (512 + 8 + 256, 512), (29, 32, 38))
+                out.paste(_Im.fromarray((sheet * 255).astype(_np.uint8)), (0, 0))
+                out.paste(_Im.fromarray((back * 255).astype(_np.uint8)), (520, 0))
+                b = _io.BytesIO(); out.save(b, 'PNG'); self._send(200, b.getvalue(), 'image/png')
+            elif u.path == '/api/uniform/save':        # a team's uniforms: saved, and built into the mod
+                mod = safe_mod(body['mod'])
+                if body.get('reset'):
+                    st = jerseys.team_state(mod, body['abbr'])
+                    import json as _j, os as _o
+                    f = jerseys._state_file(mod)
+                    if _o.path.exists(f):
+                        allst = _j.load(open(f)); allst.pop(body['abbr'], None)
+                        _j.dump(allst, open(f, 'w'), indent=1)
+                else:
+                    jerseys.save_state(mod, body['abbr'], body['state'])
+                lines = []
+                n = jerseys.build(mod, {body['abbr']}, log=lines.append)
+                self._send(200, dict(textures=n, state=jerseys.team_state(mod, body['abbr']), log=lines))
             elif u.path == '/api/import_gc':
                 self._send(200, import_gc(body['source']))
             else:
