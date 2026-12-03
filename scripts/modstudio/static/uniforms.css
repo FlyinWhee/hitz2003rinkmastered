@@ -33,13 +33,13 @@
 
 /* ---------------------------------------------------------------- stage */
 .ue-stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.ue-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--ue-line); flex-wrap: wrap; background: var(--ue-panel); }
-.ue-title { display: flex; align-items: center; gap: 10px; margin-right: auto; min-width: 0; }
-.ue-title img { width: 38px; height: 38px; object-fit: contain; }
-.ue-title h1 { margin: 0; font-size: 17px; font-weight: 650; white-space: nowrap; }
+.ue-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--ue-line); flex-wrap: nowrap; background: var(--ue-panel); min-width: 0; }
+.ue-title { display: flex; align-items: center; gap: 8px; margin-right: auto; min-width: 0; }
+.ue-title img { width: 26px; height: 26px; object-fit: contain; flex: none; }
+.ue-title h1 { margin: 0; font-size: 14.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ue-title span { color: var(--ue-dim); font-size: 12px; }
-.ue-seg { display: inline-flex; padding: 3px; border-radius: 9px; background: #101215; border: 1px solid var(--ue-line); }
-.ue-seg button { border: 0; background: transparent; padding: 5px 12px; border-radius: 6px; cursor: pointer; color: var(--ue-dim); font-size: 12.5px; white-space: nowrap; }
+.ue-seg { display: inline-flex; flex: none; padding: 2px; border-radius: 8px; background: #101215; border: 1px solid var(--ue-line); }
+.ue-seg button { border: 0; background: transparent; padding: 3px 9px; border-radius: 6px; cursor: pointer; color: var(--ue-dim); font-size: 12px; white-space: nowrap; }
 .ue-seg button.on { background: #2c313a; color: var(--ue-text); box-shadow: 0 1px 2px #0006; }
 .ue-seg button:disabled { opacity: .4; cursor: default; }
 .ue-canvas-wrap { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 22px 22px 12px;
@@ -125,6 +125,28 @@
 .ue-slider .rs { width: 22px; height: 22px; font-size: 12px; }
 .ue-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ue-dim); cursor: pointer; }
 .ue-toggle input { accent-color: var(--ue-acc); }
+/* the team's colours and the tabs stay on top of the inspector */
+.ue-insp-top { position: sticky; top: -6px; z-index: 2; background: var(--ue-panel); padding: 10px 16px 0; border-bottom: 1px solid var(--ue-line); }
+.ue-insp-top .ue-palette { margin-bottom: 10px; }
+.ue-tabs { display: flex; gap: 2px; margin: 0 -4px; }
+.ue-tabs button { flex: 1; border: 0; background: transparent; color: var(--ue-dim); padding: 8px 4px 9px; cursor: pointer; font-size: 12.5px; font-weight: 600;
+  border-bottom: 2px solid transparent; }
+.ue-tabs button:hover { color: var(--ue-text); }
+.ue-tabs button.on { color: var(--ue-text); border-bottom-color: var(--ue-acc); }
+.ue-plain > h3 { margin: 0; padding: 12px 16px; font-size: 12px; font-weight: 650; letter-spacing: .5px; text-transform: uppercase; color: var(--ue-dim); }
+.ue-stripes { display: grid; gap: 4px; }
+.ue-stripe { display: grid; grid-template-columns: 30px 1fr 48px auto; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 8px; border: 1px solid transparent; }
+.ue-stripe.active { background: #23272e; border-color: #3a404a; }
+.ue-stripe .sw { width: 30px; height: 24px; border-radius: 6px; border: 1px solid #0009; box-shadow: inset 0 0 0 1px #ffffff1f; position: relative; overflow: hidden; cursor: pointer; }
+.ue-stripe .sw input { position: absolute; inset: -8px; width: 50px; height: 40px; opacity: 0; cursor: pointer; }
+.ue-stripe select, .ue-stripe input[type=number] { min-width: 0; padding: 4px 5px; border-radius: 6px; border: 1px solid var(--ue-line); background: #101215; color: var(--ue-text); font: 12px system-ui; }
+.ue-stripe input[type=number] { font: 12px ui-monospace, Consolas, monospace; }
+.ue-stripe-btns { display: flex; }
+.ue-stripe-btns .ue-iconbtn { width: 22px; height: 24px; }
+.ue-stripe-btns .ue-iconbtn:disabled { opacity: .3; cursor: default; background: transparent; }
+.ue-stripe-foot { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.ue-stripe-foot .ue-btn { padding: 5px 10px; font-size: 12px; }
+.ue-stripe-foot small { margin-left: auto; color: var(--ue-faint); }
 .ue-numbers { background: #0e1013; border-radius: 8px; padding: 8px; margin-top: 8px; }
 .ue-numbers img { width: 100%; display: block; }
 
@@ -177,3 +199,12 @@ main.ue-full { padding: 0 !important; }
 .ue-keepsheet { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; align-items: start; max-width: 1100px; }
 .ue-keepsheet img { width: 100%; border-radius: 6px; box-shadow: 0 10px 40px #000a; }
 @media (max-width: 1060px) { .ue-stagebox.v-both { grid-template-columns: 1fr; } .ue-3d { min-height: 460px; } }
+
+/* goalie kits: each a strip of its pieces */
+.ue-kits { display: grid; gap: 6px; }
+.ue-kit { display: grid; gap: 4px; padding: 6px; border: 1px solid var(--ue-line); border-radius: 8px; background: #14171b; cursor: pointer; color: var(--ue-text); text-align: left; }
+.ue-kit:hover { border-color: #3a404a; }
+.ue-kit.on { border-color: #b8923a; background: #2a2617; }
+.ue-kit img { width: 100%; height: auto; image-rendering: auto; border-radius: 3px; }
+.ue-kit span { font-size: 12px; }
+.ue-bar .ue-toggle { flex: none; font-size: 12px; white-space: nowrap; }

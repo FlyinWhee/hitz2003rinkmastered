@@ -24,6 +24,7 @@ import art  # noqa: E402
 import nhl  # noqa: E402
 import logos  # noqa: E402
 import jerseys  # noqa: E402
+import modpkg  # noqa: E402
 
 _MODEL = None                      # the skater model as JSON, read once
 SETTINGS = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'NHLHitz2003', 'settings.ini')
@@ -36,15 +37,18 @@ def safe_mod(name):
 
 
 def list_mods():
-    cp = configparser.ConfigParser()
+    modpkg.unpack_drops()                       # packages dropped into mods\, as the game does
+    cp = configparser.ConfigParser(interpolation=None)
     cp.read(SETTINGS)
     active = cp.get('mods', 'active', fallback='')
     names = sorted(d for d in os.listdir(hitzdata.MODS)) if os.path.isdir(hitzdata.MODS) else []
-    return {'mods': [n for n in names if os.path.isdir(os.path.join(hitzdata.MODS, n))], 'active': active}
+    names = [n for n in names if os.path.isdir(os.path.join(hitzdata.MODS, n)) and not n.endswith(('.unpack', '.old'))]
+    return {'mods': names, 'active': active,
+            'titles': {n: modpkg.info(n)['title'] for n in names}}
 
 
 def set_active(name):
-    cp = configparser.ConfigParser()
+    cp = configparser.ConfigParser(interpolation=None)
     cp.optionxform = str
     cp.read(SETTINGS)
     if not cp.has_section('mods'):
@@ -138,12 +142,34 @@ class Handler(BaseHTTPRequestHandler):
                 if _MODEL is None:
                     _MODEL = json.dumps(jerseys.figure()).encode()
                 self._send(200, _MODEL)
+            elif u.path == '/api/uniform/goalie.png':    # a goalie kit's pieces in a row
+                b = io.BytesIO(); jerseys.goalie_strip(q['kit'], q.get('abbr')).save(b, 'PNG')
+                self._send(200, b.getvalue(), 'image/png')
             elif u.path == '/api/uniform/original.png':
                 im = jerseys.original(q['abbr'], q.get('side', 'h'), q.get('part', ''))
                 if im is None:
                     self._send(404, {'error': 'no texture'})
                 else:
                     b = io.BytesIO(); im.save(b, 'PNG'); self._send(200, b.getvalue(), 'image/png')
+            elif u.path == '/api/mod/info':             # mod.ini [mod]: the mod's identity
+                self._send(200, modpkg.info(safe_mod(q['mod'])))
+            elif u.path == '/api/mod/title.png':        # the title screen with the mod's subtitle
+                self._send(200, modpkg.title_preview(safe_mod(q['mod']), q.get('subtitle')), 'image/png')
+            elif u.path == '/api/mod/subtitle.png':
+                f = os.path.join(hitzdata.MODS, safe_mod(q['mod']), *modpkg.SUBTITLE_PNG.split('/'))
+                if os.path.exists(f):
+                    self._send(200, open(f, 'rb').read(), 'image/png')
+                else:
+                    self._send(404, {'error': 'no picture'})
+            elif u.path == '/api/mod/export':           # the mod as a drop-in package, downloaded
+                mod = safe_mod(q['mod'])
+                data = modpkg.export(mod)
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/zip')
+                self.send_header('Content-Disposition', 'attachment; filename="%s%s"' % (mod, modpkg.EXT))
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
             elif u.path == '/api/art/guesses':
                 self._send(200, art.guesses())
             elif u.path == '/api/data':
@@ -160,6 +186,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         u = urlparse(self.path)
         try:
+            if u.path == '/api/mod/import':             # a .hitzmod (the raw file) unpacked into mods/
+                q ={k: v[0] for k, v in parse_qs(u.query).items()}
+                data = self.rfile.read(int(self.headers.get('Content-Length', 0)))
+                try:
+                    mid = modpkg.install(data, q.get('name', ''), q.get('replace') == '1')
+                except FileExistsError as e:
+                    self._send(409, {'error': 'exists', 'id': str(e)})
+                    return
+                self._send(200, dict(list_mods(), imported=mid))
+                return
             body = self._body()
             if u.path == '/api/save':
                 mod = safe_mod(body['mod'])
@@ -225,6 +261,11 @@ class Handler(BaseHTTPRequestHandler):
                 out = _Im.new('RGB', (512 + 8 + 256, 512), (29, 32, 38))
                 out.paste(_Im.fromarray((sheet * 255).astype(_np.uint8)), (0, 0))
                 out.paste(_Im.fromarray((back * 255).astype(_np.uint8)), (520, 0))
+                hel = jerseys.paint_helmet(body['t'])     # the helmet below the back (the game's own: empty)
+                hel = _Im.fromarray(hel) if hel is not None else jerseys.original(
+                    body['abbr'], 'h' if body.get('side', 'home') == 'home' else 'a', 'HE')
+                if hel is not None:
+                    out.paste(hel.convert('RGB'), (520, 264))
                 b = _io.BytesIO(); out.save(b, 'PNG'); self._send(200, b.getvalue(), 'image/png')
             elif u.path == '/api/uniform/numbers':      # the digits in the template's number colours
                 png = jerseys.numbers_preview(safe_mod(body['mod']), body['abbr'], body.get('side', 'home'), body['t'])
@@ -246,6 +287,12 @@ class Handler(BaseHTTPRequestHandler):
                 lines = []
                 n = jerseys.build(mod, {body['abbr']}, log=lines.append)
                 self._send(200, dict(textures=n, state=jerseys.team_state(mod, body['abbr']), log=lines))
+            elif u.path == '/api/mod/info':
+                self._send(200, modpkg.set_info(safe_mod(body['mod']), body.get('fields', {})))
+            elif u.path == '/api/mod/subtitle_image':   # a picture for the title screen (data URL), or none
+                b64 = (body.get('data') or '').partition(',')[2]
+                self._send(200, modpkg.set_subtitle_image(safe_mod(body['mod']),
+                                                          __import__('base64').b64decode(b64) if b64 else None))
             elif u.path == '/api/import_gc':
                 self._send(200, import_gc(body['source']))
             else:

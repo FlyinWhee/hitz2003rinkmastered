@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FE_PATCH_VERSION 12  /* 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 13  /* 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -607,6 +607,125 @@ static float ital_width(const char *t, float scale)
     return w;
 }
 
+/* ------------------------------------------------------------------ the title screen: a mod's subtitle */
+/* The active mod's subtitle (mod.ini [mod] subtitle=) under the HITZ logo on title.fng (the fire and
+ * the logo stay as they are). A copy of PRESS START BUTTON (MED_ITAL_15) made static: only its Init
+ * script, no chain to Glow, no message responses; light grey at 0.8 (smaller for long text), 28 units
+ * up: between the logo's foot (~ +95) and the prompt (+140). */
+static char s_subtitle[96];
+void hitz_fe_patch_set_subtitle(const char *s)
+{
+    size_t i, k = 0;
+    for (i = 0; s && s[i] && k + 1 < sizeof s_subtitle; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c >= 'a' && c <= 'z') c -= 32;
+        if (c < ' ' || c > 'Z') c = ' ';               /* the font's cells: ' ' .. 'Z' */
+        if (c == ' ' && (k == 0 || s_subtitle[k - 1] == ' ')) continue;
+        s_subtitle[k++] = (char)c;
+    }
+    while (k && s_subtitle[k - 1] == ' ') k--;
+    s_subtitle[k] = 0;
+}
+const char *hitz_fe_patch_subtitle(void) { return s_subtitle; }
+
+/* A picture instead (mod.ini subtitle_image=): an Image object (a copy of BACK BLACK, centred on its
+ * position) showing title_puck_ps2.tga -- the PS2 build's puck, in the Xbox asynch bundle but never
+ * drawn -- which the mod replaces like any texture (textures\<its key>_*.png, the Mod Studio writes
+ * it). Sized to the picture's shape: 34 units high (the subtitle line), at most 420 wide. */
+#define SUBTITLE_TEX "\\project\\Hitz2003\\Art\\FE\\Asynch\\TITLE_PUCK_PS2.tga"
+static int s_sub_w, s_sub_h;
+void hitz_fe_patch_set_subtitle_image(int w, int h) { s_sub_w = w > 0 && h > 0 ? w : 0; s_sub_h = w > 0 && h > 0 ? h : 0; }
+
+static int title_image(Pkg *pk, int after)
+{
+    int bi = find_obj(pk, "BACK BLACK"), res, i, j, scripts = 0;
+    float hh = 34.0f, ww = hh * (float)s_sub_w / (float)s_sub_h, y = 112.0f, z = 100.0f;
+    Buf b = { 0 }, out = { 0 };
+    Flds fs;
+    if (bi < 0) return 0;
+    if (ww > 420.0f) { hh *= 420.0f / ww; ww = 420.0f; }
+    res = add_resource(pk, SUBTITLE_TEX, 1);
+    if (res < 0 || !clone_object(&pk->objs.v[bi].d, &b, GUID_BASE + 0x41, "MOD SUBTITLE IMAGE", NULL, 0.0f, 0.0f, res) ||
+        !f_parse(b.p, b.n, &fs)) { b_free(&b); return 0; }
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        if (f_is(f, "MsgR")) continue;
+        if (f_is(f, "Scrp")) {
+            Flds sf;
+            Buf v = { 0 };
+            int kd = 0;
+            if (scripts++) continue;
+            f_parse(f->v, f->n, &sf);
+            for (j = 0; j < sf.n; j++) {
+                const Fld *g = &sf.f[j];
+                if (f_is(g, "Sc")) continue;
+                if (f_is(g, "Kd") && g->n >= 12) {
+                    Buf kv = { 0 };
+                    b_put(&kv, g->v, g->n);
+                    kd++;
+                    if (kd == 1 && kv.n >= 20) { wr32(kv.p + 4, 255); wr32(kv.p + 8, 255); wr32(kv.p + 12, 255); wr32(kv.p + 16, 255); }
+                    if (kd == 3 && kv.n >= 16) { float x = 0.0f; memcpy(kv.p + 4, &x, 4); memcpy(kv.p + 8, &y, 4); memcpy(kv.p + 12, &z, 4); }
+                    if (kd == 5 && kv.n >= 16) { float d = 0.0f; memcpy(kv.p + 4, &ww, 4); memcpy(kv.p + 8, &hh, 4); memcpy(kv.p + 12, &d, 4); }
+                    f_put(&v, g, kv.p, (uint32_t)kv.n);
+                    b_free(&kv);
+                } else f_put(&v, g, g->v, g->n);
+            }
+            free(sf.f);
+            f_put(&out, f, v.p, (uint32_t)v.n);
+            b_free(&v);
+        } else f_put(&out, f, f->v, f->n);
+    }
+    free(fs.f);
+    b_free(&b);
+    if (!nodes_insert(&pk->objs, after + 1, "FOb\xea", &out)) { b_free(&out); return 0; }
+    return 1;
+}
+
+static int patch_title(Pkg *pk)
+{
+    int si = find_obj(pk, "START"), i, j, scripts = 0;
+    float scale = 0.8f, w = ital_width(s_subtitle, 1.0f);
+    Buf b = { 0 }, out = { 0 };
+    Flds fs;
+    if (si < 0) return !s_subtitle[0] && !s_sub_w;
+    if (s_sub_w) return title_image(pk, si);           /* a picture takes the line's place */
+    if (!s_subtitle[0]) return 1;
+    if (w * scale > 520.0f) scale = 520.0f / w;
+    if (!clone_object(&pk->objs.v[si].d, &b, GUID_BASE + 0x40, "MOD SUBTITLE", s_subtitle, 0.0f, -28.0f, -1) ||
+        !f_parse(b.p, b.n, &fs)) { b_free(&b); return 0; }
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        if (f_is(f, "MsgR")) continue;
+        if (f_is(f, "Scrp")) {
+            Flds sf;
+            Buf v = { 0 };
+            int kd = 0;
+            if (scripts++) continue;                      /* Init only */
+            f_parse(f->v, f->n, &sf);
+            for (j = 0; j < sf.n; j++) {
+                const Fld *g = &sf.f[j];
+                if (f_is(g, "Sc")) continue;              /* no chain to Glow */
+                if (f_is(g, "Kd") && g->n >= 16) {
+                    Buf kv = { 0 };
+                    b_put(&kv, g->v, g->n);
+                    kd++;
+                    if (kd == 1 && kv.n >= 20) { wr32(kv.p + 4, 225); wr32(kv.p + 8, 225); wr32(kv.p + 12, 225); wr32(kv.p + 16, 255); }   /* B G R A */
+                    if (kd == 5) { memcpy(kv.p + 4, &scale, 4); memcpy(kv.p + 8, &scale, 4); }
+                    f_put(&v, g, kv.p, (uint32_t)kv.n);
+                    b_free(&kv);
+                } else f_put(&v, g, g->v, g->n);
+            }
+            free(sf.f);
+            f_put(&out, f, v.p, (uint32_t)v.n);
+            b_free(&v);
+        } else f_put(&out, f, f->v, f->n);
+    }
+    free(fs.f);
+    b_free(&b);
+    if (!nodes_insert(&pk->objs, si + 1, "FOb\xea", &out)) { b_free(&out); return 0; }
+    return 1;
+}
+
 /* copies are message targets wherever their originals are (shown and hidden with them) */
 typedef struct { int n; uint32_t from[8], to[8]; } MainTarg;
 static void main_targ(uint32_t *vals, int *n, int cap, void *ctx)
@@ -1060,7 +1179,8 @@ uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n)
             { "seasoncentral.fng", patch_no_save_season, 0 }, { "tourneycentral.fng", patch_no_save_tourney, 0 },
             { "playoffcentral.fng", patch_no_save_playoffs, 0 }, { "stanleycupcentral.fng", patch_no_save_cup, 0 },
             { "midwaycupcentral.fng", patch_no_save_cup, 0 }, { "options_main.fng", patch_options_reset, 0 },
-            { "headquarters.fng", patch_no_save_franchise, 0 }, { "spn_quick menu.fng", patch_quick_menu, 0 } };
+            { "headquarters.fng", patch_no_save_franchise, 0 }, { "spn_quick menu.fng", patch_quick_menu, 0 },
+            { "title.fng", patch_title, 0 } };
         int which = -1, k2;
         Pkg pk;
         Buf nb = { 0 };
@@ -1152,8 +1272,8 @@ int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, cons
         fprintf(stderr, "[PATCH] menus: %S not found; original menus\n", src);
         return 0;
     }
-    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s%s\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
-             HITZ_FULL_NAME, HITZ_OPTIONS_NAME, controls_poc() ? " controls-poc" : "", src,
+    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s%s|%s|%dx%d\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
+             HITZ_FULL_NAME, HITZ_OPTIONS_NAME, controls_poc() ? " controls-poc" : "", s_subtitle, s_sub_w, s_sub_h, src,
              fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
     old = read_all(stamp_path, &hn);
     if (old && hn < sizeof have) { memcpy(have, old, hn); have[hn] = 0; } else have[0] = 0;

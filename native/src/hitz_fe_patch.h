@@ -18,6 +18,13 @@ uint32_t hitz_fehash(const char *s);
  * when the bundle is not the one the patches expect (the original then stays in use). */
 uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n);
 
+/* The active mod's subtitle for the title screen (mod.ini [mod] subtitle=), set before the bundle is
+ * patched; kept in capitals, in the font's characters. Empty: the title screen as it was. */
+void hitz_fe_patch_set_subtitle(const char *s);
+const char *hitz_fe_patch_subtitle(void);
+/* ... or a picture (mod.ini subtitle_image=, its size in pixels; 0 = none): drawn in the line's place */
+void hitz_fe_patch_set_subtitle_image(int w, int h);
+
 #ifdef _WIN32
 #include <wchar.h>
 /* Make sure <patch_dir>\FE\packages.cmn is the current patch of the menus in use (the active mod's

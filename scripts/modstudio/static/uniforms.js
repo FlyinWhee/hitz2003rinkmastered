@@ -4,22 +4,31 @@
 // texture layout (512x512 uniform + 256x256 name-and-number back), painted over the game's own cloth.
 
 const SW = 776, SH = 512;                       // the preview: sheet (512) + 8 px + back (256)
-const ROLES = [
-  ['body', 'Jersey', false], ['c2', 'Main stripe', false], ['c3', 'Accent stripe', false], ['c4', 'Second accent', true],
-  ['collar', 'Collar', true], ['yoke', 'Shoulders', true], ['pants', 'Pants', false], ['gloves', 'Gloves', true], ['socks', 'Socks', true],
+// colour rows: [key, label, optional (empty = automatic), what automatic means]
+const JERSEY_ROLES = [
+  ['body', 'Jersey', false], ['c2', 'Main stripe', false], ['c3', 'Accent stripe', false], ['c4', 'Second accent', true, 'jersey'],
+  ['collar', 'Collar', true, 'main stripe'], ['yoke', 'Shoulders', true, 'jersey'], ['pants', 'Pants', false],
 ];
+const GLOVE_ROLES = [['gloves', 'Hand', true, 'pants'], ['glove_cuff', 'Cuff', true, 'hand'], ['glove_fingers', 'Fingers', true, 'hand']];
+const SOCK_ROLES = [['socks', 'Sock', true, 'jersey']];
 const NUMROLES = [['num_fill', 'Number fill', true], ['num_in', 'Inner outline', true], ['num_out', 'Outer outline', true]];
+const NAMEROLES = [['name_fill', 'Name', true, 'number fill'], ['name_out', 'Name outline', true, 'inner outline']];
+const HELMET_ROLES = [['helmet', 'Shell', true, "the game's helmet"]];
+const ROLES = JERSEY_ROLES.concat(GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, HELMET_ROLES);
+// a sock stripe's colour: one of the template's colours (follows it) or its own
+const STRIPE_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent'], ['pants', 'Pants'], ['socks', 'Sock']];
 const PLACE = [
   ['Hem stripes', 'drag the line across the jersey front', [['hem_y', 'Position', 380, 512, 1], ['hem_scale', 'Size', 0.4, 2.5, 0.05]]],
   ['Sleeve bands', 'measured from the cuff', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05],
     ['sleeve_top', 'Block top', 40, 128, 1, 'block']]],
-  ['Sock bands', '', [['sock_y', 'Position', 0, 120, 1], ['sock_scale', 'Size', 0.4, 2.5, 0.05]]],
   ['Crest', 'drag it, or scroll over it to resize', [['crest_x', 'Across', 180, 332, 1], ['crest_y', 'Up / down', 300, 470, 1], ['crest_w', 'Size', 40, 190, 1]]],
 ];
+const SOCK_PLACE = [['Stripes', 'or drag the SOCKS line on the sheet', [['sock_y', 'From top', 0, 120, 1]]]];
+const TABS = [['jersey', 'Jersey'], ['socks', 'Socks'], ['gloves', 'Gloves'], ['helmet', 'Helmet'], ['numbers', 'Numbers'], ['goalie', 'Goalies']];
 const REGIONS = [
   [128, 288, 256, 224, 'Jersey front'], [128, 0, 256, 228, 'Jersey back (upside down)'], [100, 228, 312, 72, 'Shoulders'],
   [0, 188, 128, 158, 'Sleeve'], [384, 188, 128, 158, 'Sleeve'], [0, 0, 128, 188, 'Pants'], [384, 0, 128, 128, 'Socks'],
-  [384, 128, 128, 32, 'Collar'], [0, 424, 128, 88, 'Gloves'], [384, 346, 128, 166, 'Pants sides'], [520, 0, 256, 256, 'Back: name & number'],
+  [384, 128, 128, 32, 'Collar'], [0, 424, 128, 88, 'Gloves'], [384, 346, 128, 166, 'Pants sides'], [520, 0, 256, 256, 'Back: name & number'], [520, 264, 128, 128, 'Helmet'],
 ];
 
 const h = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -57,11 +66,11 @@ class Editor {
         <div class="ue-teams"></div></aside>
       <section class="ue-stage">
         <div class="ue-bar">
-          <div class="ue-title"><img alt=""><div><h1></h1><span></span></div></div>
-          <div class="ue-seg" data-g="mode"><button data-v="keep">Game's uniform</button><button data-v="template">Template</button></div>
-          <div class="ue-seg" data-g="side"><button data-v="home">Home · dark</button><button data-v="away">Away · white</button></div>
-          <div class="ue-seg" data-g="view"><button data-v="both" title="the player model and the sheet side by side">3D + sheet</button><button data-v="edit">Sheet</button><button data-v="3d">3D</button><button data-v="compare">Compare</button></div>
-          <label class="ue-toggle"><input type="checkbox" class="ue-reg"> Regions</label>
+          <div class="ue-title"><img alt=""><h1></h1></div>
+          <div class="ue-seg" data-g="mode" title="the game's own uniform (home and away swapped), or one drawn from a stripe template"><button data-v="keep">Game's</button><button data-v="template">Template</button></div>
+          <div class="ue-seg" data-g="side"><button data-v="home" title="home: the dark uniform">Home</button><button data-v="away" title="away: the white uniform">Away</button></div>
+          <div class="ue-seg" data-g="view"><button data-v="both" title="the player model and the sheet side by side">3D + sheet</button><button data-v="edit">Sheet</button><button data-v="3d">3D</button><button data-v="compare" title="the game's own sheet against the template">Compare</button></div>
+          <label class="ue-toggle" title="outline the sheet's regions"><input type="checkbox" class="ue-reg"> Regions</label>
         </div>
         <div class="ue-canvas-wrap"></div></section>
       <aside class="ue-insp"><div class="ue-insp-body"></div>
@@ -127,7 +136,7 @@ class Editor {
     const R = this.root, tm = this.info(), tmpl = this.st.mode === 'template';
     R.querySelector('.ue-title img').src = `/api/logos/img?mod=${encodeURIComponent(this.mod)}&slot=${tm.slot}&look=face`;
     R.querySelector('.ue-title h1').textContent = `${tm.city} ${tm.name}`;
-    R.querySelector('.ue-title span').textContent = (tmpl ? 'Template · ' : "The game's uniform · ") + (this.side === 'home' ? 'home (dark)' : 'away (white)');
+    R.querySelector('.ue-title').title = (tmpl ? 'Template · ' : "The game's uniform · ") + (this.side === 'home' ? 'home (dark)' : 'away (white)');
     if (!tmpl && this.view === 'compare') this.view = 'both';
     R.querySelectorAll('.ue-seg').forEach(g => {
       const cur = { mode: this.st.mode, side: this.side, view: this.view }[g.dataset.g];
@@ -189,7 +198,7 @@ class Editor {
         if (!box.isConnected) return;
         const vw = this.viewer = new m.Viewer(box);
         vw.ready.then(() => {
-          const hl = new Image(); hl.onload = () => vw.setHelmet(hl); hl.src = origUrl(gameSide, 'HE');   // the game's helmet (templates have none yet)
+          if (!tmpl) { const hl = new Image(); hl.onload = () => vw.setHelmet(hl); hl.src = origUrl(gameSide, 'HE'); }   // a template's comes with its preview
           if (tmpl) { if (this.prevImg && this.prevImg.complete) vw.setTexture(this.prevImg); }
           else {
             const a = new Image(), b = new Image();
@@ -198,6 +207,7 @@ class Editor {
           }
         });
         box.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => vw.view(b.dataset.cam));
+        if (tmpl && { socks: 1, gloves: 1, helmet: 1 }[this.tab]) vw.focus({ socks: 'psocks', gloves: 'pgloveL', helmet: 'helmet' }[this.tab]);
       }).catch(e => { box.innerHTML = '<p class="ue-note" style="padding:16px">The 3D view could not start: ' + h(e.message) + '</p>'; });
     }
     if (tmpl) { this.preview(); this.overlay(); this.compareClip(); }
@@ -304,7 +314,7 @@ class Editor {
     this.inflight = true; if (this.canvas) this.canvas.classList.add('busy');
     try {
       const r = await fetch('/api/uniform/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mod: this.mod, abbr: this.team, t: this.t() }) });
+        body: JSON.stringify({ mod: this.mod, abbr: this.team, side: this.side, t: this.t() }) });
       if (r.ok) {
         const u = URL.createObjectURL(await r.blob());
         if (this.lastUrl) URL.revokeObjectURL(this.lastUrl);
@@ -333,77 +343,181 @@ class Editor {
   }
 
   // ------------------------------------------------------------------ inspector
+  // The team's colours (from its logo) stay on top; below them a tab per piece of the uniform.
   inspector() {
     const B = this.root.querySelector('.ue-insp-body');
     if (this.st.mode !== 'template') {
       B.innerHTML = `<details class="ue-sec" open><summary>Uniform</summary><div class="ue-sec-in">
         <p class="ue-note">This team wears the game's own uniforms, with home and away swapped: today's NHL wears the dark uniform at home.</p>
         <p class="ue-note">If its uniforms have changed since 2003, draw new ones from a stripe template.</p>
-        <button class="ue-btn" style="width:100%" id="ue-totmpl">Draw from a template</button></div></details>`;
+        <button class="ue-btn" style="width:100%" id="ue-totmpl">Draw from a template</button></div></details>
+        <div class="ue-sec ue-plain"><h3>Goalies</h3><div class="ue-sec-in">${this.goalieKits()}</div></div>`;
       B.querySelector('#ue-totmpl').onclick = () => this.seg('mode', 'template');
+      this.goalieBind();
       return;
     }
-    const t = this.t();
-    const open = this._open || (this._open = { style: true, colours: true, place: true, numbers: false });
-    B.innerHTML = `
-      <details class="ue-sec" data-s="style"${open.style ? ' open' : ''}><summary>Stripe style</summary><div class="ue-sec-in"><div class="ue-styles">
-        ${Object.keys(this.meta.styles).map(s => `<button class="ue-style${s === t.style ? ' on' : ''}" data-s="${s}">${this.styleIcon(s)}<span>${s}</span></button>`).join('')}</div></div></details>
-      <details class="ue-sec" data-s="colours"${open.colours ? ' open' : ''}><summary>Colours</summary><div class="ue-sec-in">
+    const t = this.t(), tab = this.tab || (this.tab = 'jersey');
+    const open = this._open || (this._open = { style: true, colours: true, place: true });
+    const sec = (key, title, inner) => key ? `<details class="ue-sec" data-s="${key}"${open[key] ? ' open' : ''}><summary>${title}</summary><div class="ue-sec-in">${inner}</div></details>`
+      : `<div class="ue-sec ue-plain"><h3>${title}</h3><div class="ue-sec-in">${inner}</div></div>`;
+    const colours = roles => `<div class="ue-colors">${roles.map(r => this.colorRow(r)).join('')}</div>`;
+    let body = '';
+    if (tab === 'jersey') body = sec('style', 'Stripe style', `<div class="ue-styles">${Object.keys(this.meta.styles).map(s => `<button class="ue-style${s === t.style ? ' on' : ''}" data-s="${s}">${this.styleIcon(s)}<span>${s}</span></button>`).join('')}</div>`)
+      + sec('colours', 'Colours', colours(JERSEY_ROLES)) + sec('place', 'Placement', this.sliders(PLACE));
+    if (tab === 'socks') body = sec(null, 'Colour', colours(SOCK_ROLES)) + sec(null, 'Stripes', this.sockList()) + sec(null, 'Placement', this.sliders(SOCK_PLACE));
+    if (tab === 'gloves') body = sec(null, 'Colours', `<p class="ue-note">The cuff, the fingers, and the rest of the glove (the hand).</p>${colours(GLOVE_ROLES)}`);
+    if (tab === 'helmet') body = sec(null, 'Colour', `<p class="ue-note">The shell, painted over the game's plain helmet (straps and padding stay). Automatic keeps this slot's own helmet.</p>${colours(HELMET_ROLES)}`);
+    if (tab === 'numbers') body = sec(null, 'Number', `<p class="ue-note">The team's own digit style, recoloured. Empty colours follow the jersey.</p>${colours(NUMROLES)}`)
+      + sec(null, 'Name', `<p class="ue-note">The letters of the name above the number; the game sets their size.</p>${colours(NAMEROLES)}`)
+      + sec(null, 'Preview', `<div class="ue-numbers"><img alt=""></div>`);
+    if (tab === 'goalie') body = sec(null, 'Goalie gear', this.goalieKits());
+    B.innerHTML = `<div class="ue-insp-top">
         ${this.palette.length ? `<div class="ue-palette"><small>Team colours</small>${this.palette.map(c => `<button class="ue-chip" data-c="${c}" style="background:${c}" title="${c}: apply to the selected colour"></button>`).join('')}</div>` : ''}
-        <div class="ue-colors">${ROLES.map(r => this.colorRow(r)).join('')}</div></div></details>
-      <details class="ue-sec" data-s="place"${open.place ? ' open' : ''}><summary>Placement</summary><div class="ue-sec-in">
-        ${PLACE.map(([name, note, items]) => `<div class="ue-group"><h4>${name} <small>${note}</small>${name === 'Crest' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-crest${t.crest_on ? ' checked' : ''}> show</label>` : ''}</h4>
-          ${items.map(([k, label, a, b, step, only]) => `<div class="ue-slider"${only ? ` data-only="${only}"${this.hasBlock() ? '' : ' hidden'}` : ''}><label for="r_${k}">${label}</label>
-            <input id="r_${k}" type="range" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
-            <input type="number" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
-            <button class="ue-iconbtn rs" data-reset="${k}" title="back to the saved value">↺</button></div>`).join('')}</div>`).join('')}
-      </div></details>
-      <details class="ue-sec" data-s="numbers"${open.numbers ? ' open' : ''}><summary>Numbers &amp; name</summary><div class="ue-sec-in">
-        <p class="ue-note">The team's own digit style, recoloured. Empty colours follow the jersey.</p>
-        <div class="ue-colors">${NUMROLES.map(r => this.colorRow(r)).join('')}</div>
-        <div class="ue-numbers"><img alt=""></div></div></details>`;
-    B.querySelectorAll('details').forEach(d => d.ontoggle = () => { open[d.dataset.s] = d.open; if (d.dataset.s === 'numbers' && d.open) this.numbers(); });
+        <div class="ue-tabs" role="tablist">${TABS.map(([k, n]) => `<button role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}" aria-selected="${k === tab}">${n}</button>`).join('')}</div></div>
+      <div class="ue-tabbody">${body}</div>`;
+    B.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => this.setTab(b.dataset.tab));
+    B.querySelectorAll('details').forEach(d => d.ontoggle = () => { open[d.dataset.s] = d.open; });
     B.querySelectorAll('.ue-style').forEach(b => b.onclick = () => { t.style = b.dataset.s; B.querySelectorAll('.ue-style').forEach(x => x.classList.toggle('on', x === b));
       B.querySelectorAll('[data-only=block]').forEach(x => { x.hidden = !this.hasBlock(); }); this.overlay(); this.changed(); });
     B.querySelectorAll('.ue-chip').forEach(c => c.onclick = () => this.setColor(this.active, c.dataset.c));
-    B.querySelectorAll('.ue-color').forEach(row => {
-      const k = row.dataset.k;
-      row.onclick = () => { this.active = k; B.querySelectorAll('.ue-color').forEach(x => x.classList.toggle('active', x === row)); };
-      row.querySelector('input[type=color]').oninput = e => this.setColor(k, e.target.value.toUpperCase());
-      row.querySelector('.hex').onchange = e => { const v = e.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) this.setColor(k, ('#' + v.replace('#', '')).toUpperCase()); else e.target.value = t[k] || ''; };
-      const a = row.querySelector('[data-auto]');
-      if (a) a.onclick = ev => { ev.stopPropagation(); if (t[k]) this.setColor(k, ''); else this.setColor(k, row.querySelector('input[type=color]').value.toUpperCase()); };
-    });
+    this.inspectorColorsRebind();
+    this.sockBind();
     B.querySelectorAll('input[type=range][data-k], input[type=number][data-k]').forEach(i => i.oninput = () => { const v = parseFloat(i.value); if (!isNaN(v)) this.set(i.dataset.k, v); });
     B.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const k = b.dataset.reset; this.set(k, JSON.parse(this.saved)[this.side][k]); this.overlay(); });
-    B.querySelector('[data-crest]').onchange = e => { t.crest_on = e.target.checked; this.changed(); };
-    if (open.numbers) this.numbers();
+    const cr = B.querySelector('[data-crest]');
+    if (cr) cr.onchange = e => { t.crest_on = e.target.checked; this.changed(); };
+    if (tab === 'numbers') this.numbers();
+    this.goalieBind();
   }
 
-  colorRow([k, label, optional]) {
+  // both goalies' mask, pads, blocker, glove and stick: the team's 2003 set or one of the game's plain ones
+  goalieKits() {
+    const cur = this.st.goalie || 'original';
+    return `<p class="ue-note">Both goalies' mask, pads, blocker, glove and stick: the team's own 2003 set, or one of the game's plain ones.</p>
+      <div class="ue-kits">${this.meta.goalie_kits.map(([k, n]) => `<button class="ue-kit${k === cur ? ' on' : ''}" data-kit="${k}">
+        <img alt="" loading="lazy" src="/api/uniform/goalie.png?kit=${k}&abbr=${this.team}"><span>${h(n)}</span></button>`).join('')}</div>`;
+  }
+
+  goalieBind() {
+    const B = this.root.querySelector('.ue-insp-body');
+    B.querySelectorAll('.ue-kit').forEach(b => b.onclick = () => {
+      this.st.goalie = b.dataset.kit;
+      B.querySelectorAll('.ue-kit').forEach(x => x.classList.toggle('on', x === b));
+      this.footer();
+    });
+  }
+
+  setTab(k) {
+    this.tab = k;
+    if (k === 'socks' && !String(this.active).startsWith('sock')) this.active = 'socks';
+    if (k === 'gloves' && !String(this.active).startsWith('glove')) this.active = 'gloves';
+    if (k === 'jersey' && !JERSEY_ROLES.some(r => r[0] === this.active)) this.active = 'body';
+    if (k === 'numbers' && !NUMROLES.concat(NAMEROLES).some(r => r[0] === this.active)) this.active = 'num_fill';
+    if (k === 'helmet') this.active = 'helmet';
+    this.inspector();
+    if (this.viewer) this.viewer.focus(k === 'socks' ? 'psocks' : k === 'gloves' ? 'pgloveL' : k === 'helmet' ? 'helmet' : null);
+  }
+
+  sliders(groups) {
+    const t = this.t();
+    return groups.map(([name, note, items]) => `<div class="ue-group"><h4>${name} <small>${note}</small>${name === 'Crest' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-crest${t.crest_on ? ' checked' : ''}> show</label>` : ''}</h4>
+      ${items.map(([k, label, a, b, step, only]) => `<div class="ue-slider"${only ? ` data-only="${only}"${this.hasBlock() ? '' : ' hidden'}` : ''}><label for="r_${k}">${label}</label>
+        <input id="r_${k}" type="range" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
+        <input type="number" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
+        <button class="ue-iconbtn rs" data-reset="${k}" title="back to the saved value">↺</button></div>`).join('')}</div>`).join('');
+  }
+
+  // ------------------------------------------------------------------ sock stripes
+  // [[width px, colour role or '#hex'], ...] from the stripes' top edge (sock_y) down toward the ankle;
+  // none set (null) = the jersey's hem stripes, as jerseys.sock_stripes does
+  sockStripes() {
+    const t = this.t();
+    if (t.sock_stripes) return t.sock_stripes;
+    const st = this.meta.styles[t.style] || { hem: [], sleeve: [] };
+    let s = st.hem.filter(([w]) => w !== 'rest');
+    if (!s.length) s = st.sleeve;
+    return s.filter(([w]) => w !== 'rest').map(([w, r]) => [Math.round(w * t.sock_scale), r]);
+  }
+
+  ownStripes() {                                       // the template's own list, made on the first edit
+    const t = this.t();
+    if (!t.sock_stripes) t.sock_stripes = this.sockStripes().map(x => x.slice());
+    return t.sock_stripes;
+  }
+
+  stripeColour(c) { const t = this.t(); return c.startsWith('#') ? c : (c === 'body' ? t.body : t[c] || (c === 'socks' ? t.body : t.body)); }
+
+  sockList() {
+    const t = this.t(), list = this.sockStripes(), follow = !t.sock_stripes;
+    const rows = list.map(([w, c], i) => {
+      const k = 'sock:' + i, own = c.startsWith('#');
+      return `<div class="ue-stripe${this.active === k ? ' active' : ''}" data-i="${i}">
+        <span class="sw" style="background:${this.stripeColour(c)}"><input type="color" value="${this.stripeColour(c)}" title="pick a colour"></span>
+        <select title="the stripe's colour">${STRIPE_ROLES.map(([r, n]) => `<option value="${r}"${r === c ? ' selected' : ''}>${n}</option>`).join('')}<option value="own"${own ? ' selected' : ''}>${own ? c : 'Own colour'}</option></select>
+        <input type="number" min="1" max="40" step="1" value="${w}" title="width (sheet px)">
+        <span class="ue-stripe-btns"><button class="ue-iconbtn" data-mv="-1" title="move up"${i ? '' : ' disabled'}>↑</button><button class="ue-iconbtn" data-mv="1" title="move down"${i < list.length - 1 ? '' : ' disabled'}>↓</button><button class="ue-iconbtn" data-del title="remove">×</button></span></div>`;
+    }).join('');
+    const total = list.reduce((a, [w]) => a + w, 0);
+    return `<p class="ue-note">${follow ? "Following the jersey's hem stripes. Change one to give the socks their own." : 'From the top of the band down toward the skate.'}</p>
+      <div class="ue-stripes">${rows || '<p class="ue-note">No stripes: a plain sock.</p>'}</div>
+      <div class="ue-stripe-foot"><button class="ue-btn" data-add${list.length >= 8 ? ' disabled' : ''}>+ Add stripe</button>
+        ${follow ? '' : `<button class="ue-btn ghost" data-follow title="use the jersey's hem stripes again">Match the jersey</button>`}
+        <small>${total} px${t.sock_y + total > 128 ? ' · runs past the ankle' : ''}</small></div>`;
+  }
+
+  sockBind() {
+    const B = this.root.querySelector('.ue-insp-body'), t = this.t();
+    const redraw = () => { const box = B.querySelector('.ue-stripes'); if (box) { box.parentElement.innerHTML = this.sockList(); this.sockBind(); } this.changed(); };
+    B.querySelectorAll('.ue-stripe').forEach(row => {
+      const i = +row.dataset.i;
+      row.onclick = () => { this.active = 'sock:' + i; B.querySelectorAll('.ue-stripe, .ue-color').forEach(x => x.classList.toggle('active', x === row)); };
+      row.querySelector('input[type=color]').oninput = e => { this.ownStripes()[i][1] = e.target.value.toUpperCase(); redraw(); };
+      row.querySelector('select').onchange = e => { const s = this.ownStripes(); s[i][1] = e.target.value === 'own' ? this.stripeColour(s[i][1]).toUpperCase() : e.target.value; redraw(); };
+      row.querySelector('input[type=number]').oninput = e => { const v = parseInt(e.target.value, 10); if (v > 0) { this.ownStripes()[i][0] = Math.min(v, 40); this.changed(); } };
+      row.querySelector('input[type=number]').onchange = () => redraw();
+      row.querySelectorAll('[data-mv]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const s = this.ownStripes(), j = i + +b.dataset.mv; [s[i], s[j]] = [s[j], s[i]]; this.active = 'sock:' + j; redraw(); });
+      row.querySelector('[data-del]').onclick = ev => { ev.stopPropagation(); this.ownStripes().splice(i, 1); this.active = 'socks'; redraw(); };
+    });
+    const add = B.querySelector('[data-add]');
+    if (add) add.onclick = () => { const s = this.ownStripes(); s.push([6, s.length >= 2 ? s[s.length - 2][1] : 'c2']); this.active = 'sock:' + (s.length - 1); redraw(); };
+    const fol = B.querySelector('[data-follow]');
+    if (fol) fol.onclick = () => { t.sock_stripes = null; this.active = 'socks'; redraw(); };
+  }
+
+  colorRow([k, label, optional, autoIs]) {
     const t = this.t(), v = t[k] || '', auto = optional && !v;
     return `<div class="ue-color${auto ? ' auto' : ''}${this.active === k ? ' active' : ''}" data-k="${k}">
       <span class="sw" style="background:${v || 'transparent'}"><input type="color" value="${v || '#808080'}" title="pick a colour"></span>
-      <label>${label}${auto ? ' <small style="color:var(--ue-faint)">auto</small>' : ''}</label>
+      <label>${label}${auto ? ` <small style="color:var(--ue-faint)">auto${autoIs ? ' · ' + autoIs : ''}</small>` : ''}</label>
       <input class="hex" value="${h(v)}" placeholder="auto" spellcheck="false">
-      ${optional ? `<button class="ue-iconbtn${auto ? ' on' : ''}" data-auto title="${auto ? 'set a colour' : 'automatic (follows the jersey)'}">A</button>` : '<span></span>'}</div>`;
+      ${optional ? `<button class="ue-iconbtn${auto ? ' on' : ''}" data-auto title="${auto ? 'set a colour' : 'automatic' + (autoIs ? ' (the ' + autoIs + "'s colour)" : '')}">A</button>` : '<span></span>'}</div>`;
   }
 
   setColor(k, v) {
+    if (String(k).startsWith('sock:')) {                // a sock stripe
+      const s = this.ownStripes(), i = +k.slice(5);
+      if (s[i]) s[i][1] = v;
+      const box = this.root.querySelector('.ue-stripes');
+      if (box) { box.parentElement.innerHTML = this.sockList(); this.sockBind(); }
+      this.changed();
+      return;
+    }
     this.t()[k] = v;
     const row = this.root.querySelector(`.ue-color[data-k="${k}"]`);
-    if (row) row.outerHTML = this.colorRow(ROLES.concat(NUMROLES).find(r => r[0] === k));
+    if (row) row.outerHTML = this.colorRow(ROLES.find(r => r[0] === k));
     this.inspectorColorsRebind();
     this.root.querySelectorAll('.ue-style').forEach(b => { b.innerHTML = this.styleIcon(b.dataset.s) + `<span>${b.dataset.s}</span>`; });
+    const box = this.root.querySelector('.ue-stripes');        // stripes that follow a colour show its new value
+    if (box) { box.parentElement.innerHTML = this.sockList(); this.sockBind(); }
     this.changed();
   }
 
   inspectorColorsRebind() {
-    // re-attach the handlers of the colour rows after one is redrawn
+    // (re-)attach the handlers of the colour rows
     const B = this.root.querySelector('.ue-insp-body'), t = this.t();
     B.querySelectorAll('.ue-color').forEach(row => {
       const k = row.dataset.k;
-      row.onclick = () => { this.active = k; B.querySelectorAll('.ue-color').forEach(x => x.classList.toggle('active', x === row)); };
+      row.onclick = () => { this.active = k; B.querySelectorAll('.ue-color, .ue-stripe').forEach(x => x.classList.toggle('active', x === row)); };
       row.querySelector('input[type=color]').oninput = e => this.setColor(k, e.target.value.toUpperCase());
       row.querySelector('.hex').onchange = e => { const v = e.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) this.setColor(k, ('#' + v.replace('#', '')).toUpperCase()); else e.target.value = t[k] || ''; };
       const a = row.querySelector('[data-auto]');

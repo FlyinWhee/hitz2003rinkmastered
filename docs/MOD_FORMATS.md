@@ -3,6 +3,26 @@
 What the Mod Studio (`scripts/modstudio/`) relies on, and what the planned tools (32 teams, 3D logos,
 jerseys, faces, name calls, arenas) start from. Addresses are guest VAs in `default.xbe`.
 
+## Mod packages (`.hitzmod`, `modpkg.py`)
+
+A mod is its folder, `%LOCALAPPDATA%\NHLHitz2003\mods\<id>\`; a package is that folder as a zip
+(`.hitzmod`), `mod.ini` at its top (or inside one top folder). Pictures are stored, the rest
+deflated; no zip64 or encryption (the game's reader, `hitz_mods.c`, is a small inflate of its own).
+The id is `[mod] id=`, else the file's name. Unpacking writes `<id>.unpack\`, then swaps it in
+(`<id>.old` on the way), and stamps `.package` = `hitzmod <XXH3 of the zip, 16 hex>`: a drop
+whose hash matches the stamp is skipped, a folder without a stamp (made in the Studio) is never
+replaced (the Studio asks first).
+
+`mod.ini [mod]` (UTF-8, free text; `[teams]` is the Studio's, see "More NHL teams"):
+
+| key | |
+|---|---|
+| `id` | the folder's name |
+| `title` | the name on REIGNITED OPTIONS > MODS... and in the Studio (capitals, 26 characters in game) |
+| `subtitle` | the title screen's line under the logo: capitals, `' '`..`'Z'`, shrunk to fit 520 units |
+| `subtitle_image` | a PNG in the mod (`title/subtitle.png`) in the line's place, 34 units high, at most 420 wide; the Studio also writes it as `textures/title/<key>_subtitle.png` for `title_puck_ps2.tga` (keys `B6FA7ED2CD786FBF`, `ED76EDEEEAB80935`) |
+| `author`, `version`, `description` | shown in the Studio |
+
 ## The databases (`FE/*.db`)
 
 - **players.db**: 140-byte records; the game's count is the file size / 140 (loader `0x196FC0`), and
@@ -138,7 +158,31 @@ placed in the sheet's own pixels, as the originals were painted: no remapping) i
 the crest printed in (the NHL's dark-background logo on dark jerseys), the digits and letters
 recoloured. Per mod, `studio/uniforms.json` keeps each team's mode (`template`, or `keep`: the game's
 uniforms with home and away swapped, as today's NHL wears the dark one at home) and its two
-templates; the Studio's Uniforms tab edits them live against the game's own sheet.
+templates; the Studio's Uniforms tab edits them live against the game's own sheet. The tab has a
+Jersey / Socks / Gloves / Helmet / Numbers / Goalies tab each: socks take their own stripe list (`sock_stripes`, width and
+colour role or hex, from `sock_y` down; none = the jersey's hem stripes), gloves a hand, cuff and finger
+colour painted over fixed areas of the sheet (`GLOVE_CUFF`, `GLOVE_FINGERS`, drawn by the user; the
+cuff's shading is flattened there, the game's glove carries a maker's mark).
+
+In a match the game builds each player's back on the CPU: the team's `_hBAK` with his name (from
+`_hAZ`) and number (from `_h09`) copied in, into a new 16-bit texture per player. The three are read
+from memory, never drawn, so the renderer's mod textures cannot reach them (every back stayed the
+game's own, also the swapped ones of `keep` teams). The exe writes them into the bundle instead
+(`native/src/hitz_jersey_patch.c`, at start-up into the patches layer): every 1555 / 8888 texture
+whose level-0 XXH3 has a picture in the mod's `textures/uniforms/` gets it, stored unpacked. The
+digits' and letters' entries hold a glyph table before their `gmIX` chunk (256 / 1088 bytes), and
+some entries' LZSS streams end short of the stated size (past the texture).
+
+Goalies: each team has two gear sets in the same bundle, `<art>_g<item>.tga` and `<art>_g2<item>.tga`
+(item: `mask` 256x128, `pads` 256x256, `blocker`, `glove`, `stickblade` 128x128, `stick` 32x256;
+DXT1, drawn, so ordinary mod textures replace them). Their entries are not found by hashing these
+names: `gear_index()` scans the chunk names (35 s; the keys are cached in `goalie_keys.json`). The
+goalie's jersey is the team's own sheet (same bytes, a second entry), so a template covers it. Each
+team picks a kit (`goalie` in `uniforms.json`): `original`, or one of `GOALIE_KITS`, the game's own
+plain sets (black, white with a wood stick, white with black trim) and `white`, stitched from the
+blank pieces of several teams (`GEAR_WHITE`; Carolina's blocker lettering filled in). Default: `white`
+for the teams in `logos.PENNANT_NEW`, else `original`. Some sets share a texture with a classic or
+alternate set; those change with it.
 
 ## The skater and his helmet (for the Studio's 3D preview)
 

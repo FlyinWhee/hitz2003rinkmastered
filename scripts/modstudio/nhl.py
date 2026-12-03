@@ -830,9 +830,9 @@ def write_mod_ini(mod, teams):
     game's own list was in 2003) -- read by the game (hitz_teams.c)"""
     import configparser
     path = os.path.join(hitzdata.MODS, mod, 'mod.ini')
-    cp = configparser.ConfigParser()
+    cp = configparser.ConfigParser(interpolation=None)      # [mod] is free text (modpkg.py)
     cp.optionxform = str
-    cp.read(path)
+    cp.read(path, encoding='utf-8-sig')
     slots = nhl_slots(teams)
     extra = [s for s in slots if s >= len(SLOTS)]
     order = sorted(slots, key=lambda s: (teams[s].get('city', '').replace('.', '').lower(), teams[s].get('name', '').lower()))
@@ -840,6 +840,6 @@ def write_mod_ini(mod, teams):
         cp.add_section('teams')
     cp.set('teams', 'nhl', ','.join(str(s) for s in extra))
     cp.set('teams', 'order', ','.join(str(s) for s in order))
-    with open(path, 'w') as fh:
+    with open(path, 'w', encoding='utf-8') as fh:
         cp.write(fh, space_around_delimiters=False)
     return order

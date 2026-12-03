@@ -396,8 +396,13 @@ static WCHAR s_mod_name[64];
  * it has one, so the patches layer comes first. RECOMP_NO_PATCHES=1 turns the layer off. */
 static WCHAR s_patch_dir[MAX_PATH];
 extern int hitz_fe_patch_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
+extern void hitz_fe_patch_set_subtitle(const char *s);                  /* hitz_fe_patch.c */
+extern void hitz_fe_patch_set_subtitle_image(int w, int h);
+extern int hitz_mods_unpack(const WCHAR *mods_dir);                      /* hitz_mods.c */
+extern void hitz_mod_info(const WCHAR *mod_dir, const char *key, char *out, size_t n);
 extern int hitz_rings_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 extern int hitz_pad_icons_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
+extern int hitz_jerseys_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 const WCHAR *hitz_active_mod(void) { return s_mod_name[0] ? s_mod_name : NULL; }
 const WCHAR *hitz_mod_dir(void) { return s_mod_dir[0] ? s_mod_dir : NULL; }   /* the active mod's folder */
 
@@ -405,8 +410,49 @@ static void mod_pick(const WCHAR *base);
 static void mod_init(void)
 {
     WCHAR base[MAX_PATH];
+    {   /* a restart from the menu (backend_d3d11.c restart_game): the old run still holds the patch
+         * files this one rebuilds or deletes (a mod's jersey bundle stayed in use with no mod); wait
+         * for it to be gone */
+        char *rp = getenv("RECOMP_RESTART_OF");
+        if (rp && *rp) {
+            HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)strtoul(rp, NULL, 10));
+            if (h) {
+                DWORD r = WaitForSingleObject(h, 10000);
+                fprintf(stderr, "[MOD] restart: the previous run %s\n", r == WAIT_OBJECT_0 ? "has exited" : "is still running");
+                CloseHandle(h);
+            }
+            SetEnvironmentVariableA("RECOMP_RESTART_OF", NULL);
+        }
+    }
     if (!GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) return;
+    {   /* packages dropped into mods\ (.hitzmod) are unpacked first, so the active one can be picked */
+        WCHAR mods[MAX_PATH];
+        swprintf_s(mods, MAX_PATH, L"%s\\NHLHitz2003\\mods", base);
+        hitz_mods_unpack(mods);
+    }
     mod_pick(base);
+    if (s_mod_dir[0]) {   /* the mod's subtitle under the title screen's logo (hitz_fe_patch.c) */
+        char sub[96];
+        hitz_mod_info(s_mod_dir, "subtitle", sub, sizeof sub);
+        hitz_fe_patch_set_subtitle(sub);
+        if (sub[0]) fprintf(stderr, "[MOD] subtitle: %s\n", sub);
+        hitz_mod_info(s_mod_dir, "subtitle_image", sub, sizeof sub);
+        if (sub[0] && !strstr(sub, "..") && !strchr(sub, ':')) {   /* its size, from the PNG's header */
+            WCHAR png[MAX_PATH], rel[96];
+            unsigned char hd[24];
+            FILE *f;
+            MultiByteToWideChar(CP_UTF8, 0, sub, -1, rel, 96);
+            swprintf_s(png, MAX_PATH, L"%s\\%s", s_mod_dir, rel);
+            if (!_wfopen_s(&f, png, L"rb") && f) {
+                if (fread(hd, 1, 24, f) == 24 && !memcmp(hd + 1, "PNG", 3) && !memcmp(hd + 12, "IHDR", 4)) {
+                    int w = hd[16] << 24 | hd[17] << 16 | hd[18] << 8 | hd[19], h = hd[20] << 24 | hd[21] << 16 | hd[22] << 8 | hd[23];
+                    hitz_fe_patch_set_subtitle_image(w, h);
+                    fprintf(stderr, "[MOD] subtitle picture: %s (%dx%d)\n", sub, w, h);
+                }
+                fclose(f);
+            }
+        }
+    }
     if (!getenv("RECOMP_NO_PATCHES")) {
         swprintf_s(s_patch_dir, MAX_PATH, L"%s\\NHLHitz2003", base);
         CreateDirectoryW(s_patch_dir, NULL);
@@ -416,6 +462,7 @@ static void mod_init(void)
         hitz_fe_patch_ensure(s_patch_dir, s_game_dir, s_mod_dir);
         hitz_rings_ensure(s_patch_dir, s_game_dir, s_mod_dir);   /* on-ice rings for pads 5-8 */
         hitz_pad_icons_ensure(s_patch_dir, s_game_dir, s_mod_dir);   /* choose-teams controller icons 5-8 */
+        hitz_jerseys_ensure(s_patch_dir, s_game_dir, s_mod_dir);     /* the mod's uniform backs, digits, letters */
         fprintf(stderr, "[PATCH] recomp patches: %S\n", s_patch_dir);
     }
 }

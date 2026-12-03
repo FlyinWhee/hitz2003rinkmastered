@@ -1,4 +1,4 @@
-<!-- docs-reviewed-at: 5543a04 (see scripts/docs_check.py --mark) -->
+<!-- docs-reviewed-at: 4c0aa12 (see scripts/docs_check.py --mark) -->
 # Enhancements on this fork
 
 Everything on branch `enhancements/widescreen` after upstream commit `9e8968b`: what each
@@ -45,7 +45,11 @@ away.
 | Reset progress (deletes the saves, restarts) | Options > RESET PROGRESS (where SAVE OPTIONS was) | `hitz_fe_patch.c` `patch_options_reset` (sends RECOMP RESET), hook `0xFCA40`, `kernel_path.c` `hitz_clear_progress`, `backend_d3d11.c` `clear_and_restart` | — |
 | Autosave: settings after every match (instead of the trivia save prompt) and on leaving Options; the season / tourney when its central screen returns after a match and when it is left for the main menu; a new one takes the first free slot. Franchise: after a match and on leaving it. All three season slots taken: the game's slot screen once. A disk icon (bottom right of the 4:3 picture, fades, at least ~1 s) shows each save. The game's SAVE entries are gone (franchise too) | SKIP TRIVIA / `[saves] skip_trivia` (default 0) | `hitz_autosave.c` (the game's save job, no screens; docs/SAVES.md), hooks `0x11D070` (trivia), `0x2B2631` (pump), FE trace (`hitz_autosave_screen`); `kernel_path.c` `hitz_save_slots_used`; `backend_d3d11.c` `save_icon_frame`; `hitz_fe_patch.c` `remove_menu_entry` | — (always on) |
 | Menu patches (built by the game at start-up) | — | `hitz_fe_patch.c`, `kernel_path.c` (`s_patch_dir`) | `RECOMP_NO_PATCHES=1` |
+| A mod's uniform backs, digits and name letters in matches (the game builds each player's back on the CPU from them, so they are written into its jersey bundle at start-up; docs/MOD_FORMATS.md "Uniforms") | the mod's `textures/uniforms/` | `hitz_jersey_patch.c`, `kernel_path.c` | `RECOMP_NO_PATCHES=1` |
 | Mods (overlay folder, per-mod saves) | `[mods] active=<name>` | `kernel_path.c` (`mod_init`) | active= (empty) |
+| Choosing the mod in game: REIGNITED OPTIONS > MODS..., a page of its own (the installed mods by title, NONE (ORIGINAL) first, the one in play marked; the help line shows the highlighted one's author, version and description). A on another asks "restart now?": YES saves it and restarts the game, NO goes back to the page | `[mods] active=` | `backend_d3d11.c` (`IT_MOD`, page 3, `mods_refresh`, `mod_help`, `mods_back`, `mod_save_and_restart`, `restart_game`), `hitz_mods.c` (`hitz_mods_list`) | NONE (ORIGINAL) |
+| Mod packages (`.hitzmod`, a zip of the mod folder) dropped into `mods\` are unpacked at start-up when new or changed; a folder made in the Studio (no `.package` stamp) is never replaced | `mods\*.hitzmod` | `hitz_mods.c` (`hitz_mods_unpack`: zip + inflate), `kernel_path.c` (`mod_init`); the Studio's `modpkg.py` | delete the package |
+| A mod's title-screen line under the logo, after the intro movie (the fire stays): text in the game's font, or a picture in its place | mod.ini `[mod] subtitle=` / `subtitle_image=` | `hitz_fe_patch.c` (`patch_title`, `title_image`: title.fng), `kernel_path.c` (`mod_init`) | leave both empty |
 | Mod textures (Dolphin pack import) | `mods\<name>\textures` | `backend_d3d11.c` (`mod_tex_key`, `pack_scan`), `scripts/mods/gc_textures.py` | delete/rename the folder |
 | Hitz Mod Studio: teams / players editor, art review, Import > Today's NHL (current rosters, sizes, positions, suggested ratings, NHL.com portraits; players appended as new records) and Logos (current team logos in the game's style, new 3D logo models), Uniforms (keep the game's, swapped dark-at-home, or stripe templates: `jerseys.py`; the editor `static/uniforms.js` / `.css`: team rail, the flat sheet with draggable hem / cuff / sock / crest handles, regions and compare views, colours with the logo's palette, placement, number colours; a 3D view, the default, `static/model3d.js` with three.js in `static/vendor/`: the skater as the game shows him on Choose Jerseys, from the game's own model, pose and helmet, wearing the live sheet and the team's helmet, studio-lit) | `modstudio.bat` | `scripts/modstudio/` (`nhl.py` the NHL import and portraits, `logos.py` / `logo3d.py` the logos, `nhl_report.py` the same import as Markdown tables for tuning it: `nhl_report.py MTL EDM`, `--league`; `hitzdata.py` the database layouts and the game's name key) | — |
 | Native controllers (no USB bring-up; hot-plug; rumble) | `[input] native_pads` | `hitz_pads.c`, XAPI wrappers in `recomp_manual.c` | native_pads=0 |
@@ -202,6 +206,16 @@ XXH3 of the texture's level-0 bytes, the renderer's `mod_tex_key`), unpacking LZ
 bundles (`lzss.py`) and checking every picture against both discs (`texcodec.py`). Mod Studio
 (`modstudio.bat`, `scripts/modstudio/`) edits teams/players, imports today's NHL (`nhl.py`),
 builds team logos (`logos.py`, `logo3d.py`: the Logos tab) and reviews imported art.
+
+A mod's identity and package (`modpkg.py`, the Studio's Mod tab): mod.ini `[mod]` holds `title`
+(the MOD menu's name), `subtitle` / `subtitle_image` (the title screen's line), `author`, `version`,
+`description`. Export writes the whole folder as `<id>.hitzmod` (game files and the Studio's
+`studio\` sources, so it stays editable); the game unpacks packages dropped into `mods\` at start-up
+(`hitz_mods.c`, into `<id>.unpack` then swapped in, stamped `.package` with the zip's XXH3), and the
+Studio's Open... does the same and removes a dropped package of the same id (it would come back over
+it). Format in docs/MOD_FORMATS.md "Mod packages". The title line is patched into `title.fng` (a
+copy of PRESS START, 28 units above it); a picture is drawn through `title_puck_ps2.tga`, a PS2
+texture in the Xbox bundle that nothing draws, which the mod replaces like any texture.
 
 Team logos (`logos.py`): each NHL team's current logo (NHL.com SVG, or the user's own PNG / SVG in
 `studio/logos/<abbr>.svg|png`) is drawn in the game's own style at each original texture's size --

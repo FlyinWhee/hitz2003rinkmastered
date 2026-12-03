@@ -85,6 +85,7 @@ export class Viewer {
     }
     this.scene.add(this.group);
     // the jersey front: where the crest sits on the sheet (~x 205..307, y 345..420 of 512)
+    this.partVerts = name => [...new Set((MODEL.parts[name] || []).flat())];
     this.crest = [...new Set((MODEL.parts.pjersey || []).flat())].filter(i => {
       const t = MODEL.uvs[i]; return t[0] > 0.40 && t[0] < 0.60 && t[1] > 0.67 && t[1] < 0.82; });
   }
@@ -115,12 +116,13 @@ export class Viewer {
     this.height = box.max.y - box.min.y;
   }
 
-  // the editor's preview image (sheet 0..512, back 520..776 of a 776x512 picture)
+  // the editor's preview image (sheet 0..512, back 520..776 of a 776x512 picture, the helmet at 520, 264)
   setTexture(img) {
     if (!img || !img.naturalWidth) return;
     this.sheetCanvas.getContext('2d').drawImage(img, 0, 0, 512, 512, 0, 0, 512, 512);
     this.backCanvas.getContext('2d').drawImage(img, 520, 0, 256, 256, 0, 0, 256, 256);
-    this.sheetTex.needsUpdate = true; this.backTex.needsUpdate = true;
+    this.helmCanvas.getContext('2d').drawImage(img, 520, 264, 128, 128, 0, 0, 128, 128);   // the helmet, below the back
+    this.sheetTex.needsUpdate = true; this.backTex.needsUpdate = true; this.helmTex.needsUpdate = true;
   }
 
   // the helmet (the game's HE<art><side>A, 128x128)
@@ -135,7 +137,27 @@ export class Viewer {
     if (back && back.naturalWidth) { this.backCanvas.getContext('2d').drawImage(back, 0, 0, 256, 256); this.backTex.needsUpdate = true; }
   }
 
+  // a close look at one part (pgloveL, psocks ...), from the front and a little to the side; none: the whole player
+  focus(part) {
+    if (!part) { this.controls.minDistance = 0.8; this.view('three'); return; }
+    const run = () => {
+      const idx = this.partVerts(part), a = this.pos.array;
+      if (!idx.length) return;
+      const box = new THREE.Box3();
+      for (const i of idx) box.expandByPoint(new THREE.Vector3(a[3 * i], a[3 * i + 1], a[3 * i + 2]));
+      const c = this.group.localToWorld(box.getCenter(new THREE.Vector3()));
+      const r = box.getSize(new THREE.Vector3()).length();
+      const d = Math.max(r * 2.2, 0.45);
+      this.controls.minDistance = 0.2;
+      this.controls.target.copy(c);
+      this.camera.position.set(c.x - 0.45 * d, c.y + 0.25 * d, c.z - 0.85 * d);
+      this.controls.update();
+    };
+    this.ready.then(run);
+  }
+
   view(which) {
+    this.controls.minDistance = 0.8;
     const h = this.height || 1.7, d = h * 2.05, ty = h * 0.55;
     const dir = { front: [0, 0.1, -1], back: [0, 0.1, 1], left: [-1, 0.1, 0], right: [1, 0.1, 0], three: [-0.72, 0.2, -0.72] }[which] || [0, 0.1, -1];
     this.controls.target.set(0, ty, 0);

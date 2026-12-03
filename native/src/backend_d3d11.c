@@ -665,10 +665,76 @@ static void quit_draw(void);
 /* Two pages: the top one (presentation, fullscreen, customize, controllers, exit) and CUSTOMIZE...
  * (every option; B / Esc goes back up). Clearing progress is the game's Options > RESET PROGRESS now
  * (where SAVE OPTIONS was: the game saves by itself), which opens the same confirm prompt. */
-static const int GM_TOP[] = { IT_PRESET, IT_FS, IT_ADV, IT_CTRL, IT_QUIT };
+/* MODS...: a page of its own (like CUSTOMIZE...) listing the installed mods by title (hitz_mods.c),
+ * NONE (ORIGINAL) first and the one in play marked; the help line shows the highlighted mod's author
+ * and description. A on another one asks "restart now?", and YES saves it (settings.ini [mods]
+ * active=) and starts the game over with it (a mod's data and patches are prepared at start-up). */
+#include "hitz_mods.h"
+#define IT_MOD 104
+static HitzMod s_mods[48];
+static int s_mod_n = -1, s_mod_cur, s_mod_pick;   /* 0: none; k: s_mods[k - 1] */
+static void mods_refresh(void)
+{
+    extern const WCHAR *hitz_active_mod(void);   /* kernel_path.c */
+    const WCHAR *cur = hitz_active_mod();
+    WCHAR base[MAX_PATH], dir[MAX_PATH];
+    int k;
+    s_mod_n = 0; s_mod_cur = 0;
+    if (GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) {
+        swprintf_s(dir, MAX_PATH, L"%s\\NHLHitz2003\\mods", base);
+        s_mod_n = hitz_mods_list(dir, s_mods, (int)(sizeof s_mods / sizeof s_mods[0]));
+    }
+    for (k = 0; k < s_mod_n; k++) if (cur && !_wcsicmp(cur, s_mods[k].id)) s_mod_cur = k + 1;
+    s_mod_pick = s_mod_cur;
+}
+static const char *mod_title(int k)              /* in the menu font's characters, capitals */
+{
+    static char t[2][40];
+    static int w;
+    const char *s = k ? s_mods[k - 1].title : "NONE (ORIGINAL)";
+    char *o = t[w ^= 1];
+    int i = 0;
+    for (; *s && i < 26; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (c >= 'a' && c <= 'z') c -= 32;
+        o[i++] = (char)(c >= ' ' && c <= 'Z' ? c : ' ');
+    }
+    if (*s) { o[i - 3] = o[i - 2] = o[i - 1] = '.'; }
+    o[i] = 0;
+    return o;
+}
+/* the highlighted mod's line: BY <author> - V<version> - <description>, in the menu font's characters */
+static const char *mod_help(int k)
+{
+    static char out[200];
+    char a[64] = "", v[32] = "", d[160] = "", raw[260];
+    WCHAR base[MAX_PATH], dir[MAX_PATH];
+    int i, o = 0;
+    if (!k) return "THE GAME AS IT SHIPPED, NO MOD";
+    if (GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) {
+        swprintf_s(dir, MAX_PATH, L"%s\\NHLHitz2003\\mods\\%s", base, s_mods[k - 1].id);
+        hitz_mod_info(dir, "author", a, sizeof a);
+        hitz_mod_info(dir, "version", v, sizeof v);
+        hitz_mod_info(dir, "description", d, sizeof d);
+    }
+    snprintf(raw, sizeof raw, "%s%s%s%s%s%s%s", a[0] ? "BY " : "", a, a[0] && (v[0] || d[0]) ? " - " : "",
+             v[0] ? "V" : "", v, v[0] && d[0] ? " - " : "", d[0] ? d : "");
+    if (!raw[0]) snprintf(raw, sizeof raw, "%S", s_mods[k - 1].id);
+    for (i = 0; raw[i] && o < 70; i++) {
+        unsigned char c = (unsigned char)raw[i];
+        if (c >= 'a' && c <= 'z') c -= 32;
+        out[o++] = (char)(c >= ' ' && c <= 'Z' ? c : ' ');
+    }
+    if (raw[i]) { out[o - 3] = out[o - 2] = out[o - 1] = '.'; }
+    out[o] = 0;
+    return out;
+}
+static void mod_save_and_restart(void);
+static const int GM_TOP[] = { IT_PRESET, IT_FS, IT_ADV, IT_CTRL, IT_MOD, IT_QUIT };
 static const int GM_ADV[] = { IT_RES, IT_WIDE, IT_HUD, IT_FS, IT_STRETCH, IT_FPS, IT_VSYNC, IT_AA, IT_ANISO, IT_PAA,
                               IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_INTRO, IT_TRIVIA };
-static int s_gm_page;                        /* 0 top, 1 advanced, 2 controls (its own screen) */
+static int s_gm_page;                        /* 0 top, 1 advanced, 2 controls (its own screen), 3 mods */
+#define MODS_ROWS 20                         /* the mods page: NONE and up to 19 mods */
 #define GM_ITEMS (s_gm_page == 1 ? GM_ADV : GM_TOP)
 #define GM_COUNT (s_gm_page == 1 ? (int)(sizeof GM_ADV / sizeof GM_ADV[0]) : (int)(sizeof GM_TOP / sizeof GM_TOP[0]))
 #define GM_MAX ((int)(sizeof GM_ADV / sizeof GM_ADV[0]))
@@ -727,6 +793,7 @@ static const char *gm_label(int it)
     case IT_PRESET: return "PRESENTATION:";
     case IT_ADV: return "CUSTOMIZE...";
     case IT_CTRL: return "CONTROLLERS...";
+    case IT_MOD: return "MODS...";
     }
     return "";
 }
@@ -760,6 +827,13 @@ static const char *gm_help(int it)
                          : "YOUR OWN MIX FROM ADVANCED SETTINGS";
     case IT_ADV: return "EVERY DISPLAY AND GRAPHICS OPTION";
     case IT_CTRL: return "REMAP THE BUTTONS AND SET VIBRATION, PER CONTROLLER";
+    case IT_MOD: {
+        static char h[80];
+        if (s_mod_n < 0) mods_refresh();
+        if (!s_mod_n) return "NO MODS INSTALLED. PUT THEM IN THE MODS FOLDER";
+        snprintf(h, sizeof h, "IN PLAY: %s", mod_title(s_mod_cur));
+        return h;
+    }
     }
     return "";
 }
@@ -767,7 +841,7 @@ static const char *gm_help(int it)
 static void gm_value(int it, char *out, size_t n)
 {
     int v = set_get(it);
-    if (it == IT_QUIT || it == IT_CLEAR || it == IT_ADV || it == IT_CTRL) { out[0] = 0; return; }
+    if (it == IT_QUIT || it == IT_CLEAR || it == IT_ADV || it == IT_CTRL || it == IT_MOD) { out[0] = 0; return; }
     if (it == IT_PRESET) { int p = preset_get(); snprintf(out, n, "%s", p == 0 ? "ORIGINAL" : p == 1 ? "ENHANCED" : "CUSTOM"); return; }
     switch (it) {
     case IT_RES:
@@ -804,8 +878,8 @@ static int gm_draw(void)
     HGDIOBJ oldbm;
     BLENDFUNCTION bf;
     SIZE sz;
-    HmRow rows[GM_MAX];
-    char vals[GM_MAX][40];
+    HmRow rows[GM_MAX > MODS_ROWS ? GM_MAX : MODS_ROWS];
+    char vals[GM_MAX][40], names[MODS_ROWS][48];
     HmScreen sc;
 
     if (!hm_ready()) return 0;
@@ -814,16 +888,28 @@ static int gm_draw(void)
     ClientToScreen(g.hwnd, &o);
     cw = cr.right; ch = cr.bottom;
     if (cw <= 0 || ch <= 0) return 1;
+    if (s_gm_page == 3) {                         /* the mods page: one row per mod, the one in play marked */
+        int n = s_mod_n + 1 < MODS_ROWS ? s_mod_n + 1 : MODS_ROWS;
+        for (i = 0; i < n; i++) {
+            snprintf(names[i], sizeof names[i], "%s%s", mod_title(i), i == s_mod_cur ? "  (IN PLAY)" : "");
+            rows[i].label = names[i]; rows[i].value = ""; rows[i].arrows = 0; rows[i].disabled = 0;
+        }
+        sc.title = hitz_caps(HITZ_OPTIONS_NAME); sc.tag = "MODS"; sc.rows = rows; sc.count = n; sc.sel = s_mod_pick;
+        sc.help = mod_help(s_mod_pick);
+        sc.accept_text = s_mod_pick != s_mod_cur ? "PLAY" : "SELECT";
+    } else {
     for (i = 0; i < GM_COUNT; i++) {
         gm_value(GM_ITEMS[i], vals[i], sizeof vals[i]);
         rows[i].label = gm_label(GM_ITEMS[i]);
         rows[i].value = vals[i];
-        rows[i].arrows = GM_ITEMS[i] != IT_QUIT && GM_ITEMS[i] != IT_CLEAR && GM_ITEMS[i] != IT_ADV && GM_ITEMS[i] != IT_CTRL;
+        rows[i].arrows = GM_ITEMS[i] != IT_QUIT && GM_ITEMS[i] != IT_CLEAR && GM_ITEMS[i] != IT_ADV && GM_ITEMS[i] != IT_CTRL && GM_ITEMS[i] != IT_MOD;
         rows[i].disabled = 0;
     }
     sc.title = hitz_caps(HITZ_OPTIONS_NAME); sc.tag = s_gm_page == 1 ? "CUSTOMIZE" : NULL; sc.rows = rows; sc.count = GM_COUNT; sc.sel = s_set_sel;
     sc.help = gm_help(GM_ITEMS[s_set_sel]);
-    sc.accept_text = GM_ITEMS[s_set_sel] == IT_QUIT || GM_ITEMS[s_set_sel] == IT_CLEAR || GM_ITEMS[s_set_sel] == IT_ADV || GM_ITEMS[s_set_sel] == IT_CTRL ? "SELECT" : "CHANGE";
+    sc.accept_text = GM_ITEMS[s_set_sel] == IT_QUIT || GM_ITEMS[s_set_sel] == IT_CLEAR || GM_ITEMS[s_set_sel] == IT_ADV || GM_ITEMS[s_set_sel] == IT_CTRL
+                     || GM_ITEMS[s_set_sel] == IT_MOD ? "SELECT" : "CHANGE";
+    }
     memset(&bi, 0, sizeof bi);
     bi.bmiHeader.biSize = sizeof bi.bmiHeader;
     bi.bmiHeader.biWidth = cw; bi.bmiHeader.biHeight = -ch;
@@ -892,7 +978,7 @@ static int gm_quit_draw(void)
     bm = CreateDIBSection(sdc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
     if (!bm || !bits) { if (bm) DeleteObject(bm); DeleteDC(mdc); ReleaseDC(NULL, sdc); return 1; }
     oldbm = SelectObject(mdc, bm);
-    hm_draw_confirm((uint32_t *)bits, cw, ch, s_q_mode ? "reset progress?" : "exit game?", yn, 2, s_q_sel);
+    hm_draw_confirm((uint32_t *)bits, cw, ch, s_q_mode == 2 ? "restart now?" : s_q_mode ? "reset progress?" : "exit game?", yn, 2, s_q_sel);
     GdiFlush();
     bf.BlendOp = AC_SRC_OVER; bf.BlendFlags = 0; bf.SourceConstantAlpha = 255; bf.AlphaFormat = AC_SRC_ALPHA;
     sz.cx = cw; sz.cy = ch;
@@ -1034,6 +1120,16 @@ static int set_key(WPARAM w, LPARAM l, int down)
         if (w == VK_ESCAPE && !repeat) { s_gm_page = 0; s_set_sel = 3; set_draw(); }   /* back on CONTROLLERS... */
         return 1;
     }
+    if (s_set_style == 1 && s_gm_page == 3) {     /* the mods page */
+        int n = s_mod_n + 1 < MODS_ROWS ? s_mod_n + 1 : MODS_ROWS;
+        if (w == VK_ESCAPE) { if (!repeat) { s_gm_page = 0; s_set_sel = 4; s_mod_pick = s_mod_cur; set_draw(); } return 1; }   /* back on MODS... */
+        if (w == VK_UP || w == VK_DOWN) { s_mod_pick = (s_mod_pick + (w == VK_UP ? n - 1 : 1)) % n; set_draw(); }
+        else if ((w == VK_RETURN || w == VK_SPACE) && !repeat && s_mod_pick != s_mod_cur) {
+            s_q_mode = 2; s_set_active = 0; s_set_style = 0; s_q_sel = 0;   /* the confirm prompt takes over */
+            quit_draw();
+        }
+        return 1;
+    }
     if (s_set_style == 1 && s_gm_page && w == VK_ESCAPE) {   /* advanced page: B goes back up */
         if (!repeat) { s_gm_page = 0; s_set_sel = 2; set_draw(); }   /* back on CUSTOMIZE... */
         return 1;
@@ -1047,6 +1143,10 @@ static int set_key(WPARAM w, LPARAM l, int down)
         }
         else if (GM_ITEMS[s_set_sel] == IT_CTRL) {
             if ((w == VK_RETURN || w == VK_SPACE || w == VK_RIGHT) && !repeat) cc_overlay_open();
+            else return 1;
+        }
+        else if (GM_ITEMS[s_set_sel] == IT_MOD) {
+            if ((w == VK_RETURN || w == VK_SPACE || w == VK_RIGHT) && !repeat) { mods_refresh(); s_gm_page = 3; }   /* fresh: mods dropped in meanwhile */
             else return 1;
         }
         else if (GM_ITEMS[s_set_sel] == IT_PRESET) {
@@ -1329,23 +1429,52 @@ static void quit_tick(void)
 /* Clear progress: the saves go, then the game starts over (what it holds in memory would otherwise be
  * saved again), in the same folder with the same command line. */
 extern int hitz_clear_progress(void);   /* kernel_path.c */
-static void clear_and_restart(void)
+static void restart_game(const char *why)
 {
     STARTUPINFOW si;
     PROCESS_INFORMATION pi;
     WCHAR exe[MAX_PATH], dir[MAX_PATH];
-    hitz_clear_progress();
+    WCHAR pid[16];
+    SetEnvironmentVariableW(L"RECOMP_MOD", NULL);   /* the new run reads settings.ini */
+    /* the new run waits for this one to be gone before it touches its files (kernel_path.c: the
+     * patches it rebuilds or deletes are still open here), and may take the foreground: we have it
+     * now, and this window is gone before the new one opens */
+    swprintf_s(pid, 16, L"%lu", GetCurrentProcessId());
+    SetEnvironmentVariableW(L"RECOMP_RESTART_OF", pid);
+    AllowSetForegroundWindow(ASFW_ANY);
     memset(&si, 0, sizeof si); si.cb = sizeof si;
     GetModuleFileNameW(NULL, exe, MAX_PATH);
     GetCurrentDirectoryW(MAX_PATH, dir);
     if (CreateProcessW(exe, GetCommandLineW(), NULL, NULL, FALSE, 0, NULL, dir, &si, &pi)) {
         CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
     }
-    HITZ_NOTE_EXIT("progress cleared: restarting");
+    HITZ_NOTE_EXIT(why);
     TerminateProcess(GetCurrentProcess(), 0);
+}
+static void clear_and_restart(void)
+{
+    hitz_clear_progress();
+    restart_game("progress cleared: restarting");
+}
+/* the MOD row's pick into settings.ini, then the game starts over with it */
+static void mod_save_and_restart(void)
+{
+    WCHAR base[MAX_PATH], ini[MAX_PATH];
+    if (GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) {
+        swprintf_s(ini, MAX_PATH, L"%s\\NHLHitz2003\\settings.ini", base);
+        WritePrivateProfileStringW(L"mods", L"active", s_mod_pick ? s_mods[s_mod_pick - 1].id : L"", ini);
+    }
+    fprintf(stderr, "[MODS] switching to %S: restarting\n", s_mod_pick ? s_mods[s_mod_pick - 1].id : L"(none)");
+    restart_game("mod switched: restarting");
 }
 
 /* A key message for the game window; 1 when the overlay took it. */
+/* NO on "restart now?": back on the mods page, the pick as it was */
+static void mods_back(void)
+{
+    s_q_mode = 0; s_set_active = 1; s_set_style = 1; s_gm_page = 3; s_mod_pick = s_mod_cur;
+    set_draw();
+}
 static int quit_key(WPARAM w, LPARAM l, int down)
 {
     int repeat = (l & (1L << 30)) != 0;
@@ -1368,13 +1497,18 @@ static int quit_key(WPARAM w, LPARAM l, int down)
         s_q_sel = (w == VK_LEFT || w == 'A') ? 0 : (w == VK_RIGHT || w == 'D') ? 1 : !s_q_sel;
         quit_draw();
     } else if (down && !repeat && (w == VK_RETURN || w == VK_SPACE)) {
+        if (s_q_sel && s_q_mode == 2) mod_save_and_restart();
         if (s_q_sel && s_q_mode) clear_and_restart();
         if (s_q_sel) { HITZ_NOTE_EXIT("quit chosen in the Esc menu"); TerminateProcess(GetCurrentProcess(), 0); }
+        if (s_q_mode == 2) { mods_back(); return 1; }
         quit_close();
     } else if (down && !repeat && w == 'Y') {
+        if (s_q_mode == 2) mod_save_and_restart();
+        if (s_q_mode) clear_and_restart();
         HITZ_NOTE_EXIT("quit chosen in the Esc menu");
         TerminateProcess(GetCurrentProcess(), 0);
     } else if (down && !repeat && w == 'N') {
+        if (s_q_mode == 2) { mods_back(); return 1; }
         quit_close();
     }
     return 1;
@@ -1505,6 +1639,7 @@ static int init_window_and_device(void)
                              WS_OVERLAPPEDWINDOW | WS_VISIBLE, 100, 100, 656, 519,
                              NULL, NULL, wc.hInstance, NULL);
     if (!g.hwnd) { logf_("CreateWindow failed (%lu)\n", GetLastError()); g.failed = 1; return 0; }
+    SetForegroundWindow(g.hwnd);                  /* a restart (a mod switch) comes back in front, focused */
 #ifdef XRDBG
     hitz_debug_banner_attach(g.hwnd);
 #endif

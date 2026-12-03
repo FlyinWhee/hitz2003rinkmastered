@@ -285,7 +285,7 @@ def style_icon(logo, template_alpha, size=64):
     return _down(_compose(out, ta), (size, size))
 
 
-def style_ice(logo, quarters, strength=0.72, box=0.86):
+def style_ice(logo, quarters, strength=0.72, box=0.86, reach=96):
     """centre ice: the original's four 128x128 quarters (ice_center1..4: top left, top right, bottom
     left, bottom right) with the old logo cleared, the dashed red line redrawn through the circle
     and the new logo painted in, washed into the ice like the originals"""
@@ -299,15 +299,29 @@ def style_ice(logo, quarters, strength=0.72, box=0.86):
     ice = np.median(rgb[2:8, 2:8].reshape(-1, 3), axis=0)
     inside = r < 112.0                          # the ring is at ~118 px; keep it and what's outside
     rgb[inside] = ice
-    # the centre line: 22-px dash period from the top edge, mirrored about the middle
+    # the centre line, redrawn: its solid red profile from the top rows (above the ring, which crosses
+    # the line at y ~8..16), white dashes in its core every 22 px (rows 11..20 of each period, as the
+    # originals), mirrored about the middle
     band = slice(112, 145)
-    tile = a[0:22, band, :3]
+    prof = rgb[0:4, band].mean(0)
+    red = prof[:, 0] - prof[:, 2]
+    core = red > 0.6 * red.max()
+    dash = prof.copy()
+    dash[core] = 247 / 255.0
+    w = np.zeros(22, np.float32)
+    w[11], w[12:19], w[19], w[20] = 0.6, 1.0, 0.95, 0.4
     rows = np.where(np.arange(256) < 128, np.arange(256) % 22, (255 - np.arange(256)) % 22)
-    line = tile[rows]
+    line = prof[None] * (1 - w[rows, None, None]) + dash[None] * w[rows, None, None]
     rgb[:, band] = np.where(inside[:, band, None], line, rgb[:, band])
-    # the logo
+    # the logo: no part of it further than `reach` px from the centre (the ring's inside is ~112)
     S = 256 * SS
     lg = _fit(logo, S * box, S * box)
+    al = np.asarray(lg, np.float32)[..., 3]
+    ys, xs = np.nonzero(al > 64)
+    if len(xs):
+        far = np.hypot(xs + 0.5 - lg.width / 2.0, ys + 0.5 - lg.height / 2.0).max()
+        k = min(1.0, reach * SS / far)
+        lg = _fit(logo, S * box * k, S * box * k)
     canvas = Image.new('RGBA', (S, S))
     canvas.alpha_composite(lg, ((S - lg.width) // 2, (S - lg.height) // 2))
     canvas = _down(canvas, (256, 256))

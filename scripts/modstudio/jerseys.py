@@ -205,8 +205,9 @@ STYLES = {
 # a template's settings, with their defaults (from the original sheets: hem stripes ~y 440..505 on the
 # front, sleeve bands ~25..50 px in from the cuff, crests ~(256, 378) ~100 px wide)
 DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4='#C8102E', collar='', yoke='',
-                pants='#1F1F1F', gloves='', socks='', helmet='',
-                num_fill='', num_in='', num_out='',
+                pants='#1F1F1F', gloves='', socks='', helmet='', glove_cuff='', glove_fingers='',
+                sock_stripes=None,
+                num_fill='', num_in='', num_out='', name_fill='', name_out='',
                 hem_y=500, hem_scale=1.0, sleeve_x=26, sleeve_scale=1.0, sleeve_top=128, sock_y=60, sock_scale=1.0,
                 crest_x=256, crest_y=378, crest_w=100, crest_on=True)
 SHOULDER_X = 128                       # a sleeve's shoulder edge (from its cuff edge)
@@ -217,7 +218,27 @@ SHOULDER_X = 128                       # a sleeve's shoulder edge (from its cuff
 
 
 def _role(t, role):
+    if role.startswith('#'):
+        return role
     return t.get(role) or t['body'] if role != 'body' else t['body']
+
+
+def sock_stripes(t):
+    """the sock's stripes, [(width px, colour role or '#hex')] from its top edge (sock_y) down toward
+    the ankle: the template's own list, or (none set) the jersey's hem stripes at sock_scale"""
+    if t.get('sock_stripes') is not None:
+        return [(float(w), c) for w, c in t['sock_stripes']], 1.0
+    st = STYLES.get(t['style'], STYLES['none'])
+    sock = [x for x in st['hem'] if x[0] != 'rest'] or st['sleeve']
+    return [x for x in sock if x[0] != 'rest'], t['sock_scale']
+
+
+# The gloves (sheet x 0..128, y 424..512): the user's own layout, drawn over the sheet (2026-12-03):
+# the fingers' backs at the top left, the cuff a band near the bottom (the last rows, below it, stay the
+# hand's colour: the cuff's roll). Everything else on the glove is the hand.
+GLOVE = (0, 424, 128, 512)
+GLOVE_FINGERS = [(0, 431, 52, 460)]
+GLOVE_CUFF = [(0, 492, 125, 508)]
 
 
 def _stack(t, items, start, scale, end):
@@ -237,6 +258,10 @@ def paint_template(t, shade, logo):
     """the 512x512 uniform sheet and the 256x256 back for a template (see DEFAULTS)"""
     t = dict(DEFAULTS, **t)
     st = STYLES.get(t['style'], STYLES['none'])
+    shade = shade.copy()
+    for x0, y0, x1, y1 in GLOVE_CUFF:        # the game's glove has its maker's marks there: plain cloth (each
+        row = np.median(shade[y0:y1, x0:x1], 1, keepdims=True)      # row's median, at the cloth's brightness)
+        shade[y0:y1, x0:x1] = row * (0.92 / row.mean())
     p = Paint(shade)
     p.rect(0, 0, 512, 512, t['body'])
     p.rect(100, 228, 412, 300, t['yoke'])
@@ -254,11 +279,16 @@ def paint_template(t, shade, logo):
     p.rect(384, 128, 512, 160, t['collar'] or t['c2'])
     p.rect(0, 0, 128, 192, t['pants'])
     p.rect(384, 344, 512, 512, t['pants'])
-    p.rect(0, 424, 128, 512, t['gloves'] or t['pants'])
+    hand = t['gloves'] or t['pants']
+    p.rect(*GLOVE, hand)
+    for r in GLOVE_CUFF:
+        p.rect(*r, t['glove_cuff'] or hand)
+    for r in GLOVE_FINGERS:
+        p.rect(*r, t['glove_fingers'] or hand)
     p.rect(384, 0, 512, 128, t['socks'] or t['body'])
-    sock = [x for x in st['hem'] if x[0] != 'rest'] or st['sleeve']
-    for a, b, col in _stack(t, [x for x in sock if x[0] != 'rest'], t['sock_y'], t['sock_scale'], 128):
-        p.rect(384, a, 512, b, col)
+    items, scale = sock_stripes(t)
+    for a, b, col in _stack(t, items, t['sock_y'], scale, 128):
+        p.rect(384, a, 512, min(b, 128), col)
     img = p.out()
     if logo is not None and t['crest_on']:
         img = print_logo(img, logo, t['crest_x'], t['crest_y'], t['crest_w'], shade)
@@ -288,6 +318,44 @@ def numbers_colours(t):
     inner = t['num_in'] or (t['c3'] if t['c3'] and t['c3'] != fill else t['body'])
     outer = t['num_out'] or (t['body'] if not light else t['c2'])
     return fill, inner, outer
+
+
+def name_colours(t):
+    """the name bar's letters: (fill, outline); empty ones follow the number's fill and inner outline"""
+    t = dict(DEFAULTS, **t)
+    fill, inner, _ = numbers_colours(t)
+    return t['name_fill'] or fill, t['name_out'] or inner
+
+
+# The helmet (HE<art><h|a>A, 128x128): the shell painted over the original Las Vegas slot's white home
+# helmet (no decals): its shell is all but the tan straps and inside and the chin strap along the
+# bottom; the shell keeps the helmet's own shading. Empty = the game's own helmet for the slot.
+_HELMET = None
+
+
+def helmet_base():
+    global _HELMET
+    if _HELMET is None:
+        a = texture('HEjmchA')[0][..., :3].astype(np.float32) / 255
+        lum = a @ W3
+        sat = a.max(-1) - a.min(-1)
+        tan = (sat > 0.10) & (a[..., 0] > a[..., 2] + 0.06)      # the straps and the inside
+        tan = _dil(~_dil(~tan, 1), 1)                             # opened: the seams' thin warm lines are shell
+        shell = ~tan
+        shell[104:, :] = False                                     # the chin strap along the bottom
+        _HELMET = (a, shell, lum / np.median(lum[shell & (lum > 0.4)]))
+    return _HELMET
+
+
+def paint_helmet(t):
+    """the template's helmet (RGBA uint8), or None: the game's own"""
+    t = dict(DEFAULTS, **t)
+    if not t['helmet']:
+        return None
+    a, shell, shade = helmet_base()
+    out = a.copy()
+    out[shell] = np.clip(rgb(t['helmet']) * (0.25 + 0.75 * shade[shell, None]), 0, 1)
+    return np.concatenate([(out * 255).astype(np.uint8), np.full(a.shape[:2] + (1,), 255, np.uint8)], -1)
 
 
 def print_logo(img, logo, cx, cy, w, shade, strength=0.95):
@@ -374,11 +442,18 @@ TEMPLATES = {
     'UTA': _pair('classic', '#111111', '#6CACE4', W_, '#111111'),
     'VAN': _pair('classic', '#00205B', '#00843D', W_, '#00205B'),
     'VGK': _pair('block', '#B4975A', '#333F42', W_, '#333F42', c4='#C8102E', away_c2='#333F42', away_c3='#B4975A',
-                 hem_y=474, sleeve_x=24, sleeve_top=104),
+                 hem_y=474, sleeve_x=24, sleeve_top=104, gloves=W_, glove_cuff='#B4975A', glove_fingers='#B4975A'),
     'WSH': _pair('classic', '#C8102E', '#041E42', W_, '#041E42', away_c2='#041E42', away_c3='#C8102E'),
     'WPG': _pair('classic', '#041E42', '#004C97', W_, '#041E42'),
     'SEA': _pair('classic', '#001628', '#99D9D9', '#355464', '#001628', away_c2='#001628', away_c3='#99D9D9'),
 }
+# Vegas' socks: charcoal with gold, white, red, white bands (home), white with the same (away)
+# their home numbers dark grey outlined in white, the name small and dark grey; helmets grey / white
+TEMPLATES['VGK']['home'].update(num_fill='#333F42', num_in=W_, num_out='#B4975A', name_fill='#333F42',
+                                name_out='#333F42', helmet='#333F42')
+TEMPLATES['VGK']['away'].update(helmet=W_)
+TEMPLATES['VGK']['home'].update(socks='#333F42', sock_y=44, sock_stripes=[[10, '#B4975A'], [5, W_], [9, '#C8102E'], [5, W_]])
+TEMPLATES['VGK']['away'].update(socks=W_, sock_y=44, sock_stripes=[[10, '#B4975A'], [5, '#333F42'], [9, '#C8102E'], [5, '#333F42']])
 # redrawn by default (a new team in the slot, or the look changed since 2002, as the pennants); the
 # others keep the game's uniforms, home and away swapped (today's NHL wears the dark one at home)
 GENERATE = set(logos.PENNANT_NEW)
@@ -397,6 +472,7 @@ def team_state(mod, ab):
         st = json.load(open(f)).get(ab, {})
     tp = TEMPLATES.get(ab) or _pair('classic', '#1F3F7A', W_, W_, '#1F1F1F')
     return dict(mode=st.get('mode', 'template' if ab in GENERATE else 'keep'),
+                goalie=st.get('goalie', goalie_default(ab)),
                 home=dict(DEFAULTS, **dict(tp['home'], **st.get('home', {}))),
                 away=dict(DEFAULTS, **dict(tp['away'], **st.get('away', {}))))
 
@@ -405,7 +481,8 @@ def save_state(mod, ab, state):
     f = _state_file(mod)
     os.makedirs(os.path.dirname(f), exist_ok=True)
     allst = json.load(open(f)) if os.path.exists(f) else {}
-    allst[ab] = dict(mode=state['mode'], home=state['home'], away=state['away'])
+    allst[ab] = dict(mode=state['mode'], goalie=state.get('goalie', goalie_default(ab)),
+                     home=state['home'], away=state['away'])
     with open(f, 'w') as fh:
         json.dump(allst, fh, indent=1)
 
@@ -454,6 +531,125 @@ def _write(dest, keys, img, tag):
 PARTS = ('%s_%s', '%s_%sBAK', '%s_%s09', '%s_%sAZ', 'HE%s%sA')
 
 
+# ------------------------------------------------------------------ goalie gear
+# Each team's two goalies (<art>_g<item>.tga, <art>_g2<item>.tga, DXT1, inside the bundle's entries
+# under names of their own) wear 2003 team art. Each team picks a kit (2026-12-03, the user's choice):
+# its original, or one of the game's own plain sets. 'white' is stitched: each piece taken whole from a
+# team whose own is already blank, the blocker's maker lettering filled from the board around it.
+GEAR_ITEMS = ('mask', 'pads', 'blocker', 'glove', 'stick', 'stickblade')
+GEAR_WHITE = dict(pads='tor', mask='cchi2', glove='cbat2', blocker='car', stick='cbuf', stickblade='box2')
+# kit: (label, the set it comes from: one set for every piece, or a {piece: set} mix)
+GOALIE_KITS = {'white': ('White', GEAR_WHITE),
+               'white_wood': ('White, wood stick', 'cla2'),
+               'white_black': ('White, black trim', 'cchi2'),
+               'black': ('Black', 'def')}
+_GEAR = None
+
+
+def gear_index():
+    """{art (with '2' for the second goalie): {item: (picture RGBA, renderer keys)}}, from a scan of the
+    bundle (its entries aren't found by these names)"""
+    global _GEAR
+    if _GEAR is None:
+        import re
+        import gc_textures
+        import img_chunks
+        import lzss
+        import texcodec
+        buf, ents = _bundle()
+        _GEAR = {}
+        for o, u, p in ents.values():
+            d = lzss.decompress(buf[o:o + p], u) if p else buf[o:o + u]
+            for c in img_chunks.chunks(d):
+                m = re.fullmatch(r'([a-z]+)_g(2?)(%s)\.tga' % '|'.join(GEAR_ITEMS), c['name'].lower())
+                if m:
+                    b, c2 = gc_textures._rebase(d, c)
+                    a = texcodec.xb_decode(b, c2)
+                    if a is not None:
+                        _GEAR.setdefault(m.group(1) + m.group(2), {})[m.group(3)] = (
+                            np.ascontiguousarray(a), gc_textures.xbox_keys(b, c2))
+    return _GEAR
+
+
+def goalie_kit(kit):
+    """{item: RGBA uint8}: one of GOALIE_KITS; cached as PNGs in CACHE"""
+    os.makedirs(CACHE, exist_ok=True)
+    fs = {it: os.path.join(CACHE, 'goalie_%s_%s.png' % (kit, it)) for it in GEAR_ITEMS}
+    if all(os.path.exists(f) for f in fs.values()):
+        return {it: np.asarray(Image.open(f).convert('RGBA')) for it, f in fs.items()}
+    g = gear_index()
+    src = GOALIE_KITS[kit][1]
+    out = {}
+    for it in GEAR_ITEMS:
+        a = g[src if isinstance(src, str) else src[it]][it][0].copy()
+        if kit == 'white' and it == 'blocker':                       # Carolina's lettering on the board and the small logo
+            f = a[..., :3].astype(np.float32) / 255
+            sat = f.max(-1) - f.min(-1)
+            yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]
+            hole = _dil(((sat > 0.05) & (f[..., 0] > f[..., 2] + 0.03)) | (sat > 0.12), 1)
+            hole &= (yy < 66) | ((yy >= 108) & (xx < 96))     # not the fist's own colours
+            for i in range(3):
+                f[..., i] = _fill(np.where(hole, np.nan, f[..., i]))
+            a[..., :3] = (np.clip(f, 0, 1) * 255).astype(np.uint8)
+        Image.fromarray(a).save(fs[it])
+        out[it] = a
+    return out
+
+
+_GEAR_KEYS = None
+
+
+def gear_keys():
+    """{set: {item: [renderer keys]}}, cached in CACHE/goalie_keys.json (the scan takes a while)"""
+    global _GEAR_KEYS
+    if _GEAR_KEYS is None:
+        f = os.path.join(CACHE, 'goalie_keys.json')
+        if os.path.exists(f):
+            _GEAR_KEYS = json.load(open(f))
+        else:
+            _GEAR_KEYS = {g: {it: list(ks) for it, (_, ks) in items.items()} for g, items in gear_index().items()}
+            os.makedirs(CACHE, exist_ok=True)
+            json.dump(_GEAR_KEYS, open(f, 'w'))
+    return _GEAR_KEYS
+
+
+def goalie_default(ab):
+    """a team's kit unless the user picks: plain white where the look changed since 2002 (as the
+    pennants), else its own"""
+    return 'white' if ab in logos.PENNANT_NEW else 'original'
+
+
+def goalie_strip(kit, ab=None):
+    """a kit's pieces side by side (pads, mask, blocker, glove, stick, blade) as a picture; 'original':
+    the team's own first goalie's"""
+    import nhl
+    if kit == 'original':
+        art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
+        f = os.path.join(CACHE, 'goalie_orig_%s_%%s.png' % art)
+        if not all(os.path.exists(f % it) for it in GEAR_ITEMS):     # every team's at once: one scan
+            os.makedirs(CACHE, exist_ok=True)
+            for s in nhl.SLOT_OF.values():
+                a0 = logos.SLOT_ART[s][0]
+                for it, (a, _) in gear_index().get(a0, {}).items():
+                    Image.fromarray(a).save(os.path.join(CACHE, 'goalie_orig_%s_%s.png' % (a0, it)))
+        pics = {it: np.asarray(Image.open(f % it).convert('RGBA')) for it in GEAR_ITEMS}
+    else:
+        pics = goalie_kit(kit)
+    order = ('pads', 'mask', 'blocker', 'glove', 'stick', 'stickblade')
+    out = Image.new('RGBA', (sum(pics[i].shape[1] for i in order) + 6 * (len(order) - 1), 256))
+    x = 0
+    for i in order:
+        out.paste(Image.fromarray(pics[i]), (x, 0))
+        x += pics[i].shape[1] + 6
+    return out
+
+
+def gear_arts(art):
+    """the gear sets of a slot's art: both goalies"""
+    g = gear_keys()
+    return [n for n in (art, art + '2') if n in g]
+
+
 def build(mod, teams=None, log=print):
     """the NHL teams' uniforms into the mod (textures/uniforms/): each team's template, or the game's
     own with home and away swapped (dark at home)"""
@@ -467,13 +663,19 @@ def build(mod, teams=None, log=print):
     n = 0
     for ab in abs_:
         art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
+        st = team_state(mod, ab)
+        if st['goalie'] in GOALIE_KITS:       # both goalies in a plain kit (a set sharing a texture
+            kit = goalie_kit(st['goalie'])    # with them -- some classic ones do -- changes with it)
+            for g in gear_arts(art):
+                for it, ks in gear_keys()[g].items():
+                    if ks:
+                        _write(dest, ks, kit[it], '%s_%s_g%s' % (ab, g, it)); n += 1
         tex = {}
         for sd in 'ha':
             for part in PARTS:
                 r = texture(part % (art, sd))
                 if r is not None:
                     tex[part % (art, sd)] = r
-        st = team_state(mod, ab)
         if st['mode'] != 'template':          # dark at home: each home texture gets the away picture
             for part in PARTS:
                 h, a = part % (art, 'h'), part % (art, 'a')
@@ -491,7 +693,10 @@ def build(mod, teams=None, log=print):
             if nm + 'BAK' in tex:
                 _write(dest, tex[nm + 'BAK'][1], back, '%s_%sBAK' % (ab, nm)); n += 1
             fill, inner, outer = numbers_colours(t)
-            for part, cols in (('09', (fill, inner, outer)), ('AZ', (fill, inner))):
+            hel = paint_helmet(t)
+            if hel is not None and 'HE%s%sA' % (art, sd) in tex:
+                _write(dest, tex['HE%s%sA' % (art, sd)][1], hel, '%s_HE%s%sA' % (ab, art, sd)); n += 1
+            for part, cols in (('09', (fill, inner, outer)), ('AZ', name_colours(t))):
                 if nm + part in tex:
                     _write(dest, tex[nm + part][1], recolour(tex[nm + part][0], cols), '%s_%s%s' % (ab, nm, part)); n += 1
     log('%d uniform texture(s) in %s' % (n, dest))
@@ -523,7 +728,8 @@ def editor_meta(mod):
         out.append(dict(abbr=ab, slot=s, city=t.get('city', ''), name=t.get('name', '').rstrip('\xae\x99'),
                         mode=team_state(mod, ab)['mode']))
     styles = {k: dict(hem=[[w, r] for w, r in v['hem']], sleeve=[[w, r] for w, r in v['sleeve']]) for k, v in STYLES.items()}
-    return dict(teams=out, styles=styles, defaults=DEFAULTS, shoulder_x=SHOULDER_X)
+    kits = [['original', 'Original (2003)']] + [[k, v[0]] for k, v in GOALIE_KITS.items()]
+    return dict(teams=out, styles=styles, defaults=DEFAULTS, shoulder_x=SHOULDER_X, goalie_kits=kits)
 
 
 def palette(mod, ab, n=8):
@@ -561,6 +767,12 @@ def numbers_preview(mod, ab, side, t):
     if r is None:
         return None
     img = Image.fromarray(recolour(r[0], numbers_colours(t)))
+    az = texture('%s_%sAZ' % (art, 'h' if side == 'home' else 'a'))
+    if az is not None:                                   # the name's letters under the digits
+        both = Image.new('RGBA', (img.width, img.height + az[0].shape[0] + 8))
+        both.paste(img, (0, 0))
+        both.paste(Image.fromarray(recolour(az[0], name_colours(t))), (0, img.height + 8))
+        img = both
     b = io.BytesIO()
     img.save(b, 'PNG')
     return b.getvalue()
