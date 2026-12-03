@@ -106,6 +106,8 @@ async function loadData() {
 
 function render() {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
+  document.querySelector('main').classList.toggle('ue-full', state.tab === 'uniforms');      // the editor fills the window
+  document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px');
   // a tab that fails says so (a Studio server older than this page answers its newer routes "not found")
   Promise.resolve().then(() => ({ teams: renderTeams, players: renderPlayers, logos: renderLogos, uniforms: renderUniforms, art: renderArt, import: renderImport })[state.tab]())
     .catch(e => { $('#view').innerHTML = `<div class="card"><b>This tab could not load:</b> ${e.message}` +
@@ -260,72 +262,14 @@ async function renderLogos() {
     f.click(); });
 }
 
-// Uniforms: per NHL team, keep the game's uniforms (home and away swapped: dark at home) or draw them
-// from a stripe template; the sliders move stripes and the crest on the flat sheet, live.
-const UCOLS = [['body','Body'],['c2','Stripe'],['c3','Accent'],['c4','Accent 2'],['collar','Collar'],['yoke','Shoulders'],
-  ['pants','Pants'],['gloves','Gloves'],['socks','Socks'],['num_fill','Number'],['num_in','Number edge'],['num_out','Number outline']];
-const USLIDE = [['hem_y','Hem stripes: position',380,512,1],['hem_scale','Hem stripes: size',0.4,2.5,0.05],
-  ['sleeve_x','Sleeve bands: from the cuff',0,110,1],['sleeve_scale','Sleeve bands: size',0.4,2.5,0.05],
-  ['sock_y','Sock bands: position',0,120,1],['sock_scale','Sock bands: size',0.4,2.5,0.05],
-  ['crest_x','Crest: across',180,332,1],['crest_y','Crest: up / down',300,470,1],['crest_w','Crest: size',40,190,1]];
+// Uniforms: the editor lives in static/uniforms.js (a full-height workspace)
 async function renderUniforms() {
   if (!state.mod) { $('#view').innerHTML = '<div class="card">Choose or create a mod first (top left).</div>'; return; }
-  const L = await api('/api/uniforms?mod=' + encodeURIComponent(state.mod));
-  state.uniStyles = L.styles;
-  const ab = state.uniTeam || L.teams[0].abbr;
-  state.uniTeam = ab;
-  $('#view').innerHTML = `<div class="card"><b>Uniforms</b> — each NHL team keeps the game's own uniforms (home and away swapped: today's NHL wears the dark one at home),
-      or gets new ones drawn from a stripe template over the game's own cloth. The sheet is flat: slide the stripes and the crest into place against the original on the right.
-      Save builds the team into the mod; restart the game to see it.</div>
-    <div style="display:flex;gap:12px;align-items:flex-start">
-      <div class="card" style="min-width:150px;max-height:80vh;overflow:auto">${L.teams.map(t => `<div><a href="#" class="ut" data-a="${t.abbr}" style="color:${t.abbr === ab ? 'var(--accent)' : 'var(--text)'}">${t.abbr}</a>
-        <span class="tag${t.mode === 'template' ? ' cus' : ''}">${t.mode === 'template' ? 'template' : 'game\'s'}</span></div>`).join('')}</div>
-      <div style="flex:1" id="uedit"></div></div>`;
-  $('#view').querySelectorAll('a.ut').forEach(a => a.onclick = e => { e.preventDefault(); state.uniTeam = a.dataset.a; state.uniSide = 'home'; renderUniforms(); });
-  const st = await api('/api/uniform?mod=' + encodeURIComponent(state.mod) + '&abbr=' + ab);
-  state.uni = st; state.uniSide = state.uniSide || 'home';
-  uniEditor();
-}
-function uniEditor() {
-  const st = state.uni, ab = state.uniTeam, side = state.uniSide, t = st[side];
-  const sd = side === 'home' ? 'h' : 'a';
-  // the game's own sheet for this side, as the game shows it after the swap (its away one at home)
-  const orig = `/api/uniform/original.png?abbr=${ab}&side=${side === 'home' ? 'a' : 'h'}`;
-  const tmpl = st.mode === 'template';
-  $('#uedit').innerHTML = `<div class="card"><div class="bar">
-      <b>${ab}</b>
-      <label><input type="radio" name="umode" value="keep"${tmpl ? '' : ' checked'}> keep the game's (swapped)</label>
-      <label><input type="radio" name="umode" value="template"${tmpl ? ' checked' : ''}> template</label>
-      <span class="spacer"></span>
-      <button data-s="home" class="uside${side === 'home' ? ' primary' : ''}">Home (dark)</button><button data-s="away" class="uside${side === 'away' ? ' primary' : ''}">Away (white)</button>
-      <button class="primary" id="usave">Save &amp; build</button><button id="ureset" title="back to the starting draft">Reset</button><span class="status" id="ust"></span></div>
-    ${tmpl ? `<div class="bar">Style <select id="ustyle">${state.uniStyles.map(s => `<option${s === t.style ? ' selected' : ''}>${s}</option>`).join('')}</select>
-      ${UCOLS.map(([k, n]) => `<label title="${n}${['body', 'c2', 'pants'].includes(k) ? '' : ' (empty: automatic)'}">${n} <input type="color" data-k="${k}" value="${t[k] || '#000000'}"${t[k] ? '' : ' style="opacity:.35"'}>${['body', 'c2', 'pants'].includes(k) ? '' : `<input type="checkbox" data-auto="${k}"${t[k] ? '' : ' checked'} title="automatic">`}</label>`).join(' ')}
-      <label><input type="checkbox" id="ucrest"${t.crest_on ? ' checked' : ''}> crest</label></div>
-      <div class="bar">${USLIDE.map(([k, n, a, b, s]) => `<label style="display:inline-flex;gap:4px;align-items:center">${n} <input type="range" data-s="${k}" min="${a}" max="${b}" step="${s}" value="${t[k]}"><span class="muted" id="uv_${k}">${t[k]}</span></label>`).join(' ')}</div>` : ''}
-    </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
-      ${tmpl ? `<figure style="margin:0"><img id="uprev" style="width:776px;max-width:100%;image-rendering:pixelated;background:#1d2026"><figcaption class="muted">template: uniform sheet and the back (name and number)</figcaption></figure>` : ''}
-      <figure style="margin:0"><img src="${orig}" style="width:${tmpl ? 384 : 512}px"><figcaption class="muted">the game's own (${side === 'home' ? 'its dark one, now worn at home' : 'its white one, now worn away'})</figcaption></figure></div>`;
-  document.querySelectorAll('input[name=umode]').forEach(r => r.onchange = () => { st.mode = r.value; uniEditor(); });
-  document.querySelectorAll('button.uside').forEach(b => b.onclick = () => { state.uniSide = b.dataset.s; uniEditor(); });
-  $('#usave').onclick = async () => { $('#ust').textContent = 'Building…';
-    try { const r = await api('/api/uniform/save', { mod: state.mod, abbr: ab, state: st }); state.uni = r.state; $('#ust').textContent = `${r.textures} texture(s) written`; }
-    catch (e) { $('#ust').textContent = e.message; } };
-  $('#ureset').onclick = async () => { if (!confirm('Back to the starting draft for ' + ab + '?')) return;
-    const r = await api('/api/uniform/save', { mod: state.mod, abbr: ab, reset: true }); state.uni = r.state; uniEditor(); };
-  if (!tmpl) return;
-  const upd = () => { clearTimeout(window._ut); window._ut = setTimeout(async () => {
-    const r = await fetch('/api/uniform/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mod: state.mod, abbr: ab, t }) });
-    if (r.ok) { const u = URL.createObjectURL(await r.blob()); const im = $('#uprev'); if (im) { if (im.dataset.u) URL.revokeObjectURL(im.dataset.u); im.src = u; im.dataset.u = u; } } }, 120); };
-  $('#ustyle').onchange = e => { t.style = e.target.value; upd(); };
-  $('#ucrest').onchange = e => { t.crest_on = e.target.checked; upd(); };
-  document.querySelectorAll('#uedit input[type=color]').forEach(c => c.oninput = () => { t[c.dataset.k] = c.value; c.style.opacity = 1;
-    const a = document.querySelector(`input[data-auto="${c.dataset.k}"]`); if (a) a.checked = false; upd(); });
-  document.querySelectorAll('#uedit input[data-auto]').forEach(c => c.onchange = () => { const k = c.dataset.auto;
-    const col = document.querySelector(`input[type=color][data-k="${k}"]`); if (c.checked) { t[k] = ''; col.style.opacity = .35; } else { t[k] = col.value; col.style.opacity = 1; } upd(); });
-  document.querySelectorAll('#uedit input[type=range]').forEach(r => r.oninput = () => { t[r.dataset.s] = +r.value; $('#uv_' + r.dataset.s).textContent = r.value; upd(); });
-  upd();
+  if (!document.querySelector('link[href^="/static/uniforms.css"]')) {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/static/uniforms.css?v=' + Date.now(); document.head.appendChild(l);
+  }
+  const m = await import('/static/uniforms.js?v=' + Date.now());
+  await m.mount($('#view'), { api, state });
 }
 
 function renderImport() {
@@ -388,7 +332,9 @@ function renderImport() {
   };
 }
 
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; render(); });
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; history.replaceState(null, '', '#' + state.tab); render(); });
+{ const [tab, team] = location.hash.slice(1).split(':');                     // #uniforms or #uniforms:VGK opens that tab
+  if (tab && document.querySelector(`nav button[data-tab="${tab}"]`)) { state.tab = tab; if (team) state.uniTeam = team.toUpperCase(); } }
 $('#mod').onchange = () => { if (dirty() && !confirm('Discard unsaved changes?')) { $('#mod').value = state.mod; return; } loadData(); };
 $('#newmod').onclick = async () => {
   const n = prompt('New mod name (letters, numbers, dashes):'); if (!n) return;

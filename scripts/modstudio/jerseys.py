@@ -504,3 +504,59 @@ if __name__ == '__main__':
     if a.refresh_base:
         white_bases(refresh=True)
     build(a.mod, set(t.upper() for t in a.teams) or None)
+
+
+# ------------------------------------------------------------------ for the Studio's editor
+def editor_meta(mod):
+    """the teams (abbreviation, slot, city, name, mode) and the template vocabulary, for the editor"""
+    import hitzdata
+    import nhl
+    teams = hitzdata.decode(hitzdata.read_files(mod))['teams']
+    out = []
+    for ab in sorted(nhl.SLOT_OF):
+        s = nhl.SLOT_OF[ab]
+        t = teams[s] if s < len(teams) else {}
+        out.append(dict(abbr=ab, slot=s, city=t.get('city', ''), name=t.get('name', '').rstrip('\xae\x99'),
+                        mode=team_state(mod, ab)['mode']))
+    styles = {k: dict(hem=[[w, r] for w, r in v['hem']], sleeve=[[w, r] for w, r in v['sleeve']]) for k, v in STYLES.items()}
+    return dict(teams=out, styles=styles, defaults=DEFAULTS, shoulder_x=SHOULDER_X, bak_shift=BAK_SHIFT)
+
+
+def palette(mod, ab, n=8):
+    """the team's colours, from its logo: the most used ones first"""
+    light, _ = team_logos(mod, ab)
+    a = np.asarray(light.convert('RGBA').resize((160, max(1, round(160 * light.height / light.width)))), np.float32)
+    px = a[a[..., 3] > 240][:, :3]
+    if not len(px):
+        return []
+    q = (np.round(px / 24) * 24).clip(0, 255).astype(int)
+    keys, inv, counts = np.unique(q, axis=0, return_inverse=True, return_counts=True)
+    out = []
+    for k in np.argsort(-counts):
+        if counts[k] < 0.01 * len(px):
+            break
+        c = px[inv.ravel() == k].mean(0)
+        if all(np.abs(c - np.array(o)).sum() > 60 for o in out):
+            out.append(c.tolist())
+        if len(out) == n:
+            break
+    return ['#%02X%02X%02X' % tuple(int(round(v)) for v in c) for c in out]
+
+
+def crest_aspect(mod, ab):
+    light, _ = team_logos(mod, ab)
+    return light.height / light.width
+
+
+def numbers_preview(mod, ab, side, t):
+    """the team's digits in the template's number colours (a PNG), as the game will print them"""
+    import io
+    import nhl
+    art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
+    r = texture('%s_%s09' % (art, 'h' if side == 'home' else 'a'))
+    if r is None:
+        return None
+    img = Image.fromarray(recolour(r[0], numbers_colours(t)))
+    b = io.BytesIO()
+    img.save(b, 'PNG')
+    return b.getvalue()

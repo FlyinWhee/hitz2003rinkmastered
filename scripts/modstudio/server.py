@@ -88,6 +88,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if u.path == '/':
                 self._send(200, open(os.path.join(HERE, 'static', 'index.html'), 'rb').read(), 'text/html; charset=utf-8')
+            elif u.path.startswith('/static/'):            # the editor's scripts and styles
+                name = os.path.basename(u.path)
+                f = os.path.join(HERE, 'static', name)
+                types = {'.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml'}
+                ext = os.path.splitext(name)[1]
+                if ext in types and os.path.isfile(f):
+                    self._send(200, open(f, 'rb').read(), types[ext])
+                else:
+                    self._send(404, {'error': 'not found'})
             elif u.path == '/api/mods':
                 self._send(200, list_mods())
             elif u.path == '/api/art':
@@ -112,13 +121,12 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self._send(404, {'error': 'no image'})
             elif u.path == '/api/uniforms':
-                mod = safe_mod(q['mod'])
-                import nhl as _n
-                self._send(200, {'teams': [dict(abbr=ab, mode=jerseys.team_state(mod, ab)['mode'])
-                                           for ab in sorted(_n.SLOT_OF)],
-                                 'styles': list(jerseys.STYLES), 'defaults': jerseys.DEFAULTS})
+                self._send(200, jerseys.editor_meta(safe_mod(q['mod'])))
             elif u.path == '/api/uniform':
-                self._send(200, jerseys.team_state(safe_mod(q['mod']), q['abbr']))
+                mod = safe_mod(q['mod'])
+                st = jerseys.team_state(mod, q['abbr'])
+                st.update(palette=jerseys.palette(mod, q['abbr']), crest_aspect=jerseys.crest_aspect(mod, q['abbr']))
+                self._send(200, st)
             elif u.path == '/api/uniform/original.png':
                 im = jerseys.original(q['abbr'], q.get('side', 'h'), q.get('part', ''))
                 if im is None:
@@ -208,6 +216,12 @@ class Handler(BaseHTTPRequestHandler):
                 out.paste(_Im.fromarray((sheet * 255).astype(_np.uint8)), (0, 0))
                 out.paste(_Im.fromarray((back * 255).astype(_np.uint8)), (520, 0))
                 b = _io.BytesIO(); out.save(b, 'PNG'); self._send(200, b.getvalue(), 'image/png')
+            elif u.path == '/api/uniform/numbers':      # the digits in the template's number colours
+                png = jerseys.numbers_preview(safe_mod(body['mod']), body['abbr'], body.get('side', 'home'), body['t'])
+                if png:
+                    self._send(200, png, 'image/png')
+                else:
+                    self._send(404, {'error': 'no digits'})
             elif u.path == '/api/uniform/save':        # a team's uniforms: saved, and built into the mod
                 mod = safe_mod(body['mod'])
                 if body.get('reset'):

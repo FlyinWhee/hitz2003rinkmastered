@@ -1,0 +1,427 @@
+// Hitz Mod Studio: the uniform editor.
+// Teams on the left, the flat uniform sheet in the middle (drag the hem, the sleeve bands, the sock
+// bands and the crest right on it), the template's settings on the right. The sheet is the game's own
+// texture layout (512x512 uniform + 256x256 name-and-number back), painted over the game's own cloth.
+
+const SW = 776, SH = 512;                       // the preview: sheet (512) + 8 px + back (256)
+const ROLES = [
+  ['body', 'Jersey', false], ['c2', 'Main stripe', false], ['c3', 'Accent stripe', false], ['c4', 'Second accent', true],
+  ['collar', 'Collar', true], ['yoke', 'Shoulders', true], ['pants', 'Pants', false], ['gloves', 'Gloves', true], ['socks', 'Socks', true],
+];
+const NUMROLES = [['num_fill', 'Number fill', true], ['num_in', 'Inner outline', true], ['num_out', 'Outer outline', true]];
+const PLACE = [
+  ['Hem stripes', 'drag the line across the jersey front', [['hem_y', 'Position', 380, 512, 1], ['hem_scale', 'Size', 0.4, 2.5, 0.05]]],
+  ['Sleeve bands', 'measured from the cuff', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05]]],
+  ['Sock bands', '', [['sock_y', 'Position', 0, 120, 1], ['sock_scale', 'Size', 0.4, 2.5, 0.05]]],
+  ['Crest', 'drag it, or scroll over it to resize', [['crest_x', 'Across', 180, 332, 1], ['crest_y', 'Up / down', 300, 470, 1], ['crest_w', 'Size', 40, 190, 1]]],
+];
+const REGIONS = [
+  [128, 288, 256, 224, 'Jersey front'], [128, 0, 256, 228, 'Jersey back (upside down)'], [100, 228, 312, 72, 'Shoulders'],
+  [0, 188, 128, 158, 'Sleeve'], [384, 188, 128, 158, 'Sleeve'], [0, 0, 128, 188, 'Pants'], [384, 0, 128, 128, 'Socks'],
+  [384, 128, 128, 32, 'Collar'], [0, 424, 128, 88, 'Gloves'], [384, 346, 128, 166, 'Pants sides'], [520, 0, 256, 256, 'Back: name & number'],
+];
+
+const h = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+export async function mount(root, ctx) {
+  const E = new Editor(root, ctx);
+  await E.start();
+  return E;
+}
+
+class Editor {
+  constructor(root, ctx) {
+    this.root = root; this.api = ctx.api; this.mod = ctx.state.mod; this.ctx = ctx;
+    this.side = 'home'; this.view = 'edit'; this.regions = false; this.split = 256; this.filter = 'all'; this.q = '';
+    this.active = 'body'; this.inflight = false; this.pending = false; this.sel = null;
+  }
+
+  async start() {
+    this.meta = await this.api('/api/uniforms?mod=' + encodeURIComponent(this.mod));
+    const keep = this.ctx.state.uniTeam;
+    this.team = this.meta.teams.find(t => t.abbr === keep) ? keep : (this.meta.teams.find(t => t.mode === 'template') || this.meta.teams[0]).abbr;
+    this.shell();
+    await this.load(this.team);
+  }
+
+  // ------------------------------------------------------------------ layout
+  shell() {
+    this.root.innerHTML = `<div class="ue">
+      <aside class="ue-rail">
+        <div class="ue-rail-head"><h2>Teams</h2>
+          <input class="ue-search" placeholder="Search teams" value="${h(this.q)}">
+          <div class="ue-filter">${['all', 'template', 'keep'].map(f => `<button data-f="${f}" class="${this.filter === f ? 'on' : ''}">${{ all: 'All', template: 'Templates', keep: "Game's" }[f]}</button>`).join('')}</div>
+          <select class="ue-rail-select"></select></div>
+        <div class="ue-teams"></div></aside>
+      <section class="ue-stage">
+        <div class="ue-bar">
+          <div class="ue-title"><img alt=""><div><h1></h1><span></span></div></div>
+          <div class="ue-seg" data-g="mode"><button data-v="keep">Game's uniform</button><button data-v="template">Template</button></div>
+          <div class="ue-seg" data-g="side"><button data-v="home">Home · dark</button><button data-v="away">Away · white</button></div>
+          <div class="ue-seg" data-g="view"><button data-v="edit">Edit</button><button data-v="compare">Compare</button></div>
+          <label class="ue-toggle"><input type="checkbox" class="ue-reg"> Regions</label>
+        </div>
+        <div class="ue-canvas-wrap"></div></section>
+      <aside class="ue-insp"><div class="ue-insp-body"></div>
+        <div class="ue-foot"><div class="ue-status"></div>
+          <div class="row"><button class="ue-btn primary ue-save">Save &amp; build</button><button class="ue-btn ue-revert" title="undo changes since the last save">Revert</button></div>
+          <div class="row"><button class="ue-btn ghost ue-copy"></button><span style="flex:1"></span><button class="ue-btn ghost ue-reset" title="back to the starting draft">Reset to draft</button></div>
+        </div></aside></div>`;
+    const R = this.root;
+    R.querySelector('.ue-search').oninput = e => { this.q = e.target.value.toLowerCase(); this.railList(); };
+    R.querySelectorAll('.ue-filter button').forEach(b => b.onclick = () => { this.filter = b.dataset.f; R.querySelectorAll('.ue-filter button').forEach(x => x.classList.toggle('on', x === b)); this.railList(); });
+    R.querySelector('.ue-rail-select').onchange = e => this.pick(e.target.value);
+    R.querySelectorAll('.ue-seg').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; this.seg(g.dataset.g, b.dataset.v); });
+    R.querySelector('.ue-reg').onchange = e => { this.regions = e.target.checked; this.overlay(); };
+    R.querySelector('.ue-save').onclick = () => this.save();
+    R.querySelector('.ue-revert').onclick = () => { this.st = JSON.parse(this.saved); this.render(); };
+    R.querySelector('.ue-reset').onclick = () => this.reset();
+    R.querySelector('.ue-copy').onclick = () => this.copySide();
+    window.addEventListener('keydown', this._keys = e => this.keys(e));
+    this.railList();
+  }
+
+  railList() {
+    const L = this.meta.teams.filter(t => (this.filter === 'all' || t.mode === this.filter) &&
+      (!this.q || (t.abbr + ' ' + t.city + ' ' + t.name).toLowerCase().includes(this.q)));
+    const logo = t => `/api/logos/img?mod=${encodeURIComponent(this.mod)}&slot=${t.slot}&look=face`;
+    this.root.querySelector('.ue-teams').innerHTML = L.map(t => `<button class="ue-team${t.abbr === this.team ? ' on' : ''}" data-a="${t.abbr}">
+        <img src="${logo(t)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+        <span><b title="${h(t.city)} ${h(t.name)}">${h(t.name)}</b><small>${h(t.city)} · ${t.abbr}</small></span>
+        <span class="ue-pill${t.mode === 'template' ? ' t' : ''}">${t.mode === 'template' ? 'Template' : "Game's"}</span></button>`).join('') ||
+      '<p class="ue-note" style="padding:12px">No team matches.</p>';
+    this.root.querySelectorAll('.ue-team').forEach(b => b.onclick = () => this.pick(b.dataset.a));
+    this.root.querySelector('.ue-rail-select').innerHTML = this.meta.teams.map(t => `<option value="${t.abbr}"${t.abbr === this.team ? ' selected' : ''}>${h(t.city)} ${h(t.name)} — ${t.mode === 'template' ? 'template' : "game's"}</option>`).join('');
+  }
+
+  async pick(ab) {
+    if (ab === this.team) return;
+    if (this.dirty() && !confirm('Discard the unsaved changes to ' + this.team + '?')) { this.railList(); return; }
+    await this.load(ab);
+  }
+
+  async load(ab) {
+    this.team = ab; this.ctx.state.uniTeam = ab;
+    this.st = await this.api('/api/uniform?mod=' + encodeURIComponent(this.mod) + '&abbr=' + ab);
+    this.palette = this.st.palette || []; this.aspect = this.st.crest_aspect || 1;
+    delete this.st.palette; delete this.st.crest_aspect;
+    this.saved = JSON.stringify(this.st);
+    this.railList();
+    this.render();
+  }
+
+  t() { return this.st[this.side]; }
+  dirty() { return this.saved && JSON.stringify(this.st) !== this.saved; }
+  info() { return this.meta.teams.find(x => x.abbr === this.team); }
+
+  seg(g, v) {
+    if (g === 'mode') { this.st.mode = v; this.render(); }
+    if (g === 'side') { this.side = v; this.render(); }
+    if (g === 'view') { this.view = v; this.stage(); }
+  }
+
+  // ------------------------------------------------------------------ everything for the team
+  render() {
+    const R = this.root, tm = this.info(), tmpl = this.st.mode === 'template';
+    R.querySelector('.ue-title img').src = `/api/logos/img?mod=${encodeURIComponent(this.mod)}&slot=${tm.slot}&look=face`;
+    R.querySelector('.ue-title h1').textContent = `${tm.city} ${tm.name}`;
+    R.querySelector('.ue-title span').textContent = tmpl ? `Template · ${this.side === 'home' ? 'home (dark)' : 'away (white)'}` : "The game's uniforms, home and away swapped";
+    R.querySelectorAll('.ue-seg').forEach(g => {
+      const cur = { mode: this.st.mode, side: this.side, view: this.view }[g.dataset.g];
+      g.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === cur); });
+      if (g.dataset.g !== 'mode') g.style.display = tmpl ? '' : 'none';
+    });
+    R.querySelector('.ue-reg').parentElement.style.display = tmpl ? '' : 'none';
+    R.querySelector('.ue-copy').textContent = this.side === 'home' ? 'Copy placement to away' : 'Copy placement to home';
+    R.querySelector('.ue-copy').style.display = tmpl ? '' : 'none';
+    this.inspector();
+    this.stage();
+    this.footer();
+  }
+
+  footer(msg, ok) {
+    const s = this.root.querySelector('.ue-status');
+    s.className = 'ue-status' + (ok ? ' ok' : '');
+    s.innerHTML = msg || (this.dirty() ? '<span class="ue-dirty"></span>Unsaved changes' : 'Saved · in the mod');
+    this.root.querySelector('.ue-revert').disabled = !this.dirty();
+  }
+
+  changed(previewToo = true) {
+    this.footer();
+    if (previewToo) this.preview();
+    this.overlay();
+  }
+
+  // ------------------------------------------------------------------ stage
+  stage() {
+    const W = this.root.querySelector('.ue-canvas-wrap');
+    const origUrl = side => `/api/uniform/original.png?abbr=${this.team}&side=${side}`;
+    if (this.st.mode !== 'template') {
+      W.innerHTML = `<div class="ue-keep">
+        <figure><img src="${origUrl('a')}"><figcaption>Home · the game's dark uniform</figcaption></figure>
+        <figure><img src="${origUrl('h')}"><figcaption>Away · the game's white uniform</figcaption></figure></div>`;
+      return;
+    }
+    W.innerHTML = `<div class="ue-canvas"><img class="sheet" alt="">${this.view === 'compare' ? `<img class="orig" src="${origUrl(this.side === 'home' ? 'a' : 'h')}">` : ''}
+      <svg viewBox="0 0 ${SW} ${SH}"></svg></div>
+      <div class="ue-under"><div class="ue-hint">${this.view === 'compare' ? "Drag the divider: left the game's own, right the template" : 'Drag the gold handles · scroll over the crest to resize · arrow keys nudge the last one moved'}</div>
+      <div class="ue-coord"></div></div>`;
+    this.canvas = W.querySelector('.ue-canvas');
+    this.svg = W.querySelector('svg');
+    this.img = W.querySelector('img.sheet');
+    if (this.lastUrl) this.img.src = this.lastUrl;
+    this.svg.onmousemove = e => this.hover(e);
+    this.svg.onmouseleave = () => { W.querySelector('.ue-coord').textContent = ''; };
+    this.preview();
+    this.overlay();
+    this.compareClip();
+  }
+
+  pt(e) {
+    const r = this.svg.getBoundingClientRect();
+    return [(e.clientX - r.left) * SW / r.width, (e.clientY - r.top) * SH / r.height];
+  }
+
+  hover(e) {
+    const [x, y] = this.pt(e);
+    const reg = REGIONS.find(([a, b, w, hh]) => x >= a && x < a + w && y >= b && y < b + hh);
+    const c = this.root.querySelector('.ue-coord');
+    if (c) c.textContent = `${Math.round(x)}, ${Math.round(y)}${reg ? ' · ' + reg[4] : ''}`;
+  }
+
+  crestBox() {
+    const t = this.t(), a = this.aspect;
+    let w = t.crest_w, hh = w * a;
+    if (a > 1.45) { hh = w * 1.45; w = hh / a; }
+    return [t.crest_x - w / 2, t.crest_y - hh / 2, w, hh];
+  }
+
+  overlay() {
+    if (!this.svg || this.st.mode !== 'template') return;
+    const t = this.t(), sx = t.sleeve_x;
+    const tag = (x, y, s) => `<rect class="tagbg" x="${x}" y="${y - 8}" width="${s.length * 6.2 + 8}" height="15" rx="3"/><text class="tag" x="${x + 4}" y="${y + 3}">${s}</text>`;
+    let s = '';
+    if (this.regions) s += `<g class="ue-region">${REGIONS.map(([x, y, w, hh, n]) => `<rect x="${x}" y="${y}" width="${w}" height="${hh}"/><text x="${x + 5}" y="${y + 15}">${n}</text>`).join('')}</g>`;
+    if (this.view === 'compare') {
+      s += `<g class="ue-split" data-h="split"><line x1="${this.split}" y1="0" x2="${this.split}" y2="512"/><line class="hit" x1="${this.split}" y1="0" x2="${this.split}" y2="512" stroke="transparent" stroke-width="18"/><circle cx="${this.split}" cy="256" r="9"/></g>`;
+    } else {
+      const [cx, cy, cw, ch] = this.crestBox();
+      s += `<g class="ue-h" data-h="hem"><line class="hit" x1="128" y1="${t.hem_y}" x2="384" y2="${t.hem_y}"/><line class="line" x1="128" y1="${t.hem_y}" x2="384" y2="${t.hem_y}"/>${tag(132, t.hem_y - 12, 'HEM')}</g>`;
+      s += `<line x1="128" y1="${512 - t.hem_y}" x2="384" y2="${512 - t.hem_y}" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
+      s += `<line x1="520" y1="${t.hem_y - 248}" x2="776" y2="${t.hem_y - 248}" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
+      for (const x of [sx, 512 - sx]) s += `<g class="ue-h" data-h="sleeve"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/><line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>${tag(x < 256 ? x + 4 : x - 52, 200, 'CUFF')}</g>`;
+      s += `<g class="ue-h" data-h="sock"><line class="hit" x1="384" y1="${t.sock_y}" x2="512" y2="${t.sock_y}"/><line class="line" x1="384" y1="${t.sock_y}" x2="512" y2="${t.sock_y}"/>${tag(388, t.sock_y - 12, 'SOCKS')}</g>`;
+      if (t.crest_on) s += `<g class="ue-crest"><rect class="box" data-h="crest" x="${cx}" y="${cy}" width="${cw}" height="${ch}" rx="3"/><rect class="knob" data-h="size" x="${cx + cw - 5}" y="${cy + ch - 5}" width="10" height="10" rx="2"/></g>`;
+    }
+    this.svg.innerHTML = s;
+    this.svg.querySelectorAll('[data-h]').forEach(el => el.onmousedown = e => this.drag(e, el.dataset.h, el.closest('.ue-h')));
+    const crest = this.svg.querySelector('.ue-crest');
+    if (crest) crest.onwheel = e => { e.preventDefault(); this.set('crest_w', clamp(t.crest_w * (e.deltaY < 0 ? 1.05 : 0.95), 40, 190), true); };
+  }
+
+  drag(e, kind, g) {
+    e.preventDefault();
+    const t = this.t(), [x0, y0] = this.pt(e);
+    const start = { hem_y: t.hem_y, sleeve_x: t.sleeve_x, sock_y: t.sock_y, crest_x: t.crest_x, crest_y: t.crest_y, crest_w: t.crest_w, split: this.split };
+    const rightSleeve = kind === 'sleeve' && x0 > 256;
+    this.sel = kind; if (g) g.classList.add('drag');
+    const move = ev => {
+      const [x, y] = this.pt(ev), dx = x - x0, dy = y - y0;
+      if (kind === 'hem') this.set('hem_y', Math.round(clamp(start.hem_y + dy, 300, 512)));
+      if (kind === 'sleeve') this.set('sleeve_x', Math.round(clamp(start.sleeve_x + (rightSleeve ? -dx : dx), 0, 120)));
+      if (kind === 'sock') this.set('sock_y', Math.round(clamp(start.sock_y + dy, 0, 127)));
+      if (kind === 'crest') { this.set('crest_x', Math.round(clamp(start.crest_x + dx, 140, 372))); this.set('crest_y', Math.round(clamp(start.crest_y + dy, 290, 490))); }
+      if (kind === 'size') this.set('crest_w', Math.round(clamp(start.crest_w + dx * 2, 40, 190)));
+      if (kind === 'split') { this.split = clamp(start.split + dx, 0, 512); this.compareClip(); this.overlay(); }
+    };
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); this.overlay(); };
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  }
+
+  compareClip() {
+    const o = this.root.querySelector('img.orig');
+    if (o) o.style.clipPath = `inset(0 ${(1 - this.split / 512) * 100}% 0 0)`;
+  }
+
+  keys(e) {
+    if (!this.root.querySelector('.ue')) { window.removeEventListener('keydown', this._keys); return; }   // the tab was left
+    if (!this.sel || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || this.st.mode !== 'template') return;
+    const d = e.shiftKey ? 5 : 1, t = this.t();
+    const k = { ArrowUp: [0, -d], ArrowDown: [0, d], ArrowLeft: [-d, 0], ArrowRight: [d, 0] }[e.key];
+    if (!k) return;
+    e.preventDefault();
+    if (this.sel === 'hem') this.set('hem_y', clamp(t.hem_y + k[1], 300, 512));
+    if (this.sel === 'sleeve') this.set('sleeve_x', clamp(t.sleeve_x + k[0], 0, 120));
+    if (this.sel === 'sock') this.set('sock_y', clamp(t.sock_y + k[1], 0, 127));
+    if (this.sel === 'crest') { this.set('crest_x', t.crest_x + k[0]); this.set('crest_y', t.crest_y + k[1]); }
+    if (this.sel === 'size') this.set('crest_w', clamp(t.crest_w + k[0] + k[1], 40, 190));
+  }
+
+  set(k, v, fromWheel) {
+    this.t()[k] = typeof v === 'number' ? Math.round(v * 100) / 100 : v;
+    const r = this.root.querySelector(`input[type=range][data-k="${k}"]`), n = this.root.querySelector(`input[type=number][data-k="${k}"]`);
+    if (r) r.value = this.t()[k];
+    if (n) n.value = this.t()[k];
+    this.changed();
+    if (fromWheel) this.overlay();
+  }
+
+  async preview() {
+    if (this.st.mode !== 'template' || !this.img) return;
+    if (this.inflight) { this.pending = true; return; }
+    this.inflight = true; this.canvas.classList.add('busy');
+    try {
+      const r = await fetch('/api/uniform/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mod: this.mod, abbr: this.team, t: this.t() }) });
+      if (r.ok) {
+        const u = URL.createObjectURL(await r.blob());
+        if (this.lastUrl) URL.revokeObjectURL(this.lastUrl);
+        this.lastUrl = u;
+        if (this.img && this.img.isConnected) this.img.src = u;
+      }
+    } finally {
+      this.inflight = false; if (this.canvas) this.canvas.classList.remove('busy');
+      if (this.pending) { this.pending = false; this.preview(); }
+    }
+    this.compareClip();
+    this.numbers();
+  }
+
+  numbers() {
+    const im = this.root.querySelector('.ue-numbers img');
+    if (!im) return;
+    clearTimeout(this._nt);
+    this._nt = setTimeout(async () => {
+      const r = await fetch('/api/uniform/numbers', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mod: this.mod, abbr: this.team, side: this.side, t: this.t() }) });
+      if (r.ok) { const u = URL.createObjectURL(await r.blob()); if (im.dataset.u) URL.revokeObjectURL(im.dataset.u); im.src = u; im.dataset.u = u; }
+    }, 200);
+  }
+
+  // ------------------------------------------------------------------ inspector
+  inspector() {
+    const B = this.root.querySelector('.ue-insp-body');
+    if (this.st.mode !== 'template') {
+      B.innerHTML = `<details class="ue-sec" open><summary>Uniform</summary><div class="ue-sec-in">
+        <p class="ue-note">This team wears the game's own uniforms, with home and away swapped: today's NHL wears the dark uniform at home.</p>
+        <p class="ue-note">If its uniforms have changed since 2003, draw new ones from a stripe template.</p>
+        <button class="ue-btn" style="width:100%" id="ue-totmpl">Draw from a template</button></div></details>`;
+      B.querySelector('#ue-totmpl').onclick = () => this.seg('mode', 'template');
+      return;
+    }
+    const t = this.t();
+    const open = this._open || (this._open = { style: true, colours: true, place: true, numbers: false });
+    B.innerHTML = `
+      <details class="ue-sec" data-s="style"${open.style ? ' open' : ''}><summary>Stripe style</summary><div class="ue-sec-in"><div class="ue-styles">
+        ${Object.keys(this.meta.styles).map(s => `<button class="ue-style${s === t.style ? ' on' : ''}" data-s="${s}">${this.styleIcon(s)}<span>${s}</span></button>`).join('')}</div></div></details>
+      <details class="ue-sec" data-s="colours"${open.colours ? ' open' : ''}><summary>Colours</summary><div class="ue-sec-in">
+        ${this.palette.length ? `<div class="ue-palette"><small>Team colours</small>${this.palette.map(c => `<button class="ue-chip" data-c="${c}" style="background:${c}" title="${c}: apply to the selected colour"></button>`).join('')}</div>` : ''}
+        <div class="ue-colors">${ROLES.map(r => this.colorRow(r)).join('')}</div></div></details>
+      <details class="ue-sec" data-s="place"${open.place ? ' open' : ''}><summary>Placement</summary><div class="ue-sec-in">
+        ${PLACE.map(([name, note, items]) => `<div class="ue-group"><h4>${name} <small>${note}</small>${name === 'Crest' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-crest${t.crest_on ? ' checked' : ''}> show</label>` : ''}</h4>
+          ${items.map(([k, label, a, b, step]) => `<div class="ue-slider"><label for="r_${k}">${label}</label>
+            <input id="r_${k}" type="range" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
+            <input type="number" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
+            <button class="ue-iconbtn rs" data-reset="${k}" title="back to the saved value">↺</button></div>`).join('')}</div>`).join('')}
+      </div></details>
+      <details class="ue-sec" data-s="numbers"${open.numbers ? ' open' : ''}><summary>Numbers &amp; name</summary><div class="ue-sec-in">
+        <p class="ue-note">The team's own digit style, recoloured. Empty colours follow the jersey.</p>
+        <div class="ue-colors">${NUMROLES.map(r => this.colorRow(r)).join('')}</div>
+        <div class="ue-numbers"><img alt=""></div></div></details>`;
+    B.querySelectorAll('details').forEach(d => d.ontoggle = () => { open[d.dataset.s] = d.open; if (d.dataset.s === 'numbers' && d.open) this.numbers(); });
+    B.querySelectorAll('.ue-style').forEach(b => b.onclick = () => { t.style = b.dataset.s; B.querySelectorAll('.ue-style').forEach(x => x.classList.toggle('on', x === b)); this.changed(); });
+    B.querySelectorAll('.ue-chip').forEach(c => c.onclick = () => this.setColor(this.active, c.dataset.c));
+    B.querySelectorAll('.ue-color').forEach(row => {
+      const k = row.dataset.k;
+      row.onclick = () => { this.active = k; B.querySelectorAll('.ue-color').forEach(x => x.classList.toggle('active', x === row)); };
+      row.querySelector('input[type=color]').oninput = e => this.setColor(k, e.target.value.toUpperCase());
+      row.querySelector('.hex').onchange = e => { const v = e.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) this.setColor(k, ('#' + v.replace('#', '')).toUpperCase()); else e.target.value = t[k] || ''; };
+      const a = row.querySelector('[data-auto]');
+      if (a) a.onclick = ev => { ev.stopPropagation(); if (t[k]) this.setColor(k, ''); else this.setColor(k, row.querySelector('input[type=color]').value.toUpperCase()); };
+    });
+    B.querySelectorAll('input[type=range][data-k], input[type=number][data-k]').forEach(i => i.oninput = () => { const v = parseFloat(i.value); if (!isNaN(v)) this.set(i.dataset.k, v); });
+    B.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const k = b.dataset.reset; this.set(k, JSON.parse(this.saved)[this.side][k]); this.overlay(); });
+    B.querySelector('[data-crest]').onchange = e => { t.crest_on = e.target.checked; this.changed(); };
+    if (open.numbers) this.numbers();
+  }
+
+  colorRow([k, label, optional]) {
+    const t = this.t(), v = t[k] || '', auto = optional && !v;
+    return `<div class="ue-color${auto ? ' auto' : ''}${this.active === k ? ' active' : ''}" data-k="${k}">
+      <span class="sw" style="background:${v || 'transparent'}"><input type="color" value="${v || '#808080'}" title="pick a colour"></span>
+      <label>${label}${auto ? ' <small style="color:var(--ue-faint)">auto</small>' : ''}</label>
+      <input class="hex" value="${h(v)}" placeholder="auto" spellcheck="false">
+      ${optional ? `<button class="ue-iconbtn${auto ? ' on' : ''}" data-auto title="${auto ? 'set a colour' : 'automatic (follows the jersey)'}">A</button>` : '<span></span>'}</div>`;
+  }
+
+  setColor(k, v) {
+    this.t()[k] = v;
+    const row = this.root.querySelector(`.ue-color[data-k="${k}"]`);
+    if (row) row.outerHTML = this.colorRow(ROLES.concat(NUMROLES).find(r => r[0] === k));
+    this.inspectorColorsRebind();
+    this.root.querySelectorAll('.ue-style').forEach(b => { b.innerHTML = this.styleIcon(b.dataset.s) + `<span>${b.dataset.s}</span>`; });
+    this.changed();
+  }
+
+  inspectorColorsRebind() {
+    // re-attach the handlers of the colour rows after one is redrawn
+    const B = this.root.querySelector('.ue-insp-body'), t = this.t();
+    B.querySelectorAll('.ue-color').forEach(row => {
+      const k = row.dataset.k;
+      row.onclick = () => { this.active = k; B.querySelectorAll('.ue-color').forEach(x => x.classList.toggle('active', x === row)); };
+      row.querySelector('input[type=color]').oninput = e => this.setColor(k, e.target.value.toUpperCase());
+      row.querySelector('.hex').onchange = e => { const v = e.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) this.setColor(k, ('#' + v.replace('#', '')).toUpperCase()); else e.target.value = t[k] || ''; };
+      const a = row.querySelector('[data-auto]');
+      if (a) a.onclick = ev => { ev.stopPropagation(); if (t[k]) this.setColor(k, ''); else this.setColor(k, row.querySelector('input[type=color]').value.toUpperCase()); };
+    });
+  }
+
+  styleIcon(s) {
+    // a little jersey in this template's colours: the style's hem stripes (from the bottom up) and
+    // sleeve bands (from the cuff up the arm), as the sheet stacks them
+    const t = this.t(), st = this.meta.styles[s], col = r => (r === 'body' ? t.body : t[r]) || t.body;
+    const k = 1 / 3.4;                                   // sheet px -> icon px
+    let g = `<rect width="60" height="44" fill="#0e1013"/>
+      <rect x="4" y="6" width="11" height="28" rx="2" fill="${t.body}"/><rect x="45" y="6" width="11" height="28" rx="2" fill="${t.body}"/>
+      <rect x="16" y="4" width="28" height="38" rx="2" fill="${t.body}"/>`;
+    let y = 40 - (512 - t.hem_y) * k;
+    if (st.hem.length && st.hem[0][0] === 'rest') { g += `<rect x="16" y="${y}" width="28" height="${42 - y}" fill="${col(st.hem[0][1])}"/>`; }
+    for (const [w, r] of st.hem) { if (w === 'rest') continue; const hh = w * k * t.hem_scale; y -= hh; g += `<rect x="16" y="${y}" width="28" height="${hh}" fill="${col(r)}"/>`; }
+    let a = 34 - t.sleeve_x * 28 / 128;                  // the sleeve: cuff at the bottom (y 34), shoulder at the top (y 6)
+    for (const [w, r] of st.sleeve) {
+      const hh = w === 'rest' ? Math.max(a - 6, 0) : w * k * t.sleeve_scale;
+      const top = Math.max(a - hh, 6);
+      g += `<rect x="4" y="${top}" width="11" height="${a - top}" fill="${col(r)}"/><rect x="45" y="${top}" width="11" height="${a - top}" fill="${col(r)}"/>`;
+      a = top; if (a <= 6) break;
+    }
+    return `<svg viewBox="0 0 60 44">${g}</svg>`;
+  }
+
+  // ------------------------------------------------------------------ actions
+  copySide() {
+    const other = this.side === 'home' ? 'away' : 'home', t = this.t();
+    for (const k of ['style', 'hem_y', 'hem_scale', 'sleeve_x', 'sleeve_scale', 'sock_y', 'sock_scale', 'crest_x', 'crest_y', 'crest_w', 'crest_on']) this.st[other][k] = t[k];
+    this.footer(`Placement and style copied to ${other}.`, true);
+    setTimeout(() => this.footer(), 2500);
+  }
+
+  async save() {
+    const b = this.root.querySelector('.ue-save');
+    b.disabled = true; this.footer('Building the uniforms into the mod…');
+    try {
+      const r = await this.api('/api/uniform/save', { mod: this.mod, abbr: this.team, state: this.st });
+      this.st = r.state; this.saved = JSON.stringify(this.st);
+      this.info().mode = this.st.mode; this.railList();
+      this.footer(`Saved · ${r.textures} textures written. Restart the game to see them.`, true);
+    } catch (e) { this.footer('Could not save: ' + h(e.message)); }
+    b.disabled = false;
+  }
+
+  async reset() {
+    if (!confirm(`Back to the starting draft for ${this.team}? This replaces both its uniforms.`)) return;
+    const r = await this.api('/api/uniform/save', { mod: this.mod, abbr: this.team, reset: true });
+    this.st = r.state; this.saved = JSON.stringify(this.st);
+    this.info().mode = this.st.mode; this.railList(); this.render();
+  }
+}
