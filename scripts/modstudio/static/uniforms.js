@@ -11,7 +11,8 @@ const ROLES = [
 const NUMROLES = [['num_fill', 'Number fill', true], ['num_in', 'Inner outline', true], ['num_out', 'Outer outline', true]];
 const PLACE = [
   ['Hem stripes', 'drag the line across the jersey front', [['hem_y', 'Position', 380, 512, 1], ['hem_scale', 'Size', 0.4, 2.5, 0.05]]],
-  ['Sleeve bands', 'measured from the cuff', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05]]],
+  ['Sleeve bands', 'measured from the cuff', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05],
+    ['sleeve_top', 'Block top', 40, 128, 1, 'block']]],
   ['Sock bands', '', [['sock_y', 'Position', 0, 120, 1], ['sock_scale', 'Size', 0.4, 2.5, 0.05]]],
   ['Crest', 'drag it, or scroll over it to resize', [['crest_x', 'Across', 180, 332, 1], ['crest_y', 'Up / down', 300, 470, 1], ['crest_w', 'Size', 40, 190, 1]]],
 ];
@@ -214,6 +215,9 @@ class Editor {
     if (c) c.textContent = `${Math.round(x)}, ${Math.round(y)}${reg ? ' · ' + reg[4] : ''}`;
   }
 
+  // the style has a block (a band running up the sleeve), which stops at sleeve_top
+  hasBlock() { const st = this.meta.styles[this.t().style]; return !!(st && st.sleeve.some(([w]) => w === 'rest')); }
+
   crestBox() {
     const t = this.t(), a = this.aspect;
     let w = t.crest_w, hh = w * a;
@@ -233,8 +237,9 @@ class Editor {
       const [cx, cy, cw, ch] = this.crestBox();
       s += `<g class="ue-h" data-h="hem"><line class="hit" x1="128" y1="${t.hem_y}" x2="384" y2="${t.hem_y}"/><line class="line" x1="128" y1="${t.hem_y}" x2="384" y2="${t.hem_y}"/>${tag(132, t.hem_y - 12, 'HEM')}</g>`;
       s += `<line x1="128" y1="${512 - t.hem_y}" x2="384" y2="${512 - t.hem_y}" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
-      s += `<line x1="520" y1="${t.hem_y - 248}" x2="776" y2="${t.hem_y - 248}" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
+      s += `<line x1="520" y1="${512 - t.hem_y}" x2="776" y2="${512 - t.hem_y}" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
       for (const x of [sx, 512 - sx]) s += `<g class="ue-h" data-h="sleeve"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/><line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>${tag(x < 256 ? x + 4 : x - 52, 200, 'CUFF')}</g>`;
+      if (this.hasBlock()) for (const x of [t.sleeve_top, 512 - t.sleeve_top]) s += `<g class="ue-h" data-h="top"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/><line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>${tag(x < 256 ? x - 34 : x + 4, 334, 'TOP')}</g>`;
       s += `<g class="ue-h" data-h="sock"><line class="hit" x1="384" y1="${t.sock_y}" x2="512" y2="${t.sock_y}"/><line class="line" x1="384" y1="${t.sock_y}" x2="512" y2="${t.sock_y}"/>${tag(388, t.sock_y - 12, 'SOCKS')}</g>`;
       if (t.crest_on) s += `<g class="ue-crest"><rect class="box" data-h="crest" x="${cx}" y="${cy}" width="${cw}" height="${ch}" rx="3"/><rect class="knob" data-h="size" x="${cx + cw - 5}" y="${cy + ch - 5}" width="10" height="10" rx="2"/></g>`;
     }
@@ -247,13 +252,14 @@ class Editor {
   drag(e, kind, g) {
     e.preventDefault();
     const t = this.t(), [x0, y0] = this.pt(e);
-    const start = { hem_y: t.hem_y, sleeve_x: t.sleeve_x, sock_y: t.sock_y, crest_x: t.crest_x, crest_y: t.crest_y, crest_w: t.crest_w, split: this.split };
-    const rightSleeve = kind === 'sleeve' && x0 > 256;
+    const start = { hem_y: t.hem_y, sleeve_x: t.sleeve_x, sleeve_top: t.sleeve_top, sock_y: t.sock_y, crest_x: t.crest_x, crest_y: t.crest_y, crest_w: t.crest_w, split: this.split };
+    const rightSleeve = (kind === 'sleeve' || kind === 'top') && x0 > 256;
     this.sel = kind; if (g) g.classList.add('drag');
     const move = ev => {
       const [x, y] = this.pt(ev), dx = x - x0, dy = y - y0;
       if (kind === 'hem') this.set('hem_y', Math.round(clamp(start.hem_y + dy, 300, 512)));
       if (kind === 'sleeve') this.set('sleeve_x', Math.round(clamp(start.sleeve_x + (rightSleeve ? -dx : dx), 0, 120)));
+      if (kind === 'top') this.set('sleeve_top', Math.round(clamp(start.sleeve_top + (rightSleeve ? -dx : dx), 40, 128)));
       if (kind === 'sock') this.set('sock_y', Math.round(clamp(start.sock_y + dy, 0, 127)));
       if (kind === 'crest') { this.set('crest_x', Math.round(clamp(start.crest_x + dx, 140, 372))); this.set('crest_y', Math.round(clamp(start.crest_y + dy, 290, 490))); }
       if (kind === 'size') this.set('crest_w', Math.round(clamp(start.crest_w + dx * 2, 40, 190)));
@@ -277,6 +283,7 @@ class Editor {
     e.preventDefault();
     if (this.sel === 'hem') this.set('hem_y', clamp(t.hem_y + k[1], 300, 512));
     if (this.sel === 'sleeve') this.set('sleeve_x', clamp(t.sleeve_x + k[0], 0, 120));
+    if (this.sel === 'top') this.set('sleeve_top', clamp(t.sleeve_top + k[0], 40, 128));
     if (this.sel === 'sock') this.set('sock_y', clamp(t.sock_y + k[1], 0, 127));
     if (this.sel === 'crest') { this.set('crest_x', t.crest_x + k[0]); this.set('crest_y', t.crest_y + k[1]); }
     if (this.sel === 'size') this.set('crest_w', clamp(t.crest_w + k[0] + k[1], 40, 190));
@@ -346,7 +353,7 @@ class Editor {
         <div class="ue-colors">${ROLES.map(r => this.colorRow(r)).join('')}</div></div></details>
       <details class="ue-sec" data-s="place"${open.place ? ' open' : ''}><summary>Placement</summary><div class="ue-sec-in">
         ${PLACE.map(([name, note, items]) => `<div class="ue-group"><h4>${name} <small>${note}</small>${name === 'Crest' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-crest${t.crest_on ? ' checked' : ''}> show</label>` : ''}</h4>
-          ${items.map(([k, label, a, b, step]) => `<div class="ue-slider"><label for="r_${k}">${label}</label>
+          ${items.map(([k, label, a, b, step, only]) => `<div class="ue-slider"${only ? ` data-only="${only}"${this.hasBlock() ? '' : ' hidden'}` : ''}><label for="r_${k}">${label}</label>
             <input id="r_${k}" type="range" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
             <input type="number" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
             <button class="ue-iconbtn rs" data-reset="${k}" title="back to the saved value">↺</button></div>`).join('')}</div>`).join('')}
@@ -356,7 +363,8 @@ class Editor {
         <div class="ue-colors">${NUMROLES.map(r => this.colorRow(r)).join('')}</div>
         <div class="ue-numbers"><img alt=""></div></div></details>`;
     B.querySelectorAll('details').forEach(d => d.ontoggle = () => { open[d.dataset.s] = d.open; if (d.dataset.s === 'numbers' && d.open) this.numbers(); });
-    B.querySelectorAll('.ue-style').forEach(b => b.onclick = () => { t.style = b.dataset.s; B.querySelectorAll('.ue-style').forEach(x => x.classList.toggle('on', x === b)); this.changed(); });
+    B.querySelectorAll('.ue-style').forEach(b => b.onclick = () => { t.style = b.dataset.s; B.querySelectorAll('.ue-style').forEach(x => x.classList.toggle('on', x === b));
+      B.querySelectorAll('[data-only=block]').forEach(x => { x.hidden = !this.hasBlock(); }); this.overlay(); this.changed(); });
     B.querySelectorAll('.ue-chip').forEach(c => c.onclick = () => this.setColor(this.active, c.dataset.c));
     B.querySelectorAll('.ue-color').forEach(row => {
       const k = row.dataset.k;
@@ -415,8 +423,9 @@ class Editor {
     if (st.hem.length && st.hem[0][0] === 'rest') { g += `<rect x="16" y="${y}" width="28" height="${42 - y}" fill="${col(st.hem[0][1])}"/>`; }
     for (const [w, r] of st.hem) { if (w === 'rest') continue; const hh = w * k * t.hem_scale; y -= hh; g += `<rect x="16" y="${y}" width="28" height="${hh}" fill="${col(r)}"/>`; }
     let a = 34 - t.sleeve_x * 28 / 128;                  // the sleeve: cuff at the bottom (y 34), shoulder at the top (y 6)
+    const stop = 34 - (t.sleeve_top ?? 128) * 28 / 128;  // where a block stops
     for (const [w, r] of st.sleeve) {
-      const hh = w === 'rest' ? Math.max(a - 6, 0) : w * k * t.sleeve_scale;
+      const hh = w === 'rest' ? Math.max(a - stop, 0) : w * k * t.sleeve_scale;
       const top = Math.max(a - hh, 6);
       g += `<rect x="4" y="${top}" width="11" height="${a - top}" fill="${col(r)}"/><rect x="45" y="${top}" width="11" height="${a - top}" fill="${col(r)}"/>`;
       a = top; if (a <= 6) break;
@@ -427,7 +436,7 @@ class Editor {
   // ------------------------------------------------------------------ actions
   copySide() {
     const other = this.side === 'home' ? 'away' : 'home', t = this.t();
-    for (const k of ['style', 'hem_y', 'hem_scale', 'sleeve_x', 'sleeve_scale', 'sock_y', 'sock_scale', 'crest_x', 'crest_y', 'crest_w', 'crest_on']) this.st[other][k] = t[k];
+    for (const k of ['style', 'hem_y', 'hem_scale', 'sleeve_x', 'sleeve_scale', 'sleeve_top', 'sock_y', 'sock_scale', 'crest_x', 'crest_y', 'crest_w', 'crest_on']) this.st[other][k] = t[k];
     this.footer(`Placement and style copied to ${other}.`, true);
     setTimeout(() => this.footer(), 2500);
   }

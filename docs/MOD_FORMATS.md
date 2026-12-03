@@ -126,7 +126,10 @@ back for the name and number), `<art>_h09` (512x256 digits), `<art>_hAZ` (256x12
 `HE<art>hA` (128x128 helmet); `<art>` as `logos.SLOT_ART`. The sheet's layout (a numbered grid in a
 match) is in `jerseys.py`'s docstring: the jersey front in the middle bottom (the model stretches
 its lower rows: `FRONT_F2Y`), the back above it upside down, sleeves at the sides (cuff outside),
-pants top left, socks top right, gloves bottom left.
+pants top left, socks top right, gloves bottom left. The 256x256 back (the model's `numbers` panel)
+is upside down too: a front row y is its row 512 - y (its hem near the top, the shoulders at the
+bottom edge). A sleeve's block (the block style's main stripe) runs from its bands to `sleeve_top`
+(px from the cuff; 128 = the shoulder).
 
 `jerseys.py` builds an all-white uniform (the shading every team's sheet shares) from the user's game
 files, cached. A template (`DEFAULTS`: a stripe style from `STYLES` with colour roles body / c2 / c3 /

@@ -207,10 +207,13 @@ STYLES = {
 DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4='#C8102E', collar='', yoke='',
                 pants='#1F1F1F', gloves='', socks='', helmet='',
                 num_fill='', num_in='', num_out='',
-                hem_y=500, hem_scale=1.0, sleeve_x=26, sleeve_scale=1.0, sock_y=60, sock_scale=1.0,
+                hem_y=500, hem_scale=1.0, sleeve_x=26, sleeve_scale=1.0, sleeve_top=128, sock_y=60, sock_scale=1.0,
                 crest_x=256, crest_y=378, crest_w=100, crest_on=True)
 SHOULDER_X = 128                       # a sleeve's shoulder edge (from its cuff edge)
-BAK_SHIFT = 248                        # the name-and-number back: its hem is the front's, 248 px up
+# sleeve_top: where a sleeve's 'rest' band (the block style's) stops on its way to the shoulder (sheet
+# px from the cuff; SHOULDER_X = all the way): above it the sleeve is the jersey's colour
+# the name-and-number back (256x256) is upside down like the sheet's back: a front row y is its 512 - y
+# (the originals: det_a's front white band rows 456..488, its back's 28..56)
 
 
 def _role(t, role):
@@ -244,7 +247,8 @@ def paint_template(t, shade, logo):
     for a, b, col in hem:
         p.rect(128, a, 384, b, col)                         # front
         p.rect(128, 512 - b, 384, 512 - a, col)             # back, upside down
-    for a, b, col in _stack(t, st['sleeve'], t['sleeve_x'], t['sleeve_scale'], SHOULDER_X):
+    top = max(min(float(t['sleeve_top']), SHOULDER_X), t['sleeve_x'])
+    for a, b, col in _stack(t, st['sleeve'], t['sleeve_x'], t['sleeve_scale'], top):
         p.rect(a, 188, b, 346, col)                         # left sleeve: cuff at x 0
         p.rect(512 - b, 188, 512 - a, 346, col)             # right sleeve: cuff at x 512
     p.rect(384, 128, 512, 160, t['collar'] or t['c2'])
@@ -271,9 +275,9 @@ def paint_template_back(t, shade):
     else:
         hem = _stack(t, st['hem'], t['hem_y'], t['hem_scale'], 288) if st['hem'] else []
     for a, b, col in hem:
-        p.rect(0, a - BAK_SHIFT, 256, b - BAK_SHIFT, col)
+        p.rect(0, 512 - b, 256, 512 - a, col)
     if t['yoke']:
-        p.rect(0, 0, 256, 18, t['yoke'])
+        p.rect(0, 238, 256, 256, t['yoke'])              # the shoulders: its bottom edge
     return p.out()
 
 
@@ -370,7 +374,7 @@ TEMPLATES = {
     'UTA': _pair('classic', '#111111', '#6CACE4', W_, '#111111'),
     'VAN': _pair('classic', '#00205B', '#00843D', W_, '#00205B'),
     'VGK': _pair('block', '#B4975A', '#333F42', W_, '#333F42', c4='#C8102E', away_c2='#333F42', away_c3='#B4975A',
-                 hem_y=474, sleeve_x=24),
+                 hem_y=474, sleeve_x=24, sleeve_top=104),
     'WSH': _pair('classic', '#C8102E', '#041E42', W_, '#041E42', away_c2='#041E42', away_c3='#C8102E'),
     'WPG': _pair('classic', '#041E42', '#004C97', W_, '#041E42'),
     'SEA': _pair('classic', '#001628', '#99D9D9', '#355464', '#001628', away_c2='#001628', away_c3='#99D9D9'),
@@ -519,7 +523,7 @@ def editor_meta(mod):
         out.append(dict(abbr=ab, slot=s, city=t.get('city', ''), name=t.get('name', '').rstrip('\xae\x99'),
                         mode=team_state(mod, ab)['mode']))
     styles = {k: dict(hem=[[w, r] for w, r in v['hem']], sleeve=[[w, r] for w, r in v['sleeve']]) for k, v in STYLES.items()}
-    return dict(teams=out, styles=styles, defaults=DEFAULTS, shoulder_x=SHOULDER_X, bak_shift=BAK_SHIFT)
+    return dict(teams=out, styles=styles, defaults=DEFAULTS, shoulder_x=SHOULDER_X)
 
 
 def palette(mod, ab, n=8):
