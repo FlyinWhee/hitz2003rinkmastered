@@ -136,3 +136,17 @@ the crest printed in (the NHL's dark-background logo on dark jerseys), the digit
 recoloured. Per mod, `studio/uniforms.json` keeps each team's mode (`template`, or `keep`: the game's
 uniforms with home and away swapped, as today's NHL wears the dark one at home) and its two
 templates; the Studio's Uniforms tab edits them live against the game's own sheet.
+
+## The skater model (`Player/playerx.pck`, for the Studio's 3D preview)
+
+A `ksPX` chunk per level of detail ("player15" the detailed one, then "player33"). 0x08 material
+count (13: pskateL phair ppants psocks pskateR cooperalls numbers pjersey NUMBER_01 NUMBER_10 pgloveL
+pgloveR pface), 0x0C bone count (28), 0x10 batch count, 0x14 the vertex block's offset (from 0x18).
+Materials at 0x64 (0x40 bytes, the name first), then the bones. Each batch: (u16 its vertex count,
+u8 id, u8 parts, u32 offset of its parts, 12 bytes); a part: (u16 index count, u8 material, u8 1 =
+triangle strip, u32 offset of u16 indices, counted from the batch's first vertex). Vertices, 36
+bytes: position (floats, metres, z up, already placed: no skinning needed for the rest pose), 4
+bone bytes (vertex-shader constant offsets: multiples of 3), 4 s16 weights (32767 = 1), 4 bytes,
+uv (0..1, or texel units /256 for the linear textures). `jerseys.player_mesh()` reads it. The head
+is not in it (the heads bundle). The uniform parts (pjersey, ppants, psocks, cooperalls, gloves) use
+the uniform sheet; `numbers` (the back panel) the name-and-number back.

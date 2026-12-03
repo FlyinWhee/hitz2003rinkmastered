@@ -560,3 +560,62 @@ def numbers_preview(mod, ab, side, t):
     b = io.BytesIO()
     img.save(b, 'PNG')
     return b.getvalue()
+
+
+# ------------------------------------------------------------------ the player model (3D preview)
+def player_mesh(path=None):
+    """the skater model (Player/playerx.pck, its first, most detailed model) as {positions, uvs, parts}:
+    positions in model space (metres, z up) -- the file stores them already placed, each vertex with
+    its bones and weights; uvs (0..1; the texel-unit ones, as for linear textures, divided by 256);
+    parts: {material name: [triangle vertex indices]} from the triangle strips.
+
+    'ksPX' model: 0x10 u32 batch count, u32 vertex block offset (from 0x18); 0x18 name; 0x58 hash;
+    0x64 materials, 0x40 bytes each (name ...); bone table; per batch a record (u16 its vertex count,
+    u8 id, u8 parts, u32 parts' offset, 12 bytes) whose parts are (u16 index count, u8 material, u8 1
+    = strip, u32 offset of u16 indices counted from the batch's first vertex); vertices 36 bytes: xyz, 4 bone bytes, 4 s16 weights, 4 bytes,
+    uv."""
+    import struct
+    d = open(path or os.path.join(logos.XBOX, 'Player', 'playerx.pck'), 'rb').read()
+    nbatch, voff = struct.unpack('<II', d[0x10:0x18])
+    nmat = struct.unpack('<I', d[8:12])[0]
+    mats = [d[0x64 + 0x40 * i:0x64 + 0x40 * i + 0x30].split(b'\0')[0].decode('latin-1') for i in range(nmat)]
+    # vertices
+    a, pos, uv = 0x18 + voff, [], []
+    while a + 36 <= len(d):
+        px, py, pz = struct.unpack('<3f', d[a:a + 12])
+        u, v = struct.unpack('<2f', d[a + 28:a + 36])
+        if not all(np.isfinite([px, py, pz, u, v])) or max(abs(px), abs(py), abs(pz)) > 5 or abs(u) > 4096:
+            break
+        if u > 1.5 or v > 1.5:
+            u, v = u / 256.0, v / 256.0
+        pos.append((px, py, pz)); uv.append((u, v))
+        a += 36
+        if d[a:a + 4] == b'ksPX' or d[a + 2:a + 6] == b'ksPX':
+            break
+    nv = len(pos)
+    # batches -> parts -> strips
+    parts = {m: [] for m in mats}
+    b = 0x18 + 0x11ec                           # the first batch record (after the bone list)
+    # find the batch records: (u16, u8 id 1.., u8 n) + u32 offset whose parts point at index data
+    recs = []
+    for o in range(0x18 + 0x340, 0x18 + voff - 8, 4):
+        cnt, bid, n = struct.unpack('<HBB', d[o:o + 4])
+        off = struct.unpack('<I', d[o + 4:o + 8])[0] + 0x18
+        if bid == len(recs) + 1 and 0 < n <= 32 and o < off < 0x18 + voff:
+            recs.append((cnt, n, off))
+            if len(recs) == nbatch:
+                break
+    base = 0
+    for nverts, n, off in recs:          # a batch's indices count from its own first vertex
+        for k in range(n):
+            cnt, mat, kind = struct.unpack('<HBB', d[off + 8 * k:off + 8 * k + 4])
+            io = struct.unpack('<I', d[off + 8 * k + 4:off + 8 * k + 8])[0] + 0x18
+            idx = [base + i for i in struct.unpack('<%dH' % cnt, d[io:io + 2 * cnt])]
+            tris = parts[mats[mat]] if mat < len(mats) else parts.setdefault('mat%d' % mat, [])
+            for i in range(cnt - 2):
+                t = idx[i:i + 3]
+                if t[0] == t[1] or t[1] == t[2] or t[0] == t[2] or max(t) >= nv:
+                    continue
+                tris.append(t if i % 2 == 0 else (t[1], t[0], t[2]))
+        base += nverts
+    return dict(positions=[list(p) for p in pos], uvs=[list(t) for t in uv], parts={k: v for k, v in parts.items() if v})

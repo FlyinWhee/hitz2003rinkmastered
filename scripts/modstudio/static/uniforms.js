@@ -33,7 +33,7 @@ export async function mount(root, ctx) {
 class Editor {
   constructor(root, ctx) {
     this.root = root; this.api = ctx.api; this.mod = ctx.state.mod; this.ctx = ctx;
-    this.side = 'home'; this.view = 'edit'; this.regions = false; this.split = 256; this.filter = 'all'; this.q = '';
+    this.side = 'home'; this.view = window.innerWidth > 1350 ? 'both' : 'edit'; this.regions = false; this.split = 256; this.filter = 'all'; this.q = '';
     this.active = 'body'; this.inflight = false; this.pending = false; this.sel = null;
   }
 
@@ -59,7 +59,7 @@ class Editor {
           <div class="ue-title"><img alt=""><div><h1></h1><span></span></div></div>
           <div class="ue-seg" data-g="mode"><button data-v="keep">Game's uniform</button><button data-v="template">Template</button></div>
           <div class="ue-seg" data-g="side"><button data-v="home">Home · dark</button><button data-v="away">Away · white</button></div>
-          <div class="ue-seg" data-g="view"><button data-v="edit">Edit</button><button data-v="compare">Compare</button></div>
+          <div class="ue-seg" data-g="view"><button data-v="both" title="the player model and the sheet side by side">3D + sheet</button><button data-v="edit">Sheet</button><button data-v="3d">3D</button><button data-v="compare">Compare</button></div>
           <label class="ue-toggle"><input type="checkbox" class="ue-reg"> Regions</label>
         </div>
         <div class="ue-canvas-wrap"></div></section>
@@ -157,22 +157,39 @@ class Editor {
   stage() {
     const W = this.root.querySelector('.ue-canvas-wrap');
     const origUrl = side => `/api/uniform/original.png?abbr=${this.team}&side=${side}`;
+    if (this.viewer) { this.viewer.dispose(); this.viewer = null; }
+    this.img = null; this.svg = null; this.canvas = null;
     if (this.st.mode !== 'template') {
       W.innerHTML = `<div class="ue-keep">
         <figure><img src="${origUrl('a')}"><figcaption>Home · the game's dark uniform</figcaption></figure>
         <figure><img src="${origUrl('h')}"><figcaption>Away · the game's white uniform</figcaption></figure></div>`;
       return;
     }
-    W.innerHTML = `<div class="ue-canvas"><img class="sheet" alt="">${this.view === 'compare' ? `<img class="orig" src="${origUrl(this.side === 'home' ? 'a' : 'h')}">` : ''}
-      <svg viewBox="0 0 ${SW} ${SH}"></svg></div>
-      <div class="ue-under"><div class="ue-hint">${this.view === 'compare' ? "Drag the divider: left the game's own, right the template" : 'Drag the gold handles · scroll over the crest to resize · arrow keys nudge the last one moved'}</div>
+    const v = this.view, with3d = v === 'both' || v === '3d', withSheet = v !== '3d';
+    const sheet = `<div class="ue-canvas"><img class="sheet" alt="">${v === 'compare' ? `<img class="orig" src="${origUrl(this.side === 'home' ? 'a' : 'h')}">` : ''}
+      <svg viewBox="0 0 ${SW} ${SH}"></svg></div>`;
+    const model = `<div class="ue-3d"><div class="ue-3d-views">${['front', 'back', 'left', 'three'].map(k => `<button data-cam="${k}">${{ front: 'Front', back: 'Back', left: 'Side', three: '¾' }[k]}</button>`).join('')}</div>
+      <div class="ue-3d-hint">Drag to turn · scroll to zoom</div></div>`;
+    W.innerHTML = `<div class="ue-stagebox ${v}">${with3d ? model : ''}${withSheet ? sheet : ''}</div>
+      <div class="ue-under"><div class="ue-hint">${v === 'compare' ? "Drag the divider: left the game's own, right the template" : v === '3d' ? "The game's skater model wearing the template" : 'Drag the gold handles · scroll over the crest to resize · arrow keys nudge the last one moved'}</div>
       <div class="ue-coord"></div></div>`;
-    this.canvas = W.querySelector('.ue-canvas');
-    this.svg = W.querySelector('svg');
-    this.img = W.querySelector('img.sheet');
-    if (this.lastUrl) this.img.src = this.lastUrl;
-    this.svg.onmousemove = e => this.hover(e);
-    this.svg.onmouseleave = () => { W.querySelector('.ue-coord').textContent = ''; };
+    if (withSheet) {
+      this.canvas = W.querySelector('.ue-canvas');
+      this.svg = W.querySelector('svg');
+      this.img = W.querySelector('img.sheet');
+      if (this.lastUrl) this.img.src = this.lastUrl;
+      this.svg.onmousemove = e => this.hover(e);
+      this.svg.onmouseleave = () => { W.querySelector('.ue-coord').textContent = ''; };
+    }
+    if (with3d) {
+      const box = W.querySelector('.ue-3d');
+      import('/static/model3d.js').then(m => {
+        if (!box.isConnected) return;
+        this.viewer = new m.Viewer(box);
+        this.viewer.ready.then(() => { if (this.prevImg && this.prevImg.complete) this.viewer.setTexture(this.prevImg); });
+        box.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => this.viewer.view(b.dataset.cam));
+      }).catch(e => { box.innerHTML = '<p class="ue-note" style="padding:16px">The 3D view could not start: ' + h(e.message) + '</p>'; });
+    }
     this.preview();
     this.overlay();
     this.compareClip();
@@ -198,7 +215,7 @@ class Editor {
   }
 
   overlay() {
-    if (!this.svg || this.st.mode !== 'template') return;
+    if (!this.svg || !this.svg.isConnected || this.st.mode !== 'template') return;
     const t = this.t(), sx = t.sleeve_x;
     const tag = (x, y, s) => `<rect class="tagbg" x="${x}" y="${y - 8}" width="${s.length * 6.2 + 8}" height="15" rx="3"/><text class="tag" x="${x + 4}" y="${y + 3}">${s}</text>`;
     let s = '';
@@ -268,9 +285,9 @@ class Editor {
   }
 
   async preview() {
-    if (this.st.mode !== 'template' || !this.img) return;
+    if (this.st.mode !== 'template') return;
     if (this.inflight) { this.pending = true; return; }
-    this.inflight = true; this.canvas.classList.add('busy');
+    this.inflight = true; if (this.canvas) this.canvas.classList.add('busy');
     try {
       const r = await fetch('/api/uniform/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mod: this.mod, abbr: this.team, t: this.t() }) });
@@ -279,6 +296,8 @@ class Editor {
         if (this.lastUrl) URL.revokeObjectURL(this.lastUrl);
         this.lastUrl = u;
         if (this.img && this.img.isConnected) this.img.src = u;
+        if (!this.prevImg) { this.prevImg = new Image(); this.prevImg.onload = () => { if (this.viewer) this.viewer.setTexture(this.prevImg); }; }
+        this.prevImg.src = u;
       }
     } finally {
       this.inflight = false; if (this.canvas) this.canvas.classList.remove('busy');

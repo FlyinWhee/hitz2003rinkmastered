@@ -24,6 +24,7 @@ import nhl  # noqa: E402
 import logos  # noqa: E402
 import jerseys  # noqa: E402
 
+_MODEL = None                      # the skater model as JSON, read once
 SETTINGS = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'NHLHitz2003', 'settings.ini')
 
 
@@ -88,9 +89,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if u.path == '/':
                 self._send(200, open(os.path.join(HERE, 'static', 'index.html'), 'rb').read(), 'text/html; charset=utf-8')
-            elif u.path.startswith('/static/'):            # the editor's scripts and styles
-                name = os.path.basename(u.path)
-                f = os.path.join(HERE, 'static', name)
+            elif u.path.startswith('/static/'):            # the editor's scripts and styles (and static/vendor/)
+                rel = u.path[len('/static/'):]
+                parts = rel.split('/')
+                if len(parts) > 2 or (len(parts) == 2 and parts[0] != 'vendor') or '..' in rel:
+                    parts = ['-']
+                name = parts[-1]
+                f = os.path.join(HERE, 'static', *parts)
                 types = {'.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml'}
                 ext = os.path.splitext(name)[1]
                 if ext in types and os.path.isfile(f):
@@ -127,6 +132,11 @@ class Handler(BaseHTTPRequestHandler):
                 st = jerseys.team_state(mod, q['abbr'])
                 st.update(palette=jerseys.palette(mod, q['abbr']), crest_aspect=jerseys.crest_aspect(mod, q['abbr']))
                 self._send(200, st)
+            elif u.path == '/api/uniform/model':        # the skater model, for the 3D preview
+                global _MODEL
+                if _MODEL is None:
+                    _MODEL = json.dumps(jerseys.player_mesh()).encode()
+                self._send(200, _MODEL)
             elif u.path == '/api/uniform/original.png':
                 im = jerseys.original(q['abbr'], q.get('side', 'h'), q.get('part', ''))
                 if im is None:
