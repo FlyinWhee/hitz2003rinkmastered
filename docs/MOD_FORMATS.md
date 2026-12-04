@@ -173,8 +173,15 @@ colour role or hex, from `sock_y` down; none = the jersey's hem stripes), gloves
 colour painted over fixed areas of the sheet (`GLOVE_CUFF`, `GLOVE_FINGERS`, drawn by the user; the
 cuff's shading is flattened there, the game's glove carries a maker's mark).
 
+The blend (`Paint`): the base's folds (it blurred, two 9 px box passes) multiply the colours, and its
+fine detail (the weave and vent holes) is added on top at the same strength on every colour, softly
+capped at +-0.11 (`WEAVE_CAP`; the sheet's region edges reach +-0.47 and are not cloth), times the
+template's `weave` (default 1.4; 1 = the game's own, about +-7.5 levels on 37 original sheets, light and
+dark alike). A plain multiply had let it fade with the colour, to +-1 on navy.
+
 Stripes: a template's hem stripes and sleeve bands are its own lists (`hem_stripes`, `sleeve_stripes`:
-width px or `rest`, colour role or hex), edited like the socks'; empty, they are its style's, and a
+width px or `rest`, colour role or hex, or `none`: a gap that keeps its width and shows what is under
+it, such as an arm band), edited like the socks'; empty, they are its style's, and a
 style (`STYLES`) is only a preset of the two lists, picked from a searchable grid. Side panels
 (`side_*`, `side_panels()`), measured on the skater: the front column's edges (x 128 / 384) are the
 side seams and the armpit is near y 330 on them; the back texture runs 1:1 across (its row 512 - y),
@@ -183,7 +190,11 @@ so a panel wraps past the seam onto its edges (`side_back`), down to the bottom 
 arm (facing forward with the arm down) rows ~270..285. Arm stripes (`arm_*`, `arm_stripes()`): a line
 along row `arm_y` from cuff to shoulder, a stripe on its inside (larger rows, toward the body, arm only:
 `arm_stripe`, `arm_stripe_w`), and the line carried on across the chest to meet the other side's at the
-neck's tip (256, `arm_vy`). The Capitals' 2023 drafts use both.
+neck's tip (256, `arm_vy`). The Capitals' 2023 drafts use both. `arm_side` `out` puts the stripe on
+the line's other side, over the outside of the arm (measured: back of the arm rows ~192..225, outside
+~240..260, front ~280..290, underarm ~300..330; the pose is not quite symmetric), and line width 0
+leaves it alone: a band down the arm (Winnipeg's away, rows 188..282). The shoulder colour (`yoke`)
+reaches down to `yoke_front` on the front (from row 228) and `yoke_back` px down the back.
 
 Crests and shoulder patches: each jersey picks its crest picture (`crest_img`) and, when shown
 (`shoulder_on`), its shoulder patches' (`shoulder_img`): '' = the team's logo (the Logos tab's, light or
@@ -205,6 +216,13 @@ game's own, also the swapped ones of `keep` teams). The exe writes them into the
 whose level-0 XXH3 has a picture in the mod's `textures/uniforms/` gets it, stored unpacked. The
 digits' and letters' entries hold a glyph table before their `gmIX` chunk (256 / 1088 bytes), and
 some entries' LZSS streams end short of the stated size (past the texture).
+
+The glyph table (`FONT` chunk; `jerseys.font_table`): u16 first character, count, height, 0, then per
+glyph four floats u0 v0 u1 v1 and u16 width, advance. Digits: '0'..'9', all 99 px high, 47..68 wide,
+in a different order on every team's texture; letters: from `'` (39), 52 entries of which `'`, `-`
+and A-Z are drawn, 28 px high. Since the game reads the boxes from the team's own table, a template's
+`font` (another team's `<art>`) is redrawn glyph by glyph into the team's own boxes (`font_refit`: the
+box's height and width, so a borrowed font can come out narrower or wider), then recoloured as usual.
 
 Goalies: each team has two gear sets in the same bundle, `<art>_g<item>.tga` and `<art>_g2<item>.tga`
 (item: `mask` 256x128, `pads` 256x256, `blocker`, `glove`, `stickblade` 128x128, `stick` 32x256;

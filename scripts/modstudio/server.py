@@ -136,6 +136,7 @@ class Handler(BaseHTTPRequestHandler):
                 mod = safe_mod(q['mod'])
                 st = jerseys.team_state(mod, q['abbr'])
                 st.update(palette=jerseys.palette(mod, q['abbr']), crest_aspect=jerseys.crest_aspect(mod, q['abbr']),
+                          fonts=jerseys.font_list(), own_font=logos.SLOT_ART[__import__('nhl').SLOT_OF[q['abbr']]][0],
                           art=jerseys.art_list(mod, q['abbr']), nhl=jerseys.nhl_list(q['abbr']))
                 self._send(200, st)
             elif u.path == '/api/uniform/art.png':      # one of the team's own pictures, small

@@ -16,21 +16,23 @@ const NAMEROLES = [['name_fill', 'Name', true, 'number fill'], ['name_out', 'Nam
 const HELMET_ROLES = [['helmet', 'Shell', true, "the game's helmet"]];
 const ROLES = JERSEY_ROLES.concat(GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, HELMET_ROLES);
 // a sock stripe's colour: one of the template's colours (follows it) or its own
-const STRIPE_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent'], ['pants', 'Pants'], ['socks', 'Sock']];
+const STRIPE_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent'], ['pants', 'Pants'], ['socks', 'Sock'], ['none', 'No colour (a gap)']];
 const PLACE = [
   ['Hem stripes', 'drag the line across the jersey front', [['hem_y', 'Position', 380, 512, 1], ['hem_scale', 'Size', 0.4, 2.5, 0.05]]],
   ['Sleeve bands', 'measured from the cuff', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05],
     ['sleeve_top', 'Block top', 40, 128, 1, 'block']]],
   ['Crest', 'drag it, or scroll over it to resize', [['crest_x', 'Across', 180, 332, 1], ['crest_y', 'Up / down', 300, 470, 1], ['crest_w', 'Size', 40, 190, 1]]],
   ['Shoulder patches', 'one each shoulder, top toward the neck', [['shoulder_x', 'Across', 112, 184, 1], ['shoulder_y', 'Up / down', 236, 292, 1], ['shoulder_w', 'Size', 14, 60, 1]]],
+  ['Cloth', "the weave and vent holes (1 = the game's strength)", [['weave', 'Weave', 0, 3, 0.1]]],
+  ['Shoulders', 'the shoulder colour (Colours: Shoulders)', [['yoke_front', 'Front, down to', 228, 330, 1], ['yoke_back', 'Back, depth', 0, 120, 1]]],
 ];
 const PICTURE_KEYS = ['crest_img', 'shoulder_on', 'shoulder_img', 'shoulder_x', 'shoulder_y', 'shoulder_w'];
 const SIDE_PLACE = [['Placement', 'from the side seams', [['side_w', 'Front width', 0, 90, 1], ['side_back', 'Back width', 0, 90, 1],
   ['side_top', 'Top (armpit)', 290, 420, 1], ['side_arm', 'Under the arm', 0, 128, 1]]]];
-const ARM_PLACE = [['Placement', 'drag the ARM line or the neck dot on the sheet', [['arm_y', 'Around the arm', 250, 320, 1], ['arm_line_w', 'Line width', 1, 12, 1],
-  ['arm_stripe_w', 'Stripe width', 0, 40, 1], ['arm_vy', 'Neck tip', 270, 340, 1]]]];
+const ARM_PLACE = [['Placement', 'drag the ARM line or the neck dot on the sheet', [['arm_y', 'Around the arm', 190, 340, 1], ['arm_line_w', 'Line width (0: none)', 0, 12, 1],
+  ['arm_stripe_w', 'Stripe width', 0, 120, 1], ['arm_vy', 'Neck tip', 270, 340, 1]]]];
 const SIDE_KEYS = ['side_on', 'side_col', 'side_w', 'side_back', 'side_top', 'side_arm',
-  'arm_on', 'arm_line', 'arm_line_w', 'arm_y', 'arm_stripe', 'arm_stripe_w', 'arm_chest', 'arm_vy'];
+  'arm_on', 'arm_line', 'arm_line_w', 'arm_y', 'arm_stripe', 'arm_stripe_w', 'arm_chest', 'arm_vy', 'arm_side', 'yoke_front', 'yoke_back'];
 const SOCK_PLACE = [['Stripes', 'or drag the SOCKS line on the sheet', [['sock_y', 'From top', 0, 120, 1]]]];
 const TABS = [['jersey', 'Jersey'], ['socks', 'Socks'], ['gloves', 'Gloves'], ['helmet', 'Helmet'], ['numbers', 'Numbers'], ['goalie', 'Goalies']];
 const REGIONS = [
@@ -124,7 +126,8 @@ class Editor {
     this.team = ab; this.ctx.state.uniTeam = ab;
     this.st = await this.api('/api/uniform?mod=' + encodeURIComponent(this.mod) + '&abbr=' + ab);
     this.palette = this.st.palette || []; this.aspect = this.st.crest_aspect || 1; this.art = this.st.art || []; this.nhl = this.st.nhl || [];
-    delete this.st.palette; delete this.st.crest_aspect; delete this.st.art; delete this.st.nhl;
+    this.fonts = this.st.fonts || []; this.ownFont = this.st.own_font || '';
+    delete this.st.palette; delete this.st.crest_aspect; delete this.st.art; delete this.st.nhl; delete this.st.fonts; delete this.st.own_font;
     this.saved = JSON.stringify(this.st);
     this.railList();
     this.render();
@@ -306,7 +309,7 @@ class Editor {
       if (kind === 'crest') { this.set('crest_x', Math.round(clamp(start.crest_x + dx, 140, 372))); this.set('crest_y', Math.round(clamp(start.crest_y + dy, 290, 490))); }
       if (kind === 'size') this.set('crest_w', Math.round(clamp(start.crest_w + dx * 2, 40, 190)));
       if (kind === 'sidetop') this.set('side_top', Math.round(clamp(start.side_top + dy, 290, 420)));
-      if (kind === 'arm') this.set('arm_y', Math.round(clamp(start.arm_y + dy, 250, 320)));
+      if (kind === 'arm') this.set('arm_y', Math.round(clamp(start.arm_y + dy, 190, 340)));
       if (kind === 'neck') this.set('arm_vy', Math.round(clamp(start.arm_vy + dy, 270, 340)));
       if (kind === 'shoulder') { this.set('shoulder_x', Math.round(clamp(start.shoulder_x + (rightSleeve ? -dx : dx), 112, 184))); this.set('shoulder_y', Math.round(clamp(start.shoulder_y + dy, 236, 292))); }
       if (kind === 'split') { this.split = clamp(start.split + dx, 0, 512); this.compareClip(); this.overlay(); }
@@ -370,6 +373,20 @@ class Editor {
     this.numbers();
   }
 
+  // the digits and name letters: the team's own, or any team's in the game, redrawn into this team's
+  // glyph boxes (the game reads their sizes from the team's own table)
+  fontPicker() {
+    const t = this.t(), own = this.fonts.find(f => f.art === this.ownFont);
+    const cur = t.font && t.font !== this.ownFont ? t.font : '';
+    return `<select class="ue-font" style="width:100%"><option value="">The team's own${own ? ` (its game slot's: ${h(own.label)})` : ''}</option>${this.fonts.filter(f => f.art !== this.ownFont).map(f => `<option value="${f.art}"${f.art === cur ? ' selected' : ''}>${h(f.label)}</option>`).join('')}</select>
+      <p class="ue-note">Digits and name letters from any team in the game. A borrowed font is fitted to this team's letter widths, so it can look a little narrower or wider than on its own team.</p>`;
+  }
+
+  fontBind() {
+    const sel = this.root.querySelector('.ue-font');
+    if (sel) sel.onchange = () => { this.t().font = sel.value; this.changed(); this.numbers(); };
+  }
+
   numbers() {
     const im = this.root.querySelector('.ue-numbers img');
     if (!im) return;
@@ -406,7 +423,8 @@ class Editor {
     if (tab === 'socks') body = sec(null, 'Colour', colours(SOCK_ROLES)) + sec(null, 'Stripes', this.stripeList('sock')) + sec(null, 'Placement', this.sliders(SOCK_PLACE));
     if (tab === 'gloves') body = sec(null, 'Colours', `<p class="ue-note">The cuff, the fingers, and the rest of the glove (the hand).</p>${colours(GLOVE_ROLES)}`);
     if (tab === 'helmet') body = sec(null, 'Colour', `<p class="ue-note">The shell, painted over the game's plain helmet (straps and padding stay). Automatic keeps this slot's own helmet.</p>${colours(HELMET_ROLES)}`);
-    if (tab === 'numbers') body = sec(null, 'Number', `<p class="ue-note">The team's own digit style, recoloured. Empty colours follow the jersey.</p>${colours(NUMROLES)}`)
+    if (tab === 'numbers') body = sec(null, 'Font', this.fontPicker())
+      + sec(null, 'Number', `<p class="ue-note">Empty colours follow the jersey.</p>${colours(NUMROLES)}`)
       + sec(null, 'Name', `<p class="ue-note">The letters of the name above the number; the game sets their size.</p>${colours(NAMEROLES)}`)
       + sec(null, 'Preview', `<div class="ue-numbers"><img alt=""></div>`);
     if (tab === 'goalie') body = sec(null, 'Goalie gear', this.goalieKits());
@@ -427,7 +445,7 @@ class Editor {
     B.querySelectorAll('[data-shoulder]').forEach(x => x.onchange = e => { t.shoulder_on = e.target.checked;
       B.querySelectorAll('[data-shoulder]').forEach(y => { y.checked = t.shoulder_on; }); this.changed(); });
     this.picturesBind();
-    if (tab === 'numbers') this.numbers();
+    if (tab === 'numbers') { this.numbers(); this.fontBind(); }
     this.goalieBind();
   }
 
@@ -541,7 +559,7 @@ class Editor {
     const rows = list.map(([w, c], i) => {
       const k = kind + ':' + i, own = c.startsWith('#');
       return `<div class="ue-stripe${this.active === k ? ' active' : ''}" data-i="${i}">
-        <span class="sw" style="background:${this.stripeColour(c)}"><input type="color" value="${this.stripeColour(c)}" title="pick a colour"></span>
+        <span class="sw${c === 'none' ? ' none' : ''}" style="${c === 'none' ? '' : `background:${this.stripeColour(c)}`}" title="${c === 'none' ? 'no colour: what is under the stripe shows' : ''}"><input type="color" value="${c === 'none' ? '#FFFFFF' : this.stripeColour(c)}" title="pick a colour"></span>
         <select title="the stripe's colour">${STRIPE_ROLES.map(([r, n]) => `<option value="${r}"${r === c ? ' selected' : ''}>${n}</option>`).join('')}<option value="own"${own ? ' selected' : ''}>${own ? c : 'Own colour'}</option></select>
         <input ${rest ? 'type="text"' : 'type="number" min="1" max="40" step="1"'} class="w" value="${w}" title="width (sheet px)${rest ? '; rest = all the way' : ''}">
         <span class="ue-stripe-btns"><button class="ue-iconbtn" data-mv="-1" title="move up"${i ? '' : ' disabled'}>↑</button><button class="ue-iconbtn" data-mv="1" title="move down"${i < list.length - 1 ? '' : ' disabled'}>↓</button><button class="ue-iconbtn" data-del title="remove">×</button></span></div>`;
@@ -636,8 +654,9 @@ class Editor {
       <p class="ue-note">Down each side of the body from under the arm to the hem, wrapping onto the back (and, if set, along the underarm).</p>
       <div${t.side_on ? '' : ' class="ue-dim"'}>${role('side_col', 'Panel', 'Main stripe')}${this.sliders(SIDE_PLACE)}</div>
       <label class="ue-toggle ue-bigtoggle" style="margin-top:14px"><input type="checkbox" data-arm${t.arm_on ? ' checked' : ''}> Arm stripes</label>
-      <p class="ue-note">A line down the front of each arm, a stripe on its inside (the arm only), and the line across the chest to the neck.</p>
-      <div${t.arm_on ? '' : ' class="ue-dim"'}>${role('arm_line', 'Line', 'Main stripe')}${role('arm_stripe', 'Inside stripe', 'None')}
+      <p class="ue-note">A line down each arm, a stripe beside it (the arm only), and the line across the chest to the neck. Line width 0 leaves the stripe alone: a band down the arm.</p>
+      <div${t.arm_on ? '' : ' class="ue-dim"'}>${role('arm_line', 'Line', 'Main stripe')}${role('arm_stripe', 'Stripe', 'None')}
+      <label class="ue-field">Stripe <select data-armside><option value="in"${t.arm_side !== 'out' ? ' selected' : ''}>inside the line (toward the body)</option><option value="out"${t.arm_side === 'out' ? ' selected' : ''}>outside the line (over the outside of the arm)</option></select></label>
       <label class="ue-toggle"><input type="checkbox" data-armchest${t.arm_chest ? ' checked' : ''}> Line across the chest to the neck</label>
       ${this.sliders(ARM_PLACE)}</div>`;
   }
@@ -649,6 +668,7 @@ class Editor {
     sec.querySelector('[data-side]').onchange = e => { t.side_on = e.target.checked; redraw(); };
     sec.querySelector('[data-arm]').onchange = e => { t.arm_on = e.target.checked; redraw(); };
     sec.querySelector('[data-armchest]').onchange = e => { t.arm_chest = e.target.checked; redraw(); };
+    sec.querySelector('[data-armside]').onchange = e => { t.arm_side = e.target.value; redraw(); };
     sec.querySelectorAll('.ue-siderole').forEach(row => {
       const k = row.dataset.sk;
       row.querySelector('select').onchange = e => { t[k] = e.target.value === 'own' ? row.querySelector('input[type=color]').value.toUpperCase() : e.target.value; redraw(); };

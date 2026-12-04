@@ -178,9 +178,26 @@ def rgb(h):
     return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255
 
 
+def _box(a, r):
+    """a box blur, radius r (cumulative sums; edges repeated)"""
+    c = np.cumsum(np.pad(a, ((r + 1, r), (0, 0)), mode='edge'), 0)
+    a = (c[2 * r + 1:] - c[:-2 * r - 1]) / (2 * r + 1)
+    c = np.cumsum(np.pad(a, ((0, 0), (r + 1, r)), mode='edge'), 1)
+    return (c[:, 2 * r + 1:] - c[:, :-2 * r - 1]) / (2 * r + 1)
+
+
+WEAVE_CAP = 0.11
+
+
 class Paint:
-    def __init__(self, shade):
+    """flat colours painted over the white base. The base's broad shading (the folds: it blurred) multiplies
+    the colour; its fine detail (the weave and vent holes) is added at the same strength on every colour,
+    times `weave` -- as the game's own sheets (measured on 37: about +-7.5 levels on light and dark cloth
+    alike; a plain multiply let it fade with the colour, to +-1 on navy)"""
+    def __init__(self, shade, weave=1.0):
         self.sh = shade
+        self.folds = _box(_box(shade, 4), 4)
+        self.weave = float(weave)
         self.c = np.ones(shade.shape + (3,), np.float32)
         H, W = shade.shape
         self.yy, self.xx = np.mgrid[0:H, 0:W].astype(np.float32)
@@ -207,7 +224,10 @@ class Paint:
         self.c = self.c * (1 - a) + rgb(col) * a
 
     def out(self):
-        return np.clip(self.c * self.sh[..., None], 0, 1)
+        # the detail softly capped near the weave's own size (99% of the chest's within +-0.10): the sheet's
+        # region edges (pants, gloves, the never-drawn blocks: up to +-0.47) are not cloth
+        detail = WEAVE_CAP * np.tanh((self.sh - self.folds) / WEAVE_CAP)
+        return np.clip(self.c * self.folds[..., None] + self.weave * detail[..., None], 0, 1)
 
 
 # Stripe styles, in the sheet's own pixels (the original artists painted the sheet flat, so it is
@@ -237,7 +257,17 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 hem_stripes=None, sleeve_stripes=None,
                 side_on=False, side_col='', side_w=22, side_back=14, side_top=322, side_arm=0,
                 arm_on=False, arm_line='', arm_line_w=4, arm_y=280, arm_stripe='', arm_stripe_w=16,
-                arm_chest=True, arm_vy=298)
+                arm_chest=True, arm_vy=298, arm_side='in', yoke_front=300, yoke_back=18, font='', weave=1.4)
+# weave: how strongly the cloth's weave and vent holes show (Paint; 1 = the game's own strength)
+# arm_side: the arm stripe on the line's inside ('in': toward the body, the larger rows) or outside ('out':
+# over the outside of the arm toward its back, the smaller rows; measured in each arm's frame, the pose
+# not quite symmetric: back of the arm rows ~192..225, outside ~240..260, front ~280..290, underarm
+# ~300..330, the back again past ~340). arm_line_w 0: no line, the stripe alone (a coloured band down
+# the arm). yoke_front: the shoulders' bottom row on the front (from 228); yoke_back: their depth on the
+# back (from its row 256 down).
+# font: the <art> (logos.SLOT_ART, or a national team) whose digits and name letters the numbers borrow,
+# '' = the team's own. The game reads each glyph's box from the team's own table (FONT, beside the
+# pixels), so a borrowed glyph is redrawn into that box: its height, the box's width (font_refit).
 # hem_stripes / sleeve_stripes: the template's own [(width px or 'rest', colour role or '#hex')], none =
 # its style's (a style is only a preset of the two lists).
 # Side panels (measured on the skater: the front column's edges x 128 / 384 are the side seams; the
@@ -265,6 +295,8 @@ SHOULDER_X = 128                       # a sleeve's shoulder edge (from its cuff
 
 
 def _role(t, role):
+    if role == 'none':                  # a stripe with no colour: it keeps its width, what's under shows
+        return ''
     if role.startswith('#'):
         return role
     return t.get(role) or t['body'] if role != 'body' else t['body']
@@ -309,9 +341,9 @@ def paint_template(t, shade, logo, shoulder=None):
     for x0, y0, x1, y1 in GLOVE_CUFF:        # the game's glove has its maker's marks there: plain cloth (each
         row = np.median(shade[y0:y1, x0:x1], 1, keepdims=True)      # row's median, at the cloth's brightness)
         shade[y0:y1, x0:x1] = row * (0.92 / row.mean())
-    p = Paint(shade)
+    p = Paint(shade, t['weave'])
     p.rect(0, 0, 512, 512, t['body'])
-    p.rect(100, 228, 412, 300, t['yoke'])
+    p.rect(100, 228, 412, max(228, t['yoke_front']), t['yoke'])
     side_panels(p, t)                                       # under the hem stripes and sleeve bands
     for a, b, col in hem_bands(t, hem_l):
         p.rect(128, a, 384, b, col)                         # front
@@ -345,7 +377,7 @@ def paint_template(t, shade, logo, shoulder=None):
 
 def paint_template_back(t, shade):
     t = dict(DEFAULTS, **t)
-    p = Paint(shade)
+    p = Paint(shade, t['weave'])
     p.rect(0, 0, 256, 256, t['body'])
     if t['side_on'] and t['side_back'] > 0:              # the panels wrap past the seams: the back's edges
         col, bw = _role(t, t['side_col'] or 'c2'), t['side_back']
@@ -354,7 +386,7 @@ def paint_template_back(t, shade):
     for a, b, col in hem_bands(t, stripe_lists(t)[0]):  # over the panels
         p.rect(0, 512 - b, 256, 512 - a, col)
     if t['yoke']:
-        p.rect(0, 238, 256, 256, t['yoke'])              # the shoulders: its bottom edge
+        p.rect(0, 256 - t['yoke_back'], 256, 256, t['yoke'])   # the shoulders: its bottom edge
     return p.out()
 
 
@@ -405,13 +437,95 @@ def arm_stripes(p, t):
     lw, y = t['arm_line_w'], t['arm_y']
     if t['arm_stripe'] and t['arm_stripe_w'] > 0:
         st = _role(t, t['arm_stripe'])
-        p.rect(0, y, SHOULDER_X, y + lw / 2 + t['arm_stripe_w'], st)
-        p.rect(512 - SHOULDER_X, y, 512, y + lw / 2 + t['arm_stripe_w'], st)
+        a, b = (y, y + lw / 2 + t['arm_stripe_w']) if t['arm_side'] != 'out' else (y - lw / 2 - t['arm_stripe_w'], y)
+        p.rect(0, a, SHOULDER_X, b, st)
+        p.rect(512 - SHOULDER_X, a, 512, b, st)
+    if lw <= 0:
+        return
     p.rect(0, y - lw / 2, SHOULDER_X, y + lw / 2, line)
     p.rect(512 - SHOULDER_X, y - lw / 2, 512, y + lw / 2, line)
     if t['arm_chest']:
         for x in (SHOULDER_X, 512 - SHOULDER_X):
             p.line([(x, y), (NECK_X, t['arm_vy'])], lw, line)
+
+
+def font_table(name):
+    """(picture RGBA, {char: (x0, y0, x1, y1) px}) of a digits / letters texture and its glyph table:
+    the bundle entry's FONT chunk (u16 first char, count, height, 0; per glyph 4 floats u0 v0 u1 v1
+    and u16 width, advance)"""
+    import struct
+    import lzss
+    if name in _FONTS:
+        return _FONTS[name]
+    r = texture(name)
+    buf, ents = _bundle()
+    e = ents.get(_hash(name))
+    out = None
+    if r is not None and e:
+        o, u, p = e
+        d = lzss.decompress(buf[o:o + p], u) if p else buf[o:o + u]
+        i = d.find(b'FONT')
+        if i >= 0:
+            b = d[i + 8:i + 8 + struct.unpack_from('<I', d, i + 4)[0]]
+            first, count = struct.unpack_from('<2H', b, 0)
+            H, W = r[0].shape[:2]
+            boxes = {}
+            for k in range(count):
+                u0, v0, u1, v1, w, adv = struct.unpack_from('<4f2H', b, 8 + 20 * k)
+                if w:
+                    boxes[chr(first + k)] = (round(u0 * W), round(v0 * H), round(u1 * W), round(v1 * H))
+            out = (r[0], boxes)
+    _FONTS[name] = out
+    return out
+
+
+_FONTS = {}
+
+
+def font_refit(dst, src):
+    """the texture `dst` (e.g. wsh_h09) drawn with the glyphs of `src` (det_h09): each of src's
+    glyphs scaled into dst's box for that character; dst's own glyph where src has none"""
+    d, s = font_table(dst), font_table(src)
+    if d is None or s is None:
+        return d[0] if d else None
+    out = Image.new('RGBA', (d[0].shape[1], d[0].shape[0]))
+    own, theirs = Image.fromarray(d[0]), Image.fromarray(s[0])
+    for ch, (x0, y0, x1, y1) in d[1].items():
+        if x1 <= x0 or y1 <= y0:
+            continue
+        if ch in s[1]:
+            sx0, sy0, sx1, sy1 = s[1][ch]
+            g = theirs.crop((sx0, sy0, sx1, sy1)).resize((x1 - x0, y1 - y0), Image.LANCZOS)
+        else:
+            g = own.crop((x0, y0, x1, y1))
+        out.paste(g, (x0, y0))
+    return np.asarray(out)
+
+
+def font_art(t, art):
+    """the <art> whose glyphs a template's numbers use"""
+    f = t.get('font') or ''
+    return f if f in SHEET_TEAMS else art
+
+
+def glyphs(t, art, sd, part):
+    """the digits ('09') or name letters ('AZ') texture for a template, in its font (uncoloured)"""
+    nm = '%s_%s%s' % (art, sd, part)
+    fa = font_art(t, art)
+    if fa == art:
+        r = texture(nm)
+        return r[0] if r is not None else None
+    return font_refit(nm, '%s_%s%s' % (fa, sd, part))
+
+
+def font_list():
+    """[{art, label}] of the digit styles in the game, by name"""
+    names = {a: c for a, c in logos.SLOT_ART.values()}
+    names.update(can='Team Canada', cze='Czech Republic', fin='Finland', rus='Russia', swe='Sweden', usa='Team USA',
+                 jhk='Hong Kong', jmc='Monte Carlo', la='Los Angeles', nj='New Jersey', tb='Tampa Bay', sj='San Jose',
+                 nyi='NY Islanders', nyr='NY Rangers', stl='St. Louis', col='Colorado')
+    lab = lambda a: names.get(a, a).replace('_', ' ').title() if a not in ('nyi', 'nyr') else names[a]
+    return sorted((dict(art=a, label=lab(a)) for a in SHEET_TEAMS), key=lambda x: x['label'])
 
 
 def numbers_colours(t):
@@ -558,8 +672,8 @@ TEMPLATES = {
     'WSH': _pair('trim', '#C8102E', '#041E42', W_, '#041E42', away_c2='#041E42', away_c3='#C8102E',
                  hem_y=512, sleeve_x=0, crest_w=128, crest_y=372, gloves='#C8102E', glove_cuff='#041E42',
                  side_on=True, side_col='c2', side_w=22, side_back=16, side_top=322, side_arm=0,
-                 arm_on=True, arm_line='c2', arm_stripe='c3'),
-    'WPG': _pair('classic', '#041E42', '#004C97', W_, '#041E42'),
+                 arm_on=True, arm_line='c2', arm_stripe='c3', arm_vy=280),
+    'WPG': _pair('classic', '#041E42', '#007ECA', W_, '#041E42', away_c3='#007ECA'),
     'SEA': _pair('classic', '#001628', '#99D9D9', '#355464', '#001628', away_c2='#001628', away_c3='#99D9D9'),
 }
 # Vegas' socks: charcoal with gold, white, red, white bands (home), white with the same (away)
@@ -572,6 +686,15 @@ TEMPLATES['VGK']['away'].update(socks=W_, sock_y=44, sock_stripes=[[10, '#B4975A
 # Washington (2023 home and away): navy side panels; a navy line down the front of each arm, turning across
 # the chest to the neck's tip, a wider stripe inside it on the arm (white at home, red away); a hem band
 # (navy at home, red away), navy cuffs; socks with a stripe over a navy lower leg
+# Winnipeg (2023): the home with stripes over the arms and at the hem; the away a navy band down the
+# outside of each arm joined by navy shoulders, the same blue / white / blue stripes over it
+TEMPLATES['WPG']['home'].update(hem_stripes=[[25, 'c2'], [15, 'c3'], [8, 'c2']], sleeve_x=14,
+                                sleeve_stripes=[[4, 'c2'], [10, 'c3'], [4, 'c2'], [10, 'body'], [4, 'c2'], [10, 'c3'], [4, 'c2']])
+TEMPLATES['WPG']['away'].update(yoke='#041E42', yoke_front=300, yoke_back=40, hem_y=512,
+                                hem_stripes=[[22, 'c2'], [14, 'c3'], [6, 'c2']], sleeve_x=14,
+                                sleeve_stripes=[[4, 'c2'], [10, 'c3'], [4, 'c2'], [10, 'body'], [4, 'c2'], [10, 'c3'], [4, 'c2']],
+                                arm_on=True, arm_side='out', arm_line_w=0, arm_y=282, arm_stripe='c2', arm_stripe_w=94,
+                                arm_chest=False)
 TEMPLATES['WSH']['home'].update(helmet='#041E42', num_fill=W_, num_in='#041E42', hem_y=512,
                                 hem_stripes=[[24, 'body'], [10, 'c2']], sock_y=60, sock_stripes=[[6, 'c3'], [62, 'c2']])
 TEMPLATES['WSH']['away'].update(helmet=W_, num_fill='#C8102E', num_in='#041E42', hem_y=512,
@@ -936,7 +1059,9 @@ def build(mod, teams=None, log=print):
                 _write(dest, tex['HE%s%sA' % (art, sd)][1], hel, '%s_HE%s%sA' % (ab, art, sd)); n += 1
             for part, cols in (('09', (fill, inner, outer)), ('AZ', name_colours(t))):
                 if nm + part in tex:
-                    _write(dest, tex[nm + part][1], recolour(tex[nm + part][0], cols), '%s_%s%s' % (ab, nm, part)); n += 1
+                    g = glyphs(t, art, sd, part)
+                    _write(dest, tex[nm + part][1], recolour(g if g is not None else tex[nm + part][0], cols),
+                           '%s_%s%s' % (ab, nm, part)); n += 1
     log('%d uniform texture(s) in %s' % (n, dest))
     return n
 
@@ -1001,15 +1126,17 @@ def numbers_preview(mod, ab, side, t):
     import io
     import nhl
     art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
-    r = texture('%s_%s09' % (art, 'h' if side == 'home' else 'a'))
+    t = dict(DEFAULTS, **t)
+    sd = 'h' if side == 'home' else 'a'
+    r = glyphs(t, art, sd, '09')
     if r is None:
         return None
-    img = Image.fromarray(recolour(r[0], numbers_colours(t)))
-    az = texture('%s_%sAZ' % (art, 'h' if side == 'home' else 'a'))
+    img = Image.fromarray(recolour(r, numbers_colours(t)))
+    az = glyphs(t, art, sd, 'AZ')
     if az is not None:                                   # the name's letters under the digits
-        both = Image.new('RGBA', (img.width, img.height + az[0].shape[0] + 8))
+        both = Image.new('RGBA', (img.width, img.height + az.shape[0] + 8))
         both.paste(img, (0, 0))
-        both.paste(Image.fromarray(recolour(az[0], name_colours(t))), (0, img.height + 8))
+        both.paste(Image.fromarray(recolour(az, name_colours(t))), (0, img.height + 8))
         img = both
     b = io.BytesIO()
     img.save(b, 'PNG')
