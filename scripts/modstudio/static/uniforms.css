@@ -208,3 +208,15 @@ main.ue-full { padding: 0 !important; }
 .ue-kit img { width: 100%; height: auto; image-rendering: auto; border-radius: 3px; }
 .ue-kit span { font-size: 12px; }
 .ue-bar .ue-toggle { flex: none; font-size: 12px; white-space: nowrap; }
+
+/* crest & shoulder patch pictures */
+.ue-pic { display: grid; grid-template-columns: 40px 92px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+.ue-pic img { width: 40px; height: 40px; object-fit: contain; background: #0e1013; border-radius: 6px; padding: 3px; }
+.ue-pic label { font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.ue-pic select { min-width: 0; }
+.ue-art { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.ue-artitem { position: relative; width: 48px; height: 48px; background: #0e1013; border-radius: 6px; }
+.ue-artitem img { width: 100%; height: 100%; object-fit: contain; padding: 4px; box-sizing: border-box; }
+.ue-artitem .ue-iconbtn { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; font-size: 11px; padding: 0; }
+.ue-artadd { cursor: pointer; }
+.ue-shoulder rect.box { stroke-dasharray: 3 3; }

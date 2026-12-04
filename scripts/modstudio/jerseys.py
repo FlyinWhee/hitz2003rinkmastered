@@ -28,6 +28,7 @@ the crest stays its own shape); the Studio's sliders move stripes and the crest.
 """
 import json
 import os
+import re
 import sys
 
 import numpy as np
@@ -214,7 +215,13 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 sock_stripes=None,
                 num_fill='', num_in='', num_out='', name_fill='', name_out='',
                 hem_y=500, hem_scale=1.0, sleeve_x=26, sleeve_scale=1.0, sleeve_top=128, sock_y=60, sock_scale=1.0,
-                crest_x=256, crest_y=378, crest_w=100, crest_on=True)
+                crest_x=256, crest_y=378, crest_w=100, crest_on=True, crest_img='',
+                shoulder_on=False, shoulder_img='', shoulder_x=140, shoulder_y=263, shoulder_w=34)
+# crest_img / shoulder_img: a picture from the team's own art (art_list; '' = the team's logo, its
+# light or dark version by the cloth under it). Shoulder patches as the game's own were placed (tor_h,
+# can_h, wsh_h ...): one each end of the shoulder band, centred (shoulder_x, shoulder_y) and mirrored
+# at 512 - x, each turned a quarter so its top points at the neck (on the model +x at the left patch,
+# -x at the right: the left turned clockwise, the right anticlockwise; not mirrored)
 SHOULDER_X = 128                       # a sleeve's shoulder edge (from its cuff edge)
 # sleeve_top: where a sleeve's 'rest' band (the block style's) stops on its way to the shoulder (sheet
 # px from the cuff; SHOULDER_X = all the way): above it the sleeve is the jersey's colour
@@ -259,7 +266,7 @@ def _stack(t, items, start, scale, end):
     return out
 
 
-def paint_template(t, shade, logo):
+def paint_template(t, shade, logo, shoulder=None):
     """the 512x512 uniform sheet and the 256x256 back for a template (see DEFAULTS)"""
     t = dict(DEFAULTS, **t)
     st = STYLES.get(t['style'], STYLES['none'])
@@ -297,6 +304,9 @@ def paint_template(t, shade, logo):
     img = p.out()
     if logo is not None and t['crest_on']:
         img = print_logo(img, logo, t['crest_x'], t['crest_y'], t['crest_w'], shade)
+    if shoulder is not None and t['shoulder_on']:
+        img = print_patch(img, shoulder, t['shoulder_x'], t['shoulder_y'], t['shoulder_w'], -90, shade)
+        img = print_patch(img, shoulder, 512 - t['shoulder_x'], t['shoulder_y'], t['shoulder_w'], 90, shade)
     return img
 
 
@@ -366,7 +376,16 @@ def paint_helmet(t):
 def print_logo(img, logo, cx, cy, w, shade, strength=0.95):
     """the crest printed into the cloth, flat on the sheet as the originals: its colours times the
     cloth's shading"""
-    lg = logos._fit(logo, w, w * 1.45)
+    return _print(img, logos._fit(logo, w, w * 1.45), cx, cy, shade, strength)
+
+
+def print_patch(img, logo, cx, cy, w, turn, shade, strength=0.95):
+    """a shoulder patch: the logo fitted in a w x w square, turned `turn` degrees (anticlockwise)"""
+    lg = logos._fit(logo, w, w).rotate(turn, resample=Image.BICUBIC, expand=True)
+    return _print(img, lg, cx, cy, shade, strength)
+
+
+def _print(img, lg, cx, cy, shade, strength):
     canvas = Image.new('RGBA', (img.shape[1], img.shape[0]))
     canvas.alpha_composite(lg, (int(round(cx - lg.width / 2)), int(round(cy - lg.height / 2))))
     c = np.asarray(canvas, np.float32) / 255
@@ -513,9 +532,95 @@ def team_logos(mod, ab):
 def render(mod, ab, t):
     """(sheet, back) pictures for one template of a team"""
     sheet_base, back_base = white_bases()
+    t = dict(DEFAULTS, **t)
+    crest = picture(mod, ab, t['crest_img'], _is_dark(t['body']))
+    shoulder = picture(mod, ab, t['shoulder_img'], _is_dark(t['yoke'] or t['body'])) if t['shoulder_on'] else None
+    return paint_template(t, sheet_base, crest, shoulder), paint_template_back(t, back_base)
+
+
+def picture(mod, ab, name, dark_bg):
+    """a picture for a jersey: one of the team's own (art_image), or (none, or gone) its logo"""
+    im = art_image(mod, ab, name) if name else None
+    if im is not None:
+        return im
     light, dark = team_logos(mod, ab)
-    crest = dark if _is_dark(t.get('body', W_)) else light
-    return paint_template(t, sheet_base, crest), paint_template_back(t, back_base)
+    return dark if dark_bg else light
+
+
+# ------------------------------------------------------------------ the team's own pictures
+# Crests and shoulder patches beyond the team's logo (an alternate crest, a shoulder mark): .png or .svg
+# kept per team in the mod (studio/uniform_art/<abbr>/), so a .hitzmod package carries them. Loaded as the
+# Logos tab loads a logo (cropped tight, trademark marks stripped).
+ART_EXT = ('.png', '.svg')
+_ART = {}
+
+
+def _art_dir(mod, ab):
+    return os.path.join(logos._root(mod), 'studio', 'uniform_art', ab)
+
+
+def art_list(mod, ab):
+    """[{name, w, h}] of the team's pictures"""
+    d = _art_dir(mod, ab)
+    out = []
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if f.lower().endswith(ART_EXT):
+            im = art_image(mod, ab, f)
+            if im is not None:
+                out.append(dict(name=f, w=im.width, h=im.height))
+    return out
+
+
+def art_image(mod, ab, name):
+    f = os.path.join(_art_dir(mod, ab), os.path.basename(name))
+    if not os.path.isfile(f):
+        return None
+    k = (f, os.path.getmtime(f))
+    if k not in _ART:
+        try:
+            _ART[k] = logos._load(f)
+        except Exception:       # noqa: BLE001
+            _ART[k] = None
+    return _ART[k]
+
+
+def art_add(mod, ab, name, data):
+    """store a picture (bytes) under a safe version of its file name; its name"""
+    base, ext = os.path.splitext(os.path.basename(name or 'picture.png'))
+    ext = ext.lower()
+    if ext not in ART_EXT:
+        raise ValueError('a picture is a .png or an .svg')
+    base = re.sub(r'[^A-Za-z0-9_-]+', '-', base).strip('-')[:40] or 'picture'
+    d = _art_dir(mod, ab)
+    os.makedirs(d, exist_ok=True)
+    tmp = os.path.join(d, '.new' + ext)
+    with open(tmp, 'wb') as fh:
+        fh.write(data)
+    try:
+        logos._load(tmp)
+    except Exception:
+        os.remove(tmp)
+        raise ValueError('that file is not a picture this can read')
+    fn = base + ext
+    os.replace(tmp, os.path.join(d, fn))
+    return fn
+
+
+def art_remove(mod, ab, name):
+    f = os.path.join(_art_dir(mod, ab), os.path.basename(name))
+    if os.path.isfile(f):
+        os.remove(f)
+
+
+def art_thumb(mod, ab, name, size=96):
+    import io
+    im = art_image(mod, ab, name)
+    if im is None:
+        return None
+    im = logos._fit(im, size, size)
+    b = io.BytesIO()
+    im.save(b, 'PNG')
+    return b.getvalue()
 
 
 def original(ab, side, part=''):

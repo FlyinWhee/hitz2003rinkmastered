@@ -135,8 +135,15 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/uniform':
                 mod = safe_mod(q['mod'])
                 st = jerseys.team_state(mod, q['abbr'])
-                st.update(palette=jerseys.palette(mod, q['abbr']), crest_aspect=jerseys.crest_aspect(mod, q['abbr']))
+                st.update(palette=jerseys.palette(mod, q['abbr']), crest_aspect=jerseys.crest_aspect(mod, q['abbr']),
+                          art=jerseys.art_list(mod, q['abbr']))
                 self._send(200, st)
+            elif u.path == '/api/uniform/art.png':      # one of the team's own pictures, small
+                png = jerseys.art_thumb(safe_mod(q['mod']), q['abbr'], q['name'])
+                if png:
+                    self._send(200, png, 'image/png')
+                else:
+                    self._send(404, {'error': 'no picture'})
             elif u.path == '/api/uniform/model':        # the skater model, for the 3D preview
                 global _MODEL
                 if _MODEL is None:
@@ -273,6 +280,15 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, png, 'image/png')
                 else:
                     self._send(404, {'error': 'no digits'})
+            elif u.path == '/api/uniform/art':         # add a picture to the team's own (data URL)
+                mod = safe_mod(body['mod'])
+                b64 = body['data'].partition(',')[2]
+                name = jerseys.art_add(mod, body['abbr'], body.get('name', ''), __import__('base64').b64decode(b64))
+                self._send(200, dict(name=name, art=jerseys.art_list(mod, body['abbr'])))
+            elif u.path == '/api/uniform/art/remove':
+                mod = safe_mod(body['mod'])
+                jerseys.art_remove(mod, body['abbr'], body['name'])
+                self._send(200, dict(art=jerseys.art_list(mod, body['abbr'])))
             elif u.path == '/api/uniform/save':        # a team's uniforms: saved, and built into the mod
                 mod = safe_mod(body['mod'])
                 if body.get('reset'):

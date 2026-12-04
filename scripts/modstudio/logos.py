@@ -116,8 +116,36 @@ def strip_marks(img):
 
 def source_logo(svg=None, png=None, width=1600):
     """the logo, marks stripped, cropped tight, as a big RGBA image"""
-    img = render_svg(svg, width) if svg is not None else Image.open(png).convert('RGBA')
+    img = render_svg(svg, width) if svg is not None else key_background(Image.open(png).convert('RGBA'))
     return strip_marks(img)
+
+
+def key_background(img, tol=40):
+    """a picture with no transparency (a logo saved on white): the plain colour around it, connected to
+    its edges, made transparent; its edge pixels fade by how close they are to that colour"""
+    a = np.array(img)
+    if a[..., 3].min() < 250:
+        return img
+    rgb = a[..., :3].astype(np.int16)
+    edge = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
+    bg = np.median(edge, 0)
+    if np.mean(np.abs(edge - bg).max(-1) < tol) < 0.9:       # no plain colour round it: leave it
+        return img
+    dist = np.abs(rgb - bg).max(-1)
+    near = Image.fromarray(np.where(dist < tol, 255, 0).astype(np.uint8)).copy()   # own pixels: floodfill writes them
+    h, w = dist.shape
+    from PIL import ImageDraw
+    for x, y in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)] + [(x, 0) for x in range(0, w, 16)] + \
+            [(x, h - 1) for x in range(0, w, 16)] + [(0, y) for y in range(0, h, 16)] + [(w - 1, y) for y in range(0, h, 16)]:
+        if near.getpixel((x, y)) == 255:
+            ImageDraw.floodfill(near, (x, y), 128)
+    out = np.array(near) == 128
+    ring = np.array(Image.fromarray(out.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(3))) > 0
+    alpha = np.where(out, 0, 255).astype(np.float32)
+    soft = ring & ~out                                          # anti-aliased edge: fade toward the colour
+    alpha[soft] = np.clip((dist[soft] - tol * 0.25) / (tol * 1.5) * 255, 0, 255)
+    a[..., 3] = alpha.astype(np.uint8)
+    return Image.fromarray(a)
 
 
 # ------------------------------------------------------------------ styling helpers

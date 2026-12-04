@@ -22,7 +22,9 @@ const PLACE = [
   ['Sleeve bands', 'measured from the cuff', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05],
     ['sleeve_top', 'Block top', 40, 128, 1, 'block']]],
   ['Crest', 'drag it, or scroll over it to resize', [['crest_x', 'Across', 180, 332, 1], ['crest_y', 'Up / down', 300, 470, 1], ['crest_w', 'Size', 40, 190, 1]]],
+  ['Shoulder patches', 'one each shoulder, top toward the neck', [['shoulder_x', 'Across', 112, 184, 1], ['shoulder_y', 'Up / down', 236, 292, 1], ['shoulder_w', 'Size', 14, 60, 1]]],
 ];
+const PICTURE_KEYS = ['crest_img', 'shoulder_on', 'shoulder_img', 'shoulder_x', 'shoulder_y', 'shoulder_w'];
 const SOCK_PLACE = [['Stripes', 'or drag the SOCKS line on the sheet', [['sock_y', 'From top', 0, 120, 1]]]];
 const TABS = [['jersey', 'Jersey'], ['socks', 'Socks'], ['gloves', 'Gloves'], ['helmet', 'Helmet'], ['numbers', 'Numbers'], ['goalie', 'Goalies']];
 const REGIONS = [
@@ -114,8 +116,8 @@ class Editor {
   async load(ab) {
     this.team = ab; this.ctx.state.uniTeam = ab;
     this.st = await this.api('/api/uniform?mod=' + encodeURIComponent(this.mod) + '&abbr=' + ab);
-    this.palette = this.st.palette || []; this.aspect = this.st.crest_aspect || 1;
-    delete this.st.palette; delete this.st.crest_aspect;
+    this.palette = this.st.palette || []; this.aspect = this.st.crest_aspect || 1; this.art = this.st.art || [];
+    delete this.st.palette; delete this.st.crest_aspect; delete this.st.art;
     this.saved = JSON.stringify(this.st);
     this.railList();
     this.render();
@@ -228,8 +230,19 @@ class Editor {
   // the style has a block (a band running up the sleeve), which stops at sleeve_top
   hasBlock() { const st = this.meta.styles[this.t().style]; return !!(st && st.sleeve.some(([w]) => w === 'rest')); }
 
+  // a picture's height / width: one of the team's own, or ('' or gone) its logo
+  aspectOf(name) { const p = name && this.art.find(x => x.name === name); return p ? p.h / p.w : this.aspect; }
+
+  // the two shoulder patches' boxes on the sheet [x, y, w, h], left first: the logo fitted in a
+  // shoulder_w square, then turned a quarter (its height runs across the sheet)
+  shoulderBoxes() {
+    const t = this.t(), a = this.aspectOf(t.shoulder_img), s = t.shoulder_w;
+    const fw = a >= 1 ? s / a : s, fh = a >= 1 ? s : s * a;
+    return [t.shoulder_x, 512 - t.shoulder_x].map(x => [x - fh / 2, t.shoulder_y - fw / 2, fh, fw]);
+  }
+
   crestBox() {
-    const t = this.t(), a = this.aspect;
+    const t = this.t(), a = this.aspectOf(t.crest_img);
     let w = t.crest_w, hh = w * a;
     if (a > 1.45) { hh = w * 1.45; w = hh / a; }
     return [t.crest_x - w / 2, t.crest_y - hh / 2, w, hh];
@@ -251,19 +264,22 @@ class Editor {
       for (const x of [sx, 512 - sx]) s += `<g class="ue-h" data-h="sleeve"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/><line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>${tag(x < 256 ? x + 4 : x - 52, 200, 'CUFF')}</g>`;
       if (this.hasBlock()) for (const x of [t.sleeve_top, 512 - t.sleeve_top]) s += `<g class="ue-h" data-h="top"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/><line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>${tag(x < 256 ? x - 34 : x + 4, 334, 'TOP')}</g>`;
       s += `<g class="ue-h" data-h="sock"><line class="hit" x1="384" y1="${t.sock_y}" x2="512" y2="${t.sock_y}"/><line class="line" x1="384" y1="${t.sock_y}" x2="512" y2="${t.sock_y}"/>${tag(388, t.sock_y - 12, 'SOCKS')}</g>`;
+      if (t.shoulder_on) for (const [x, y, w, hh] of this.shoulderBoxes()) s += `<g class="ue-crest ue-shoulder"><rect class="box" data-h="shoulder" x="${x}" y="${y}" width="${w}" height="${hh}" rx="2"/></g>`;
       if (t.crest_on) s += `<g class="ue-crest"><rect class="box" data-h="crest" x="${cx}" y="${cy}" width="${cw}" height="${ch}" rx="3"/><rect class="knob" data-h="size" x="${cx + cw - 5}" y="${cy + ch - 5}" width="10" height="10" rx="2"/></g>`;
     }
     this.svg.innerHTML = s;
     this.svg.querySelectorAll('[data-h]').forEach(el => el.onmousedown = e => this.drag(e, el.dataset.h, el.closest('.ue-h')));
-    const crest = this.svg.querySelector('.ue-crest');
+    const crest = this.svg.querySelector('.ue-crest:not(.ue-shoulder)');
     if (crest) crest.onwheel = e => { e.preventDefault(); this.set('crest_w', clamp(t.crest_w * (e.deltaY < 0 ? 1.05 : 0.95), 40, 190), true); };
+    this.svg.querySelectorAll('.ue-shoulder').forEach(g => g.onwheel = e => { e.preventDefault(); this.set('shoulder_w', clamp(Math.round(t.shoulder_w * (e.deltaY < 0 ? 1.06 : 0.94)), 14, 60), true); });
   }
 
   drag(e, kind, g) {
     e.preventDefault();
     const t = this.t(), [x0, y0] = this.pt(e);
-    const start = { hem_y: t.hem_y, sleeve_x: t.sleeve_x, sleeve_top: t.sleeve_top, sock_y: t.sock_y, crest_x: t.crest_x, crest_y: t.crest_y, crest_w: t.crest_w, split: this.split };
-    const rightSleeve = (kind === 'sleeve' || kind === 'top') && x0 > 256;
+    const start = { hem_y: t.hem_y, sleeve_x: t.sleeve_x, sleeve_top: t.sleeve_top, sock_y: t.sock_y, crest_x: t.crest_x, crest_y: t.crest_y, crest_w: t.crest_w,
+      shoulder_x: t.shoulder_x, shoulder_y: t.shoulder_y, split: this.split };
+    const rightSleeve = (kind === 'sleeve' || kind === 'top' || kind === 'shoulder') && x0 > 256;
     this.sel = kind; if (g) g.classList.add('drag');
     const move = ev => {
       const [x, y] = this.pt(ev), dx = x - x0, dy = y - y0;
@@ -273,6 +289,7 @@ class Editor {
       if (kind === 'sock') this.set('sock_y', Math.round(clamp(start.sock_y + dy, 0, 127)));
       if (kind === 'crest') { this.set('crest_x', Math.round(clamp(start.crest_x + dx, 140, 372))); this.set('crest_y', Math.round(clamp(start.crest_y + dy, 290, 490))); }
       if (kind === 'size') this.set('crest_w', Math.round(clamp(start.crest_w + dx * 2, 40, 190)));
+      if (kind === 'shoulder') { this.set('shoulder_x', Math.round(clamp(start.shoulder_x + (rightSleeve ? -dx : dx), 112, 184))); this.set('shoulder_y', Math.round(clamp(start.shoulder_y + dy, 236, 292))); }
       if (kind === 'split') { this.split = clamp(start.split + dx, 0, 512); this.compareClip(); this.overlay(); }
     };
     const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); this.overlay(); };
@@ -297,6 +314,7 @@ class Editor {
     if (this.sel === 'sock') this.set('sock_y', clamp(t.sock_y + k[1], 0, 127));
     if (this.sel === 'crest') { this.set('crest_x', t.crest_x + k[0]); this.set('crest_y', t.crest_y + k[1]); }
     if (this.sel === 'size') this.set('crest_w', clamp(t.crest_w + k[0] + k[1], 40, 190));
+    if (this.sel === 'shoulder') { this.set('shoulder_x', clamp(t.shoulder_x + k[0], 112, 184)); this.set('shoulder_y', clamp(t.shoulder_y + k[1], 236, 292)); }
   }
 
   set(k, v, fromWheel) {
@@ -357,13 +375,13 @@ class Editor {
       return;
     }
     const t = this.t(), tab = this.tab || (this.tab = 'jersey');
-    const open = this._open || (this._open = { style: true, colours: true, place: true });
+    const open = this._open || (this._open = { style: true, colours: true, pics: true, place: true });
     const sec = (key, title, inner) => key ? `<details class="ue-sec" data-s="${key}"${open[key] ? ' open' : ''}><summary>${title}</summary><div class="ue-sec-in">${inner}</div></details>`
       : `<div class="ue-sec ue-plain"><h3>${title}</h3><div class="ue-sec-in">${inner}</div></div>`;
     const colours = roles => `<div class="ue-colors">${roles.map(r => this.colorRow(r)).join('')}</div>`;
     let body = '';
     if (tab === 'jersey') body = sec('style', 'Stripe style', `<div class="ue-styles">${Object.keys(this.meta.styles).map(s => `<button class="ue-style${s === t.style ? ' on' : ''}" data-s="${s}">${this.styleIcon(s)}<span>${s}</span></button>`).join('')}</div>`)
-      + sec('colours', 'Colours', colours(JERSEY_ROLES)) + sec('place', 'Placement', this.sliders(PLACE));
+      + sec('colours', 'Colours', colours(JERSEY_ROLES)) + sec('pics', 'Crest &amp; patches', this.pictures()) + sec('place', 'Placement', this.sliders(PLACE));
     if (tab === 'socks') body = sec(null, 'Colour', colours(SOCK_ROLES)) + sec(null, 'Stripes', this.sockList()) + sec(null, 'Placement', this.sliders(SOCK_PLACE));
     if (tab === 'gloves') body = sec(null, 'Colours', `<p class="ue-note">The cuff, the fingers, and the rest of the glove (the hand).</p>${colours(GLOVE_ROLES)}`);
     if (tab === 'helmet') body = sec(null, 'Colour', `<p class="ue-note">The shell, painted over the game's plain helmet (straps and padding stay). Automatic keeps this slot's own helmet.</p>${colours(HELMET_ROLES)}`);
@@ -386,6 +404,9 @@ class Editor {
     B.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const k = b.dataset.reset; this.set(k, JSON.parse(this.saved)[this.side][k]); this.overlay(); });
     const cr = B.querySelector('[data-crest]');
     if (cr) cr.onchange = e => { t.crest_on = e.target.checked; this.changed(); };
+    B.querySelectorAll('[data-shoulder]').forEach(x => x.onchange = e => { t.shoulder_on = e.target.checked;
+      B.querySelectorAll('[data-shoulder]').forEach(y => { y.checked = t.shoulder_on; }); this.changed(); });
+    this.picturesBind();
     if (tab === 'numbers') this.numbers();
     this.goalieBind();
   }
@@ -418,9 +439,52 @@ class Editor {
     if (this.viewer) this.viewer.focus(k === 'socks' ? 'psocks' : k === 'gloves' ? 'pgloveL' : k === 'helmet' ? 'helmet' : null);
   }
 
+  // the crest's picture and the shoulder patches' (the team's logo or one of its own pictures), and
+  // the team's pictures themselves (kept in the mod, shared by both uniforms)
+  pictures() {
+    const t = this.t();
+    const opts = cur => `<option value="">Team logo</option>${this.art.map(p => `<option value="${h(p.name)}"${p.name === cur ? ' selected' : ''}>${h(p.name.replace(/\.(png|svg)$/i, ''))}</option>`).join('')}`;
+    const thumb = n => n ? `/api/uniform/art.png?mod=${encodeURIComponent(this.mod)}&abbr=${this.team}&name=${encodeURIComponent(n)}` : `/api/logos/img?mod=${encodeURIComponent(this.mod)}&slot=${this.info().slot}&look=face`;
+    return `<div class="ue-pic"><img alt="" src="${thumb(t.crest_img)}"><label>Crest</label><select data-pic="crest_img">${opts(t.crest_img)}</select></div>
+      <div class="ue-pic"><img alt="" src="${thumb(t.shoulder_img)}"${t.shoulder_on ? '' : ' style="opacity:.35"'}><label>Shoulders <input type="checkbox" data-shoulder${t.shoulder_on ? ' checked' : ''} title="show shoulder patches"></label><select data-pic="shoulder_img">${opts(t.shoulder_img)}</select></div>
+      <p class="ue-note">The team's own pictures, for both uniforms (.png with transparency, or .svg; a plain background is dropped):</p>
+      <div class="ue-art">${this.art.map(p => `<span class="ue-artitem" title="${h(p.name)}"><img alt="" src="${thumb(p.name)}"><button class="ue-iconbtn" data-artdel="${h(p.name)}" title="remove this picture">×</button></span>`).join('')}
+        <label class="ue-btn ue-artadd">+ Add picture<input type="file" accept=".png,.svg,image/png,image/svg+xml" hidden></label></div>`;
+  }
+
+  picturesBind() {
+    const B = this.root.querySelector('.ue-insp-body'), t = this.t();
+    if (!B.querySelector('.ue-pic')) return;
+    const redraw = () => { const s = B.querySelector('[data-s="pics"] .ue-sec-in'); if (s) { s.innerHTML = this.pictures(); this.picturesBind(); } };
+    B.querySelectorAll('[data-pic]').forEach(sel => sel.onchange = () => { t[sel.dataset.pic] = sel.value; redraw(); this.changed(); });
+    B.querySelectorAll('[data-artdel]').forEach(b => b.onclick = async () => {
+      const n = b.dataset.artdel;
+      if (!confirm(`Remove the picture ${n} from ${this.team}? Uniforms using it go back to the team logo.`)) return;
+      const r = await this.api('/api/uniform/art/remove', { mod: this.mod, abbr: this.team, name: n });
+      this.art = r.art;
+      for (const sd of ['home', 'away']) for (const k of ['crest_img', 'shoulder_img']) if (this.st[sd][k] === n) this.st[sd][k] = '';
+      redraw(); this.changed();
+    });
+    const f = B.querySelector('.ue-artadd input');
+    if (f) f.onchange = () => {
+      const file = f.files[0]; if (!file) return;
+      const rd = new FileReader();
+      rd.onload = async () => {
+        try {
+          const r = await this.api('/api/uniform/art', { mod: this.mod, abbr: this.team, name: file.name, data: rd.result });
+          this.art = r.art; redraw();
+          this.footer(`Added ${h(r.name)}: pick it as the crest or the shoulder patches.`, true);
+        } catch (e) { this.footer('Could not add the picture: ' + h(e.message)); }
+      };
+      rd.readAsDataURL(file);
+    };
+  }
+
   sliders(groups) {
     const t = this.t();
-    return groups.map(([name, note, items]) => `<div class="ue-group"><h4>${name} <small>${note}</small>${name === 'Crest' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-crest${t.crest_on ? ' checked' : ''}> show</label>` : ''}</h4>
+    const toggle = name => name === 'Crest' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-crest${t.crest_on ? ' checked' : ''}> show</label>`
+      : name === 'Shoulder patches' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-shoulder${t.shoulder_on ? ' checked' : ''}> show</label>` : '';
+    return groups.map(([name, note, items]) => `<div class="ue-group"><h4>${name} <small>${note}</small>${toggle(name)}</h4>
       ${items.map(([k, label, a, b, step, only]) => `<div class="ue-slider"${only ? ` data-only="${only}"${this.hasBlock() ? '' : ' hidden'}` : ''}><label for="r_${k}">${label}</label>
         <input id="r_${k}" type="range" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
         <input type="number" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
@@ -550,7 +614,7 @@ class Editor {
   // ------------------------------------------------------------------ actions
   copySide() {
     const other = this.side === 'home' ? 'away' : 'home', t = this.t();
-    for (const k of ['style', 'hem_y', 'hem_scale', 'sleeve_x', 'sleeve_scale', 'sleeve_top', 'sock_y', 'sock_scale', 'crest_x', 'crest_y', 'crest_w', 'crest_on']) this.st[other][k] = t[k];
+    for (const k of ['style', 'hem_y', 'hem_scale', 'sleeve_x', 'sleeve_scale', 'sleeve_top', 'sock_y', 'sock_scale', 'crest_x', 'crest_y', 'crest_w', 'crest_on'].concat(PICTURE_KEYS)) this.st[other][k] = t[k];
     this.footer(`Placement and style copied to ${other}.`, true);
     setTimeout(() => this.footer(), 2500);
   }

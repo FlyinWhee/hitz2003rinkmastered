@@ -173,6 +173,16 @@ colour role or hex, from `sock_y` down; none = the jersey's hem stripes), gloves
 colour painted over fixed areas of the sheet (`GLOVE_CUFF`, `GLOVE_FINGERS`, drawn by the user; the
 cuff's shading is flattened there, the game's glove carries a maker's mark).
 
+Crests and shoulder patches: each jersey picks its crest picture (`crest_img`) and, when shown
+(`shoulder_on`), its shoulder patches' (`shoulder_img`): '' = the team's logo (the Logos tab's, light or
+dark version by the cloth under it), or one of the team's own pictures, `.png` / `.svg` kept in the mod
+at `studio/uniform_art/<abbr>/` (`art_list` / `art_add`; packages carry them). A picture with no
+transparency loses the plain colour round it (`logos.key_background`). The patches sit as the game's own
+did (tor_h, can_h, wsh_h ...): centred at (`shoulder_x`, `shoulder_y`) = (140, 263) by default and
+mirrored at 512 - x, the logo fitted in a `shoulder_w` square and turned a quarter so its top points at
+the neck: on the model the sheet's +x runs to the neck at the left patch (measured on the skater's UVs),
+so the left one turns clockwise, the right one anticlockwise (not mirrored).
+
 In a match the game builds each player's back on the CPU: the team's `_hBAK` with his name (from
 `_hAZ`) and number (from `_h09`) copied in, into a new 16-bit texture per player. The three are read
 from memory, never drawn, so the renderer's mod textures cannot reach them (every back stayed the
