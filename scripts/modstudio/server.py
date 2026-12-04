@@ -304,6 +304,10 @@ class Handler(BaseHTTPRequestHandler):
                 lines = []
                 n = jerseys.build(mod, {body['abbr']}, log=lines.append)
                 self._send(200, dict(textures=n, state=jerseys.team_state(mod, body['abbr']), log=lines))
+            elif u.path == '/api/uniform/build_all':   # every team's saved uniforms into the mod again
+                lines = []
+                n = jerseys.build(safe_mod(body['mod']), None, log=lines.append)
+                self._send(200, dict(textures=n, log=lines))
             elif u.path == '/api/mod/info':
                 self._send(200, modpkg.set_info(safe_mod(body['mod']), body.get('fields', {})))
             elif u.path == '/api/mod/subtitle_image':   # a picture for the title screen (data URL), or none

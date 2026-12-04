@@ -73,7 +73,8 @@ class Editor {
           <input class="ue-search" placeholder="Search teams" value="${h(this.q)}">
           <div class="ue-filter">${['all', 'template', 'keep'].map(f => `<button data-f="${f}" class="${this.filter === f ? 'on' : ''}">${{ all: 'All', template: 'Templates', keep: "Game's" }[f]}</button>`).join('')}</div>
           <select class="ue-rail-select"></select></div>
-        <div class="ue-teams"></div></aside>
+        <div class="ue-teams"></div>
+        <div class="ue-rail-foot"><button class="ue-btn ghost ue-buildall" title="build every team's saved uniforms into the mod again (after a change that touches them all, such as the cloth blend)">Rebuild all teams</button></div></aside>
       <section class="ue-stage">
         <div class="ue-bar">
           <div class="ue-title"><img alt=""><h1></h1></div>
@@ -95,6 +96,7 @@ class Editor {
     R.querySelectorAll('.ue-seg').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; this.seg(g.dataset.g, b.dataset.v); });
     R.querySelector('.ue-reg').onchange = e => { this.regions = e.target.checked; this.overlay(); };
     R.querySelector('.ue-save').onclick = () => this.save();
+    R.querySelector('.ue-buildall').onclick = () => this.buildAll();
     R.querySelector('.ue-revert').onclick = () => { this.st = JSON.parse(this.saved); this.render(); };
     R.querySelector('.ue-reset').onclick = () => this.reset();
     R.querySelector('.ue-copy').onclick = () => this.copySide();
@@ -757,6 +759,18 @@ class Editor {
     for (const k of ['style', 'hem_y', 'hem_scale', 'sleeve_x', 'sleeve_scale', 'sleeve_top', 'sock_y', 'sock_scale', 'crest_x', 'crest_y', 'crest_w', 'crest_on'].concat(PICTURE_KEYS, SIDE_KEYS, ['hem_stripes', 'sleeve_stripes'])) this.st[other][k] = t[k] && typeof t[k] === 'object' ? JSON.parse(JSON.stringify(t[k])) : t[k];
     this.footer(`Placement and style copied to ${other}.`, true);
     setTimeout(() => this.footer(), 2500);
+  }
+
+  // every team's saved uniforms built into the mod again (Save & build does the team shown)
+  async buildAll() {
+    const b = this.root.querySelector('.ue-buildall');
+    if (JSON.stringify(this.st) !== this.saved && !confirm(`${this.team} has unsaved changes; the rebuild uses what is saved. Rebuild anyway?`)) return;
+    b.disabled = true; this.footer('Rebuilding every team\'s uniforms into the mod (a minute or two)…');
+    try {
+      const r = await this.api('/api/uniform/build_all', { mod: this.mod });
+      this.footer(`Rebuilt · ${r.textures} textures written for every team. Restart the game to see them.`, true);
+    } catch (e) { this.footer('Could not rebuild: ' + h(e.message)); }
+    b.disabled = false;
   }
 
   async save() {

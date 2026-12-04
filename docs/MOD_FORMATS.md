@@ -167,7 +167,10 @@ placed in the sheet's own pixels, as the originals were painted: no remapping) i
 the crest printed in (the NHL's dark-background logo on dark jerseys), the digits and letters
 recoloured. Per mod, `studio/uniforms.json` keeps each team's mode (`template`, or `keep`: the game's
 uniforms with home and away swapped, as today's NHL wears the dark one at home) and its two
-templates; the Studio's Uniforms tab edits them live against the game's own sheet. The tab has a
+templates; the Studio's Uniforms tab edits them live against the game's own sheet. Save & build
+writes the team shown (`/api/uniform/save`); Rebuild all teams, under the team list, writes every
+team's saved uniforms again (`/api/uniform/build_all`, about a minute: after a change that touches
+them all, such as the blend). The tab has a
 Jersey / Socks / Gloves / Helmet / Numbers / Goalies tab each: socks take their own stripe list (`sock_stripes`, width and
 colour role or hex, from `sock_y` down; none = the jersey's hem stripes), gloves a hand, cuff and finger
 colour painted over fixed areas of the sheet (`GLOVE_CUFF`, `GLOVE_FINGERS`, drawn by the user; the

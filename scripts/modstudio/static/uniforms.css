@@ -30,6 +30,8 @@
 .ue-pill { font-size: 10px; padding: 2px 6px; border-radius: 99px; background: #2a2e36; color: var(--ue-dim); white-space: nowrap; }
 .ue-pill.t { background: #3a3116; color: var(--ue-acc2); }
 .ue-rail-select { display: none; }
+.ue-rail-foot { padding: 10px 14px; border-top: 1px solid var(--ue-line); }
+.ue-rail-foot .ue-btn { width: 100%; }
 
 /* ---------------------------------------------------------------- stage */
 .ue-stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
