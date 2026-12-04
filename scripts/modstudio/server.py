@@ -136,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
                 mod = safe_mod(q['mod'])
                 st = jerseys.team_state(mod, q['abbr'])
                 st.update(palette=jerseys.palette(mod, q['abbr']), crest_aspect=jerseys.crest_aspect(mod, q['abbr']),
-                          art=jerseys.art_list(mod, q['abbr']))
+                          art=jerseys.art_list(mod, q['abbr']), nhl=jerseys.nhl_list(q['abbr']))
                 self._send(200, st)
             elif u.path == '/api/uniform/art.png':      # one of the team's own pictures, small
                 png = jerseys.art_thumb(safe_mod(q['mod']), q['abbr'], q['name'])
@@ -266,8 +266,8 @@ class Handler(BaseHTTPRequestHandler):
                 from PIL import Image as _Im
                 sheet, back = jerseys.render(safe_mod(body['mod']), body['abbr'], body['t'])
                 out = _Im.new('RGB', (512 + 8 + 256, 512), (29, 32, 38))
-                out.paste(_Im.fromarray((sheet * 255).astype(_np.uint8)), (0, 0))
-                out.paste(_Im.fromarray((back * 255).astype(_np.uint8)), (520, 0))
+                out.paste(_Im.fromarray((_np.clip(sheet, 0, 1) * 255).astype(_np.uint8)), (0, 0))
+                out.paste(_Im.fromarray((_np.clip(back, 0, 1) * 255).astype(_np.uint8)), (520, 0))
                 hel = jerseys.paint_helmet(body['t'])     # the helmet below the back (the game's own: empty)
                 hel = _Im.fromarray(hel) if hel is not None else jerseys.original(
                     body['abbr'], 'h' if body.get('side', 'home') == 'home' else 'a', 'HE')

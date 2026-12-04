@@ -173,9 +173,23 @@ colour role or hex, from `sock_y` down; none = the jersey's hem stripes), gloves
 colour painted over fixed areas of the sheet (`GLOVE_CUFF`, `GLOVE_FINGERS`, drawn by the user; the
 cuff's shading is flattened there, the game's glove carries a maker's mark).
 
+Stripes: a template's hem stripes and sleeve bands are its own lists (`hem_stripes`, `sleeve_stripes`:
+width px or `rest`, colour role or hex), edited like the socks'; empty, they are its style's, and a
+style (`STYLES`) is only a preset of the two lists, picked from a searchable grid. Side panels
+(`side_*`, `side_panels()`), measured on the skater: the front column's edges (x 128 / 384) are the
+side seams and the armpit is near y 330 on them; the back texture runs 1:1 across (its row 512 - y),
+so a panel wraps past the seam onto its edges (`side_back`), down to the bottom edge, the hem stripes drawn over it (a leading `rest` hem stripe is a band from the bottom edge up to `hem_y`, so a thin stripe over a thick one ends the panels there); a sleeve's underarm is rows ~288..336
+(`SIDE_ARM_Y` 308), the outside of the arm ~248, its shoulder end x 128 / 384, and the front of the
+arm (facing forward with the arm down) rows ~270..285. Arm stripes (`arm_*`, `arm_stripes()`): a line
+along row `arm_y` from cuff to shoulder, a stripe on its inside (larger rows, toward the body, arm only:
+`arm_stripe`, `arm_stripe_w`), and the line carried on across the chest to meet the other side's at the
+neck's tip (256, `arm_vy`). The Capitals' 2023 drafts use both.
+
 Crests and shoulder patches: each jersey picks its crest picture (`crest_img`) and, when shown
 (`shoulder_on`), its shoulder patches' (`shoulder_img`): '' = the team's logo (the Logos tab's, light or
-dark version by the cloth under it), or one of the team's own pictures, `.png` / `.svg` kept in the mod
+dark version by the cloth under it), `nhl:<variant>` one of the versions the NHL publishes
+(`logos.nhl_variants`: logo and its dark-jersey version for every team, a secondary logo for a few, and every past one from the NHL records site's logo table, `logos.nhl_history`; which
+exist is checked once a month and kept in the cache), or one of the team's own pictures, `.png` / `.svg` kept in the mod
 at `studio/uniform_art/<abbr>/` (`art_list` / `art_add`; packages carry them). A picture with no
 transparency loses the plain colour round it (`logos.key_background`). The patches sit as the game's own
 did (tor_h, can_h, wsh_h ...): centred at (`shoulder_x`, `shoulder_y`) = (140, 263) by default and

@@ -103,7 +103,14 @@ def strip_marks(img):
     lab, sizes = _components(sm)
     if sizes.max() == 0:
         return img
-    keep_ids = np.nonzero(sizes >= 0.02 * sizes.max())[0]
+    keep_ids = list(np.nonzero(sizes >= 0.02 * sizes.max())[0])
+    # a small shape with two or more other modest ones near it (a word in small letters, a row of stars)
+    # is part of the logo; the marks stand alone (measured on all 32 teams: one shape each, the (R) / TM)
+    modest = [i for i in np.nonzero((sizes > 0) & (sizes < 0.1 * sizes.max()))[0]]
+    if modest:
+        cen = np.array([[c.mean() for c in np.nonzero(lab == i)] for i in modest])
+        near = np.hypot(*(cen[:, None] - cen[None]).transpose(2, 0, 1)) < 0.08 * max(sm.shape)
+        keep_ids += [i for k, i in enumerate(modest) if sizes[i] < 0.02 * sizes.max() and near[k].sum() - 1 >= 2]
     keep = np.isin(lab, keep_ids)
     keep = np.array(Image.fromarray(keep.astype(np.uint8) * 255).resize(img.size, Image.NEAREST)
                     .filter(ImageFilter.MaxFilter(9))) > 0
@@ -518,10 +525,71 @@ def _orig(rec):
 
 
 def nhl_svg(abbr, variant='light'):
-    """the NHL's logo SVG: 'light' (for light backgrounds) or 'dark' (for dark ones: white details)"""
+    """the NHL's logo SVG: 'light' (for light backgrounds) or 'dark' (for dark ones: white details), or
+    one of NHL_VARIANTS' others"""
     import nhl
-    url = SVG_URL % abbr if variant == 'light' else SVG_URL.replace('_light', '_dark') % abbr
+    url = SVG_URL.replace('_light', '_' + variant) % abbr
     return nhl._get(url, binary=True, max_age=30 * 86400).decode('utf-8')
+
+
+# the versions of a team's logo the NHL publishes (assets.nhle.com/logos/nhl/svg/<abbr>_<variant>.svg):
+# every team has the first two; a few (2026: Calgary, Washington) a secondary logo too
+NHL_VARIANTS = [('light', 'Logo'), ('dark', 'Logo, dark-jersey version'),
+                ('secondary_light', 'Secondary logo'), ('secondary_dark', 'Secondary logo, dark-jersey version')]
+
+
+LOGO_TABLE = 'https://records.nhl.com/site/api/logo'
+
+
+def nhl_history(abbr):
+    """[(variant, label)] of a team's past logos: the NHL records site's logo table (every franchise's,
+    by season range and background; its files <abbr>_<from>-<to>_<light|dark>.svg beside the current ones)"""
+    import re
+    import nhl
+    try:
+        rows = nhl._get(LOGO_TABLE, max_age=30 * 86400).get('data', [])
+    except Exception:           # noqa: BLE001  (offline: just the current ones)
+        return []
+    out = []
+    for r in sorted(rows, key=lambda r: (r.get('startSeason', 0), r.get('background') != 'light')):
+        m = re.match(r'%s_(\d{4})\d{4}-\d{4}(\d{4})_(light|dark)\.svg$' % re.escape(abbr),
+                     (r.get('secureUrl') or '').rsplit('/', 1)[-1])
+        if m:
+            label = '%s-%s logo%s' % (m.group(1), m.group(2)[2:], ', dark-jersey version' if m.group(3) == 'dark' else '')
+            out.append((r['secureUrl'].rsplit('/', 1)[-1][len(abbr) + 1:-4], label))
+    return out
+
+
+def nhl_variants(abbr):
+    """[(variant, label)] of the logos the NHL has for a team, current then past (checked once a month,
+    the answer kept)"""
+    return nhl_current(abbr) + nhl_history(abbr)
+
+
+def nhl_current(abbr):
+    """[(variant, label)] of NHL_VARIANTS the team has"""
+    import json
+    import time
+    import urllib.error
+    import nhl
+    f = os.path.join(nhl.CACHE, 'logo_variants.json')
+    known = json.load(open(f)) if os.path.exists(f) else {}
+    have = known.get(abbr)
+    if not have or time.time() - have.get('t', 0) > 30 * 86400:
+        found = []
+        for v, _ in NHL_VARIANTS:
+            try:
+                nhl_svg(abbr, v)
+                found.append(v)
+            except urllib.error.HTTPError:
+                pass
+            except OSError:                 # offline: the two every team has, and ask again next time
+                return NHL_VARIANTS[:2]
+        known[abbr] = have = dict(t=time.time(), v=found)
+        os.makedirs(nhl.CACHE, exist_ok=True)
+        with open(f, 'w') as fh:
+            json.dump(known, fh)
+    return [(v, lab) for v, lab in NHL_VARIANTS if v in have['v']]
 
 
 def slot_looks(slot, logo, pennant=False):

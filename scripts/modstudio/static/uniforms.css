@@ -144,6 +144,8 @@
 .ue-stripe-btns { display: flex; }
 .ue-stripe-btns .ue-iconbtn { width: 22px; height: 24px; }
 .ue-stripe-btns .ue-iconbtn:disabled { opacity: .3; cursor: default; background: transparent; }
+.ue-hemgap { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; font-size: 12px; color: var(--ue-faint); }
+.ue-hemgap input { width: 56px; }
 .ue-stripe-foot { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .ue-stripe-foot .ue-btn { padding: 5px 10px; font-size: 12px; }
 .ue-stripe-foot small { margin-left: auto; color: var(--ue-faint); }
@@ -220,3 +222,27 @@ main.ue-full { padding: 0 !important; }
 .ue-artitem .ue-iconbtn { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; font-size: 11px; padding: 0; }
 .ue-artadd { cursor: pointer; }
 .ue-shoulder rect.box { stroke-dasharray: 3 3; }
+
+/* stripe presets: one button, a searchable grid */
+.ue-stylepick { position: relative; margin-bottom: 10px; }
+.ue-stylecur { width: 100%; display: grid; grid-template-columns: 64px 1fr 16px; gap: 10px; align-items: center; text-align: left;
+  border: 1px solid var(--ue-line); border-radius: 8px; background: #15181d; padding: 6px 10px 6px 6px; cursor: pointer; color: var(--ue-text); }
+.ue-stylecur:hover { border-color: #3d434d; }
+.ue-stylecur svg { width: 64px; height: 46px; display: block; border-radius: 4px; }
+.ue-stylecur b { display: block; font-size: 13px; text-transform: capitalize; }
+.ue-stylecur small { display: block; color: var(--ue-dim); font-size: 11px; }
+.ue-stylecur i { font-style: normal; color: var(--ue-dim); }
+.ue-stylepop { margin-top: 6px; border: 1px solid var(--ue-line); border-radius: 8px; background: #101317; padding: 8px; }
+.ue-stylepop .ue-stylesearch { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+.ue-stylepop .ue-styles { grid-template-columns: repeat(4, 1fr); max-height: 240px; overflow: auto; gap: 6px; }
+.ue-stylepop .ue-style svg { height: 34px; }
+.ue-sub { margin: 12px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ue-dim); }
+.ue-stripe input.w { width: 48px; }
+/* side panels */
+.ue-siderole { grid-template-columns: 30px 1fr 1.2fr; }
+.ue-siderole label { font-size: 12px; }
+.ue-bigtoggle { font-weight: 600; margin-bottom: 4px; }
+.ue-dim { opacity: .45; }
+.ue-knob .dot { fill: var(--ue-acc); stroke: #111; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ue-knob .hit { fill: transparent; }
+.ue-knob:hover .dot { fill: #fff; }

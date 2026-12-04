@@ -190,6 +190,22 @@ class Paint:
             m = (self.xx >= x0) & (self.xx < x1) & (self.yy >= y0) & (self.yy < y1)
             self.c[m] = rgb(col)
 
+    def line(self, pts, w, col, ss=4):
+        """a polyline `w` px wide, anti-aliased (drawn at ss x then box-filtered)"""
+        if not col or w <= 0 or len(pts) < 2:
+            return
+        from PIL import ImageDraw
+        H, W = self.sh.shape
+        m = Image.new('L', (W * ss, H * ss), 0)
+        d = ImageDraw.Draw(m)
+        q = [(x * ss, y * ss) for x, y in pts]
+        d.line(q, fill=255, width=max(1, int(round(w * ss))), joint='curve')
+        r = w * ss / 2
+        for x, y in (q[0], q[-1]):
+            d.ellipse((x - r, y - r, x + r, y + r), fill=255)
+        a = np.asarray(m.resize((W, H), Image.BOX), np.float32)[..., None] / 255
+        self.c = self.c * (1 - a) + rgb(col) * a
+
     def out(self):
         return np.clip(self.c * self.sh[..., None], 0, 1)
 
@@ -200,6 +216,7 @@ class Paint:
 # jersey's bottom). Roles: body, c2 (main stripe), c3 (accent), c4 (second accent).
 STYLES = {
     'none':    dict(hem=[], sleeve=[]),
+    'trim':    dict(hem=[(12, 'c2')], sleeve=[(8, 'c2')]),                   # a hem band and a cuff band
     'classic': dict(hem=[(10, 'c2'), (6, 'c3'), (10, 'c2')], sleeve=[(9, 'c2'), (5, 'c3'), (9, 'c2')]),
     'single':  dict(hem=[(4, 'c3'), (14, 'c2'), (4, 'c3')], sleeve=[(3, 'c3'), (12, 'c2'), (3, 'c3')]),
     'double':  dict(hem=[(8, 'c2'), (6, 'body'), (8, 'c2')], sleeve=[(7, 'c2'), (5, 'body'), (7, 'c2')]),
@@ -216,8 +233,26 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 num_fill='', num_in='', num_out='', name_fill='', name_out='',
                 hem_y=500, hem_scale=1.0, sleeve_x=26, sleeve_scale=1.0, sleeve_top=128, sock_y=60, sock_scale=1.0,
                 crest_x=256, crest_y=378, crest_w=100, crest_on=True, crest_img='',
-                shoulder_on=False, shoulder_img='', shoulder_x=140, shoulder_y=263, shoulder_w=34)
-# crest_img / shoulder_img: a picture from the team's own art (art_list; '' = the team's logo, its
+                shoulder_on=False, shoulder_img='', shoulder_x=140, shoulder_y=263, shoulder_w=34,
+                hem_stripes=None, sleeve_stripes=None,
+                side_on=False, side_col='', side_w=22, side_back=14, side_top=322, side_arm=0,
+                arm_on=False, arm_line='', arm_line_w=4, arm_y=280, arm_stripe='', arm_stripe_w=16,
+                arm_chest=True, arm_vy=298)
+# hem_stripes / sleeve_stripes: the template's own [(width px or 'rest', colour role or '#hex')], none =
+# its style's (a style is only a preset of the two lists).
+# Side panels (measured on the skater: the front column's edges x 128 / 384 are the side seams; the
+# armpit is about y 330 on them; the back texture runs 1:1 across, its row 512 - y; a sleeve's underarm is
+# rows ~288..336, centred 308, its shoulder end x 128 / 384): side_w px of the front from the seam,
+# side_back px of the back, from side_top down to the hem, and side_arm px along the underarm from the
+# shoulder toward the cuff.
+# Arm stripes (measured the same way, in each arm's own frame: down a sleeve's rows the outside of the arm
+# is ~240, the front ~270..285, the underarm ~308): a line (arm_line, arm_line_w) along row arm_y from the
+# cuff to the shoulder, a stripe on its inside (rows below it, toward the body: arm_stripe, arm_stripe_w),
+# and (arm_chest) the line carried on across the chest to meet the other at the neck's tip (256, arm_vy).
+SIDE_ARM_Y = 308
+NECK_X = 256
+# crest_img / shoulder_img: 'nhl:<variant>' one of the NHL's versions of the logo (nhl_list), or a picture
+# from the team's own art (art_list; '' = the team's logo, its
 # light or dark version by the cloth under it). Shoulder patches as the game's own were placed (tor_h,
 # can_h, wsh_h ...): one each end of the shoulder band, centred (shoulder_x, shoulder_y) and mirrored
 # at 512 - x, each turned a quarter so its top points at the neck (on the model +x at the left patch,
@@ -240,8 +275,8 @@ def sock_stripes(t):
     the ankle: the template's own list, or (none set) the jersey's hem stripes at sock_scale"""
     if t.get('sock_stripes') is not None:
         return [(float(w), c) for w, c in t['sock_stripes']], 1.0
-    st = STYLES.get(t['style'], STYLES['none'])
-    sock = [x for x in st['hem'] if x[0] != 'rest'] or st['sleeve']
+    hem, sleeve = stripe_lists(t)
+    sock = [x for x in hem if x[0] != 'rest'] or sleeve
     return [x for x in sock if x[0] != 'rest'], t['sock_scale']
 
 
@@ -269,7 +304,7 @@ def _stack(t, items, start, scale, end):
 def paint_template(t, shade, logo, shoulder=None):
     """the 512x512 uniform sheet and the 256x256 back for a template (see DEFAULTS)"""
     t = dict(DEFAULTS, **t)
-    st = STYLES.get(t['style'], STYLES['none'])
+    hem_l, sleeve_l = stripe_lists(t)
     shade = shade.copy()
     for x0, y0, x1, y1 in GLOVE_CUFF:        # the game's glove has its maker's marks there: plain cloth (each
         row = np.median(shade[y0:y1, x0:x1], 1, keepdims=True)      # row's median, at the cloth's brightness)
@@ -277,15 +312,13 @@ def paint_template(t, shade, logo, shoulder=None):
     p = Paint(shade)
     p.rect(0, 0, 512, 512, t['body'])
     p.rect(100, 228, 412, 300, t['yoke'])
-    hem = _stack(t, st['hem'], t['hem_y'], t['hem_scale'], 288) if st['hem'] else []
-    if st['hem'] and st['hem'][0][0] == 'rest':            # block: the band runs from the bottom up
-        bottom = _stack(t, st['hem'][1:], t['hem_y'], t['hem_scale'], 288)
-        hem = [(t['hem_y'], 512, _role(t, st['hem'][0][1]))] + bottom
-    for a, b, col in hem:
+    side_panels(p, t)                                       # under the hem stripes and sleeve bands
+    for a, b, col in hem_bands(t, hem_l):
         p.rect(128, a, 384, b, col)                         # front
         p.rect(128, 512 - b, 384, 512 - a, col)             # back, upside down
+    arm_stripes(p, t)                                       # under the cuff bands
     top = max(min(float(t['sleeve_top']), SHOULDER_X), t['sleeve_x'])
-    for a, b, col in _stack(t, st['sleeve'], t['sleeve_x'], t['sleeve_scale'], top):
+    for a, b, col in _stack(t, sleeve_l, t['sleeve_x'], t['sleeve_scale'], top):
         p.rect(a, 188, b, 346, col)                         # left sleeve: cuff at x 0
         p.rect(512 - b, 188, 512 - a, 346, col)             # right sleeve: cuff at x 512
     p.rect(384, 128, 512, 160, t['collar'] or t['c2'])
@@ -312,18 +345,73 @@ def paint_template(t, shade, logo, shoulder=None):
 
 def paint_template_back(t, shade):
     t = dict(DEFAULTS, **t)
-    st = STYLES.get(t['style'], STYLES['none'])
     p = Paint(shade)
     p.rect(0, 0, 256, 256, t['body'])
-    if st['hem'] and st['hem'][0][0] == 'rest':
-        hem = [(t['hem_y'], 512, _role(t, st['hem'][0][1]))] + _stack(t, st['hem'][1:], t['hem_y'], t['hem_scale'], 288)
-    else:
-        hem = _stack(t, st['hem'], t['hem_y'], t['hem_scale'], 288) if st['hem'] else []
-    for a, b, col in hem:
+    if t['side_on'] and t['side_back'] > 0:              # the panels wrap past the seams: the back's edges
+        col, bw = _role(t, t['side_col'] or 'c2'), t['side_back']
+        p.rect(0, 0, bw, 512 - t['side_top'], col)
+        p.rect(256 - bw, 0, 256, 512 - t['side_top'], col)
+    for a, b, col in hem_bands(t, stripe_lists(t)[0]):  # over the panels
         p.rect(0, 512 - b, 256, 512 - a, col)
     if t['yoke']:
         p.rect(0, 238, 256, 256, t['yoke'])              # the shoulders: its bottom edge
     return p.out()
+
+
+def stripe_lists(t):
+    """(hem, sleeve) stripe lists: the template's own, else its style's"""
+    st = STYLES.get(t.get('style'), STYLES['none'])
+    fix = lambda L: [(w if w == 'rest' else float(w), c) for w, c in L]
+    hem = t.get('hem_stripes')
+    sleeve = t.get('sleeve_stripes')
+    return (fix(hem) if hem is not None else st['hem']), (fix(sleeve) if sleeve is not None else st['sleeve'])
+
+
+def hem_bands(t, hem):
+    """[(y0, y1, colour)] of the hem stripes on the front: stacked up from hem_y; a leading 'rest' is a
+    band from the bottom edge up to hem_y (the block style)"""
+    if not hem:
+        return []
+    if hem[0][0] == 'rest':
+        return [(t['hem_y'], 512, _role(t, hem[0][1]))] + _stack(t, hem[1:], t['hem_y'], t['hem_scale'], 288)
+    return _stack(t, hem, t['hem_y'], t['hem_scale'], 288)
+
+
+def side_panels(p, t):
+    """the side panels on the sheet: the front's edges from side_top to the bottom edge (the hem stripes
+    are drawn over them), and (if side_arm) the underarm of each sleeve"""
+    if not t['side_on']:
+        return
+    col = _role(t, t['side_col'] or 'c2')
+    w, top = t['side_w'], t['side_top']
+    arm_h = (w + t['side_back']) / 2                     # the underarm band: the panel's whole width
+    a0 = max(SHOULDER_X - t['side_arm'], 0)
+    for s in (1, -1):                                    # left (from x 128 inward), then right (from 384)
+        X = lambda x: x if s == 1 else 512 - x
+        def rect(x0, y0, x1, y1, c):
+            a, b = sorted((X(x0), X(x1)))
+            p.rect(a, y0, b, y1, c)
+        rect(128, top, 128 + w, 512, col)
+        if t['side_arm'] > 0:
+            rect(a0, SIDE_ARM_Y - arm_h, SHOULDER_X, SIDE_ARM_Y + arm_h, col)
+
+
+def arm_stripes(p, t):
+    """the line down the front of each arm, the stripe on its inside, and the line across the chest
+    from the shoulder seam to the neck's tip"""
+    if not t['arm_on']:
+        return
+    line = _role(t, t['arm_line'] or 'c2')
+    lw, y = t['arm_line_w'], t['arm_y']
+    if t['arm_stripe'] and t['arm_stripe_w'] > 0:
+        st = _role(t, t['arm_stripe'])
+        p.rect(0, y, SHOULDER_X, y + lw / 2 + t['arm_stripe_w'], st)
+        p.rect(512 - SHOULDER_X, y, 512, y + lw / 2 + t['arm_stripe_w'], st)
+    p.rect(0, y - lw / 2, SHOULDER_X, y + lw / 2, line)
+    p.rect(512 - SHOULDER_X, y - lw / 2, 512, y + lw / 2, line)
+    if t['arm_chest']:
+        for x in (SHOULDER_X, 512 - SHOULDER_X):
+            p.line([(x, y), (NECK_X, t['arm_vy'])], lw, line)
 
 
 def numbers_colours(t):
@@ -391,7 +479,7 @@ def _print(img, lg, cx, cy, shade, strength):
     c = np.asarray(canvas, np.float32) / 255
     a = c[..., 3:] * strength
     printed = c[..., :3] * (0.3 + 0.7 * np.clip(shade, 0, 1.1)[..., None])
-    return img * (1 - a) + printed * a
+    return np.clip(img * (1 - a) + printed * a, 0, 1)     # white on bright folds goes past 1: no wrap to black
 
 
 def recolour(arr, cols):
@@ -467,7 +555,10 @@ TEMPLATES = {
     'VAN': _pair('classic', '#00205B', '#00843D', W_, '#00205B'),
     'VGK': _pair('block', '#B4975A', '#333F42', W_, '#333F42', c4='#C8102E', away_c2='#333F42', away_c3='#B4975A',
                  hem_y=474, sleeve_x=24, sleeve_top=104, gloves=W_, glove_cuff='#B4975A', glove_fingers='#B4975A'),
-    'WSH': _pair('classic', '#C8102E', '#041E42', W_, '#041E42', away_c2='#041E42', away_c3='#C8102E'),
+    'WSH': _pair('trim', '#C8102E', '#041E42', W_, '#041E42', away_c2='#041E42', away_c3='#C8102E',
+                 hem_y=512, sleeve_x=0, crest_w=128, crest_y=372, gloves='#C8102E', glove_cuff='#041E42',
+                 side_on=True, side_col='c2', side_w=22, side_back=16, side_top=322, side_arm=0,
+                 arm_on=True, arm_line='c2', arm_stripe='c3'),
     'WPG': _pair('classic', '#041E42', '#004C97', W_, '#041E42'),
     'SEA': _pair('classic', '#001628', '#99D9D9', '#355464', '#001628', away_c2='#001628', away_c3='#99D9D9'),
 }
@@ -478,6 +569,14 @@ TEMPLATES['VGK']['home'].update(num_fill='#333F42', num_in=W_, num_out='#B4975A'
 TEMPLATES['VGK']['away'].update(helmet=W_)
 TEMPLATES['VGK']['home'].update(socks='#333F42', sock_y=44, sock_stripes=[[10, '#B4975A'], [5, W_], [9, '#C8102E'], [5, W_]])
 TEMPLATES['VGK']['away'].update(socks=W_, sock_y=44, sock_stripes=[[10, '#B4975A'], [5, '#333F42'], [9, '#C8102E'], [5, '#333F42']])
+# Washington (2023 home and away): navy side panels; a navy line down the front of each arm, turning across
+# the chest to the neck's tip, a wider stripe inside it on the arm (white at home, red away); a hem band
+# (navy at home, red away), navy cuffs; socks with a stripe over a navy lower leg
+TEMPLATES['WSH']['home'].update(helmet='#041E42', num_fill=W_, num_in='#041E42', hem_y=512,
+                                hem_stripes=[[24, 'body'], [10, 'c2']], sock_y=60, sock_stripes=[[6, 'c3'], [62, 'c2']])
+TEMPLATES['WSH']['away'].update(helmet=W_, num_fill='#C8102E', num_in='#041E42', hem_y=512,
+                                hem_stripes=[[24, 'c2'], [10, 'c3']],
+                                sock_y=58, sock_stripes=[[8, 'c3'], [5, 'body'], [62, 'c2']])
 # redrawn by default (a new team in the slot, or the look changed since 2002, as the pennants); the
 # others keep the game's uniforms, home and away swapped (today's NHL wears the dark one at home)
 GENERATE = set(logos.PENNANT_NEW)
@@ -571,7 +670,36 @@ def art_list(mod, ab):
     return out
 
 
+NHL_PIC = 'nhl:'                # a picture name for one of the NHL's versions of the team logo: nhl:<variant>
+_NHL_PICS = {}
+_NHL_SIZE = {}
+
+
+def nhl_list(ab):
+    """[{name, label, w, h}] of the NHL's versions of the team's logo"""
+    out = []
+    for v, label in logos.nhl_variants(ab):
+        k = (ab, v)
+        if k not in _NHL_SIZE:          # its shape, from a small render (the list only needs that)
+            try:
+                im = logos.source_logo(svg=logos.nhl_svg(ab, v), width=400)
+                _NHL_SIZE[k] = (im.width, im.height)
+            except Exception:   # noqa: BLE001
+                _NHL_SIZE[k] = None
+        if _NHL_SIZE[k]:
+            out.append(dict(name=NHL_PIC + v, label=label, w=_NHL_SIZE[k][0], h=_NHL_SIZE[k][1]))
+    return out
+
+
 def art_image(mod, ab, name):
+    if name.startswith(NHL_PIC):
+        k = (ab, name)
+        if k not in _NHL_PICS:
+            try:
+                _NHL_PICS[k] = logos.source_logo(svg=logos.nhl_svg(ab, name[len(NHL_PIC):]))
+            except Exception:   # noqa: BLE001
+                _NHL_PICS[k] = None
+        return _NHL_PICS[k]
     f = os.path.join(_art_dir(mod, ab), os.path.basename(name))
     if not os.path.isfile(f):
         return None
