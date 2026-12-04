@@ -151,8 +151,17 @@ is upside down too: a front row y is its row 512 - y (its hem near the top, the 
 bottom edge). A sleeve's block (the block style's main stripe) runs from its bands to `sleeve_top`
 (px from the cuff; 128 = the shoulder).
 
-`jerseys.py` builds an all-white uniform (the shading every team's sheet shares) from the user's game
-files, cached. A template (`DEFAULTS`: a stripe style from `STYLES` with colour roles body / c2 / c3 /
+The all-white uniform every template is painted over is the Studio's own asset:
+`scripts/modstudio/data/base/uniform_base.png` (512) and `uniform_base_back.png` (256), greyscale
+cloth shading, refined by hand from then on. `make_base.py build` made the first version: 54 of the 76
+team sheets share one shading layer pixel for pixel (a few, cze / van / tor, were redrawn with other
+folds), so each pixel is copied from the plainest of that family with clean white cloth there; holes
+where every team has a mark take a one-colour patch of any sheet, fitted on the cloth around it.
+`export` / `apply` / `fill` hand a zoomed crop to an image editor and fold the fix back in (only drawn
+texels that changed). The models draw: pants top left (and the skater's lower pants bottom right),
+socks top right, the sleeve band, the front column below the collar, gloves bottom left; the sheet's
+top middle is never drawn. Without the files `jerseys.py` falls back to the old median of every
+team's white. A template (`DEFAULTS`: a stripe style from `STYLES` with colour roles body / c2 / c3 /
 c4, collar, shoulders, pants, gloves, socks, number colours; hem, sleeve and sock bands and the crest
 placed in the sheet's own pixels, as the originals were painted: no remapping) is painted over it,
 the crest printed in (the NHL's dark-background logo on dark jerseys), the digits and letters

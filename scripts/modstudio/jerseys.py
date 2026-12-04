@@ -138,7 +138,12 @@ ONE_COLOUR = [((0, 0, 128, 192), 'cze_h'), ((384, 344, 512, 512), 'cze_h'), ((0,
 
 
 def white_bases(refresh=False):
-    """(sheet 512x512, back 256x256) float arrays, 1 = flat white cloth; cached as PNG"""
+    """(sheet 512x512, back 256x256) float arrays, 1 = flat white cloth: the Studio's own base
+    (data/base/, made by make_base.py and refined by hand); without it, the old median of every team's
+    white, cached as PNG"""
+    own = [os.path.join(HERE, 'data', 'base', f) for f in ('uniform_base.png', 'uniform_base_back.png')]
+    if all(os.path.exists(f) for f in own):
+        return tuple(np.asarray(Image.open(f).convert('L'), np.float32) / 255 / WHITE for f in own)
     os.makedirs(CACHE, exist_ok=True)
     fs, fb = os.path.join(CACHE, 'uniform_white.png'), os.path.join(CACHE, 'uniform_white_back.png')
     if not refresh and os.path.exists(fs) and os.path.exists(fb):
