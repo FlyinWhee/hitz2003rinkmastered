@@ -204,7 +204,10 @@ corners toward the cuff (the Oilers'); `yoke_curve` dips the front's lower edge 
 Slanted sleeve bands (`sleeve_tilt`, `sleeve_hi`, `sleeve_band()`; the Predators'): a sleeve's rows go once
 around the arm (back ~208, outside ~250, front ~283, underarm ~308), so a cut tilted around the arm is a
 wave across the rows: every band edge moves `sleeve_tilt * cos(2 pi (row - sleeve_hi) / 158)` px up the arm,
-highest at `sleeve_hi`; edges at the cuff or the shoulder stay put (a block still reaches the cuff).
+highest at `sleeve_hi`; edges at the cuff or the shoulder stay put (a block still reaches the cuff). The
+rows run evenly around the arm (measured on the skater), so this is a flat cut through it. `sleeve_slant`
+`'straight'`: a straight line across the rows instead (a stripe printed on a flat sleeve piece), rising
+`sleeve_tilt` px once around the arm from `sleeve_hi`, where it jumps back (the seam: the underarm, ~308).
 
 Arm insets (`inset_*`, `arm_insets()`; the Flyers' cut, measured on their 2003 sheet): the upper arm from
 the shoulder (sleeve x 128) to the elbow (`inset_elbow` from the cuff, 2003: ~60) in `inset_col` (default

@@ -24,7 +24,7 @@ const STRIPE_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent 
 const PLACE = [
   ['Hem stripes', 'drag the line across the jersey front', [['hem_y', 'Position', 380, 512, 1], ['hem_scale', 'Size', 0.4, 2.5, 0.05]]],
   ['Sleeve bands', 'from the cuff; tilt highest at row: back 208, outside 250, front 283, underarm 308', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05],
-    ['sleeve_tilt', 'Tilt (0: straight)', 0, 60, 1], ['sleeve_hi', 'Highest at', 188, 346, 1],
+    ['sleeve_tilt', 'Tilt (0: none)', -60, 60, 1], ['sleeve_hi', 'Highest at / seam', 188, 346, 1],
     ['sleeve_top', 'Block top', 40, 128, 1, 'block']]],
   ['Crest', 'drag it, or scroll over it to resize', [['crest_x', 'Across', 180, 332, 1], ['crest_y', 'Up / down', 300, 470, 1], ['crest_w', 'Size', 40, 190, 1]]],
   ['Shoulder patches', 'one each shoulder, top toward the neck', [['shoulder_x', 'Across', 112, 184, 1], ['shoulder_y', 'Up / down', 236, 292, 1], ['shoulder_w', 'Size', 14, 60, 1]]],
@@ -33,15 +33,12 @@ const PLACE = [
     ['yoke_arm', 'Down the arm (0: small cap)', 0, 100, 1], ['yoke_round', 'Cap rounding', 0, 60, 1],
     ['yoke_curve', 'Front curve (down at the sides)', 0, 80, 1], ['yoke_line_w', 'Line width', 0, 12, 1]]],
 ];
-const PICTURE_KEYS = ['crest_img', 'shoulder_on', 'shoulder_img', 'shoulder_x', 'shoulder_y', 'shoulder_w'];
 const SIDE_PLACE = [['Placement', 'from the side seams', [['side_w', 'Front width', 0, 90, 1], ['side_back', 'Back width', 0, 90, 1],
   ['side_top', 'Top (armpit)', 290, 420, 1], ['side_arm', 'Under the arm', 0, 128, 1]]]];
 const ARM_PLACE = [['Placement', 'drag the ARM line or the neck dot on the sheet', [['arm_y', 'Around the arm', 190, 340, 1], ['arm_line_w', 'Line width (0: none)', 0, 12, 1],
   ['arm_stripe_w', 'Stripe width', 0, 120, 1], ['arm_vy', 'Neck tip', 270, 340, 1]]]];
 const INSET_PLACE = [['Placement', 'or drag the ELBOW and BAND lines on the sleeves', [['inset_elbow', 'Elbow (from cuff)', 0, 120, 1],
   ['inset_top', 'Band top (188: none above)', 188, 300, 1], ['inset_bot', 'Band bottom', 230, 346, 1], ['inset_r', 'Rounding', 0, 60, 1], ['inset_line_w', 'Outline width', 0, 12, 1]]]];
-const SIDE_KEYS = ['inset_on', 'inset_col', 'inset_elbow', 'inset_top', 'inset_bot', 'inset_r', 'inset_line', 'inset_line_w', 'side_on', 'side_col', 'side_w', 'side_back', 'side_top', 'side_arm',
-  'arm_on', 'arm_line', 'arm_line_w', 'arm_y', 'arm_stripe', 'arm_stripe_w', 'arm_chest', 'arm_vy', 'arm_side', 'yoke_front', 'yoke_back', 'yoke_arm', 'yoke_round', 'yoke_curve', 'yoke_line_w'];
 const SOCK_PLACE = [['Stripes', 'or drag the SOCKS line on the sheet', [['sock_y', 'From top', 0, 120, 1]]]];
 const PANT_PLACE = [['Side stripes', 'or drag the PANTS line on the sheet', [['pant_x', 'Around the leg', 20, 108, 1], ['waist_y', 'At the waist', 380, 480, 1]]]];
 const PANT_PIC_PLACE = [['Picture', 'or drag it on the sheet; back at the left, front at the right', [['pant_img_x', 'Around the leg', 0, 128, 1], ['pant_img_y', 'Down the leg', 0, 192, 1],
@@ -102,7 +99,7 @@ class Editor {
       <aside class="ue-insp"><div class="ue-insp-body"></div>
         <div class="ue-foot"><div class="ue-status"></div>
           <div class="row"><button class="ue-btn primary ue-save">Save &amp; build</button><button class="ue-btn ue-revert" title="undo changes since the last save">Revert</button></div>
-          <div class="row"><button class="ue-btn ghost ue-copy" title="stripe layout, sizes and placement only: the colours stay"></button><button class="ue-btn ghost ue-copyall" title="the whole jersey, colours included (Revert undoes it)"></button><span style="flex:1"></span><button class="ue-btn ghost ue-reset" title="back to the starting draft">Reset to draft</button></div>
+          <div class="row"><button class="ue-btn ghost ue-copy" title="everything (stripes, placement, pictures, other colours) except the other side's four team colours: whatever follows a team colour takes the other side's"></button><button class="ue-btn ghost ue-copyall" title="the whole jersey, colours included (Revert undoes it)"></button><span style="flex:1"></span><button class="ue-btn ghost ue-reset" title="back to the starting draft">Reset to draft</button></div>
         </div></aside></div>`;
     const R = this.root;
     R.querySelector('.ue-search').oninput = e => { this.q = e.target.value.toLowerCase(); this.railList(); };
@@ -174,7 +171,7 @@ class Editor {
     });
     R.querySelector('.ue-reg').parentElement.style.display = tmpl ? '' : 'none';
     const to = this.side === 'home' ? 'away' : 'home';
-    R.querySelector('.ue-copy').textContent = `Copy placement to ${to}`;
+    R.querySelector('.ue-copy').textContent = `Copy to ${to}, keep its team colours`;
     R.querySelector('.ue-copyall').textContent = `Copy all to ${to}`;
     for (const c of ['.ue-copy', '.ue-copyall']) R.querySelector(c).style.display = tmpl ? '' : 'none';
     this.inspector();
@@ -290,7 +287,8 @@ class Editor {
       s += `<g class="ue-h" data-h="hem"><line class="hit" x1="128" y1="${t.hem_y}" x2="384" y2="${t.hem_y}"/><line class="line" x1="128" y1="${t.hem_y}" x2="384" y2="${t.hem_y}"/>${tag(132, t.hem_y - 12, 'HEM')}</g>`;
       s += `<line x1="128" y1="${512 - t.hem_y}" x2="384" y2="${512 - t.hem_y}" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
       s += `<line x1="520" y1="${512 - t.hem_y}" x2="776" y2="${512 - t.hem_y}" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
-      const wave = (x, dir) => { const pts = []; for (let y = 188; y <= 346; y += 4) pts.push(`${x + dir * (t.sleeve_tilt || 0) * Math.cos(2 * Math.PI * (y - t.sleeve_hi) / 158)},${y}`); return pts.join(' '); };
+      const slant = y => { const u = (y - t.sleeve_hi) / 158; return t.sleeve_slant === 'straight' ? 2 * (u - Math.floor(u)) - 1 : Math.cos(2 * Math.PI * u); };
+      const wave = (x, dir) => { const pts = []; for (let y = 188; y <= 346; y += 2) pts.push(`${x + dir * (t.sleeve_tilt || 0) * slant(y)},${y}`); return pts.join(' '); };
       for (const x of [sx, 512 - sx]) s += `<g class="ue-h" data-h="sleeve"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/>${t.sleeve_tilt && sx > 0 ? `<polyline class="line" points="${wave(x, x < 256 ? 1 : -1)}"/>` : `<line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>`}${tag(x < 256 ? x + 4 : x - 52, 200, 'CUFF')}</g>`;
       if (this.hasBlock()) for (const x of [t.sleeve_top, 512 - t.sleeve_top]) s += `<g class="ue-h" data-h="top"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/><line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>${tag(x < 256 ? x - 34 : x + 4, 334, 'TOP')}</g>`;
       if ((t.pant_stripes || []).length) s += `<g class="ue-h" data-h="pant"><line class="hit" x1="${t.pant_x}" y1="0" x2="${t.pant_x}" y2="192"/><line class="line" x1="${t.pant_x}" y1="0" x2="${t.pant_x}" y2="192"/>${tag(t.pant_x + 4, 6, 'PANTS')}</g>`;
@@ -480,6 +478,8 @@ class Editor {
     for (const k of ['hem', 'sleeve', 'sock', 'pant']) this.stripeBind(k);
     this.sideBind();
     this.bindSliders(B);
+    const sl = B.querySelector('[data-slant]');
+    if (sl) sl.onchange = () => { t.sleeve_slant = sl.value; this.changed(); };
     const cr = B.querySelector('[data-crest]');
     if (cr) cr.onchange = e => { t.crest_on = e.target.checked; this.changed(); };
     B.querySelectorAll('[data-shoulder]').forEach(x => x.onchange = e => { t.shoulder_on = e.target.checked;
@@ -590,7 +590,8 @@ class Editor {
   sliders(groups) {
     const t = this.t();
     const toggle = name => name === 'Crest' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-crest${t.crest_on ? ' checked' : ''}> show</label>`
-      : name === 'Shoulder patches' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-shoulder${t.shoulder_on ? ' checked' : ''}> show</label>` : '';
+      : name === 'Shoulder patches' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-shoulder${t.shoulder_on ? ' checked' : ''}> show</label>`
+      : name === 'Sleeve bands' ? `<span style="flex:1"></span><select data-slant title="how a tilted band runs around the arm"><option value="wave"${t.sleeve_slant !== 'straight' ? ' selected' : ''}>Slant: flat cut</option><option value="straight"${t.sleeve_slant === 'straight' ? ' selected' : ''}>Slant: straight, seam</option></select>` : '';
     return groups.map(([name, note, items]) => `<div class="ue-group"><h4>${name} <small>${note}</small>${toggle(name)}</h4>
       ${items.map(([k, label, a, b, step, only]) => `<div class="ue-slider"${only ? ` data-only="${only}"${this.hasBlock() ? '' : ' hidden'}` : ''}><label for="r_${k}">${label}</label>
         <input id="r_${k}" type="range" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
@@ -839,8 +840,10 @@ class Editor {
       setTimeout(() => this.footer(), 2500);
       return;
     }
-    for (const k of ['style', 'hem_y', 'hem_scale', 'sleeve_x', 'sleeve_scale', 'sleeve_tilt', 'sleeve_hi', 'sleeve_top', 'sock_y', 'sock_scale', 'crest_x', 'crest_y', 'crest_w', 'crest_on'].concat(PICTURE_KEYS, SIDE_KEYS, ['hem_stripes', 'sleeve_stripes', 'pant_stripes', 'pant_x', 'waist_y', 'pant_img', 'pant_img_x', 'pant_img_y', 'pant_img_w', 'pant_img_aspect', 'pant_img_rot', 'pant_img_flip'])) this.st[other][k] = t[k] && typeof t[k] === 'object' ? JSON.parse(JSON.stringify(t[k])) : t[k];
-    this.footer(`Placement and style copied to ${other}.`, true);
+    // everything but the four team colours: what follows a team colour takes the other side's own
+    const keep = TEAM_ROLES.map(([r]) => r), o = this.st[other];
+    for (const k of Object.keys(t)) if (!keep.includes(k)) o[k] = t[k] && typeof t[k] === 'object' ? JSON.parse(JSON.stringify(t[k])) : t[k];
+    this.footer(`Everything but the team colours copied to ${other} (Revert undoes it).`, true);
     setTimeout(() => this.footer(), 2500);
   }
 

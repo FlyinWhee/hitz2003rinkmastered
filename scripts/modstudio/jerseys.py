@@ -267,7 +267,7 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 pant_img='', pant_img_x=63, pant_img_y=96, pant_img_w=48, pant_img_rot=0, pant_img_col='',
                 pant_img_aspect=1.0, pant_img_flip=False,
                 inset_on=False, inset_col='', inset_elbow=60, inset_top=236, inset_bot=290, inset_r=22,
-                inset_line='', inset_line_w=5, sleeve_tilt=0, sleeve_hi=308,
+                inset_line='', inset_line_w=5, sleeve_tilt=0, sleeve_hi=308, sleeve_slant='wave',
                 yoke_arm=0, yoke_line='', yoke_line_w=4, yoke_round=0, yoke_curve=0)
 # yoke_arm: how far the shoulders' colour runs down each sleeve from the shoulder (px), over the back, top
 # and front of the arm (sleeve rows 188..YOKE_ARM_Y1, the underarm left; measured in the Studio's 3D view
@@ -281,6 +281,10 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
 # around the arm (back ~208, outside ~250, front ~283, underarm ~308, the back again past ~340), so a
 # tilted cut is a wave across them, every band edge moved sleeve_tilt * cos(row from sleeve_hi) px up
 # the arm: highest at row sleeve_hi, lowest opposite. Edges at the cuff (x 0) or the shoulder stay put.
+# (Measured on the skater, 2026-12-06: the rows run evenly around the arm, ~2.3 degrees a row, its radius
+# ~26 px, so the wave is a flat cut through the arm.) sleeve_slant 'straight': a straight line across the
+# rows instead, as a stripe printed on a flat sleeve piece and sewn up: the edge rises sleeve_tilt px from
+# row sleeve_hi once around the arm and jumps back there (the seam; put it at the underarm, ~308).
 # Arm insets (the Flyers' cut, measured on their 2003 sheet, phi_h): on the upper arm, from the shoulder
 # (sleeve x 128) down to the elbow (inset_elbow, from the cuff), every row outside the outside band
 # (inset_top..inset_bot: the back of the arm above it, the underarm below) in inset_col ('' = the jersey),
@@ -578,7 +582,11 @@ def sleeve_band(p, t, a, b, col):
         p.rect(512 - b, SLEEVE_Y0, 512 - a, SLEEVE_Y1, col)   # right sleeve: cuff at x 512
         return
     rows = (p.yy >= SLEEVE_Y0) & (p.yy < SLEEVE_Y1)
-    off = tilt * np.cos(2 * np.pi * (p.yy + 0.5 - float(t['sleeve_hi'])) / SLEEVE_TURN)
+    turn = (p.yy + 0.5 - float(t['sleeve_hi'])) / SLEEVE_TURN
+    if t.get('sleeve_slant') == 'straight':
+        off = tilt * (2 * (turn % 1.0) - 1)                # -tilt just after the seam, +tilt just before it
+    else:
+        off = tilt * np.cos(2 * np.pi * turn)
     A = a + off if a > 0 else np.full_like(off, a)
     B = b + off if b < SHOULDER_X else np.full_like(off, b)
     for xx in (p.xx, 511 - p.xx):
