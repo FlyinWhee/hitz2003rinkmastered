@@ -263,7 +263,7 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 side_on=False, side_col='', side_w=22, side_back=14, side_top=322, side_arm=0,
                 arm_on=False, arm_line='', arm_line_w=4, arm_y=280, arm_stripe='', arm_stripe_w=16, arm_stripes=None,
                 arm_chest_all=False, collar_in='', collar_in_w=4,
-                tab_on=False, tab_col='', tab_top=14, tab_bot=40, collar_nhl=False, nhl_y=137, nhl_w=12,
+                tab_on=False, tab_col='', tab_top=16, tab_bot=28, collar_nhl=False, nhl_y=137, nhl_w=12,
                 arm_chest=True, arm_vy=298, arm_side='in', yoke_front=300, yoke_back=18, font='', weave=1.4,
                 pant_stripes=None, pant_x=63, waist_y=434,
                 pant_img='', pant_img_x=63, pant_img_y=96, pant_img_w=48, pant_img_rot=0, pant_img_col='',
