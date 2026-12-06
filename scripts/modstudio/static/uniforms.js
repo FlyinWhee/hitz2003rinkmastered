@@ -102,10 +102,8 @@ class Editor {
         <div class="ue-viewbar">
           <div class="ue-seg" data-g="view"><button data-v="both" title="the player model and the sheet side by side">3D + sheet</button><button data-v="edit">Sheet</button><button data-v="3d">3D</button><button data-v="compare" title="the game's own sheet against the template">Compare</button></div>
           <label class="ue-toggle" title="outline the sheet's regions"><input type="checkbox" class="ue-reg"> Regions</label>
-          <span style="flex:1"></span>
-          <button class="ue-btn ghost ue-widebtn" title="the settings panel wide (two columns) or normal; or drag its left edge">Wide panel</button>
         </div></section>
-      <aside class="ue-insp"><div class="ue-gutter" title="drag to widen the panel · double-click: back to normal"></div><div class="ue-insp-body"></div>
+      <aside class="ue-insp"><div class="ue-gutter" title="drag to widen the panel · double-click: back to normal"></div><button class="ue-iconbtn ue-widebtn"></button><div class="ue-insp-body"></div>
         <div class="ue-foot"><div class="ue-status"></div>
           <div class="row"><button class="ue-btn primary ue-save">Save &amp; build</button><button class="ue-btn ue-revert" title="undo changes since the last save">Revert</button></div>
           <div class="row"><button class="ue-btn ghost ue-copy" title="everything (stripes, placement, pictures, other colours) except the other side's four team colours: whatever follows a team colour takes the other side's"></button><button class="ue-btn ghost ue-copyall" title="the whole jersey, colours included (Revert undoes it)"></button><span style="flex:1"></span><button class="ue-btn ghost ue-reset" title="back to the starting draft">Reset to draft</button></div>
@@ -131,15 +129,15 @@ class Editor {
   gutter() {
     const ue = this.root.querySelector('.ue'), g = this.root.querySelector('.ue-gutter'), ins = this.root.querySelector('.ue-insp');
     const wb = this.root.querySelector('.ue-widebtn');
-    const mark = () => wb.classList.toggle('on', ins.getBoundingClientRect().width >= WIDE - 1);
+    const mark = () => { const wide = ins.getBoundingClientRect().width >= WIDE - 1;
+      wb.textContent = wide ? '»' : '«'; wb.title = wide ? 'narrow the panel' : 'widen the panel (two columns); or drag its left edge'; };
     const setW = w => {                                  // null: the normal width
       if (w) ue.style.setProperty('--ue-insp-w', Math.round(w) + 'px'); else ue.style.removeProperty('--ue-insp-w');
       store.set(INSP_W, w ? Math.round(w) : null);
-      requestAnimationFrame(mark);
     };
     const w0 = store.get(INSP_W, 0);
     if (w0 > 0) ue.style.setProperty('--ue-insp-w', w0 + 'px');
-    requestAnimationFrame(mark);
+    new ResizeObserver(mark).observe(ins);         // the arrow follows the width, however it changed
     wb.onclick = () => setW(ins.getBoundingClientRect().width >= WIDE - 1 ? null : Math.min(Math.max(store.get(INSP_WIDE, 760), WIDE), window.innerWidth * 0.62));
     g.onmousedown = e => {
       e.preventDefault();
