@@ -483,31 +483,36 @@ class Editor {
     const open = this._open || (this._open = store.get(OPEN, {}));
     const isOpen = key => open[key] ?? !RARE.includes(key);
     const badge = key => ({ side: 'side_on', arm: 'arm_on', inset: 'inset_on' })[key];
-    const ORDER = ['colours', 'pics', 'hem', 'sleeve', 'yoke', 'style', 'side', 'arm', 'inset', 'cloth'];   // one column: this order
+    // every tab: two columns when the panel is wide, each stacked on its own; one column: ORDER (the columns
+    // melt away). Section keys are unique across the tabs (their open state is kept by key).
+    const ORDER = { jersey: ['colours', 'pics', 'hem', 'sleeve', 'yoke', 'style', 'side', 'arm', 'inset', 'cloth'],
+      socks: ['sock_col', 'sock_stripes', 'sock_place'], pants: ['pant_col', 'pant_stripes', 'pant_pic'],
+      gear: ['gloves', 'helmet'], numbers: ['font', 'number', 'name', 'numprev'] }[tab] || [];
+    const cols = (left, right) => `<div class="ue-cols"><div class="ue-col">${left}</div><div class="ue-col">${right}</div></div>`;
     const sec = (key, title, inner) => key ? `<details class="ue-sec" data-s="${key}" style="order:${ORDER.indexOf(key)}"${isOpen(key) ? ' open' : ''}><summary>${title}${badge(key) ? `<small class="ue-onbadge"${t[badge(key)] ? '' : ' hidden'}>on</small>` : ''}</summary><div class="ue-sec-in">${inner}</div></details>`
       : `<div class="ue-sec ue-plain"><h3>${title}</h3><div class="ue-sec-in">${inner}</div></div>`;
     const colours = roles => `<div class="ue-colors">${roles.map(r => this.colorRow(r)).join('')}</div>`;
     let body = '';
     // two columns, each stacked on its own (no gaps); one column: ORDER (the columns melt away)
-    if (tab === 'jersey') body = `<div class="ue-cols"><div class="ue-col">`
-      + sec('colours', 'Colours', `<p class="ue-note">The team colours: stripes, panels and lines can follow them (pick one in their colour lists, or click a chip at the top).</p>${colours(JERSEY_ROLES)}`)
+    if (tab === 'jersey') body = cols(
+      sec('colours', 'Colours', `<p class="ue-note">The team colours: stripes, panels and lines can follow them (pick one in their colour lists, or click a chip at the top).</p>${colours(JERSEY_ROLES)}`)
       + sec('hem', 'Hem stripes', this.stripeList('hem') + this.sliders(HEM_PLACE))
       + sec('yoke', 'Shoulders', `<p class="ue-note">Over the shoulders, down the front and back, and a cap on each sleeve; the line runs along its edge.</p>${colours(SHOULDER_ROLES)}${this.sliders(YOKE_PLACE)}`)
-      + sec('side', 'Side panels', this.sidePanel('side')) + sec('inset', 'Arm insets', this.sidePanel('inset'))
-      + `</div><div class="ue-col">`
-      + sec('pics', 'Crest &amp; patches', `<div class="ue-pics">${this.pictures()}</div>${this.sliders(CREST_PLACE)}`)
+      + sec('side', 'Side panels', this.sidePanel('side')) + sec('inset', 'Arm insets', this.sidePanel('inset')),
+      sec('pics', 'Crest &amp; patches', `<div class="ue-pics">${this.pictures()}</div>${this.sliders(CREST_PLACE)}`)
       + sec('sleeve', 'Sleeve stripes', this.stripeList('sleeve') + this.sliders(SLEEVE_PLACE))
       + sec('style', 'Stripe preset', `<p class="ue-note">Fills the hem and sleeve lists; change a stripe to make them your own.</p>${this.stylePicker()}`)
-      + sec('arm', 'Arm stripes', this.sidePanel('arm')) + sec('cloth', 'Cloth', this.sliders(CLOTH_PLACE)) + `</div></div>`;
-    if (tab === 'socks') body = sec(null, 'Colour', colours(SOCK_ROLES)) + sec(null, 'Stripes', this.stripeList('sock')) + sec(null, 'Placement', this.sliders(SOCK_PLACE));
-    if (tab === 'pants') body = sec(null, 'Colour', colours(PANT_ROLES)) + sec(null, 'Side stripes', this.stripeList('pant')) + sec(null, 'Placement', this.sliders(PANT_PLACE))
-      + sec(null, 'Picture', this.pantPicture());
-    if (tab === 'gear') body = sec(null, 'Gloves', `<p class="ue-note">The cuff, the fingers, and the rest of the glove (the hand).</p>${colours(GLOVE_ROLES)}`)
-      + sec(null, 'Helmet', `<p class="ue-note">The shell, painted over the game's plain helmet (straps and padding stay). Automatic: the jersey's colour.</p>${colours(HELMET_ROLES)}`);
-    if (tab === 'numbers') body = sec(null, 'Font', this.fontPicker())
-      + sec(null, 'Number', `<p class="ue-note">Empty colours follow the jersey.</p>${colours(NUMROLES)}`)
-      + sec(null, 'Name', `<p class="ue-note">The letters of the name above the number; the game sets their size.</p>${colours(NAMEROLES)}`)
-      + sec(null, 'Preview', `<div class="ue-numbers"><img alt=""></div>`);
+      + sec('arm', 'Arm stripes', this.sidePanel('arm')) + sec('cloth', 'Cloth', this.sliders(CLOTH_PLACE)));
+    if (tab === 'socks') body = cols(sec('sock_col', 'Colour', colours(SOCK_ROLES)) + sec('sock_place', 'Placement', this.sliders(SOCK_PLACE)),
+      sec('sock_stripes', 'Stripes', this.stripeList('sock')));
+    if (tab === 'pants') body = cols(sec('pant_col', 'Colour', colours(PANT_ROLES)) + sec('pant_stripes', 'Side stripes', this.stripeList('pant') + this.sliders(PANT_PLACE)),
+      sec('pant_pic', 'Picture', this.pantPicture()));
+    if (tab === 'gear') body = cols(sec('gloves', 'Gloves', `<p class="ue-note">The cuff, the fingers, and the rest of the glove (the hand).</p>${colours(GLOVE_ROLES)}`),
+      sec('helmet', 'Helmet', `<p class="ue-note">The shell, painted over the game's plain helmet (straps and padding stay). Automatic: the jersey's colour.</p>${colours(HELMET_ROLES)}`));
+    if (tab === 'numbers') body = cols(sec('font', 'Font', this.fontPicker())
+      + sec('number', 'Number', `<p class="ue-note">Empty colours follow the jersey.</p>${colours(NUMROLES)}`)
+      + sec('name', 'Name', `<p class="ue-note">The letters of the name above the number; the game sets their size.</p>${colours(NAMEROLES)}`),
+      sec('numprev', 'Preview', `<div class="ue-numbers"><img alt=""></div>`));
     if (tab === 'goalie') body = sec(null, 'Goalie gear', this.goalieKits());
     B.innerHTML = `<div class="ue-insp-top">
         <div class="ue-palette"><small>Team colours</small>${TEAM_ROLES.filter(([r]) => t[r]).map(([r, n]) => `<button class="ue-chip" data-role="${r}" style="background:${t[r]}" title="${n} (${t[r]}): the selected colour follows it; change it in Jersey &gt; Colours"></button>`).join('')}
