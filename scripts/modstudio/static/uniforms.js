@@ -7,8 +7,11 @@ const SW = 776, SH = 512;                       // the preview: sheet (512) + 8 
 // colour rows: [key, label, optional (empty = automatic), what automatic means]
 const JERSEY_ROLES = [
   ['body', 'Jersey', false], ['c2', 'Main stripe', false], ['c3', 'Accent stripe', false], ['c4', 'Second accent', true, 'jersey'],
-  ['collar', 'Collar', true, 'main stripe'],
 ];
+const COLLAR_ROLES = [['collar', 'Collar', true, 'main stripe'], ['collar_in', 'Inner band', true, 'none'], ['tab_col', 'Tab', true, 'jersey']];
+const COLLAR_PLACE = [['', '', [['collar_in_w', 'Inner band width', 0, 12, 1]]]];
+const TAB_PLACE = [['', '', [['tab_w', 'Width', 4, 40, 1]]]];
+const NHL_PLACE = [['', '', [['nhl_y', 'Below the V', 4, 30, 1], ['nhl_w', 'Size', 6, 24, 1]]]];
 const SHOULDER_ROLES = [['yoke', 'Shoulders', true, 'jersey'], ['yoke_line', 'Line', true, 'none']];
 const PANT_ROLES = [['pants', 'Pants', false]];
 const PANT_PIC_ROLES = [['pant_img_col', 'Picture colour', true, 'its own colours']];
@@ -17,7 +20,7 @@ const SOCK_ROLES = [['socks', 'Sock', true, 'jersey']];
 const NUMROLES = [['num_fill', 'Number fill', true], ['num_in', 'Inner outline', true], ['num_out', 'Outer outline', true]];
 const NAMEROLES = [['name_fill', 'Name', true, 'number fill'], ['name_out', 'Name outline', true, 'inner outline']];
 const HELMET_ROLES = [['helmet', 'Shell', true, 'jersey']];
-const ROLES = JERSEY_ROLES.concat(SHOULDER_ROLES, PANT_ROLES, PANT_PIC_ROLES, GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, HELMET_ROLES);
+const ROLES = JERSEY_ROLES.concat(COLLAR_ROLES, SHOULDER_ROLES, PANT_ROLES, PANT_PIC_ROLES, GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, HELMET_ROLES);
 // a sock stripe's colour: one of the template's colours (follows it) or its own
 // the team colours (the Jersey tab's Colours): anything else may follow one of them
 const TEAM_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent']];
@@ -489,7 +492,7 @@ class Editor {
       return `<label class="ue-switch${on ? ' on' : ''}" title="${on ? 'on: switch it off' : 'off: switch it on'}"><input type="checkbox" data-feat="${key}"${on ? ' checked' : ''}><span>${on ? 'On' : 'Off'}</span></label>`; };
     // every tab: two columns when the panel is wide, each stacked on its own; one column: ORDER (the columns
     // melt away). Section keys are unique across the tabs (their open state is kept by key).
-    const ORDER = { jersey: ['colours', 'pics', 'hem', 'sleeve', 'yoke', 'style', 'side', 'arm', 'inset', 'cloth'],
+    const ORDER = { jersey: ['colours', 'pics', 'hem', 'sleeve', 'yoke', 'collar', 'style', 'side', 'arm', 'inset', 'cloth'],
       socks: ['sock_col', 'sock_stripes', 'sock_place'], pants: ['pant_col', 'pant_stripes', 'pant_pic'],
       gear: ['gloves', 'helmet'], numbers: ['font', 'number', 'name', 'numprev'] }[tab] || [];
     const cols = (left, right) => `<div class="ue-cols"><div class="ue-col">${left}</div><div class="ue-col">${right}</div></div>`;
@@ -502,6 +505,11 @@ class Editor {
       sec('colours', 'Colours', `<p class="ue-note">The team colours: stripes, panels and lines can follow them (pick one in their colour lists, or click a chip at the top).</p>${colours(JERSEY_ROLES)}`)
       + sec('hem', 'Hem stripes', this.stripeList('hem') + this.sliders(HEM_PLACE))
       + sec('yoke', 'Shoulders', `<p class="ue-note">Over the shoulders, down the front and back, and a cap on each sleeve; the line runs along its edge.</p>${colours(SHOULDER_ROLES)}${this.sliders(YOKE_PLACE)}`)
+      + sec('collar', 'Collar', `<p class="ue-note">The band round the neck, a narrow band along its inside edge, a tab cut into its front, and the NHL shield below the neck.</p>${colours(COLLAR_ROLES.slice(0, 2))}${this.sliders(COLLAR_PLACE)}
+        <label class="ue-toggle ue-bigtoggle" style="margin-top:10px"><input type="checkbox" data-tabon${t.tab_on ? ' checked' : ''}> Tab in the front of the collar</label>
+        <div${t.tab_on ? '' : ' hidden'}>${colours(COLLAR_ROLES.slice(2))}${this.sliders(TAB_PLACE)}</div>
+        <label class="ue-toggle ue-bigtoggle" style="margin-top:10px"><input type="checkbox" data-nhlon${t.collar_nhl ? ' checked' : ''}> NHL shield below the neck (silver)</label>
+        <div${t.collar_nhl ? '' : ' hidden'}>${this.sliders(NHL_PLACE)}</div>`)
       + sec('side', 'Side panels', this.sidePanel('side')) + sec('inset', 'Arm insets', this.sidePanel('inset')),
       sec('pics', 'Crest &amp; patches', `<div class="ue-pics">${this.pictures()}</div>${this.sliders(CREST_PLACE)}`)
       + sec('sleeve', 'Sleeve stripes', this.stripeList('sleeve') + this.sliders(SLEEVE_PLACE))
@@ -546,6 +554,10 @@ class Editor {
     for (const k of ['hem', 'sleeve', 'sock', 'pant', 'arm']) this.stripeBind(k);
     this.sideBind();
     this.bindSliders(B);
+    const tb = B.querySelector('[data-tabon]');
+    if (tb) tb.onchange = () => { t.tab_on = tb.checked; tb.closest('label').nextElementSibling.hidden = !tb.checked; this.changed(); };
+    const tn = B.querySelector('[data-nhlon]');
+    if (tn) tn.onchange = () => { t.collar_nhl = tn.checked; tn.closest('label').nextElementSibling.hidden = !tn.checked; this.changed(); };
     const sl = B.querySelector('[data-slant]');
     if (sl) sl.onchange = () => { t.sleeve_slant = sl.value; this.changed(); };
     const cr = B.querySelector('[data-crest]');
@@ -580,7 +592,7 @@ class Editor {
     if (k === 'socks' && !String(this.active).startsWith('sock')) this.active = 'socks';
     if (k === 'gear' && !String(this.active).startsWith('glove') && this.active !== 'helmet') this.active = 'gloves';
     if (k === 'pants' && !String(this.active).startsWith('pant')) this.active = 'pants';
-    if (k === 'jersey' && !JERSEY_ROLES.concat(SHOULDER_ROLES).some(r => r[0] === this.active)) this.active = 'body';
+    if (k === 'jersey' && !JERSEY_ROLES.concat(COLLAR_ROLES, SHOULDER_ROLES).some(r => r[0] === this.active)) this.active = 'body';
     if (k === 'numbers' && !NUMROLES.concat(NAMEROLES).some(r => r[0] === this.active)) this.active = 'num_fill';
     this.inspector();
     if (this.viewer) this.viewer.focus(TAB_FOCUS[k] || null);

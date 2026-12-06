@@ -262,7 +262,8 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 hem_stripes=None, sleeve_stripes=None,
                 side_on=False, side_col='', side_w=22, side_back=14, side_top=322, side_arm=0,
                 arm_on=False, arm_line='', arm_line_w=4, arm_y=280, arm_stripe='', arm_stripe_w=16, arm_stripes=None,
-                arm_chest_all=False,
+                arm_chest_all=False, collar_in='', collar_in_w=4,
+                tab_on=False, tab_col='', tab_w=16, collar_nhl=False, nhl_y=9, nhl_w=12,
                 arm_chest=True, arm_vy=298, arm_side='in', yoke_front=300, yoke_back=18, font='', weave=1.4,
                 pant_stripes=None, pant_x=63, waist_y=434,
                 pant_img='', pant_img_x=63, pant_img_y=96, pant_img_w=48, pant_img_rot=0, pant_img_col='',
@@ -294,7 +295,7 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
 # Team colours: body, c2, c3, c4 (the Jersey tab's Colours). Every other colour may name one of them
 # instead of a hex (pants='c2'): it follows that colour (_full resolves them before painting).
 TEAM_ROLES = ('body', 'c2', 'c3', 'c4')
-COLOUR_KEYS = ('collar', 'yoke', 'pants', 'gloves', 'glove_cuff', 'glove_fingers', 'socks', 'helmet',
+COLOUR_KEYS = ('collar', 'collar_in', 'tab_col', 'yoke', 'pants', 'gloves', 'glove_cuff', 'glove_fingers', 'socks', 'helmet',
                'num_fill', 'num_in', 'num_out', 'name_fill', 'name_out', 'side_col', 'arm_line', 'arm_stripe',
                'pant_img_col', 'inset_col', 'inset_line', 'yoke_line')
 # pant_img: a picture on the side of the pants ('' none, 'logo' the team's logo, else as crest_img), centred
@@ -412,7 +413,7 @@ def paint_template(t, shade, logo, shoulder=None, pant_pic=None):
     for a, b, col in _stack(t, sleeve_l, t['sleeve_x'], t['sleeve_scale'], top):
         sleeve_band(p, t, a, b, col)
     arm_insets(p, t)                                        # cut into the sleeve bands
-    p.rect(384, 128, 512, 160, t['collar'] or t['c2'])
+    collar_paint(p, t)
     p.rect(0, 0, 128, 192, t['pants'])
     p.rect(384, 344, 512, 512, t['pants'])
     pant_stripes(p, t)
@@ -434,6 +435,9 @@ def paint_template(t, shade, logo, shoulder=None, pant_pic=None):
         img = print_patch(img, shoulder, 512 - t['shoulder_x'], t['shoulder_y'], t['shoulder_w'], 90, shade)
     if pant_pic is not None:
         img = print_pant(img, pant_pic, t, shade)
+    if t['collar_nhl'] and nhl_shield() is not None:
+        s = float(t['nhl_w'])
+        img = _print(img, logos._fit(nhl_shield(), s, s), NECK_X, NECK_TIP + float(t['nhl_y']), shade, 0.95)
     return img
 
 
@@ -463,6 +467,40 @@ def print_pant(img, pic, t, shade, strength=0.95):
     a = c[..., 3:] * strength
     printed = c[..., :3] * (0.3 + 0.7 * np.clip(shade, 0, 1.1)[..., None])
     return np.clip(img * (1 - a) + printed * a, 0, 1)
+
+
+# The collar (measured on the skater, 2026-12-06): the strip's rows 129..144 lie flat around the neck,
+# row 129 against the neck (the inner edge), 144 the outer; along it x 389 is the back of the neck and
+# ~511 the front, both halves sharing it mirrored (the game's own Columbus collar: red inside, navy out).
+# collar_in: a band collar_in_w rows wide along the inner edge ('' none). tab_on: the front of the collar
+# in tab_col ('' the jersey's) for tab_w px around the neck (half of it each side of the front: the strip's
+# last tab_w / 2 px), the inner band kept over it (the modern collar's insert). The neck's V on the front
+# runs from (221, 288) / (291, 288) down to its tip (256, 300); collar_nhl: the NHL's shield below it
+# (nhl_y px under the tip, nhl_w px; the league's own silver and black, assets.nhle.com NHL_light.svg).
+COLLAR_Y0 = 129
+NECK_TIP = 300
+
+
+def collar_paint(p, t):
+    col = t['collar'] or t['c2']
+    p.rect(384, 128, 512, 160, col)
+    if t['tab_on'] and t['tab_w'] > 0:
+        p.rect(512 - float(t['tab_w']) / 2, 128, 512, 160, t['tab_col'] or t['body'])
+    if t['collar_in'] and t['collar_in_w'] > 0:
+        p.rect(384, 128, 512, COLLAR_Y0 + float(t['collar_in_w']), t['collar_in'])
+
+
+_SHIELD = []
+
+
+def nhl_shield():
+    """the NHL's shield (RGBA), or None (offline)"""
+    if not _SHIELD:
+        try:
+            _SHIELD.append(logos.source_logo(svg=logos.nhl_svg('NHL', 'light'), width=400))
+        except Exception:       # noqa: BLE001
+            _SHIELD.append(None)
+    return _SHIELD[0]
 
 
 def paint_template_back(t, shade):
