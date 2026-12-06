@@ -194,10 +194,11 @@ the jersey's colour. The collar (`collar_paint()`, measured on the skater): the 
 around the neck, row 129 the inner edge, x 389 the back of the neck and ~511 the front (both halves share it);
 `collar_in` / `collar_in_w` a band along the inner edge (the game's own Columbus collar has one). `tab_on`: the
 modern collar's insert, part of the collar at its front (the strip's x 512 is the front centre), in `tab_col`
-(default the jersey's): `tab_top` px around the neck at the neck edge, widening to `tab_bot` at the outer
+(default the jersey's): `TAB_TOP` px around the neck at the neck edge, widening to `TAB_BOT` at the outer
 edge, both the collar's colours stopping at it. `collar_nhl` prints the NHL's shield on it, centred on the
-front (each half of the collar shows its half, mirrored; row `nhl_y`, `nhl_w` px; its own silver and black
-from assets.nhle.com, `nhl_shield()`). Socks take their own stripe list (`sock_stripes`, width and
+front (each half of the collar shows its half, mirrored; row `NHL_Y`, `NHL_W` px; its own silver and black
+from assets.nhle.com, `nhl_shield()`). The sizes are fixed (set by the user in the Studio), the same on
+every jersey; only the tab, its colour and the shield are options. Socks take their own stripe list (`sock_stripes`, width and
 colour role or hex, from `sock_y` down; none = the jersey's hem stripes), gloves a hand, cuff and finger
 colour painted over fixed areas of the sheet (`GLOVE_CUFF`, `GLOVE_FINGERS`, drawn by the user; the
 cuff's shading is flattened there, the game's glove carries a maker's mark).

@@ -263,7 +263,7 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 side_on=False, side_col='', side_w=22, side_back=14, side_top=322, side_arm=0,
                 arm_on=False, arm_line='', arm_line_w=4, arm_y=280, arm_stripe='', arm_stripe_w=16, arm_stripes=None,
                 arm_chest_all=False, collar_in='', collar_in_w=4,
-                tab_on=False, tab_col='', tab_top=16, tab_bot=28, collar_nhl=False, nhl_y=137, nhl_w=12,
+                tab_on=False, tab_col='', collar_nhl=False,
                 arm_chest=True, arm_vy=298, arm_side='in', yoke_front=300, yoke_back=18, font='', weave=1.4,
                 pant_stripes=None, pant_x=63, waist_y=434,
                 pant_img='', pant_img_x=63, pant_img_y=96, pant_img_w=48, pant_img_rot=0, pant_img_col='',
@@ -436,8 +436,7 @@ def paint_template(t, shade, logo, shoulder=None, pant_pic=None):
     if pant_pic is not None:
         img = print_pant(img, pant_pic, t, shade)
     if t['collar_nhl'] and nhl_shield() is not None:
-        s = float(t['nhl_w'])
-        img = _print(img, logos._fit(nhl_shield(), s, s), 512, float(t['nhl_y']), shade, 0.95)
+        img = _print(img, logos._fit(nhl_shield(), NHL_W, NHL_W), 512, NHL_Y, shade, 0.95)
     return img
 
 
@@ -475,11 +474,13 @@ def print_pant(img, pic, t, shade, strength=0.95):
 # collar_in: a band collar_in_w rows wide along the inner edge ('' none). The neck's V on the front runs
 # from (221, 288) / (291, 288) down to its tip (256, 300), where the collar's outer edge (row 144) meets
 # it. tab_on: the modern collar's insert, part of the collar at its front, in tab_col ('' the jersey's):
-# narrow at the neck edge (tab_top px around the neck), wider at the outer edge (tab_bot), both the
-# collar's colours stopping at it. collar_nhl: the NHL's shield on it, centred on the front (the strip's
-# x 512, each half showing its half, mirrored) at row nhl_y, nhl_w px (the league's own silver and black,
-# assets.nhle.com NHL_light.svg).
+# TAB_TOP px around the neck at the neck edge, TAB_BOT at the outer edge, both the collar's colours
+# stopping at it. collar_nhl: the NHL's shield on it, centred on the front (the strip's x 512, each half
+# showing its half, mirrored) at row NHL_Y, NHL_W px (the league's own silver and black, assets.nhle.com
+# NHL_light.svg). The sizes were set by the user in the Studio (2026-12-06), the same on every jersey.
 COLLAR_Y0, COLLAR_Y1 = 129, 144
+TAB_TOP, TAB_BOT = 16, 24
+NHL_Y, NHL_W = 137, 12
 
 
 def collar_paint(p, t):
@@ -488,7 +489,7 @@ def collar_paint(p, t):
     if t['collar_in'] and t['collar_in_w'] > 0:
         p.rect(384, 128, 512, COLLAR_Y0 + float(t['collar_in_w']), t['collar_in'])
     if t['tab_on']:                                      # over both its colours
-        top, bot = float(t['tab_top']), float(t['tab_bot'])
+        top, bot = float(TAB_TOP), float(TAB_BOT)
         px, py = p.xx + 0.5, p.yy + 0.5
         d = np.clip((py - COLLAR_Y0) / (COLLAR_Y1 - COLLAR_Y0), 0, 1)     # 0 at the neck edge, 1 at the outer edge
         half = (top + (bot - top) * d) / 2                                 # x 512: the front centre
