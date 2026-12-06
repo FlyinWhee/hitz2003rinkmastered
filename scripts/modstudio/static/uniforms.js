@@ -10,8 +10,8 @@ const JERSEY_ROLES = [
 ];
 const COLLAR_ROLES = [['collar', 'Collar', true, 'main stripe'], ['collar_in', 'Inner band', true, 'none'], ['tab_col', 'Tab', true, 'jersey']];
 const COLLAR_PLACE = [['', '', [['collar_in_w', 'Inner band width', 0, 12, 1]]]];
-const TAB_PLACE = [['', '', [['tab_w', 'Width', 4, 40, 1]]]];
-const NHL_PLACE = [['', '', [['nhl_y', 'Below the V', 4, 30, 1], ['nhl_w', 'Size', 6, 24, 1]]]];
+const TAB_PLACE = [['', '', [['tab_top', 'Width at the neck', 0, 60, 1], ['tab_bot', 'Width at the outer edge', 2, 80, 1]]]];
+const NHL_PLACE = [['', '', [['nhl_y', 'Up / down (collar rows)', 129, 144, 0.5], ['nhl_w', 'Size', 4, 16, 1]]]];
 const SHOULDER_ROLES = [['yoke', 'Shoulders', true, 'jersey'], ['yoke_line', 'Line', true, 'none']];
 const PANT_ROLES = [['pants', 'Pants', false]];
 const PANT_PIC_ROLES = [['pant_img_col', 'Picture colour', true, 'its own colours']];
@@ -505,10 +505,10 @@ class Editor {
       sec('colours', 'Colours', `<p class="ue-note">The team colours: stripes, panels and lines can follow them (pick one in their colour lists, or click a chip at the top).</p>${colours(JERSEY_ROLES)}`)
       + sec('hem', 'Hem stripes', this.stripeList('hem') + this.sliders(HEM_PLACE))
       + sec('yoke', 'Shoulders', `<p class="ue-note">Over the shoulders, down the front and back, and a cap on each sleeve; the line runs along its edge.</p>${colours(SHOULDER_ROLES)}${this.sliders(YOKE_PLACE)}`)
-      + sec('collar', 'Collar', `<p class="ue-note">The band round the neck, a narrow band along its inside edge, a tab cut into its front, and the NHL shield below the neck.</p>${colours(COLLAR_ROLES.slice(0, 2))}${this.sliders(COLLAR_PLACE)}
-        <label class="ue-toggle ue-bigtoggle" style="margin-top:10px"><input type="checkbox" data-tabon${t.tab_on ? ' checked' : ''}> Tab in the front of the collar</label>
+      + sec('collar', 'Collar', `<p class="ue-note">The band round the neck, a narrow band along its inside edge, the tab at its front (part of the collar: narrow at the neck edge, wider at the outer edge; the collar's colours stop at it), and the NHL shield on it.</p>${colours(COLLAR_ROLES.slice(0, 2))}${this.sliders(COLLAR_PLACE)}
+        <label class="ue-toggle ue-bigtoggle" style="margin-top:10px"><input type="checkbox" data-tabon${t.tab_on ? ' checked' : ''}> Tab at the front of the collar</label>
         <div${t.tab_on ? '' : ' hidden'}>${colours(COLLAR_ROLES.slice(2))}${this.sliders(TAB_PLACE)}</div>
-        <label class="ue-toggle ue-bigtoggle" style="margin-top:10px"><input type="checkbox" data-nhlon${t.collar_nhl ? ' checked' : ''}> NHL shield below the neck (silver)</label>
+        <label class="ue-toggle ue-bigtoggle" style="margin-top:10px"><input type="checkbox" data-nhlon${t.collar_nhl ? ' checked' : ''}> NHL shield (silver), on the front of the collar</label>
         <div${t.collar_nhl ? '' : ' hidden'}>${this.sliders(NHL_PLACE)}</div>`)
       + sec('side', 'Side panels', this.sidePanel('side')) + sec('inset', 'Arm insets', this.sidePanel('inset')),
       sec('pics', 'Crest &amp; patches', `<div class="ue-pics">${this.pictures()}</div>${this.sliders(CREST_PLACE)}`)
