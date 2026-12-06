@@ -44,7 +44,7 @@ const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return
 const SIDE_PLACE = [['Placement', 'from the side seams', [['side_w', 'Front width', 0, 90, 1], ['side_back', 'Back width', 0, 90, 1],
   ['side_top', 'Top (armpit)', 290, 420, 1], ['side_arm', 'Under the arm', 0, 128, 1]]]];
 const ARM_PLACE = [['Placement', 'drag the ARM line or the neck dot on the sheet', [['arm_y', 'Around the arm', 190, 340, 1], ['arm_line_w', 'Line width (0: none)', 0, 12, 1],
-  ['arm_stripe_w', 'Stripe width', 0, 120, 1], ['arm_vy', 'Neck tip', 270, 340, 1]]]];
+  ['arm_vy', 'Neck tip', 270, 340, 1]]]];
 const INSET_PLACE = [['Placement', 'or drag the ELBOW and BAND lines on the sleeves', [['inset_elbow', 'Elbow (from cuff)', 0, 120, 1],
   ['inset_top', 'Band top (188: none above)', 188, 300, 1], ['inset_bot', 'Band bottom', 230, 346, 1], ['inset_r', 'Rounding', 0, 60, 1], ['inset_line_w', 'Outline width', 0, 12, 1]]]];
 const SOCK_PLACE = [['Stripes', 'or drag the SOCKS line on the sheet', [['sock_y', 'From top', 0, 120, 1]]]];
@@ -506,7 +506,7 @@ class Editor {
       sec('pics', 'Crest &amp; patches', `<div class="ue-pics">${this.pictures()}</div>${this.sliders(CREST_PLACE)}`)
       + sec('sleeve', 'Sleeve stripes', this.stripeList('sleeve') + this.sliders(SLEEVE_PLACE))
       + sec('style', 'Stripe preset', `<p class="ue-note">Fills the hem and sleeve lists; change a stripe to make them your own.</p>${this.stylePicker()}`)
-      + sec('arm', 'Arm stripes', this.sidePanel('arm')) + sec('cloth', 'Cloth', this.sliders(CLOTH_PLACE)));
+      + sec('arm', 'Stripes down the arm', this.sidePanel('arm')) + sec('cloth', 'Cloth', this.sliders(CLOTH_PLACE)));
     if (tab === 'socks') body = cols(sec('sock_col', 'Colour', colours(SOCK_ROLES)) + sec('sock_place', 'Placement', this.sliders(SOCK_PLACE)),
       sec('sock_stripes', 'Stripes', this.stripeList('sock')));
     if (tab === 'pants') body = cols(sec('pant_col', 'Colour', colours(PANT_ROLES)) + sec('pant_stripes', 'Side stripes', this.stripeList('pant') + this.sliders(PANT_PLACE)),
@@ -543,7 +543,7 @@ class Editor {
       else this.setColor(k, r || c.dataset.c);
     });
     this.inspectorColorsRebind();
-    for (const k of ['hem', 'sleeve', 'sock', 'pant']) this.stripeBind(k);
+    for (const k of ['hem', 'sleeve', 'sock', 'pant', 'arm']) this.stripeBind(k);
     this.sideBind();
     this.bindSliders(B);
     const sl = B.querySelector('[data-slant]');
@@ -677,6 +677,7 @@ class Editor {
     if (kind === 'hem') return t.hem_stripes || st.hem;
     if (kind === 'sleeve') return t.sleeve_stripes || st.sleeve;
     if (kind === 'pant') return t.pant_stripes || [];
+    if (kind === 'arm') return t.arm_stripes || (t.arm_stripe && t.arm_stripe_w > 0 ? [[t.arm_stripe_w, t.arm_stripe]] : []);   // jerseys.arm_list
     if (t.sock_stripes) return t.sock_stripes;
     let s = this.stripes('hem').filter(([w]) => w !== 'rest');
     if (!s.length) s = this.stripes('sleeve');
@@ -698,13 +699,13 @@ class Editor {
   }
 
   stripeList(kind) {
-    const t = this.t(), list = this.stripes(kind), follow = kind !== 'pant' && !t[kind + '_stripes'], rest = kind !== 'sock' && kind !== 'pant';
+    const t = this.t(), list = this.stripes(kind), own = kind === 'pant' || kind === 'arm', follow = !own && !t[kind + '_stripes'], rest = !own && kind !== 'sock';
     const rows = list.map(([w, c], i) => {
       const k = kind + ':' + i, own = c.startsWith('#');
       return `<div class="ue-stripe${this.active === k ? ' active' : ''}" data-i="${i}">
         <span class="sw${c === 'none' ? ' none' : ''}" style="${c === 'none' ? '' : `background:${this.stripeColour(c)}`}" title="${c === 'none' ? 'no colour: what is under the stripe shows' : ''}"><input type="color" value="${c === 'none' ? '#FFFFFF' : this.stripeColour(c)}" title="pick a colour"></span>
         <select title="the stripe's colour">${STRIPE_ROLES.map(([r, n]) => `<option value="${r}"${r === c ? ' selected' : ''}>${n}</option>`).join('')}<option value="own"${own ? ' selected' : ''}>${own ? c : 'Own colour'}</option></select>
-        <input ${rest ? 'type="text"' : 'type="number" min="1" max="40" step="1"'} class="w" value="${w}" title="width (sheet px)${rest ? '; rest = all the way' : ''}">
+        <input ${rest ? 'type="text"' : `type="number" min="1" max="${kind === 'arm' ? 120 : 40}" step="1"`} class="w" value="${w}" title="width (sheet px)${rest ? '; rest = all the way' : ''}">
         <span class="ue-stripe-btns"><button class="ue-iconbtn" data-mv="-1" title="move up"${i ? '' : ' disabled'}>↑</button><button class="ue-iconbtn" data-mv="1" title="move down"${i < list.length - 1 ? '' : ' disabled'}>↓</button><button class="ue-iconbtn" data-del title="remove">×</button></span></div>`;
     }).join('');
     const total = list.reduce((a, [w]) => a + (w === 'rest' ? 0 : +w), 0);
@@ -713,12 +714,13 @@ class Editor {
       hem: follow ? `The ${h(t.style)} preset's. Change one to make them your own.` : 'The first stripe is the lowest, the next ones stacked above it; a first width of rest fills everything below the start.',
       sleeve: follow ? `The ${h(t.style)} preset's. Change one to make them your own.` : 'From the cuff line up the arm; rest runs on to the block top.',
       pant: 'Across the side of the leg, centred on it, the first toward the back; carried on at the waist.',
+      arm: 'From the line outward, the first touching it; down the whole arm.',
     }[kind];
     const gap = kind === 'hem' ? `<label class="ue-hemgap">Start <input type="number" min="0" max="212" step="1" data-hemgap value="${512 - t.hem_y}"> px above the bottom edge${512 - t.hem_y > 0 && list.length && list[0][0] !== 'rest' ? ' <small>(jersey colour below)</small>' : ''}</label>` : '';
     return `<div class="ue-stripebox" data-kind="${kind}"><p class="ue-note">${note}</p>${gap}
       <div class="ue-stripes">${rows || `<p class="ue-note">No stripes${kind === 'sock' ? ': a plain sock' : kind === 'pant' ? ': plain pants' : ''}.</p>`}</div>
       <div class="ue-stripe-foot"><button class="ue-btn" data-add${list.length >= 8 ? ' disabled' : ''}>+ Add stripe</button>
-        ${follow || kind === 'pant' ? '' : `<button class="ue-btn ghost" data-follow title="${kind === 'sock' ? "use the jersey's hem stripes again" : "the preset's stripes again"}">${kind === 'sock' ? 'Match the jersey' : 'Back to the preset'}</button>`}
+        ${follow || own ? '' : `<button class="ue-btn ghost" data-follow title="${kind === 'sock' ? "use the jersey's hem stripes again" : "the preset's stripes again"}">${kind === 'sock' ? 'Match the jersey' : 'Back to the preset'}</button>`}
         <small>${total} px${kind === 'sock' && t.sock_y + total > 128 ? ' · runs past the ankle' : ''}</small></div></div>`;
   }
 
@@ -735,7 +737,7 @@ class Editor {
       const w = row.querySelector('input.w');
       w.oninput = () => { const s = w.value.trim().toLowerCase(), v = parseInt(s, 10);
         if (s === 'rest' && kind !== 'sock') { this.ownStripes(kind)[i][0] = 'rest'; this.changed(); }
-        else if (v > 0) { this.ownStripes(kind)[i][0] = Math.min(v, kind === 'sock' || kind === 'pant' ? 40 : 200); this.changed(); } };
+        else if (v > 0) { this.ownStripes(kind)[i][0] = Math.min(v, kind === 'sock' || kind === 'pant' ? 40 : kind === 'arm' ? 120 : 200); this.changed(); } };
       w.onchange = () => redraw();
       row.querySelectorAll('[data-mv]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const s = this.ownStripes(kind), j = i + +b.dataset.mv; [s[i], s[j]] = [s[j], s[i]]; this.active = kind + ':' + j; redraw(); });
       row.querySelector('[data-del]').onclick = ev => { ev.stopPropagation(); this.ownStripes(kind).splice(i, 1); this.active = 'body'; redraw(); };
@@ -796,10 +798,12 @@ class Editor {
     };
     if (which === 'side') return `      <p class="ue-note">Down each side of the body from under the arm to the hem, wrapping onto the back (and, if set, along the underarm).</p>
       <div>${role('side_col', 'Panel', 'Main stripe')}${this.sliders(SIDE_PLACE)}</div>`;
-    if (which === 'arm') return `      <p class="ue-note">A line down each arm, a stripe beside it (the arm only), and the line across the chest to the neck. Line width 0 leaves the stripe alone: a band down the arm.</p>
-      <div>${role('arm_line', 'Line', 'Main stripe')}${role('arm_stripe', 'Stripe', 'None')}
-      <label class="ue-field">Stripe <select data-armside><option value="in"${t.arm_side !== 'out' ? ' selected' : ''}>inside the line (toward the body)</option><option value="out"${t.arm_side === 'out' ? ' selected' : ''}>outside the line (over the outside of the arm)</option></select></label>
+    if (which === 'arm') return `      <p class="ue-note">Lengthwise, cuff to shoulder (the sleeve stripes go around the arm): a line down each arm, stripes stacked beside it, and the line across the chest to the neck. Line width 0 leaves the stripes alone: a band down the arm.</p>
+      <div>${role('arm_line', 'Line', 'Main stripe')}
+      <h4 class="ue-sub">Stripes beside the line</h4>${this.stripeList('arm')}
+      <label class="ue-field">Stripes <select data-armside><option value="in"${t.arm_side !== 'out' ? ' selected' : ''}>inside the line (toward the body)</option><option value="out"${t.arm_side === 'out' ? ' selected' : ''}>outside the line (over the outside of the arm)</option></select></label>
       <label class="ue-toggle"><input type="checkbox" data-armchest${t.arm_chest ? ' checked' : ''}> Line across the chest to the neck</label>
+      <label class="ue-toggle"${t.arm_chest ? '' : ' hidden'}><input type="checkbox" data-armchestall${t.arm_chest_all ? ' checked' : ''}> The stripes across the chest too</label>
       ${this.sliders(ARM_PLACE)}</div>`;
     return `      <p class="ue-note">The upper arm from the shoulder to the elbow, all but a band down the outside of the arm (the Flyers' cut): the back of the arm above the band, the underarm below it, rounded at the elbow.</p>
       <div>${role('inset_col', 'Inset', 'Jersey')}${role('inset_line', 'Outline', 'None')}
@@ -816,6 +820,8 @@ class Editor {
     const redraw = () => { sec.innerHTML = this.sidePanel(which); this.sideBindOne(which); this.bindSliders(sec); this.overlay(); this.changed(); };
     const on = (sel, f) => { const x = sec.querySelector(sel); if (x) x.onchange = e => { f(e.target); redraw(); }; };
     on('[data-armchest]', x => { t.arm_chest = x.checked; });
+    on('[data-armchestall]', x => { t.arm_chest_all = x.checked; });
+    if (which === 'arm') this.stripeBind('arm');
     on('[data-armside]', x => { t.arm_side = x.value; });
     sec.querySelectorAll('.ue-siderole').forEach(row => {
       const k = row.dataset.sk;
@@ -840,7 +846,7 @@ class Editor {
   }
 
   setColor(k, v) {
-    const m = /^(sock|hem|sleeve|pant):(\d+)$/.exec(String(k));
+    const m = /^(sock|hem|sleeve|pant|arm):(\d+)$/.exec(String(k));
     if (m) {                                            // a stripe of one of the lists
       const s = this.ownStripes(m[1]), i = +m[2];
       if (s[i]) s[i][1] = v;

@@ -186,7 +186,7 @@ the Jersey tab's four (`TEAM_ROLES` body, c2, c3, c4) sit on top of the inspecto
 before painting); the logo's colours beside them only copy a hex. The Jersey tab is laid out by part of the body,
 each section with its own colours and placement, the everyday ones first: Colours, Crest & patches, Hem
 stripes, Sleeve stripes (with the slant), Shoulders, Stripe preset; then Side panels,
-Arm stripes, Arm insets and Cloth. A section that is a feature (side panels, arm stripes, arm insets, the pants
+Stripes down the arm, Arm insets and Cloth. A section that is a feature (side panels, stripes down the arm, arm insets, the pants
 picture) has an On/Off switch in its header: off, it stays shut; switched on, it opens. The inspector's left edge drags it wider, the « / » button in its top right
 corner toggles it (from 640 px every tab shows two columns); its width, the open sections and the stage's view are
 kept in localStorage (`ue-insp-w`, `ue-insp-wide`, `ue-open`, `ue-view`). Gear: an automatic helmet takes
@@ -232,9 +232,10 @@ side seams and the armpit is near y 330 on them; the back texture runs 1:1 acros
 so a panel wraps past the seam onto its edges (`side_back`), down to the bottom edge, the hem stripes drawn over it (a leading `rest` hem stripe is a band from the bottom edge up to `hem_y`, so a thin stripe over a thick one ends the panels there); a sleeve's underarm is rows ~288..336
 (`SIDE_ARM_Y` 308), the outside of the arm ~248, its shoulder end x 128 / 384, and the front of the
 arm (facing forward with the arm down) rows ~270..285. Arm stripes (`arm_*`, `arm_stripes()`): a line
-along row `arm_y` from cuff to shoulder, a stripe on its inside (larger rows, toward the body, arm only:
-`arm_stripe`, `arm_stripe_w`), and the line carried on across the chest to meet the other side's at the
-neck's tip (256, `arm_vy`). The Capitals' 2023 drafts use both. `arm_side` `out` puts the stripe on
+along row `arm_y` from cuff to shoulder, stripes stacked beside it (`arm_stripes`, [width, colour] from the
+line out, the first under the line; none set: the older single `arm_stripe`, `arm_stripe_w`; `arm_list()`;
+the Studio calls the section Stripes down the arm), and the line carried on across the chest to meet the
+other side's at the neck's tip (256, `arm_vy`; `arm_chest_all`: the stripes beside it too). The Capitals' 2023 drafts use both. `arm_side` `out` puts the stripe on
 the line's other side, over the outside of the arm (measured: back of the arm rows ~192..225, outside
 ~240..260, front ~280..290, underarm ~300..330; the pose is not quite symmetric), and line width 0
 leaves it alone: a band down the arm (Winnipeg's away, rows 188..282). The shoulder colour (`yoke`)

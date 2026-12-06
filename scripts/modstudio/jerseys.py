@@ -261,7 +261,8 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 shoulder_on=False, shoulder_img='', shoulder_x=140, shoulder_y=263, shoulder_w=34,
                 hem_stripes=None, sleeve_stripes=None,
                 side_on=False, side_col='', side_w=22, side_back=14, side_top=322, side_arm=0,
-                arm_on=False, arm_line='', arm_line_w=4, arm_y=280, arm_stripe='', arm_stripe_w=16,
+                arm_on=False, arm_line='', arm_line_w=4, arm_y=280, arm_stripe='', arm_stripe_w=16, arm_stripes=None,
+                arm_chest_all=False,
                 arm_chest=True, arm_vy=298, arm_side='in', yoke_front=300, yoke_back=18, font='', weave=1.4,
                 pant_stripes=None, pant_x=63, waist_y=434,
                 pant_img='', pant_img_x=63, pant_img_y=96, pant_img_w=48, pant_img_rot=0, pant_img_col='',
@@ -647,24 +648,44 @@ def pant_stripes(p, t):
         y += w * WAIST_SCALE
 
 
+def arm_list(t):
+    """the stripes beside the arm line, [(width px, colour role or '#hex')] from the line out: the
+    template's own list (arm_stripes), or the older single stripe (arm_stripe, arm_stripe_w)"""
+    if t.get('arm_stripes') is not None:
+        return [(float(w), c) for w, c in t['arm_stripes']]
+    return [(float(t['arm_stripe_w']), t['arm_stripe'])] if t['arm_stripe'] and t['arm_stripe_w'] > 0 else []
+
+
 def arm_stripes(p, t):
-    """the line down the front of each arm, the stripe on its inside, and the line across the chest
-    from the shoulder seam to the neck's tip"""
+    """the line down each arm, its stripes stacked beside it (arm_side: 'in' toward the body, 'out' over
+    the outside of the arm), and the line (arm_chest_all: the stripes too) across the chest from the
+    shoulder seam to the neck's tip"""
     if not t['arm_on']:
         return
     line = _role(t, t['arm_line'] or 'c2')
     lw, y = t['arm_line_w'], t['arm_y']
-    if t['arm_stripe'] and t['arm_stripe_w'] > 0:
-        st = _role(t, t['arm_stripe'])
-        a, b = (y, y + lw / 2 + t['arm_stripe_w']) if t['arm_side'] != 'out' else (y - lw / 2 - t['arm_stripe_w'], y)
-        p.rect(0, a, SHOULDER_X, b, st)
-        p.rect(512 - SHOULDER_X, a, 512, b, st)
+    sgn = -1.0 if t['arm_side'] == 'out' else 1.0
+    bands, pos = [], float(y)                            # the first starts under the line, past it by its width
+    for i, (w, role) in enumerate(arm_list(t)):
+        end = pos + sgn * (w + (lw / 2 if i == 0 else 0))
+        bands.append((min(pos, end), max(pos, end), _role(t, role)))
+        pos = end
+    chest = [(SHOULDER_X, 1), (512 - SHOULDER_X, -1)]
+    for a, b, col in bands:
+        if not col:                                      # 'none': a gap
+            continue
+        p.rect(0, a, SHOULDER_X, b, col)
+        p.rect(512 - SHOULDER_X, a, 512, b, col)
+        if t['arm_chest'] and t['arm_chest_all']:        # carried across the chest beside the line
+            m = (a + b) / 2
+            for x, _ in chest:
+                p.line([(x, m), (NECK_X, t['arm_vy'] + m - y)], b - a, col)
     if lw <= 0:
         return
     p.rect(0, y - lw / 2, SHOULDER_X, y + lw / 2, line)
     p.rect(512 - SHOULDER_X, y - lw / 2, 512, y + lw / 2, line)
     if t['arm_chest']:
-        for x in (SHOULDER_X, 512 - SHOULDER_X):
+        for x, _ in chest:
             p.line([(x, y), (NECK_X, t['arm_vy'])], lw, line)
 
 
