@@ -35,7 +35,10 @@ const CLOTH_PLACE = [['', "the weave and vent holes (1 = the game's strength)", 
 // are open, the stage's view
 const INSP_W = 'ue-insp-w', INSP_WIDE = 'ue-insp-wide', OPEN = 'ue-open', VIEW = 'ue-view';
 const WIDE = 640;                  // from here the Jersey tab shows two columns (uniforms.css @container)
-const RARE = ['side', 'arm', 'inset', 'cloth'];       // sections folded until opened
+const RARE = ['cloth'];                                // sections folded until opened
+// sections that are a feature: an On/Off switch in the header; off, the section stays shut; on, it opens
+// (and may still be folded). Their template key; pant_img is a picture's name ('' = none).
+const FEATURES = { side: 'side_on', arm: 'arm_on', inset: 'inset_on', pant_pic: 'pant_img' };
 const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const SIDE_PLACE = [['Placement', 'from the side seams', [['side_w', 'Front width', 0, 90, 1], ['side_back', 'Back width', 0, 90, 1],
@@ -481,15 +484,16 @@ class Editor {
     }
     const t = this.t(), tab = this.tab || (this.tab = 'jersey');
     const open = this._open || (this._open = store.get(OPEN, {}));
-    const isOpen = key => open[key] ?? !RARE.includes(key);
-    const badge = key => ({ side: 'side_on', arm: 'arm_on', inset: 'inset_on' })[key];
+    const isOpen = key => (!FEATURES[key] || !!t[FEATURES[key]]) && (open[key] ?? !RARE.includes(key));
+    const sw = key => { const on = !!t[FEATURES[key]];
+      return `<label class="ue-switch${on ? ' on' : ''}" title="${on ? 'on: switch it off' : 'off: switch it on'}"><input type="checkbox" data-feat="${key}"${on ? ' checked' : ''}><span>${on ? 'On' : 'Off'}</span></label>`; };
     // every tab: two columns when the panel is wide, each stacked on its own; one column: ORDER (the columns
     // melt away). Section keys are unique across the tabs (their open state is kept by key).
     const ORDER = { jersey: ['colours', 'pics', 'hem', 'sleeve', 'yoke', 'style', 'side', 'arm', 'inset', 'cloth'],
       socks: ['sock_col', 'sock_stripes', 'sock_place'], pants: ['pant_col', 'pant_stripes', 'pant_pic'],
       gear: ['gloves', 'helmet'], numbers: ['font', 'number', 'name', 'numprev'] }[tab] || [];
     const cols = (left, right) => `<div class="ue-cols"><div class="ue-col">${left}</div><div class="ue-col">${right}</div></div>`;
-    const sec = (key, title, inner) => key ? `<details class="ue-sec" data-s="${key}" style="order:${ORDER.indexOf(key)}"${isOpen(key) ? ' open' : ''}><summary>${title}${badge(key) ? `<small class="ue-onbadge"${t[badge(key)] ? '' : ' hidden'}>on</small>` : ''}</summary><div class="ue-sec-in">${inner}</div></details>`
+    const sec = (key, title, inner) => key ? `<details class="ue-sec${FEATURES[key] && !t[FEATURES[key]] ? ' off' : ''}" data-s="${key}" style="order:${ORDER.indexOf(key)}"${isOpen(key) ? ' open' : ''}><summary>${title}${FEATURES[key] ? sw(key) : ''}</summary><div class="ue-sec-in">${inner}</div></details>`
       : `<div class="ue-sec ue-plain"><h3>${title}</h3><div class="ue-sec-in">${inner}</div></div>`;
     const colours = roles => `<div class="ue-colors">${roles.map(r => this.colorRow(r)).join('')}</div>`;
     let body = '';
@@ -520,7 +524,17 @@ class Editor {
         <div class="ue-tabs" role="tablist">${TABS.map(([k, n]) => `<button role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}" aria-selected="${k === tab}">${n}</button>`).join('')}</div></div>
       <div class="ue-tabbody">${body}</div>`;
     B.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => this.setTab(b.dataset.tab));
-    B.querySelectorAll('details').forEach(d => d.ontoggle = () => { open[d.dataset.s] = d.open; store.set(OPEN, open); });
+    B.querySelectorAll('details').forEach(d => {
+      d.ontoggle = () => { if (!d.classList.contains('off')) { open[d.dataset.s] = d.open; store.set(OPEN, open); } };
+      d.querySelector('summary').onclick = e => { if (d.classList.contains('off') && !e.target.closest('.ue-switch')) e.preventDefault(); };   // off: stays shut
+    });
+    B.querySelectorAll('[data-feat]').forEach(x => x.onchange = () => {
+      const key = x.dataset.feat, k = FEATURES[key];
+      if (k === 'pant_img') { if (!x.checked) this._pantImg = t.pant_img; t.pant_img = x.checked ? (this._pantImg || 'logo') : ''; }
+      else t[k] = x.checked;
+      if (x.checked) { open[key] = true; store.set(OPEN, open); }    // switched on: shown
+      this.inspector(); this.overlay(); this.changed();
+    });
     this.stylePickerBind();
     B.querySelectorAll('.ue-chip').forEach(c => c.onclick = () => {
       const r = c.dataset.role, k = String(this.active);
@@ -607,6 +621,7 @@ class Editor {
     if (fl) fl.onchange = () => { this.t().pant_img_flip = fl.checked; this.changed(); };
     sel.onchange = () => {
       this.t().pant_img = sel.value;
+      if (!sel.value) { this.inspector(); this.overlay(); this.changed(); return; }      // none: the section shuts
       const box = sel.closest('.ue-sec-in');
       box.innerHTML = this.pantPicture(); this.pantPictureBind(); this.inspectorColorsRebind(); this.bindSliders(box);
       this.changed();
@@ -779,18 +794,15 @@ class Editor {
         <label>${label}</label>
         <select>${none ? `<option value=""${!v ? ' selected' : ''}>${none}</option>` : ''}${STRIPE_ROLES.map(([r, n]) => `<option value="${r}"${r === v ? ' selected' : ''}>${n}</option>`).join('')}<option value="own"${own ? ' selected' : ''}>${own ? v : 'Own colour'}</option></select></div>`;
     };
-    if (which === 'side') return `<label class="ue-toggle ue-bigtoggle"><input type="checkbox" data-side${t.side_on ? ' checked' : ''}> On</label>
-      <p class="ue-note">Down each side of the body from under the arm to the hem, wrapping onto the back (and, if set, along the underarm).</p>
-      <div${t.side_on ? '' : ' class="ue-dim"'}>${role('side_col', 'Panel', 'Main stripe')}${this.sliders(SIDE_PLACE)}</div>`;
-    if (which === 'arm') return `<label class="ue-toggle ue-bigtoggle"><input type="checkbox" data-arm${t.arm_on ? ' checked' : ''}> On</label>
-      <p class="ue-note">A line down each arm, a stripe beside it (the arm only), and the line across the chest to the neck. Line width 0 leaves the stripe alone: a band down the arm.</p>
-      <div${t.arm_on ? '' : ' class="ue-dim"'}>${role('arm_line', 'Line', 'Main stripe')}${role('arm_stripe', 'Stripe', 'None')}
+    if (which === 'side') return `      <p class="ue-note">Down each side of the body from under the arm to the hem, wrapping onto the back (and, if set, along the underarm).</p>
+      <div>${role('side_col', 'Panel', 'Main stripe')}${this.sliders(SIDE_PLACE)}</div>`;
+    if (which === 'arm') return `      <p class="ue-note">A line down each arm, a stripe beside it (the arm only), and the line across the chest to the neck. Line width 0 leaves the stripe alone: a band down the arm.</p>
+      <div>${role('arm_line', 'Line', 'Main stripe')}${role('arm_stripe', 'Stripe', 'None')}
       <label class="ue-field">Stripe <select data-armside><option value="in"${t.arm_side !== 'out' ? ' selected' : ''}>inside the line (toward the body)</option><option value="out"${t.arm_side === 'out' ? ' selected' : ''}>outside the line (over the outside of the arm)</option></select></label>
       <label class="ue-toggle"><input type="checkbox" data-armchest${t.arm_chest ? ' checked' : ''}> Line across the chest to the neck</label>
       ${this.sliders(ARM_PLACE)}</div>`;
-    return `<label class="ue-toggle ue-bigtoggle"><input type="checkbox" data-inset${t.inset_on ? ' checked' : ''}> On</label>
-      <p class="ue-note">The upper arm from the shoulder to the elbow, all but a band down the outside of the arm (the Flyers' cut): the back of the arm above the band, the underarm below it, rounded at the elbow.</p>
-      <div${t.inset_on ? '' : ' class="ue-dim"'}>${role('inset_col', 'Inset', 'Jersey')}${role('inset_line', 'Outline', 'None')}
+    return `      <p class="ue-note">The upper arm from the shoulder to the elbow, all but a band down the outside of the arm (the Flyers' cut): the back of the arm above the band, the underarm below it, rounded at the elbow.</p>
+      <div>${role('inset_col', 'Inset', 'Jersey')}${role('inset_line', 'Outline', 'None')}
       ${this.sliders(INSET_PLACE)}</div>`;
   }
 
@@ -801,12 +813,8 @@ class Editor {
   sideBindOne(which) {
     const B = this.root.querySelector('.ue-insp-body'), t = this.t(), sec = B.querySelector(`[data-s="${which}"] .ue-sec-in`);
     if (!sec) return;
-    const redraw = () => { sec.innerHTML = this.sidePanel(which); this.sideBindOne(which); this.bindSliders(sec); this.overlay(); this.changed();
-      const b = sec.parentElement.querySelector('.ue-onbadge'); if (b) b.hidden = !t[which + '_on']; };
+    const redraw = () => { sec.innerHTML = this.sidePanel(which); this.sideBindOne(which); this.bindSliders(sec); this.overlay(); this.changed(); };
     const on = (sel, f) => { const x = sec.querySelector(sel); if (x) x.onchange = e => { f(e.target); redraw(); }; };
-    on('[data-side]', x => { t.side_on = x.checked; });
-    on('[data-arm]', x => { t.arm_on = x.checked; });
-    on('[data-inset]', x => { t.inset_on = x.checked; });
     on('[data-armchest]', x => { t.arm_chest = x.checked; });
     on('[data-armside]', x => { t.arm_side = x.value; });
     sec.querySelectorAll('.ue-siderole').forEach(row => {

@@ -95,8 +95,15 @@
   .ue-col + .ue-col { border-left: 1px solid var(--ue-line); }
   .ue-kits { grid-template-columns: 1fr 1fr; }
 }
-.ue-onbadge { margin-left: auto; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
-  color: #121418; background: var(--ue-acc); border-radius: 99px; padding: 1px 7px; }
+/* a feature section's On/Off switch (its header); off, the section stays shut and dim */
+.ue-switch { margin-left: auto; display: inline-flex; cursor: pointer; }
+.ue-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.ue-switch span { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; border-radius: 99px; padding: 2px 9px;
+  color: var(--ue-dim); background: #101215; border: 1px solid var(--ue-line); }
+.ue-switch.on span { color: #121418; background: var(--ue-acc); border-color: var(--ue-acc); }
+.ue-switch:hover span { border-color: var(--ue-acc); }
+.ue-sec.off > summary { cursor: default; opacity: .75; }
+.ue-sec.off > summary::before { visibility: hidden; }
 /* under the stage: the view buttons, the regions toggle, the panel's wide toggle */
 .ue-viewbar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-top: 1px solid var(--ue-line); background: var(--ue-panel); flex-wrap: wrap; }
 .ue-viewbar .ue-toggle { font-size: 12px; white-space: nowrap; }

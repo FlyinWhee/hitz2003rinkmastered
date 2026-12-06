@@ -185,8 +185,9 @@ the Jersey tab's four (`TEAM_ROLES` body, c2, c3, c4) sit on top of the inspecto
 (`COLOUR_KEYS`) may hold one of their names instead of a hex and follows it (`_full` resolves them
 before painting); the logo's colours beside them only copy a hex. The Jersey tab is laid out by part of the body,
 each section with its own colours and placement, the everyday ones first: Colours, Crest & patches, Hem
-stripes, Sleeve stripes (with the slant), Shoulders, Stripe preset; then, folded until opened, Side panels,
-Arm stripes, Arm insets, Cloth. The inspector's left edge drags it wider, the « / » button in its top right
+stripes, Sleeve stripes (with the slant), Shoulders, Stripe preset; then Side panels,
+Arm stripes, Arm insets and Cloth. A section that is a feature (side panels, arm stripes, arm insets, the pants
+picture) has an On/Off switch in its header: off, it stays shut; switched on, it opens. The inspector's left edge drags it wider, the « / » button in its top right
 corner toggles it (from 640 px every tab shows two columns); its width, the open sections and the stage's view are
 kept in localStorage (`ue-insp-w`, `ue-insp-wide`, `ue-open`, `ue-view`). Gear: an automatic helmet takes
 the jersey's colour. Socks take their own stripe list (`sock_stripes`, width and
