@@ -15,25 +15,28 @@ export class Viewer {
     const R = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     R.outputColorSpace = THREE.SRGBColorSpace;
-    R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
+    // no tone mapping: ACES desaturated and dulled the sheet's colours (gold read as mustard); the lights
+    // below are balanced so a front-lit chest shows about the sheet's own colour (measured, SwiftShader)
+    R.toneMapping = THREE.NoToneMapping;
     R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
     el.appendChild(R.domElement);
     this.scene = new THREE.Scene();
     const pm = new THREE.PMREMGenerator(R);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.55;
+    this.scene.environmentIntensity = 0.35;
     this.camera = new THREE.PerspectiveCamera(28, 1, 0.05, 50);
     this.controls = new OrbitControls(this.camera, R.domElement);
     this.controls.enableDamping = true; this.controls.dampingFactor = 0.1;
     this.controls.minDistance = 0.8; this.controls.maxDistance = 8;
-    // studio lights: a warm key from the front left with a soft shadow, a cool rim from behind, a low fill
-    const key = new THREE.DirectionalLight(0xfff4e6, 2.2); key.position.set(-1.8, 3.2, -2.6);
+    // studio lights, all white (tinted ones shifted the colours): a key from the front left with a soft
+    // shadow, a rim from behind, a fill from the front right
+    const key = new THREE.DirectionalLight(0xffffff, 3.0); key.position.set(-1.8, 3.2, -2.6);
     key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 6; key.shadow.bias = -0.0006;
     Object.assign(key.shadow.camera, { left: -1.4, right: 1.4, top: 2.4, bottom: -0.4, near: 0.5, far: 9 });
     this.scene.add(key);
-    const rim = new THREE.DirectionalLight(0xbcd2ff, 1.4); rim.position.set(2.4, 2.2, 2.8); this.scene.add(rim);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.45); fill.position.set(2, 0.6, -2); this.scene.add(fill);
-    this.scene.add(new THREE.HemisphereLight(0xdde6ff, 0x2a2520, 0.35));
+    const rim = new THREE.DirectionalLight(0xffffff, 0.6); rim.position.set(2.4, 2.2, 2.8); this.scene.add(rim);
+    const fill = new THREE.DirectionalLight(0xffffff, 1.0); fill.position.set(2, 0.6, -2); this.scene.add(fill);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 0.6));
     const ground = new THREE.Mesh(new THREE.CircleGeometry(1.6, 64), new THREE.ShadowMaterial({ opacity: 0.38 }));
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; this.scene.add(ground);
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.9, 64), new THREE.MeshBasicMaterial({ color: 0x0a0c10, transparent: true, opacity: 0.45 }));
@@ -72,7 +75,8 @@ export class Viewer {
     this.geoms = [];
     this.group = new THREE.Group();
     const plain = (c, r = 0.6) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0.05, side: THREE.DoubleSide });
-    const cloth = map => new THREE.MeshStandardMaterial({ map, roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
+    // cloth: barely any sheen (the standard material's fixed 4% reflection greyed the dark colours)
+    const cloth = map => new THREE.MeshPhysicalMaterial({ map, roughness: 0.85, metalness: 0, specularIntensity: 0.25, side: THREE.DoubleSide });
     for (const [name, tris] of Object.entries(MODEL.parts)) {
       if (name.startsWith('NUMBER') || name === 'visor') continue;   // number decals: the game's own; no visor
       const g = new THREE.BufferGeometry();

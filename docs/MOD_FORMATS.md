@@ -171,7 +171,19 @@ templates; the Studio's Uniforms tab edits them live against the game's own shee
 writes the team shown (`/api/uniform/save`); Rebuild all teams, under the team list, writes every
 team's saved uniforms again (`/api/uniform/build_all`, about a minute: after a change that touches
 them all, such as the blend). The tab has a
-Jersey / Socks / Gloves / Helmet / Numbers / Goalies tab each: socks take their own stripe list (`sock_stripes`, width and
+Jersey / Pants / Socks / Gear (gloves and helmet) / Numbers / Goalies tab each: pants take side stripes
+(`pant_stripes`, width px and colour, centred on `pant_x` across the leg, first toward the back;
+`pant_stripes()`), measured on the skater: the shell `ppants` (x 0..126, y 0..192, both legs) runs back
+at x 0, outside ~54..72 (default 63), front at 126, y down the leg; the waist piece `cooperalls`
+(x 384..512, y 344..512, mostly under the jersey) wraps the leg down the sheet (back ~352, outside
+~428..440, `waist_y` default 434) at twice the texels (`WAIST_SCALE`), so the bands there are twice as
+wide. A picture down the leg (`pant_img`: '' none, `logo`, or a crest picture; `pant_img_x/y` on the
+shell, `pant_img_w` its longest side, `pant_img_rot`, squeezed across by `PANT_ASPECT` 2.2 (the shell's texels
+are ~2.2x wider around the leg than down it, measured per triangle) times `pant_img_aspect` (1 = true shape), `pant_img_flip` left-right (the shell runs back to front, x 0 to 126), `pant_img_col` one colour for all of it;
+`print_pant`, kept to the shell; the other leg shows it mirrored, as the shell is shared). Team colours:
+the Jersey tab's four (`TEAM_ROLES` body, c2, c3, c4) sit on top of the inspector; any other colour
+(`COLOUR_KEYS`) may hold one of their names instead of a hex and follows it (`_full` resolves them
+before painting); the logo's colours beside them only copy a hex. Socks take their own stripe list (`sock_stripes`, width and
 colour role or hex, from `sock_y` down; none = the jersey's hem stripes), gloves a hand, cuff and finger
 colour painted over fixed areas of the sheet (`GLOVE_CUFF`, `GLOVE_FINGERS`, drawn by the user; the
 cuff's shading is flattened there, the game's glove carries a maker's mark).
@@ -181,6 +193,25 @@ fine detail (the weave and vent holes) is added on top at the same strength on e
 capped at +-0.11 (`WEAVE_CAP`; the sheet's region edges reach +-0.47 and are not cloth), times the
 template's `weave` (default 1.4; 1 = the game's own, about +-7.5 levels on 37 original sheets, light and
 dark alike). A plain multiply had let it fade with the colour, to +-1 on navy.
+
+Shoulders (`yoke`, `yoke_paint()`): the band over the shoulders (sheet rows 228..) down the front to
+`yoke_front`, the back panel's top `yoke_back` rows, and (`yoke_arm` > 0) down each sleeve from the shoulder
+over the back, top and front of the arm (rows 188..310, `YOKE_ARM_Y1`; the underarm, beyond ~310, left;
+measured in the Studio's 3D view with a row map); 0 keeps the old small cap. `yoke_round` rounds the cap's
+corners toward the cuff (the Oilers'); `yoke_curve` dips the front's lower edge toward the sides.
+`yoke_line` / `yoke_line_w`: a line along its lower edge, front and back, and around each sleeve cap.
+
+Slanted sleeve bands (`sleeve_tilt`, `sleeve_hi`, `sleeve_band()`; the Predators'): a sleeve's rows go once
+around the arm (back ~208, outside ~250, front ~283, underarm ~308), so a cut tilted around the arm is a
+wave across the rows: every band edge moves `sleeve_tilt * cos(2 pi (row - sleeve_hi) / 158)` px up the arm,
+highest at `sleeve_hi`; edges at the cuff or the shoulder stay put (a block still reaches the cuff).
+
+Arm insets (`inset_*`, `arm_insets()`; the Flyers' cut, measured on their 2003 sheet): the upper arm from
+the shoulder (sleeve x 128) to the elbow (`inset_elbow` from the cuff, 2003: ~60) in `inset_col` (default
+the jersey), all but the outside band (`inset_top`..`inset_bot`, 2003: 236..290; the back of the arm above,
+the underarm below; `inset_top` 188 leaves the underarm alone), the corner at the band and elbow rounded
+(`inset_r`, ~22), an optional outline (`inset_line`, `inset_line_w`, 2003: black ~5). Painted over the
+sleeve bands, so it cuts into a block sleeve.
 
 Stripes: a template's hem stripes and sleeve bands are its own lists (`hem_stripes`, `sleeve_stripes`:
 width px or `rest`, colour role or hex, or `none`: a gap that keeps its width and shows what is under

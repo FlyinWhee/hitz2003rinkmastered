@@ -7,34 +7,49 @@ const SW = 776, SH = 512;                       // the preview: sheet (512) + 8 
 // colour rows: [key, label, optional (empty = automatic), what automatic means]
 const JERSEY_ROLES = [
   ['body', 'Jersey', false], ['c2', 'Main stripe', false], ['c3', 'Accent stripe', false], ['c4', 'Second accent', true, 'jersey'],
-  ['collar', 'Collar', true, 'main stripe'], ['yoke', 'Shoulders', true, 'jersey'], ['pants', 'Pants', false],
+  ['collar', 'Collar', true, 'main stripe'], ['yoke', 'Shoulders', true, 'jersey'], ['yoke_line', 'Shoulder line', true, 'none'],
 ];
+const PANT_ROLES = [['pants', 'Pants', false]];
+const PANT_PIC_ROLES = [['pant_img_col', 'Picture colour', true, 'its own colours']];
 const GLOVE_ROLES = [['gloves', 'Hand', true, 'pants'], ['glove_cuff', 'Cuff', true, 'hand'], ['glove_fingers', 'Fingers', true, 'hand']];
 const SOCK_ROLES = [['socks', 'Sock', true, 'jersey']];
 const NUMROLES = [['num_fill', 'Number fill', true], ['num_in', 'Inner outline', true], ['num_out', 'Outer outline', true]];
 const NAMEROLES = [['name_fill', 'Name', true, 'number fill'], ['name_out', 'Name outline', true, 'inner outline']];
 const HELMET_ROLES = [['helmet', 'Shell', true, "the game's helmet"]];
-const ROLES = JERSEY_ROLES.concat(GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, HELMET_ROLES);
+const ROLES = JERSEY_ROLES.concat(PANT_ROLES, PANT_PIC_ROLES, GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, HELMET_ROLES);
 // a sock stripe's colour: one of the template's colours (follows it) or its own
+// the team colours (the Jersey tab's Colours): anything else may follow one of them
+const TEAM_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent']];
 const STRIPE_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent'], ['pants', 'Pants'], ['socks', 'Sock'], ['none', 'No colour (a gap)']];
 const PLACE = [
   ['Hem stripes', 'drag the line across the jersey front', [['hem_y', 'Position', 380, 512, 1], ['hem_scale', 'Size', 0.4, 2.5, 0.05]]],
-  ['Sleeve bands', 'measured from the cuff', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05],
+  ['Sleeve bands', 'from the cuff; tilt highest at row: back 208, outside 250, front 283, underarm 308', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05],
+    ['sleeve_tilt', 'Tilt (0: straight)', 0, 60, 1], ['sleeve_hi', 'Highest at', 188, 346, 1],
     ['sleeve_top', 'Block top', 40, 128, 1, 'block']]],
   ['Crest', 'drag it, or scroll over it to resize', [['crest_x', 'Across', 180, 332, 1], ['crest_y', 'Up / down', 300, 470, 1], ['crest_w', 'Size', 40, 190, 1]]],
   ['Shoulder patches', 'one each shoulder, top toward the neck', [['shoulder_x', 'Across', 112, 184, 1], ['shoulder_y', 'Up / down', 236, 292, 1], ['shoulder_w', 'Size', 14, 60, 1]]],
   ['Cloth', "the weave and vent holes (1 = the game's strength)", [['weave', 'Weave', 0, 3, 0.1]]],
-  ['Shoulders', 'the shoulder colour (Colours: Shoulders)', [['yoke_front', 'Front, down to', 228, 330, 1], ['yoke_back', 'Back, depth', 0, 120, 1]]],
+  ['Shoulders', 'the shoulder colour (Colours: Shoulders, Shoulder line)', [['yoke_front', 'Front, down to', 228, 360, 1], ['yoke_back', 'Back, depth', 0, 120, 1],
+    ['yoke_arm', 'Down the arm (0: small cap)', 0, 100, 1], ['yoke_round', 'Cap rounding', 0, 60, 1],
+    ['yoke_curve', 'Front curve (down at the sides)', 0, 80, 1], ['yoke_line_w', 'Line width', 0, 12, 1]]],
 ];
 const PICTURE_KEYS = ['crest_img', 'shoulder_on', 'shoulder_img', 'shoulder_x', 'shoulder_y', 'shoulder_w'];
 const SIDE_PLACE = [['Placement', 'from the side seams', [['side_w', 'Front width', 0, 90, 1], ['side_back', 'Back width', 0, 90, 1],
   ['side_top', 'Top (armpit)', 290, 420, 1], ['side_arm', 'Under the arm', 0, 128, 1]]]];
 const ARM_PLACE = [['Placement', 'drag the ARM line or the neck dot on the sheet', [['arm_y', 'Around the arm', 190, 340, 1], ['arm_line_w', 'Line width (0: none)', 0, 12, 1],
   ['arm_stripe_w', 'Stripe width', 0, 120, 1], ['arm_vy', 'Neck tip', 270, 340, 1]]]];
-const SIDE_KEYS = ['side_on', 'side_col', 'side_w', 'side_back', 'side_top', 'side_arm',
-  'arm_on', 'arm_line', 'arm_line_w', 'arm_y', 'arm_stripe', 'arm_stripe_w', 'arm_chest', 'arm_vy', 'arm_side', 'yoke_front', 'yoke_back'];
+const INSET_PLACE = [['Placement', 'or drag the ELBOW and BAND lines on the sleeves', [['inset_elbow', 'Elbow (from cuff)', 0, 120, 1],
+  ['inset_top', 'Band top (188: none above)', 188, 300, 1], ['inset_bot', 'Band bottom', 230, 346, 1], ['inset_r', 'Rounding', 0, 60, 1], ['inset_line_w', 'Outline width', 0, 12, 1]]]];
+const SIDE_KEYS = ['inset_on', 'inset_col', 'inset_elbow', 'inset_top', 'inset_bot', 'inset_r', 'inset_line', 'inset_line_w', 'side_on', 'side_col', 'side_w', 'side_back', 'side_top', 'side_arm',
+  'arm_on', 'arm_line', 'arm_line_w', 'arm_y', 'arm_stripe', 'arm_stripe_w', 'arm_chest', 'arm_vy', 'arm_side', 'yoke_front', 'yoke_back', 'yoke_arm', 'yoke_round', 'yoke_curve', 'yoke_line_w'];
 const SOCK_PLACE = [['Stripes', 'or drag the SOCKS line on the sheet', [['sock_y', 'From top', 0, 120, 1]]]];
-const TABS = [['jersey', 'Jersey'], ['socks', 'Socks'], ['gloves', 'Gloves'], ['helmet', 'Helmet'], ['numbers', 'Numbers'], ['goalie', 'Goalies']];
+const PANT_PLACE = [['Side stripes', 'or drag the PANTS line on the sheet', [['pant_x', 'Around the leg', 20, 108, 1], ['waist_y', 'At the waist', 380, 480, 1]]]];
+const PANT_PIC_PLACE = [['Picture', 'or drag it on the sheet; back at the left, front at the right', [['pant_img_x', 'Around the leg', 0, 128, 1], ['pant_img_y', 'Down the leg', 0, 192, 1],
+  ['pant_img_w', 'Size', 8, 190, 1], ['pant_img_aspect', 'Width', 0.3, 3, 0.05], ['pant_img_rot', 'Turn', -180, 180, 1]]]];
+const PANT_ASPECT = 2.2;     // the shell's texels are ~2.2x wider around the leg than down it (jerseys.PANT_ASPECT)
+// one tab per piece; gloves and helmet share one (Gear) so the row stays short
+const TABS = [['jersey', 'Jersey'], ['pants', 'Pants'], ['socks', 'Socks'], ['gear', 'Gear'], ['numbers', 'Numbers'], ['goalie', 'Goalies']];
+const TAB_FOCUS = { pants: 'ppants', socks: 'psocks', gear: 'pgloveL' };
 const REGIONS = [
   [128, 288, 256, 224, 'Jersey front'], [128, 0, 256, 228, 'Jersey back (upside down)'], [100, 228, 312, 72, 'Shoulders'],
   [0, 188, 128, 158, 'Sleeve'], [384, 188, 128, 158, 'Sleeve'], [0, 0, 128, 188, 'Pants'], [384, 0, 128, 128, 'Socks'],
@@ -223,7 +238,7 @@ class Editor {
           }
         });
         box.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => vw.view(b.dataset.cam));
-        if (tmpl && { socks: 1, gloves: 1, helmet: 1 }[this.tab]) vw.focus({ socks: 'psocks', gloves: 'pgloveL', helmet: 'helmet' }[this.tab]);
+        if (tmpl && TAB_FOCUS[this.tab]) vw.focus(TAB_FOCUS[this.tab]);
       }).catch(e => { box.innerHTML = '<p class="ue-note" style="padding:16px">The 3D view could not start: ' + h(e.message) + '</p>'; });
     }
     if (tmpl) { this.preview(); this.overlay(); this.compareClip(); }
@@ -275,8 +290,10 @@ class Editor {
       s += `<g class="ue-h" data-h="hem"><line class="hit" x1="128" y1="${t.hem_y}" x2="384" y2="${t.hem_y}"/><line class="line" x1="128" y1="${t.hem_y}" x2="384" y2="${t.hem_y}"/>${tag(132, t.hem_y - 12, 'HEM')}</g>`;
       s += `<line x1="128" y1="${512 - t.hem_y}" x2="384" y2="${512 - t.hem_y}" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
       s += `<line x1="520" y1="${512 - t.hem_y}" x2="776" y2="${512 - t.hem_y}" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
-      for (const x of [sx, 512 - sx]) s += `<g class="ue-h" data-h="sleeve"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/><line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>${tag(x < 256 ? x + 4 : x - 52, 200, 'CUFF')}</g>`;
+      const wave = (x, dir) => { const pts = []; for (let y = 188; y <= 346; y += 4) pts.push(`${x + dir * (t.sleeve_tilt || 0) * Math.cos(2 * Math.PI * (y - t.sleeve_hi) / 158)},${y}`); return pts.join(' '); };
+      for (const x of [sx, 512 - sx]) s += `<g class="ue-h" data-h="sleeve"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/>${t.sleeve_tilt && sx > 0 ? `<polyline class="line" points="${wave(x, x < 256 ? 1 : -1)}"/>` : `<line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>`}${tag(x < 256 ? x + 4 : x - 52, 200, 'CUFF')}</g>`;
       if (this.hasBlock()) for (const x of [t.sleeve_top, 512 - t.sleeve_top]) s += `<g class="ue-h" data-h="top"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/><line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>${tag(x < 256 ? x - 34 : x + 4, 334, 'TOP')}</g>`;
+      if ((t.pant_stripes || []).length) s += `<g class="ue-h" data-h="pant"><line class="hit" x1="${t.pant_x}" y1="0" x2="${t.pant_x}" y2="192"/><line class="line" x1="${t.pant_x}" y1="0" x2="${t.pant_x}" y2="192"/>${tag(t.pant_x + 4, 6, 'PANTS')}</g>`;
       s += `<g class="ue-h" data-h="sock"><line class="hit" x1="384" y1="${t.sock_y}" x2="512" y2="${t.sock_y}"/><line class="line" x1="384" y1="${t.sock_y}" x2="512" y2="${t.sock_y}"/>${tag(388, t.sock_y - 12, 'SOCKS')}</g>`;
       if (t.side_on) {
         for (const x of [[128, 128 + t.side_w], [384 - t.side_w, 384]]) s += `<g class="ue-h" data-h="sidetop"><line class="hit" x1="${x[0]}" y1="${t.side_top}" x2="${x[1]}" y2="${t.side_top}"/><line class="line" x1="${x[0]}" y1="${t.side_top}" x2="${x[1]}" y2="${t.side_top}"/></g>`;
@@ -285,12 +302,20 @@ class Editor {
         for (const [a, b] of [[0, 128], [384, 512]]) s += `<g class="ue-h" data-h="arm"><line class="hit" x1="${a}" y1="${t.arm_y}" x2="${b}" y2="${t.arm_y}"/><line class="line" x1="${a}" y1="${t.arm_y}" x2="${b}" y2="${t.arm_y}"/>${a ? '' : tag(4, t.arm_y - 12, 'ARM')}</g>`;
         if (t.arm_chest) s += `<g class="ue-h ue-knob" data-h="neck"><circle class="hit" cx="256" cy="${t.arm_vy}" r="9"/><circle class="dot" cx="256" cy="${t.arm_vy}" r="4.5"/></g>`;
       }
+      if (t.inset_on) {
+        for (const x of [t.inset_elbow, 512 - t.inset_elbow]) s += `<g class="ue-h" data-h="elbow"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/><line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>${x < 256 ? tag(x + 4, 340, 'ELBOW') : ''}</g>`;
+        for (const [k, y] of [['itop', t.inset_top], ['ibot', t.inset_bot]]) for (const [a, b] of [[t.inset_elbow, 128], [384, 512 - t.inset_elbow]])
+          s += `<g class="ue-h" data-h="${k}"><line class="hit" x1="${a}" y1="${y}" x2="${b}" y2="${y}"/><line class="line" x1="${a}" y1="${y}" x2="${b}" y2="${y}"/>${a < 256 && k === 'itop' ? tag(a + 4, y - 12, 'BAND') : ''}</g>`;
+      }
       if (t.shoulder_on) for (const [x, y, w, hh] of this.shoulderBoxes()) s += `<g class="ue-crest ue-shoulder"><rect class="box" data-h="shoulder" x="${x}" y="${y}" width="${w}" height="${hh}" rx="2"/></g>`;
+      if (t.pant_img) { const w = t.pant_img_w, bw = w * (t.pant_img_aspect ?? 1) / PANT_ASPECT; s += `<g class="ue-crest ue-pantpic"><rect class="box" data-h="pantpic" x="${t.pant_img_x - bw / 2}" y="${t.pant_img_y - w / 2}" width="${bw}" height="${w}" rx="2"/></g>`; }
       if (t.crest_on) s += `<g class="ue-crest"><rect class="box" data-h="crest" x="${cx}" y="${cy}" width="${cw}" height="${ch}" rx="3"/><rect class="knob" data-h="size" x="${cx + cw - 5}" y="${cy + ch - 5}" width="10" height="10" rx="2"/></g>`;
     }
     this.svg.innerHTML = s;
     this.svg.querySelectorAll('[data-h]').forEach(el => el.onmousedown = e => this.drag(e, el.dataset.h, el.closest('.ue-h')));
-    const crest = this.svg.querySelector('.ue-crest:not(.ue-shoulder)');
+    const crest = this.svg.querySelector('.ue-crest:not(.ue-shoulder):not(.ue-pantpic)');
+    const pp = this.svg.querySelector('.ue-pantpic');
+    if (pp) pp.onwheel = e => { e.preventDefault(); this.set('pant_img_w', clamp(Math.round(t.pant_img_w * (e.deltaY < 0 ? 1.06 : 0.94)), 8, 190), true); };
     if (crest) crest.onwheel = e => { e.preventDefault(); this.set('crest_w', clamp(t.crest_w * (e.deltaY < 0 ? 1.05 : 0.95), 40, 190), true); };
     this.svg.querySelectorAll('.ue-shoulder').forEach(g => g.onwheel = e => { e.preventDefault(); this.set('shoulder_w', clamp(Math.round(t.shoulder_w * (e.deltaY < 0 ? 1.06 : 0.94)), 14, 60), true); });
   }
@@ -299,8 +324,8 @@ class Editor {
     e.preventDefault();
     const t = this.t(), [x0, y0] = this.pt(e);
     const start = { hem_y: t.hem_y, sleeve_x: t.sleeve_x, sleeve_top: t.sleeve_top, sock_y: t.sock_y, crest_x: t.crest_x, crest_y: t.crest_y, crest_w: t.crest_w,
-      shoulder_x: t.shoulder_x, shoulder_y: t.shoulder_y, side_top: t.side_top, arm_y: t.arm_y, arm_vy: t.arm_vy, split: this.split };
-    const rightSleeve = (kind === 'sleeve' || kind === 'top' || kind === 'shoulder') && x0 > 256;
+      shoulder_x: t.shoulder_x, shoulder_y: t.shoulder_y, side_top: t.side_top, arm_y: t.arm_y, arm_vy: t.arm_vy, pant_x: t.pant_x, pant_img_x: t.pant_img_x, pant_img_y: t.pant_img_y, inset_elbow: t.inset_elbow, inset_top: t.inset_top, inset_bot: t.inset_bot, split: this.split };
+    const rightSleeve = (kind === 'sleeve' || kind === 'top' || kind === 'shoulder' || kind === 'elbow') && x0 > 256;
     this.sel = kind; if (g) g.classList.add('drag');
     const move = ev => {
       const [x, y] = this.pt(ev), dx = x - x0, dy = y - y0;
@@ -311,6 +336,11 @@ class Editor {
       if (kind === 'crest') { this.set('crest_x', Math.round(clamp(start.crest_x + dx, 140, 372))); this.set('crest_y', Math.round(clamp(start.crest_y + dy, 290, 490))); }
       if (kind === 'size') this.set('crest_w', Math.round(clamp(start.crest_w + dx * 2, 40, 190)));
       if (kind === 'sidetop') this.set('side_top', Math.round(clamp(start.side_top + dy, 290, 420)));
+      if (kind === 'elbow') this.set('inset_elbow', Math.round(clamp(start.inset_elbow + (rightSleeve ? -dx : dx), 0, 120)));
+      if (kind === 'itop') this.set('inset_top', Math.round(clamp(start.inset_top + dy, 188, Math.min(300, t.inset_bot))));
+      if (kind === 'ibot') this.set('inset_bot', Math.round(clamp(start.inset_bot + dy, Math.max(230, t.inset_top), 346)));
+      if (kind === 'pantpic') { this.set('pant_img_x', Math.round(clamp(start.pant_img_x + dx, 0, 128))); this.set('pant_img_y', Math.round(clamp(start.pant_img_y + dy, 0, 192))); }
+      if (kind === 'pant') this.set('pant_x', Math.round(clamp(start.pant_x + dx, 20, 108)));
       if (kind === 'arm') this.set('arm_y', Math.round(clamp(start.arm_y + dy, 190, 340)));
       if (kind === 'neck') this.set('arm_vy', Math.round(clamp(start.arm_vy + dy, 270, 340)));
       if (kind === 'shoulder') { this.set('shoulder_x', Math.round(clamp(start.shoulder_x + (rightSleeve ? -dx : dx), 112, 184))); this.set('shoulder_y', Math.round(clamp(start.shoulder_y + dy, 236, 292))); }
@@ -423,23 +453,31 @@ class Editor {
     if (tab === 'jersey') body = sec('style', 'Stripes', this.stylePicker() + '<h4 class="ue-sub">Hem</h4>' + this.stripeList('hem') + '<h4 class="ue-sub">Sleeves</h4>' + this.stripeList('sleeve'))
       + sec('colours', 'Colours', colours(JERSEY_ROLES)) + sec('side', 'Side panels', this.sidePanel()) + sec('pics', 'Crest &amp; patches', this.pictures()) + sec('place', 'Placement', this.sliders(PLACE));
     if (tab === 'socks') body = sec(null, 'Colour', colours(SOCK_ROLES)) + sec(null, 'Stripes', this.stripeList('sock')) + sec(null, 'Placement', this.sliders(SOCK_PLACE));
-    if (tab === 'gloves') body = sec(null, 'Colours', `<p class="ue-note">The cuff, the fingers, and the rest of the glove (the hand).</p>${colours(GLOVE_ROLES)}`);
-    if (tab === 'helmet') body = sec(null, 'Colour', `<p class="ue-note">The shell, painted over the game's plain helmet (straps and padding stay). Automatic keeps this slot's own helmet.</p>${colours(HELMET_ROLES)}`);
+    if (tab === 'pants') body = sec(null, 'Colour', colours(PANT_ROLES)) + sec(null, 'Side stripes', this.stripeList('pant')) + sec(null, 'Placement', this.sliders(PANT_PLACE))
+      + sec(null, 'Picture', this.pantPicture());
+    if (tab === 'gear') body = sec(null, 'Gloves', `<p class="ue-note">The cuff, the fingers, and the rest of the glove (the hand).</p>${colours(GLOVE_ROLES)}`)
+      + sec(null, 'Helmet', `<p class="ue-note">The shell, painted over the game's plain helmet (straps and padding stay). Automatic keeps this slot's own helmet.</p>${colours(HELMET_ROLES)}`);
     if (tab === 'numbers') body = sec(null, 'Font', this.fontPicker())
       + sec(null, 'Number', `<p class="ue-note">Empty colours follow the jersey.</p>${colours(NUMROLES)}`)
       + sec(null, 'Name', `<p class="ue-note">The letters of the name above the number; the game sets their size.</p>${colours(NAMEROLES)}`)
       + sec(null, 'Preview', `<div class="ue-numbers"><img alt=""></div>`);
     if (tab === 'goalie') body = sec(null, 'Goalie gear', this.goalieKits());
     B.innerHTML = `<div class="ue-insp-top">
-        ${this.palette.length ? `<div class="ue-palette"><small>Team colours</small>${this.palette.map(c => `<button class="ue-chip" data-c="${c}" style="background:${c}" title="${c}: apply to the selected colour"></button>`).join('')}</div>` : ''}
+        <div class="ue-palette"><small>Team colours</small>${TEAM_ROLES.filter(([r]) => t[r]).map(([r, n]) => `<button class="ue-chip" data-role="${r}" style="background:${t[r]}" title="${n} (${t[r]}): the selected colour follows it; change it in Jersey &gt; Colours"></button>`).join('')}
+          ${this.palette.length ? `<span class="ue-palsep"></span><small>Logo</small>${this.palette.map(c => `<button class="ue-chip sm" data-c="${c}" style="background:${c}" title="${c}: copy it to the selected colour"></button>`).join('')}` : ''}</div>
         <div class="ue-tabs" role="tablist">${TABS.map(([k, n]) => `<button role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}" aria-selected="${k === tab}">${n}</button>`).join('')}</div></div>
       <div class="ue-tabbody">${body}</div>`;
     B.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => this.setTab(b.dataset.tab));
     B.querySelectorAll('details').forEach(d => d.ontoggle = () => { open[d.dataset.s] = d.open; });
     this.stylePickerBind();
-    B.querySelectorAll('.ue-chip').forEach(c => c.onclick = () => this.setColor(this.active, c.dataset.c));
+    B.querySelectorAll('.ue-chip').forEach(c => c.onclick = () => {
+      const r = c.dataset.role, k = String(this.active);
+      // a team colour itself takes a copy; anything else follows it (stripes keep the role too)
+      if (r && TEAM_ROLES.some(([q]) => q === k)) this.setColor(k, this.t()[r]);
+      else this.setColor(k, r || c.dataset.c);
+    });
     this.inspectorColorsRebind();
-    for (const k of ['hem', 'sleeve', 'sock']) this.stripeBind(k);
+    for (const k of ['hem', 'sleeve', 'sock', 'pant']) this.stripeBind(k);
     this.sideBind();
     this.bindSliders(B);
     const cr = B.querySelector('[data-crest]');
@@ -447,6 +485,7 @@ class Editor {
     B.querySelectorAll('[data-shoulder]').forEach(x => x.onchange = e => { t.shoulder_on = e.target.checked;
       B.querySelectorAll('[data-shoulder]').forEach(y => { y.checked = t.shoulder_on; }); this.changed(); });
     this.picturesBind();
+    this.pantPictureBind();
     if (tab === 'numbers') { this.numbers(); this.fontBind(); }
     this.goalieBind();
   }
@@ -471,12 +510,12 @@ class Editor {
   setTab(k) {
     this.tab = k;
     if (k === 'socks' && !String(this.active).startsWith('sock')) this.active = 'socks';
-    if (k === 'gloves' && !String(this.active).startsWith('glove')) this.active = 'gloves';
+    if (k === 'gear' && !String(this.active).startsWith('glove') && this.active !== 'helmet') this.active = 'gloves';
+    if (k === 'pants' && !String(this.active).startsWith('pant')) this.active = 'pants';
     if (k === 'jersey' && !JERSEY_ROLES.some(r => r[0] === this.active)) this.active = 'body';
     if (k === 'numbers' && !NUMROLES.concat(NAMEROLES).some(r => r[0] === this.active)) this.active = 'num_fill';
-    if (k === 'helmet') this.active = 'helmet';
     this.inspector();
-    if (this.viewer) this.viewer.focus(k === 'socks' ? 'psocks' : k === 'gloves' ? 'pgloveL' : k === 'helmet' ? 'helmet' : null);
+    if (this.viewer) this.viewer.focus(TAB_FOCUS[k] || null);
   }
 
   // the crest's picture and the shoulder patches' (the team's logo or one of its own pictures), and
@@ -493,6 +532,31 @@ class Editor {
       <p class="ue-note">The NHL's versions of the logo are in the lists. Anything else: add it to the team's own pictures, for both uniforms (.png with transparency, or .svg; a plain background is dropped):</p>
       <div class="ue-art">${this.art.map(p => `<span class="ue-artitem" title="${h(p.name)}"><img alt="" src="${thumb(p.name)}"><button class="ue-iconbtn" data-artdel="${h(p.name)}" title="remove this picture">×</button></span>`).join('')}
         <label class="ue-btn ue-artadd">+ Add picture<input type="file" accept=".png,.svg,image/png,image/svg+xml" hidden></label></div>`;
+  }
+
+  pantPicture() {
+    const t = this.t(), cur = t.pant_img || '';
+    const opt = (v, label) => `<option value="${h(v)}"${v === cur ? ' selected' : ''}>${h(label)}</option>`;
+    const thumb = n => n === 'logo' ? `/api/logos/img?mod=${encodeURIComponent(this.mod)}&slot=${this.info().slot}&look=face`
+      : `/api/uniform/art.png?mod=${encodeURIComponent(this.mod)}&abbr=${this.team}&name=${encodeURIComponent(n)}`;
+    return `<p class="ue-note">A graphic down the side of the leg (a bolt, a logo). Add your own in Jersey &gt; Crest &amp; patches (.png or .svg). Both legs share it: the other leg shows it mirrored.</p>
+      <div class="ue-pic">${cur ? `<img alt="" src="${thumb(cur)}">` : '<span></span>'}<label>Picture${cur ? ` <label class="ue-toggle" title="flip it left to right (both legs)"><input type="checkbox" data-pantflip${t.pant_img_flip ? ' checked' : ''}> mirror</label>` : ''}</label><select data-pantpic>${opt('', 'None')}${opt('logo', 'Team logo')}
+        ${this.nhl.length ? `<optgroup label="NHL versions">${this.nhl.map(p => opt(p.name, p.label)).join('')}</optgroup>` : ''}
+        ${this.art.length ? `<optgroup label="Team pictures">${this.art.map(p => opt(p.name, p.name.replace(/\.(png|svg)$/i, ''))).join('')}</optgroup>` : ''}</select></div>
+      ${cur ? `<div class="ue-colors">${PANT_PIC_ROLES.map(r => this.colorRow(r)).join('')}</div>${this.sliders(PANT_PIC_PLACE)}` : ''}`;
+  }
+
+  pantPictureBind() {
+    const B = this.root.querySelector('.ue-insp-body'), sel = B.querySelector('[data-pantpic]');
+    if (!sel) return;
+    const fl = B.querySelector('[data-pantflip]');
+    if (fl) fl.onchange = () => { this.t().pant_img_flip = fl.checked; this.changed(); };
+    sel.onchange = () => {
+      this.t().pant_img = sel.value;
+      const box = sel.closest('.ue-sec-in');
+      box.innerHTML = this.pantPicture(); this.pantPictureBind(); this.inspectorColorsRebind(); this.bindSliders(box);
+      this.changed();
+    };
   }
 
   picturesBind() {
@@ -542,6 +606,7 @@ class Editor {
     const t = this.t(), st = this.meta.styles[t.style] || { hem: [], sleeve: [] };
     if (kind === 'hem') return t.hem_stripes || st.hem;
     if (kind === 'sleeve') return t.sleeve_stripes || st.sleeve;
+    if (kind === 'pant') return t.pant_stripes || [];
     if (t.sock_stripes) return t.sock_stripes;
     let s = this.stripes('hem').filter(([w]) => w !== 'rest');
     if (!s.length) s = this.stripes('sleeve');
@@ -554,10 +619,16 @@ class Editor {
     return t[k];
   }
 
-  stripeColour(c) { const t = this.t(); return c.startsWith('#') ? c : (t[c] || t.body); }
+  stripeColour(c, d = 0) {                              // a colour, a role, or a role that follows a team colour
+    const t = this.t();
+    if (!c || c === 'none') return '';
+    if (c.startsWith('#')) return c;
+    const v = t[c] || t.body;
+    return d < 3 && v && !v.startsWith('#') ? this.stripeColour(v, d + 1) : v;
+  }
 
   stripeList(kind) {
-    const t = this.t(), list = this.stripes(kind), follow = !t[kind + '_stripes'], rest = kind !== 'sock';
+    const t = this.t(), list = this.stripes(kind), follow = kind !== 'pant' && !t[kind + '_stripes'], rest = kind !== 'sock' && kind !== 'pant';
     const rows = list.map(([w, c], i) => {
       const k = kind + ':' + i, own = c.startsWith('#');
       return `<div class="ue-stripe${this.active === k ? ' active' : ''}" data-i="${i}">
@@ -571,12 +642,13 @@ class Editor {
       sock: follow ? "Following the jersey's hem stripes. Change one to give the socks their own." : 'From the top of the band down toward the skate.',
       hem: follow ? `The ${h(t.style)} preset's. Change one to make them your own.` : 'The first stripe is the lowest, the next ones stacked above it; a first width of rest fills everything below the start.',
       sleeve: follow ? `The ${h(t.style)} preset's. Change one to make them your own.` : 'From the cuff line up the arm; rest runs on to the block top.',
+      pant: 'Across the side of the leg, centred on it, the first toward the back; carried on at the waist.',
     }[kind];
     const gap = kind === 'hem' ? `<label class="ue-hemgap">Start <input type="number" min="0" max="212" step="1" data-hemgap value="${512 - t.hem_y}"> px above the bottom edge${512 - t.hem_y > 0 && list.length && list[0][0] !== 'rest' ? ' <small>(jersey colour below)</small>' : ''}</label>` : '';
     return `<div class="ue-stripebox" data-kind="${kind}"><p class="ue-note">${note}</p>${gap}
-      <div class="ue-stripes">${rows || `<p class="ue-note">No stripes${kind === 'sock' ? ': a plain sock' : ''}.</p>`}</div>
+      <div class="ue-stripes">${rows || `<p class="ue-note">No stripes${kind === 'sock' ? ': a plain sock' : kind === 'pant' ? ': plain pants' : ''}.</p>`}</div>
       <div class="ue-stripe-foot"><button class="ue-btn" data-add${list.length >= 8 ? ' disabled' : ''}>+ Add stripe</button>
-        ${follow ? '' : `<button class="ue-btn ghost" data-follow title="${kind === 'sock' ? "use the jersey's hem stripes again" : "the preset's stripes again"}">${kind === 'sock' ? 'Match the jersey' : 'Back to the preset'}</button>`}
+        ${follow || kind === 'pant' ? '' : `<button class="ue-btn ghost" data-follow title="${kind === 'sock' ? "use the jersey's hem stripes again" : "the preset's stripes again"}">${kind === 'sock' ? 'Match the jersey' : 'Back to the preset'}</button>`}
         <small>${total} px${kind === 'sock' && t.sock_y + total > 128 ? ' · runs past the ankle' : ''}</small></div></div>`;
   }
 
@@ -593,7 +665,7 @@ class Editor {
       const w = row.querySelector('input.w');
       w.oninput = () => { const s = w.value.trim().toLowerCase(), v = parseInt(s, 10);
         if (s === 'rest' && kind !== 'sock') { this.ownStripes(kind)[i][0] = 'rest'; this.changed(); }
-        else if (v > 0) { this.ownStripes(kind)[i][0] = Math.min(v, kind === 'sock' ? 40 : 200); this.changed(); } };
+        else if (v > 0) { this.ownStripes(kind)[i][0] = Math.min(v, kind === 'sock' || kind === 'pant' ? 40 : 200); this.changed(); } };
       w.onchange = () => redraw();
       row.querySelectorAll('[data-mv]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const s = this.ownStripes(kind), j = i + +b.dataset.mv; [s[i], s[j]] = [s[j], s[i]]; this.active = kind + ':' + j; redraw(); });
       row.querySelector('[data-del]').onclick = ev => { ev.stopPropagation(); this.ownStripes(kind).splice(i, 1); this.active = 'body'; redraw(); };
@@ -660,7 +732,11 @@ class Editor {
       <div${t.arm_on ? '' : ' class="ue-dim"'}>${role('arm_line', 'Line', 'Main stripe')}${role('arm_stripe', 'Stripe', 'None')}
       <label class="ue-field">Stripe <select data-armside><option value="in"${t.arm_side !== 'out' ? ' selected' : ''}>inside the line (toward the body)</option><option value="out"${t.arm_side === 'out' ? ' selected' : ''}>outside the line (over the outside of the arm)</option></select></label>
       <label class="ue-toggle"><input type="checkbox" data-armchest${t.arm_chest ? ' checked' : ''}> Line across the chest to the neck</label>
-      ${this.sliders(ARM_PLACE)}</div>`;
+      ${this.sliders(ARM_PLACE)}</div>
+      <label class="ue-toggle ue-bigtoggle" style="margin-top:14px"><input type="checkbox" data-inset${t.inset_on ? ' checked' : ''}> Arm insets</label>
+      <p class="ue-note">The upper arm from the shoulder to the elbow, all but a band down the outside of the arm (the Flyers' cut): the back of the arm above the band, the underarm below it, rounded at the elbow.</p>
+      <div${t.inset_on ? '' : ' class="ue-dim"'}>${role('inset_col', 'Inset', 'Jersey')}${role('inset_line', 'Outline', 'None')}
+      ${this.sliders(INSET_PLACE)}</div>`;
   }
 
   sideBind() {
@@ -669,6 +745,7 @@ class Editor {
     const redraw = () => { sec.innerHTML = this.sidePanel(); this.sideBind(); this.bindSliders(sec); this.overlay(); this.changed(); };
     sec.querySelector('[data-side]').onchange = e => { t.side_on = e.target.checked; redraw(); };
     sec.querySelector('[data-arm]').onchange = e => { t.arm_on = e.target.checked; redraw(); };
+    sec.querySelector('[data-inset]').onchange = e => { t.inset_on = e.target.checked; redraw(); };
     sec.querySelector('[data-armchest]').onchange = e => { t.arm_chest = e.target.checked; redraw(); };
     sec.querySelector('[data-armside]').onchange = e => { t.arm_side = e.target.value; redraw(); };
     sec.querySelectorAll('.ue-siderole').forEach(row => {
@@ -685,15 +762,16 @@ class Editor {
 
   colorRow([k, label, optional, autoIs]) {
     const t = this.t(), v = t[k] || '', auto = optional && !v;
-    return `<div class="ue-color${auto ? ' auto' : ''}${this.active === k ? ' active' : ''}" data-k="${k}">
-      <span class="sw" style="background:${v || 'transparent'}"><input type="color" value="${v || '#808080'}" title="pick a colour"></span>
-      <label>${label}${auto ? ` <small style="color:var(--ue-faint)">auto${autoIs ? ' · ' + autoIs : ''}</small>` : ''}</label>
-      <input class="hex" value="${h(v)}" placeholder="auto" spellcheck="false">
+    const fol = TEAM_ROLES.find(([r]) => r === v), shown = fol ? this.stripeColour(v) : v;
+    return `<div class="ue-color${auto ? ' auto' : ''}${fol ? ' follows' : ''}${this.active === k ? ' active' : ''}" data-k="${k}">
+      <span class="sw" style="background:${shown || 'transparent'}"><input type="color" value="${shown || '#808080'}" title="pick a colour"></span>
+      <label>${label}${auto ? ` <small style="color:var(--ue-faint)">auto${autoIs ? ' · ' + autoIs : ''}</small>` : ''}${fol ? ` <small class="ue-follow">= ${fol[1]}</small>` : ''}</label>
+      <input class="hex" value="${h(shown)}" placeholder="auto" spellcheck="false" title="${fol ? 'follows the team colour ' + fol[1] + '; type or pick to give it its own' : ''}">
       ${optional ? `<button class="ue-iconbtn${auto ? ' on' : ''}" data-auto title="${auto ? 'set a colour' : 'automatic' + (autoIs ? ' (the ' + autoIs + "'s colour)" : '')}">A</button>` : '<span></span>'}</div>`;
   }
 
   setColor(k, v) {
-    const m = /^(sock|hem|sleeve):(\d+)$/.exec(String(k));
+    const m = /^(sock|hem|sleeve|pant):(\d+)$/.exec(String(k));
     if (m) {                                            // a stripe of one of the lists
       const s = this.ownStripes(m[1]), i = +m[2];
       if (s[i]) s[i][1] = v;
@@ -702,8 +780,13 @@ class Editor {
       return;
     }
     this.t()[k] = v;
-    const row = this.root.querySelector(`.ue-color[data-k="${k}"]`);
-    if (row) row.outerHTML = this.colorRow(ROLES.find(r => r[0] === k));
+    if (TEAM_ROLES.some(([r]) => r === k)) {              // a team colour: the rows and chips that follow it
+      this.root.querySelectorAll('.ue-color').forEach(row => { row.outerHTML = this.colorRow(ROLES.find(r => r[0] === row.dataset.k)); });
+      this.root.querySelectorAll('.ue-chip[data-role]').forEach(c => { c.style.background = this.t()[c.dataset.role] || ''; });
+    } else {
+      const row = this.root.querySelector(`.ue-color[data-k="${k}"]`);
+      if (row) row.outerHTML = this.colorRow(ROLES.find(r => r[0] === k));
+    }
     this.inspectorColorsRebind();
     this.refreshStripes();                               // stripes that follow a colour show its new value
     const side = this.root.querySelector('[data-s="side"] .ue-sec-in');
@@ -728,7 +811,7 @@ class Editor {
     // a little jersey in this template's colours: the style's hem stripes (from the bottom up) and
     // sleeve bands (from the cuff up the arm), as the sheet stacks them; current: the template's own lists
     const t = this.t(), st = current ? { hem: this.stripes('hem'), sleeve: this.stripes('sleeve') } : this.meta.styles[s];
-    const col = r => r.startsWith('#') ? r : (r === 'body' ? t.body : t[r]) || t.body;
+    const col = r => this.stripeColour(r) || t.body;
     const k = 1 / 3.4;                                   // sheet px -> icon px
     let g = `<rect width="60" height="44" fill="#0e1013"/>
       <rect x="4" y="6" width="11" height="28" rx="2" fill="${t.body}"/><rect x="45" y="6" width="11" height="28" rx="2" fill="${t.body}"/>
@@ -756,7 +839,7 @@ class Editor {
       setTimeout(() => this.footer(), 2500);
       return;
     }
-    for (const k of ['style', 'hem_y', 'hem_scale', 'sleeve_x', 'sleeve_scale', 'sleeve_top', 'sock_y', 'sock_scale', 'crest_x', 'crest_y', 'crest_w', 'crest_on'].concat(PICTURE_KEYS, SIDE_KEYS, ['hem_stripes', 'sleeve_stripes'])) this.st[other][k] = t[k] && typeof t[k] === 'object' ? JSON.parse(JSON.stringify(t[k])) : t[k];
+    for (const k of ['style', 'hem_y', 'hem_scale', 'sleeve_x', 'sleeve_scale', 'sleeve_tilt', 'sleeve_hi', 'sleeve_top', 'sock_y', 'sock_scale', 'crest_x', 'crest_y', 'crest_w', 'crest_on'].concat(PICTURE_KEYS, SIDE_KEYS, ['hem_stripes', 'sleeve_stripes', 'pant_stripes', 'pant_x', 'waist_y', 'pant_img', 'pant_img_x', 'pant_img_y', 'pant_img_w', 'pant_img_aspect', 'pant_img_rot', 'pant_img_flip'])) this.st[other][k] = t[k] && typeof t[k] === 'object' ? JSON.parse(JSON.stringify(t[k])) : t[k];
     this.footer(`Placement and style copied to ${other}.`, true);
     setTimeout(() => this.footer(), 2500);
   }

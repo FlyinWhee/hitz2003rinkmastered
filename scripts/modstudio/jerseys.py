@@ -207,6 +207,11 @@ class Paint:
             m = (self.xx >= x0) & (self.xx < x1) & (self.yy >= y0) & (self.yy < y1)
             self.c[m] = rgb(col)
 
+    def blend(self, a, col):
+        """col over the sheet where a (0..1, the sheet's shape) covers it"""
+        if col:
+            self.c = self.c * (1 - a[..., None]) + rgb(col) * a[..., None]
+
     def line(self, pts, w, col, ss=4):
         """a polyline `w` px wide, anti-aliased (drawn at ss x then box-filtered)"""
         if not col or w <= 0 or len(pts) < 2:
@@ -257,7 +262,47 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 hem_stripes=None, sleeve_stripes=None,
                 side_on=False, side_col='', side_w=22, side_back=14, side_top=322, side_arm=0,
                 arm_on=False, arm_line='', arm_line_w=4, arm_y=280, arm_stripe='', arm_stripe_w=16,
-                arm_chest=True, arm_vy=298, arm_side='in', yoke_front=300, yoke_back=18, font='', weave=1.4)
+                arm_chest=True, arm_vy=298, arm_side='in', yoke_front=300, yoke_back=18, font='', weave=1.4,
+                pant_stripes=None, pant_x=63, waist_y=434,
+                pant_img='', pant_img_x=63, pant_img_y=96, pant_img_w=48, pant_img_rot=0, pant_img_col='',
+                pant_img_aspect=1.0, pant_img_flip=False,
+                inset_on=False, inset_col='', inset_elbow=60, inset_top=236, inset_bot=290, inset_r=22,
+                inset_line='', inset_line_w=5, sleeve_tilt=0, sleeve_hi=308,
+                yoke_arm=0, yoke_line='', yoke_line_w=4, yoke_round=0, yoke_curve=0)
+# yoke_arm: how far the shoulders' colour runs down each sleeve from the shoulder (px), over the back, top
+# and front of the arm (sleeve rows 188..YOKE_ARM_Y1, the underarm left; measured in the Studio's 3D view
+# with a row map: at the shoulder rows ~188..220 face the back, ~220..250 the top, ~250..310 the front,
+# beyond ~310 the underarm). 0: the old cap (sleeve x 100..128, rows 228..yoke_front). yoke_line: a line
+# yoke_line_w px along the shoulders' lower edge, on the front (row yoke_front) and the back, and around
+# the cap on each sleeve. yoke_round: the cap's corners toward the cuff rounded (px; the Oilers' rounded
+# cap); yoke_curve: the front's lower edge dips this many px toward the sides (a curve, level at the
+# middle).
+# sleeve_tilt: the sleeve bands cut on a slant around the arm (the Predators'): a sleeve's rows run once
+# around the arm (back ~208, outside ~250, front ~283, underarm ~308, the back again past ~340), so a
+# tilted cut is a wave across them, every band edge moved sleeve_tilt * cos(row from sleeve_hi) px up
+# the arm: highest at row sleeve_hi, lowest opposite. Edges at the cuff (x 0) or the shoulder stay put.
+# Arm insets (the Flyers' cut, measured on their 2003 sheet, phi_h): on the upper arm, from the shoulder
+# (sleeve x 128) down to the elbow (inset_elbow, from the cuff), every row outside the outside band
+# (inset_top..inset_bot: the back of the arm above it, the underarm below) in inset_col ('' = the jersey),
+# its corner at the band and the elbow rounded (inset_r); inset_line: an outline inset_line_w wide along
+# the elbow, the corner and the band ('' none). inset_top 188 = the underarm alone.
+# Team colours: body, c2, c3, c4 (the Jersey tab's Colours). Every other colour may name one of them
+# instead of a hex (pants='c2'): it follows that colour (_full resolves them before painting).
+TEAM_ROLES = ('body', 'c2', 'c3', 'c4')
+COLOUR_KEYS = ('collar', 'yoke', 'pants', 'gloves', 'glove_cuff', 'glove_fingers', 'socks', 'helmet',
+               'num_fill', 'num_in', 'num_out', 'name_fill', 'name_out', 'side_col', 'arm_line', 'arm_stripe',
+               'pant_img_col', 'inset_col', 'inset_line', 'yoke_line')
+# pant_img: a picture on the side of the pants ('' none, 'logo' the team's logo, else as crest_img), centred
+# (pant_img_x, pant_img_y) on the shell, pant_img_w its longest side, turned pant_img_rot degrees
+# (anticlockwise), pant_img_col: one colour for all of it ('' its own colours). Both legs share the shell,
+# so the other leg shows it mirrored (both facing the same way along the body).
+# Pants (measured on the skater, each texel's facing in its leg's frame): the shell `ppants` x 0..126,
+# y 0..192, both legs sharing it: across, the back at x 0, the outside ~x 54..72 (the pose: 63 between),
+# the front at 126, y down the leg. Above it the waist piece (`cooperalls`, x 384..512, y 344..512, mostly
+# under the jersey) turned a quarter: the legs side by side across, around the leg down the sheet (back
+# ~352, outside ~428..440, front ~480) at twice the texels per centimetre. pant_stripes: [(width px,
+# colour)] across the side of the leg, centred on pant_x (the first toward the back), carried on the
+# waist piece as bands centred on waist_y at twice the width.
 # weave: how strongly the cloth's weave and vent holes show (Paint; 1 = the game's own strength)
 # arm_side: the arm stripe on the line's inside ('in': toward the body, the larger rows) or outside ('out':
 # over the outside of the arm toward its back, the smaller rows; measured in each arm's frame, the pose
@@ -292,6 +337,15 @@ SHOULDER_X = 128                       # a sleeve's shoulder edge (from its cuff
 # px from the cuff; SHOULDER_X = all the way): above it the sleeve is the jersey's colour
 # the name-and-number back (256x256) is upside down like the sheet's back: a front row y is its 512 - y
 # (the originals: det_a's front white band rows 456..488, its back's 28..56)
+
+
+def _full(t):
+    """a template with its defaults, colours that follow a team colour resolved to it"""
+    t = {**DEFAULTS, **t}
+    for k in COLOUR_KEYS:
+        if t.get(k) in TEAM_ROLES:
+            t[k] = t[t[k]] or t['body']
+    return t
 
 
 def _role(t, role):
@@ -333,9 +387,9 @@ def _stack(t, items, start, scale, end):
     return out
 
 
-def paint_template(t, shade, logo, shoulder=None):
+def paint_template(t, shade, logo, shoulder=None, pant_pic=None):
     """the 512x512 uniform sheet and the 256x256 back for a template (see DEFAULTS)"""
-    t = dict(DEFAULTS, **t)
+    t = _full(t)
     hem_l, sleeve_l = stripe_lists(t)
     shade = shade.copy()
     for x0, y0, x1, y1 in GLOVE_CUFF:        # the game's glove has its maker's marks there: plain cloth (each
@@ -343,7 +397,7 @@ def paint_template(t, shade, logo, shoulder=None):
         shade[y0:y1, x0:x1] = row * (0.92 / row.mean())
     p = Paint(shade, t['weave'])
     p.rect(0, 0, 512, 512, t['body'])
-    p.rect(100, 228, 412, max(228, t['yoke_front']), t['yoke'])
+    yoke_paint(p, t)
     side_panels(p, t)                                       # under the hem stripes and sleeve bands
     for a, b, col in hem_bands(t, hem_l):
         p.rect(128, a, 384, b, col)                         # front
@@ -351,11 +405,12 @@ def paint_template(t, shade, logo, shoulder=None):
     arm_stripes(p, t)                                       # under the cuff bands
     top = max(min(float(t['sleeve_top']), SHOULDER_X), t['sleeve_x'])
     for a, b, col in _stack(t, sleeve_l, t['sleeve_x'], t['sleeve_scale'], top):
-        p.rect(a, 188, b, 346, col)                         # left sleeve: cuff at x 0
-        p.rect(512 - b, 188, 512 - a, 346, col)             # right sleeve: cuff at x 512
+        sleeve_band(p, t, a, b, col)
+    arm_insets(p, t)                                        # cut into the sleeve bands
     p.rect(384, 128, 512, 160, t['collar'] or t['c2'])
     p.rect(0, 0, 128, 192, t['pants'])
     p.rect(384, 344, 512, 512, t['pants'])
+    pant_stripes(p, t)
     hand = t['gloves'] or t['pants']
     p.rect(*GLOVE, hand)
     for r in GLOVE_CUFF:
@@ -372,11 +427,41 @@ def paint_template(t, shade, logo, shoulder=None):
     if shoulder is not None and t['shoulder_on']:
         img = print_patch(img, shoulder, t['shoulder_x'], t['shoulder_y'], t['shoulder_w'], -90, shade)
         img = print_patch(img, shoulder, 512 - t['shoulder_x'], t['shoulder_y'], t['shoulder_w'], 90, shade)
+    if pant_pic is not None:
+        img = print_pant(img, pant_pic, t, shade)
     return img
 
 
+# The shell's texels are wider around the leg than down it (measured on the skater, each triangle's 3D size
+# per texel: ~2.2x on the side of the leg, x 48..80; 1.5..3.5 elsewhere): a picture squeezed across by this
+# much shows in its own proportions there. pant_img_aspect: the user's correction on top (1 = true shape).
+PANT_ASPECT = 2.2
+
+
+def print_pant(img, pic, t, shade, strength=0.95):
+    """the pants' picture, kept on the shell (x 0..128, y 0..192)"""
+    w = max(4, int(t['pant_img_w']))
+    lg = logos._fit(pic, w, w).convert('RGBA')
+    if t['pant_img_col']:
+        a = lg.getchannel('A')
+        lg = Image.new('RGBA', lg.size, t['pant_img_col'])
+        lg.putalpha(a)
+    if t['pant_img_flip']:              # left-right: the sheet runs from the back of the leg (x 0) to the front
+        lg = lg.transpose(Image.FLIP_LEFT_RIGHT)
+    lg = lg.rotate(t['pant_img_rot'], resample=Image.BICUBIC, expand=True)
+    lg = lg.resize((max(1, round(lg.width * float(t['pant_img_aspect']) / PANT_ASPECT)), lg.height), Image.LANCZOS)
+    canvas = Image.new('RGBA', (img.shape[1], img.shape[0]))
+    canvas.paste(lg, (int(round(t['pant_img_x'] - lg.width / 2)), int(round(t['pant_img_y'] - lg.height / 2))))   # may hang off the edge
+    c = np.asarray(canvas, np.float32) / 255
+    c[192:, :, 3] = 0
+    c[:, 128:, 3] = 0
+    a = c[..., 3:] * strength
+    printed = c[..., :3] * (0.3 + 0.7 * np.clip(shade, 0, 1.1)[..., None])
+    return np.clip(img * (1 - a) + printed * a, 0, 1)
+
+
 def paint_template_back(t, shade):
-    t = dict(DEFAULTS, **t)
+    t = _full(t)
     p = Paint(shade, t['weave'])
     p.rect(0, 0, 256, 256, t['body'])
     if t['side_on'] and t['side_back'] > 0:              # the panels wrap past the seams: the back's edges
@@ -387,6 +472,8 @@ def paint_template_back(t, shade):
         p.rect(0, 512 - b, 256, 512 - a, col)
     if t['yoke']:
         p.rect(0, 256 - t['yoke_back'], 256, 256, t['yoke'])   # the shoulders: its bottom edge
+        if t['yoke_line'] and t['yoke_line_w'] > 0 and t['yoke_back'] > 0:
+            p.rect(0, 256 - t['yoke_back'], 256, 256 - t['yoke_back'] + t['yoke_line_w'], t['yoke_line'])
     return p.out()
 
 
@@ -426,6 +513,130 @@ def side_panels(p, t):
         rect(128, top, 128 + w, 512, col)
         if t['side_arm'] > 0:
             rect(a0, SIDE_ARM_Y - arm_h, SHOULDER_X, SIDE_ARM_Y + arm_h, col)
+
+
+SLEEVE_Y0, SLEEVE_Y1 = 188, 346
+YOKE_ARM_Y1 = 310
+
+
+def _cap_cov(xx, yy, e, y0, y1, r):
+    """how much of each pixel the left sleeve's shoulder cap covers: x e..128 (shoulder), rows y0..y1,
+    its two corners toward the cuff rounded by r"""
+    px, py = xx + 0.5, yy + 0.5
+    cov = np.clip(np.minimum(np.minimum(px - e, SHOULDER_X - px), np.minimum(py - y0, y1 - py)) + 0.5, 0, 1)
+    r = max(0.0, min(r, SHOULDER_X - e, (y1 - y0) / 2))
+    if r > 0:
+        cx = e + r
+        for cy, beyond in ((y0 + r, py < y0 + r), (y1 - r, py > y1 - r)):
+            corner = (px < cx) & beyond
+            cov = np.where(corner, np.minimum(cov, np.clip(r - np.hypot(px - cx, py - cy) + 0.5, 0, 1)), cov)
+    return cov.astype(np.float32)
+
+
+def yoke_paint(p, t):
+    """the shoulders' colour (yoke): the band over the shoulders down the front to yoke_front (dipping
+    yoke_curve toward the sides), a cap on each sleeve (small, or yoke_arm down the arm; corners rounded
+    by yoke_round), and the line along all of it (see DEFAULTS)"""
+    if not t['yoke']:
+        return
+    yf, curve = max(228, t['yoke_front']), float(t['yoke_curve'])
+    line = t['yoke_line'] if t['yoke_line_w'] > 0 else ''
+    lw = float(t['yoke_line_w']) if line else 0.0
+    px, py = p.xx + 0.5, p.yy + 0.5
+    edge = yf + curve * ((px - NECK_X) / 128) ** 2
+    front = (p.xx >= 128) & (p.xx < 384) & (p.yy >= 228)
+
+    def chest(e):
+        return (np.clip(e - py + 0.5, 0, 1) * front).astype(np.float32)
+    if yf > 228:
+        if lw:
+            p.blend(chest(edge), line)
+        p.blend(chest(edge - lw), t['yoke'])
+    if t['yoke_arm']:
+        e, y0, y1 = SHOULDER_X - float(t['yoke_arm']), SLEEVE_Y0, YOKE_ARM_Y1
+    else:
+        e, y0, y1 = 100.0, 228, min(yf + curve, SLEEVE_Y1)
+    if y1 <= y0:
+        return
+    r = float(t['yoke_round'])
+    for xx in (p.xx, 511 - p.xx):                        # the left sleeve (cuff at x 0), then the right
+        if lw:
+            p.blend(_cap_cov(xx, p.yy, e, y0, y1, r), line)
+            p.blend(_cap_cov(xx, p.yy, e + lw, y0 + lw, y1 - lw, max(r - lw, 0)), t['yoke'])
+        else:
+            p.blend(_cap_cov(xx, p.yy, e, y0, y1, r), t['yoke'])
+SLEEVE_TURN = SLEEVE_Y1 - SLEEVE_Y0      # rows once around the arm
+
+
+def sleeve_band(p, t, a, b, col):
+    """one sleeve band, x a..b from the cuff, on both sleeves; slanted by sleeve_tilt (see DEFAULTS)"""
+    tilt = float(t.get('sleeve_tilt') or 0)
+    if not col:
+        return
+    if tilt == 0:
+        p.rect(a, SLEEVE_Y0, b, SLEEVE_Y1, col)               # left sleeve: cuff at x 0
+        p.rect(512 - b, SLEEVE_Y0, 512 - a, SLEEVE_Y1, col)   # right sleeve: cuff at x 512
+        return
+    rows = (p.yy >= SLEEVE_Y0) & (p.yy < SLEEVE_Y1)
+    off = tilt * np.cos(2 * np.pi * (p.yy + 0.5 - float(t['sleeve_hi'])) / SLEEVE_TURN)
+    A = a + off if a > 0 else np.full_like(off, a)
+    B = b + off if b < SHOULDER_X else np.full_like(off, b)
+    for xx in (p.xx, 511 - p.xx):
+        px = xx + 0.5
+        cov = np.clip(np.minimum(px - A, B - px) + 0.5, 0, 1) * rows * (xx < SHOULDER_X)
+        p.blend(cov.astype(np.float32), col)
+
+
+def _inset_cov(xx, yy, e, edge, r, upper):
+    """how much of each pixel the left sleeve's inset covers: x e..128 (shoulder), rows from the sleeve's
+    edge to `edge` (upper: 188..edge, else edge..346), the corner at (e, edge) rounded by r"""
+    inx = (xx >= e) & (xx < SHOULDER_X)
+    iny = (yy >= SLEEVE_Y0) & (yy < edge) if upper else (yy >= edge) & (yy < SLEEVE_Y1)
+    cov = (inx & iny).astype(np.float32)
+    r = max(0.0, min(r, SHOULDER_X - e, (edge - SLEEVE_Y0) if upper else (SLEEVE_Y1 - edge)))
+    if r > 0:
+        cx, cy = e + r, (edge - r) if upper else (edge + r)
+        px, py = xx + 0.5, yy + 0.5
+        corner = (px < cx) & ((py > cy) if upper else (py < cy)) & inx & iny
+        cov = np.where(corner, np.clip(r - np.hypot(px - cx, py - cy) + 0.5, 0, 1), cov)
+    return cov
+
+
+def arm_insets(p, t):
+    """the upper arm, shoulder to elbow, around the outside band (see DEFAULTS), both sleeves"""
+    if not t['inset_on']:
+        return
+    col = _role(t, t['inset_col'] or 'body')
+    line = _role(t, t['inset_line']) if t['inset_line'] else ''
+    e, r, lw = float(t['inset_elbow']), float(t['inset_r']), float(t['inset_line_w']) if line else 0.0
+    for xx in (p.xx, 511 - p.xx):                        # the left sleeve (cuff at x 0), then the right
+        for upper, edge in ((True, float(t['inset_top'])), (False, float(t['inset_bot']))):
+            if lw > 0:
+                p.blend(_inset_cov(xx, p.yy, e, edge, r, upper), line)
+                edge = edge - lw if upper else edge + lw
+                e2, r2 = e + lw, max(r - lw, 0)
+                p.blend(_inset_cov(xx, p.yy, e2, edge, r2, upper), col)
+            else:
+                p.blend(_inset_cov(xx, p.yy, e, edge, r, upper), col)
+
+
+WAIST_SCALE = 2.0      # the waist piece's texels per the shell's (measured: 0.0027 / 0.0053 units a texel)
+
+
+def pant_stripes(p, t):
+    """the stripes down the side of each leg: vertical on the pant shell, centred on pant_x; on the waist
+    piece across, centred on waist_y, twice as wide (its finer texels), kept within it"""
+    items = [(float(w), c) for w, c in (t.get('pant_stripes') or []) if w != 'rest']
+    if not items:
+        return
+    total = sum(w for w, _ in items)
+    x, y = t['pant_x'] - total / 2, t['waist_y'] - total * WAIST_SCALE / 2
+    for w, c in items:
+        col = _role(t, c)
+        p.rect(max(x, 0), 0, min(x + w, 128), 192, col)
+        p.rect(384, max(y, 344), 512, min(y + w * WAIST_SCALE, 512), col)
+        x += w
+        y += w * WAIST_SCALE
 
 
 def arm_stripes(p, t):
@@ -529,7 +740,7 @@ def font_list():
 
 
 def numbers_colours(t):
-    t = dict(DEFAULTS, **t)
+    t = _full(t)
     light = float(rgb(t['body']) @ W3) > 0.6
     fill = t['num_fill'] or (t['c2'] if light else '#F4F4F4')
     inner = t['num_in'] or (t['c3'] if t['c3'] and t['c3'] != fill else t['body'])
@@ -539,7 +750,7 @@ def numbers_colours(t):
 
 def name_colours(t):
     """the name bar's letters: (fill, outline); empty ones follow the number's fill and inner outline"""
-    t = dict(DEFAULTS, **t)
+    t = _full(t)
     fill, inner, _ = numbers_colours(t)
     return t['name_fill'] or fill, t['name_out'] or inner
 
@@ -566,7 +777,7 @@ def helmet_base():
 
 def paint_helmet(t):
     """the template's helmet (RGBA uint8), or None: the game's own"""
-    t = dict(DEFAULTS, **t)
+    t = _full(t)
     if not t['helmet']:
         return None
     a, shell, shade = helmet_base()
@@ -754,10 +965,11 @@ def team_logos(mod, ab):
 def render(mod, ab, t):
     """(sheet, back) pictures for one template of a team"""
     sheet_base, back_base = white_bases()
-    t = dict(DEFAULTS, **t)
+    t = _full(t)
     crest = picture(mod, ab, t['crest_img'], _is_dark(t['body']))
     shoulder = picture(mod, ab, t['shoulder_img'], _is_dark(t['yoke'] or t['body'])) if t['shoulder_on'] else None
-    return paint_template(t, sheet_base, crest, shoulder), paint_template_back(t, back_base)
+    pant = picture(mod, ab, '' if t['pant_img'] == 'logo' else t['pant_img'], _is_dark(t['pants'])) if t['pant_img'] else None
+    return paint_template(t, sheet_base, crest, shoulder, pant), paint_template_back(t, back_base)
 
 
 def picture(mod, ab, name, dark_bg):
@@ -1126,7 +1338,7 @@ def numbers_preview(mod, ab, side, t):
     import io
     import nhl
     art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
-    t = dict(DEFAULTS, **t)
+    t = _full(t)
     sd = 'h' if side == 'home' else 'a'
     r = glyphs(t, art, sd, '09')
     if r is None:
