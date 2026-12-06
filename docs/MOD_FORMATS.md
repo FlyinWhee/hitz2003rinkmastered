@@ -183,7 +183,10 @@ are ~2.2x wider around the leg than down it, measured per triangle) times `pant_
 `print_pant`, kept to the shell; the other leg shows it mirrored, as the shell is shared). Team colours:
 the Jersey tab's four (`TEAM_ROLES` body, c2, c3, c4) sit on top of the inspector; any other colour
 (`COLOUR_KEYS`) may hold one of their names instead of a hex and follows it (`_full` resolves them
-before painting); the logo's colours beside them only copy a hex. Socks take their own stripe list (`sock_stripes`, width and
+before painting); the logo's colours beside them only copy a hex. The Jersey tab is laid out by part of the body,
+each section with its own colours and placement: Colours, Stripe preset, Hem stripes, Sleeve bands (with the
+slant), Shoulders, Crest & patches, Side panels, Arm stripes, Arm insets, Cloth. The inspector's left edge
+drags it wider (kept in localStorage `ue-insp-w`; double-click resets); from 640 px it shows two columns. Socks take their own stripe list (`sock_stripes`, width and
 colour role or hex, from `sock_y` down; none = the jersey's hem stripes), gloves a hand, cuff and finger
 colour painted over fixed areas of the sheet (`GLOVE_CUFF`, `GLOVE_FINGERS`, drawn by the user; the
 cuff's shading is flattened there, the game's glove carries a maker's mark).

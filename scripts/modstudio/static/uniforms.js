@@ -7,8 +7,9 @@ const SW = 776, SH = 512;                       // the preview: sheet (512) + 8 
 // colour rows: [key, label, optional (empty = automatic), what automatic means]
 const JERSEY_ROLES = [
   ['body', 'Jersey', false], ['c2', 'Main stripe', false], ['c3', 'Accent stripe', false], ['c4', 'Second accent', true, 'jersey'],
-  ['collar', 'Collar', true, 'main stripe'], ['yoke', 'Shoulders', true, 'jersey'], ['yoke_line', 'Shoulder line', true, 'none'],
+  ['collar', 'Collar', true, 'main stripe'],
 ];
+const SHOULDER_ROLES = [['yoke', 'Shoulders', true, 'jersey'], ['yoke_line', 'Line', true, 'none']];
 const PANT_ROLES = [['pants', 'Pants', false]];
 const PANT_PIC_ROLES = [['pant_img_col', 'Picture colour', true, 'its own colours']];
 const GLOVE_ROLES = [['gloves', 'Hand', true, 'pants'], ['glove_cuff', 'Cuff', true, 'hand'], ['glove_fingers', 'Fingers', true, 'hand']];
@@ -16,23 +17,21 @@ const SOCK_ROLES = [['socks', 'Sock', true, 'jersey']];
 const NUMROLES = [['num_fill', 'Number fill', true], ['num_in', 'Inner outline', true], ['num_out', 'Outer outline', true]];
 const NAMEROLES = [['name_fill', 'Name', true, 'number fill'], ['name_out', 'Name outline', true, 'inner outline']];
 const HELMET_ROLES = [['helmet', 'Shell', true, "the game's helmet"]];
-const ROLES = JERSEY_ROLES.concat(PANT_ROLES, PANT_PIC_ROLES, GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, HELMET_ROLES);
+const ROLES = JERSEY_ROLES.concat(SHOULDER_ROLES, PANT_ROLES, PANT_PIC_ROLES, GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, HELMET_ROLES);
 // a sock stripe's colour: one of the template's colours (follows it) or its own
 // the team colours (the Jersey tab's Colours): anything else may follow one of them
 const TEAM_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent']];
 const STRIPE_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent'], ['pants', 'Pants'], ['socks', 'Sock'], ['none', 'No colour (a gap)']];
-const PLACE = [
-  ['Hem stripes', 'drag the line across the jersey front', [['hem_y', 'Position', 380, 512, 1], ['hem_scale', 'Size', 0.4, 2.5, 0.05]]],
-  ['Sleeve bands', 'from the cuff; tilt highest at row: back 208, outside 250, front 283, underarm 308', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05],
-    ['sleeve_tilt', 'Tilt (0: none)', -60, 60, 1], ['sleeve_hi', 'Highest at', 188, 346, 1],
+const HEM_PLACE = [['', '', [['hem_scale', 'Size', 0.4, 2.5, 0.05]]]];
+const SLEEVE_PLACE = [['', 'or drag the CUFF line on the sheet', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05],
     ['sleeve_top', 'Block top', 40, 128, 1, 'block']]],
-  ['Crest', 'drag it, or scroll over it to resize', [['crest_x', 'Across', 180, 332, 1], ['crest_y', 'Up / down', 300, 470, 1], ['crest_w', 'Size', 40, 190, 1]]],
-  ['Shoulder patches', 'one each shoulder, top toward the neck', [['shoulder_x', 'Across', 112, 184, 1], ['shoulder_y', 'Up / down', 236, 292, 1], ['shoulder_w', 'Size', 14, 60, 1]]],
-  ['Cloth', "the weave and vent holes (1 = the game's strength)", [['weave', 'Weave', 0, 3, 0.1]]],
-  ['Shoulders', 'the shoulder colour (Colours: Shoulders, Shoulder line)', [['yoke_front', 'Front, down to', 228, 360, 1], ['yoke_back', 'Back, depth', 0, 120, 1],
-    ['yoke_arm', 'Down the arm (0: small cap)', 0, 100, 1], ['yoke_round', 'Cap rounding', 0, 60, 1],
-    ['yoke_curve', 'Front curve (down at the sides)', 0, 80, 1], ['yoke_line_w', 'Line width', 0, 12, 1]]],
-];
+  ['Slant', 'row: back 208, outside 250, front 283, underarm 308', [['sleeve_tilt', 'Tilt (0: none)', -60, 60, 1], ['sleeve_hi', 'Highest at', 188, 346, 1]]]];
+const CREST_PLACE = [['Crest', 'drag it, or scroll over it to resize', [['crest_x', 'Across', 180, 332, 1], ['crest_y', 'Up / down', 300, 470, 1], ['crest_w', 'Size', 40, 190, 1]]],
+  ['Shoulder patches', 'one each shoulder, top toward the neck', [['shoulder_x', 'Across', 112, 184, 1], ['shoulder_y', 'Up / down', 236, 292, 1], ['shoulder_w', 'Size', 14, 60, 1]]]];
+const YOKE_PLACE = [['', '', [['yoke_front', 'Front, down to', 228, 360, 1], ['yoke_curve', 'Front curve (down at the sides)', 0, 80, 1], ['yoke_back', 'Back, depth', 0, 120, 1],
+    ['yoke_arm', 'Down the arm (0: small cap)', 0, 100, 1], ['yoke_round', 'Cap rounding', 0, 60, 1], ['yoke_line_w', 'Line width', 0, 12, 1]]]];
+const CLOTH_PLACE = [['', "the weave and vent holes (1 = the game's strength)", [['weave', 'Weave', 0, 3, 0.1]]]];
+const INSP_W = 'ue-insp-w';        // the inspector's width, as the user dragged it (localStorage)
 const SIDE_PLACE = [['Placement', 'from the side seams', [['side_w', 'Front width', 0, 90, 1], ['side_back', 'Back width', 0, 90, 1],
   ['side_top', 'Top (armpit)', 290, 420, 1], ['side_arm', 'Under the arm', 0, 128, 1]]]];
 const ARM_PLACE = [['Placement', 'drag the ARM line or the neck dot on the sheet', [['arm_y', 'Around the arm', 190, 340, 1], ['arm_line_w', 'Line width (0: none)', 0, 12, 1],
@@ -96,7 +95,7 @@ class Editor {
           <label class="ue-toggle" title="outline the sheet's regions"><input type="checkbox" class="ue-reg"> Regions</label>
         </div>
         <div class="ue-canvas-wrap"></div></section>
-      <aside class="ue-insp"><div class="ue-insp-body"></div>
+      <aside class="ue-insp"><div class="ue-gutter" title="drag to widen the panel · double-click: back to normal"></div><div class="ue-insp-body"></div>
         <div class="ue-foot"><div class="ue-status"></div>
           <div class="row"><button class="ue-btn primary ue-save">Save &amp; build</button><button class="ue-btn ue-revert" title="undo changes since the last save">Revert</button></div>
           <div class="row"><button class="ue-btn ghost ue-copy" title="everything (stripes, placement, pictures, other colours) except the other side's four team colours: whatever follows a team colour takes the other side's"></button><button class="ue-btn ghost ue-copyall" title="the whole jersey, colours included (Revert undoes it)"></button><span style="flex:1"></span><button class="ue-btn ghost ue-reset" title="back to the starting draft">Reset to draft</button></div>
@@ -114,7 +113,26 @@ class Editor {
     R.querySelector('.ue-copy').onclick = () => this.copySide();
     R.querySelector('.ue-copyall').onclick = () => this.copySide(true);
     window.addEventListener('keydown', this._keys = e => this.keys(e));
+    this.gutter();
     this.railList();
+  }
+
+  // the inspector's width: dragged at its left edge, kept for next time; wide enough, it shows two columns
+  gutter() {
+    const ue = this.root.querySelector('.ue'), g = this.root.querySelector('.ue-gutter'), ins = this.root.querySelector('.ue-insp');
+    const w0 = parseInt(localStorage.getItem(INSP_W), 10);
+    if (w0 > 0) ue.style.setProperty('--ue-insp-w', w0 + 'px');
+    g.onmousedown = e => {
+      e.preventDefault();
+      const x0 = e.clientX, start = ins.getBoundingClientRect().width;
+      g.classList.add('drag'); document.body.style.cursor = 'col-resize';
+      const move = ev => ue.style.setProperty('--ue-insp-w', Math.round(clamp(start - (ev.clientX - x0), 300, window.innerWidth * 0.62)) + 'px');
+      const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+        g.classList.remove('drag'); document.body.style.cursor = '';
+        localStorage.setItem(INSP_W, Math.round(ins.getBoundingClientRect().width)); };
+      window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+    };
+    g.ondblclick = () => { ue.style.removeProperty('--ue-insp-w'); localStorage.removeItem(INSP_W); };
   }
 
   railList() {
@@ -443,13 +461,21 @@ class Editor {
       return;
     }
     const t = this.t(), tab = this.tab || (this.tab = 'jersey');
-    const open = this._open || (this._open = { style: true, colours: true, side: true, pics: true, place: true });
-    const sec = (key, title, inner) => key ? `<details class="ue-sec" data-s="${key}"${open[key] ? ' open' : ''}><summary>${title}</summary><div class="ue-sec-in">${inner}</div></details>`
+    const open = this._open || (this._open = {});
+    const sec = (key, title, inner) => key ? `<details class="ue-sec" data-s="${key}"${open[key] !== false ? ' open' : ''}><summary>${title}</summary><div class="ue-sec-in">${inner}</div></details>`
       : `<div class="ue-sec ue-plain"><h3>${title}</h3><div class="ue-sec-in">${inner}</div></div>`;
     const colours = roles => `<div class="ue-colors">${roles.map(r => this.colorRow(r)).join('')}</div>`;
     let body = '';
-    if (tab === 'jersey') body = sec('style', 'Stripes', this.stylePicker() + '<h4 class="ue-sub">Hem</h4>' + this.stripeList('hem') + '<h4 class="ue-sub">Sleeves</h4>' + this.stripeList('sleeve'))
-      + sec('colours', 'Colours', colours(JERSEY_ROLES)) + sec('side', 'Side panels', this.sidePanel()) + sec('pics', 'Crest &amp; patches', this.pictures()) + sec('place', 'Placement', this.sliders(PLACE));
+    if (tab === 'jersey') body = `<div class="ue-cols"><div class="ue-col">`
+      + sec('colours', 'Colours', `<p class="ue-note">The team colours: stripes, panels and lines can follow them (pick one in their colour lists, or click a chip at the top).</p>${colours(JERSEY_ROLES)}`)
+      + sec('style', 'Stripe preset', `<p class="ue-note">Fills the hem and sleeve lists below; change a stripe to make them your own.</p>${this.stylePicker()}`)
+      + sec('hem', 'Hem stripes', this.stripeList('hem') + this.sliders(HEM_PLACE))
+      + sec('sleeve', 'Sleeve bands', this.stripeList('sleeve') + this.sliders(SLEEVE_PLACE))
+      + sec('yoke', 'Shoulders', `<p class="ue-note">Over the shoulders, down the front and back, and a cap on each sleeve; the line runs along its edge.</p>${colours(SHOULDER_ROLES)}${this.sliders(YOKE_PLACE)}`)
+      + `</div><div class="ue-col">`
+      + sec('pics', 'Crest &amp; patches', `<div class="ue-pics">${this.pictures()}</div>${this.sliders(CREST_PLACE)}`)
+      + sec('side', 'Side panels', this.sidePanel('side')) + sec('arm', 'Arm stripes', this.sidePanel('arm')) + sec('inset', 'Arm insets', this.sidePanel('inset'))
+      + sec('cloth', 'Cloth', this.sliders(CLOTH_PLACE)) + `</div></div>`;
     if (tab === 'socks') body = sec(null, 'Colour', colours(SOCK_ROLES)) + sec(null, 'Stripes', this.stripeList('sock')) + sec(null, 'Placement', this.sliders(SOCK_PLACE));
     if (tab === 'pants') body = sec(null, 'Colour', colours(PANT_ROLES)) + sec(null, 'Side stripes', this.stripeList('pant')) + sec(null, 'Placement', this.sliders(PANT_PLACE))
       + sec(null, 'Picture', this.pantPicture());
@@ -512,7 +538,7 @@ class Editor {
     if (k === 'socks' && !String(this.active).startsWith('sock')) this.active = 'socks';
     if (k === 'gear' && !String(this.active).startsWith('glove') && this.active !== 'helmet') this.active = 'gloves';
     if (k === 'pants' && !String(this.active).startsWith('pant')) this.active = 'pants';
-    if (k === 'jersey' && !JERSEY_ROLES.some(r => r[0] === this.active)) this.active = 'body';
+    if (k === 'jersey' && !JERSEY_ROLES.concat(SHOULDER_ROLES).some(r => r[0] === this.active)) this.active = 'body';
     if (k === 'numbers' && !NUMROLES.concat(NAMEROLES).some(r => r[0] === this.active)) this.active = 'num_fill';
     this.inspector();
     if (this.viewer) this.viewer.focus(TAB_FOCUS[k] || null);
@@ -562,7 +588,7 @@ class Editor {
   picturesBind() {
     const B = this.root.querySelector('.ue-insp-body'), t = this.t();
     if (!B.querySelector('.ue-pic')) return;
-    const redraw = () => { const s = B.querySelector('[data-s="pics"] .ue-sec-in'); if (s) { s.innerHTML = this.pictures(); this.picturesBind(); } };
+    const redraw = () => { const s = B.querySelector('.ue-pics'); if (s) { s.innerHTML = this.pictures(); this.picturesBind(); } };
     B.querySelectorAll('[data-pic]').forEach(sel => sel.onchange = () => { t[sel.dataset.pic] = sel.value; redraw(); this.changed(); });
     B.querySelectorAll('[data-artdel]').forEach(b => b.onclick = async () => {
       const n = b.dataset.artdel;
@@ -591,8 +617,8 @@ class Editor {
     const t = this.t();
     const toggle = name => name === 'Crest' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-crest${t.crest_on ? ' checked' : ''}> show</label>`
       : name === 'Shoulder patches' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-shoulder${t.shoulder_on ? ' checked' : ''}> show</label>`
-      : name === 'Sleeve bands' ? `<span style="flex:1"></span><select data-slant title="how a tilted band runs around the arm"><option value="wave"${t.sleeve_slant !== 'straight' ? ' selected' : ''}>Slant: curved</option><option value="straight"${t.sleeve_slant === 'straight' ? ' selected' : ''}>Slant: straight</option></select>` : '';
-    return groups.map(([name, note, items]) => `<div class="ue-group"><h4>${name} <small>${note}</small>${toggle(name)}</h4>
+      : name === 'Slant' ? `<span style="flex:1"></span><select data-slant title="how a tilted band runs around the arm"><option value="wave"${t.sleeve_slant !== 'straight' ? ' selected' : ''}>Slant: curved</option><option value="straight"${t.sleeve_slant === 'straight' ? ' selected' : ''}>Slant: straight</option></select>` : '';
+    return groups.map(([name, note, items]) => `<div class="ue-group">${name ? `<h4>${name} <small>${note}</small>${toggle(name)}</h4>` : note ? `<p class="ue-note">${note}</p>` : ''}
       ${items.map(([k, label, a, b, step, only]) => `<div class="ue-slider"${only ? ` data-only="${only}"${this.hasBlock() ? '' : ' hidden'}` : ''}><label for="r_${k}">${label}</label>
         <input id="r_${k}" type="range" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
         <input type="number" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
@@ -716,7 +742,7 @@ class Editor {
   }
 
   // ------------------------------------------------------------------ side panels
-  sidePanel() {
+  sidePanel(which) {
     const t = this.t();
     const role = (k, label, none) => {
       const v = t[k] || '', own = v.startsWith('#'), shown = v ? this.stripeColour(v) : ((k === 'side_col' || k === 'arm_line') ? this.stripeColour('c2') : '');
@@ -725,30 +751,35 @@ class Editor {
         <label>${label}</label>
         <select>${none ? `<option value=""${!v ? ' selected' : ''}>${none}</option>` : ''}${STRIPE_ROLES.map(([r, n]) => `<option value="${r}"${r === v ? ' selected' : ''}>${n}</option>`).join('')}<option value="own"${own ? ' selected' : ''}>${own ? v : 'Own colour'}</option></select></div>`;
     };
-    return `<label class="ue-toggle ue-bigtoggle"><input type="checkbox" data-side${t.side_on ? ' checked' : ''}> Side panels</label>
+    if (which === 'side') return `<label class="ue-toggle ue-bigtoggle"><input type="checkbox" data-side${t.side_on ? ' checked' : ''}> On</label>
       <p class="ue-note">Down each side of the body from under the arm to the hem, wrapping onto the back (and, if set, along the underarm).</p>
-      <div${t.side_on ? '' : ' class="ue-dim"'}>${role('side_col', 'Panel', 'Main stripe')}${this.sliders(SIDE_PLACE)}</div>
-      <label class="ue-toggle ue-bigtoggle" style="margin-top:14px"><input type="checkbox" data-arm${t.arm_on ? ' checked' : ''}> Arm stripes</label>
+      <div${t.side_on ? '' : ' class="ue-dim"'}>${role('side_col', 'Panel', 'Main stripe')}${this.sliders(SIDE_PLACE)}</div>`;
+    if (which === 'arm') return `<label class="ue-toggle ue-bigtoggle"><input type="checkbox" data-arm${t.arm_on ? ' checked' : ''}> On</label>
       <p class="ue-note">A line down each arm, a stripe beside it (the arm only), and the line across the chest to the neck. Line width 0 leaves the stripe alone: a band down the arm.</p>
       <div${t.arm_on ? '' : ' class="ue-dim"'}>${role('arm_line', 'Line', 'Main stripe')}${role('arm_stripe', 'Stripe', 'None')}
       <label class="ue-field">Stripe <select data-armside><option value="in"${t.arm_side !== 'out' ? ' selected' : ''}>inside the line (toward the body)</option><option value="out"${t.arm_side === 'out' ? ' selected' : ''}>outside the line (over the outside of the arm)</option></select></label>
       <label class="ue-toggle"><input type="checkbox" data-armchest${t.arm_chest ? ' checked' : ''}> Line across the chest to the neck</label>
-      ${this.sliders(ARM_PLACE)}</div>
-      <label class="ue-toggle ue-bigtoggle" style="margin-top:14px"><input type="checkbox" data-inset${t.inset_on ? ' checked' : ''}> Arm insets</label>
+      ${this.sliders(ARM_PLACE)}</div>`;
+    return `<label class="ue-toggle ue-bigtoggle"><input type="checkbox" data-inset${t.inset_on ? ' checked' : ''}> On</label>
       <p class="ue-note">The upper arm from the shoulder to the elbow, all but a band down the outside of the arm (the Flyers' cut): the back of the arm above the band, the underarm below it, rounded at the elbow.</p>
       <div${t.inset_on ? '' : ' class="ue-dim"'}>${role('inset_col', 'Inset', 'Jersey')}${role('inset_line', 'Outline', 'None')}
       ${this.sliders(INSET_PLACE)}</div>`;
   }
 
   sideBind() {
-    const B = this.root.querySelector('.ue-insp-body'), t = this.t(), sec = B.querySelector('[data-s="side"] .ue-sec-in');
+    for (const which of ['side', 'arm', 'inset']) this.sideBindOne(which);
+  }
+
+  sideBindOne(which) {
+    const B = this.root.querySelector('.ue-insp-body'), t = this.t(), sec = B.querySelector(`[data-s="${which}"] .ue-sec-in`);
     if (!sec) return;
-    const redraw = () => { sec.innerHTML = this.sidePanel(); this.sideBind(); this.bindSliders(sec); this.overlay(); this.changed(); };
-    sec.querySelector('[data-side]').onchange = e => { t.side_on = e.target.checked; redraw(); };
-    sec.querySelector('[data-arm]').onchange = e => { t.arm_on = e.target.checked; redraw(); };
-    sec.querySelector('[data-inset]').onchange = e => { t.inset_on = e.target.checked; redraw(); };
-    sec.querySelector('[data-armchest]').onchange = e => { t.arm_chest = e.target.checked; redraw(); };
-    sec.querySelector('[data-armside]').onchange = e => { t.arm_side = e.target.value; redraw(); };
+    const redraw = () => { sec.innerHTML = this.sidePanel(which); this.sideBindOne(which); this.bindSliders(sec); this.overlay(); this.changed(); };
+    const on = (sel, f) => { const x = sec.querySelector(sel); if (x) x.onchange = e => { f(e.target); redraw(); }; };
+    on('[data-side]', x => { t.side_on = x.checked; });
+    on('[data-arm]', x => { t.arm_on = x.checked; });
+    on('[data-inset]', x => { t.inset_on = x.checked; });
+    on('[data-armchest]', x => { t.arm_chest = x.checked; });
+    on('[data-armside]', x => { t.arm_side = x.value; });
     sec.querySelectorAll('.ue-siderole').forEach(row => {
       const k = row.dataset.sk;
       row.querySelector('select').onchange = e => { t[k] = e.target.value === 'own' ? row.querySelector('input[type=color]').value.toUpperCase() : e.target.value; redraw(); };
@@ -790,8 +821,10 @@ class Editor {
     }
     this.inspectorColorsRebind();
     this.refreshStripes();                               // stripes that follow a colour show its new value
-    const side = this.root.querySelector('[data-s="side"] .ue-sec-in');
-    if (side) { side.innerHTML = this.sidePanel(); this.sideBind(); this.bindSliders(side); }
+    for (const which of ['side', 'arm', 'inset']) {
+      const sec = this.root.querySelector(`[data-s="${which}"] .ue-sec-in`);
+      if (sec) { sec.innerHTML = this.sidePanel(which); this.sideBindOne(which); this.bindSliders(sec); }
+    }
     this.changed();
   }
 
