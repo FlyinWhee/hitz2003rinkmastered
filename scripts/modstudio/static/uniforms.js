@@ -1,5 +1,5 @@
 // Hitz Mod Studio: the uniform editor.
-// Teams on the left, the flat uniform sheet in the middle (drag the hem, the sleeve bands, the sock
+// Teams on the left, the flat uniform sheet in the middle (drag the hem, the sleeve stripes, the sock
 // bands and the crest right on it), the template's settings on the right. The sheet is the game's own
 // texture layout (512x512 uniform + 256x256 name-and-number back), painted over the game's own cloth.
 
@@ -16,7 +16,7 @@ const GLOVE_ROLES = [['gloves', 'Hand', true, 'pants'], ['glove_cuff', 'Cuff', t
 const SOCK_ROLES = [['socks', 'Sock', true, 'jersey']];
 const NUMROLES = [['num_fill', 'Number fill', true], ['num_in', 'Inner outline', true], ['num_out', 'Outer outline', true]];
 const NAMEROLES = [['name_fill', 'Name', true, 'number fill'], ['name_out', 'Name outline', true, 'inner outline']];
-const HELMET_ROLES = [['helmet', 'Shell', true, "the game's helmet"]];
+const HELMET_ROLES = [['helmet', 'Shell', true, 'jersey']];
 const ROLES = JERSEY_ROLES.concat(SHOULDER_ROLES, PANT_ROLES, PANT_PIC_ROLES, GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, HELMET_ROLES);
 // a sock stripe's colour: one of the template's colours (follows it) or its own
 // the team colours (the Jersey tab's Colours): anything else may follow one of them
@@ -31,7 +31,13 @@ const CREST_PLACE = [['Crest', 'drag it, or scroll over it to resize', [['crest_
 const YOKE_PLACE = [['', '', [['yoke_front', 'Front, down to', 228, 360, 1], ['yoke_curve', 'Front curve (down at the sides)', 0, 80, 1], ['yoke_back', 'Back, depth', 0, 120, 1],
     ['yoke_arm', 'Down the arm (0: small cap)', 0, 100, 1], ['yoke_round', 'Cap rounding', 0, 60, 1], ['yoke_line_w', 'Line width', 0, 12, 1]]]];
 const CLOTH_PLACE = [['', "the weave and vent holes (1 = the game's strength)", [['weave', 'Weave', 0, 3, 0.1]]]];
-const INSP_W = 'ue-insp-w';        // the inspector's width, as the user dragged it (localStorage)
+// kept in localStorage: the inspector's width (dragged or toggled), its last wide width, which sections
+// are open, the stage's view
+const INSP_W = 'ue-insp-w', INSP_WIDE = 'ue-insp-wide', OPEN = 'ue-open', VIEW = 'ue-view';
+const WIDE = 640;                  // from here the Jersey tab shows two columns (uniforms.css @container)
+const RARE = ['side', 'arm', 'inset', 'cloth'];       // sections folded until opened
+const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const SIDE_PLACE = [['Placement', 'from the side seams', [['side_w', 'Front width', 0, 90, 1], ['side_back', 'Back width', 0, 90, 1],
   ['side_top', 'Top (armpit)', 290, 420, 1], ['side_arm', 'Under the arm', 0, 128, 1]]]];
 const ARM_PLACE = [['Placement', 'drag the ARM line or the neck dot on the sheet', [['arm_y', 'Around the arm', 190, 340, 1], ['arm_line_w', 'Line width (0: none)', 0, 12, 1],
@@ -64,7 +70,7 @@ export async function mount(root, ctx) {
 class Editor {
   constructor(root, ctx) {
     this.root = root; this.api = ctx.api; this.mod = ctx.state.mod; this.ctx = ctx;
-    this.side = 'home'; this.view = '3d'; this.regions = false; this.split = 256; this.filter = 'all'; this.q = '';
+    this.side = 'home'; this.view = store.get(VIEW, '3d'); this.regions = false; this.split = 256; this.filter = 'all'; this.q = '';
     this.active = 'body'; this.inflight = false; this.pending = false; this.sel = null;
   }
 
@@ -91,10 +97,14 @@ class Editor {
           <div class="ue-title"><img alt=""><h1></h1></div>
           <div class="ue-seg" data-g="mode" title="the game's own uniform (home and away swapped), or one drawn from a stripe template"><button data-v="keep">Game's</button><button data-v="template">Template</button></div>
           <div class="ue-seg" data-g="side"><button data-v="home" title="home: the dark uniform">Home</button><button data-v="away" title="away: the white uniform">Away</button></div>
+        </div>
+        <div class="ue-canvas-wrap"></div>
+        <div class="ue-viewbar">
           <div class="ue-seg" data-g="view"><button data-v="both" title="the player model and the sheet side by side">3D + sheet</button><button data-v="edit">Sheet</button><button data-v="3d">3D</button><button data-v="compare" title="the game's own sheet against the template">Compare</button></div>
           <label class="ue-toggle" title="outline the sheet's regions"><input type="checkbox" class="ue-reg"> Regions</label>
-        </div>
-        <div class="ue-canvas-wrap"></div></section>
+          <span style="flex:1"></span>
+          <button class="ue-btn ghost ue-widebtn" title="the settings panel wide (two columns) or normal; or drag its left edge">Wide panel</button>
+        </div></section>
       <aside class="ue-insp"><div class="ue-gutter" title="drag to widen the panel · double-click: back to normal"></div><div class="ue-insp-body"></div>
         <div class="ue-foot"><div class="ue-status"></div>
           <div class="row"><button class="ue-btn primary ue-save">Save &amp; build</button><button class="ue-btn ue-revert" title="undo changes since the last save">Revert</button></div>
@@ -120,8 +130,17 @@ class Editor {
   // the inspector's width: dragged at its left edge, kept for next time; wide enough, it shows two columns
   gutter() {
     const ue = this.root.querySelector('.ue'), g = this.root.querySelector('.ue-gutter'), ins = this.root.querySelector('.ue-insp');
-    const w0 = parseInt(localStorage.getItem(INSP_W), 10);
+    const wb = this.root.querySelector('.ue-widebtn');
+    const mark = () => wb.classList.toggle('on', ins.getBoundingClientRect().width >= WIDE - 1);
+    const setW = w => {                                  // null: the normal width
+      if (w) ue.style.setProperty('--ue-insp-w', Math.round(w) + 'px'); else ue.style.removeProperty('--ue-insp-w');
+      store.set(INSP_W, w ? Math.round(w) : null);
+      requestAnimationFrame(mark);
+    };
+    const w0 = store.get(INSP_W, 0);
     if (w0 > 0) ue.style.setProperty('--ue-insp-w', w0 + 'px');
+    requestAnimationFrame(mark);
+    wb.onclick = () => setW(ins.getBoundingClientRect().width >= WIDE - 1 ? null : Math.min(Math.max(store.get(INSP_WIDE, 760), WIDE), window.innerWidth * 0.62));
     g.onmousedown = e => {
       e.preventDefault();
       const x0 = e.clientX, start = ins.getBoundingClientRect().width;
@@ -129,10 +148,12 @@ class Editor {
       const move = ev => ue.style.setProperty('--ue-insp-w', Math.round(clamp(start - (ev.clientX - x0), 300, window.innerWidth * 0.62)) + 'px');
       const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
         g.classList.remove('drag'); document.body.style.cursor = '';
-        localStorage.setItem(INSP_W, Math.round(ins.getBoundingClientRect().width)); };
+        const w = ins.getBoundingClientRect().width;
+        if (w >= WIDE - 1) store.set(INSP_WIDE, Math.round(w));        // the wide toggle comes back to it
+        setW(w); };
       window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
     };
-    g.ondblclick = () => { ue.style.removeProperty('--ue-insp-w'); localStorage.removeItem(INSP_W); };
+    g.ondblclick = () => setW(null);
   }
 
   railList() {
@@ -172,7 +193,7 @@ class Editor {
   seg(g, v) {
     if (g === 'mode') { this.st.mode = v; this.render(); }
     if (g === 'side') { this.side = v; this.render(); }
-    if (g === 'view') { this.view = v; this.stage(); }
+    if (g === 'view') { this.view = v; store.set(VIEW, v); this.root.querySelectorAll('.ue-seg[data-g=view] button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); this.stage(); }
   }
 
   // ------------------------------------------------------------------ everything for the team
@@ -461,26 +482,30 @@ class Editor {
       return;
     }
     const t = this.t(), tab = this.tab || (this.tab = 'jersey');
-    const open = this._open || (this._open = {});
-    const sec = (key, title, inner) => key ? `<details class="ue-sec" data-s="${key}"${open[key] !== false ? ' open' : ''}><summary>${title}</summary><div class="ue-sec-in">${inner}</div></details>`
+    const open = this._open || (this._open = store.get(OPEN, {}));
+    const isOpen = key => open[key] ?? !RARE.includes(key);
+    const badge = key => ({ side: 'side_on', arm: 'arm_on', inset: 'inset_on' })[key];
+    const ORDER = ['colours', 'pics', 'hem', 'sleeve', 'yoke', 'style', 'side', 'arm', 'inset', 'cloth'];   // one column: this order
+    const sec = (key, title, inner) => key ? `<details class="ue-sec" data-s="${key}" style="order:${ORDER.indexOf(key)}"${isOpen(key) ? ' open' : ''}><summary>${title}${badge(key) ? `<small class="ue-onbadge"${t[badge(key)] ? '' : ' hidden'}>on</small>` : ''}</summary><div class="ue-sec-in">${inner}</div></details>`
       : `<div class="ue-sec ue-plain"><h3>${title}</h3><div class="ue-sec-in">${inner}</div></div>`;
     const colours = roles => `<div class="ue-colors">${roles.map(r => this.colorRow(r)).join('')}</div>`;
     let body = '';
+    // two columns, each stacked on its own (no gaps); one column: ORDER (the columns melt away)
     if (tab === 'jersey') body = `<div class="ue-cols"><div class="ue-col">`
       + sec('colours', 'Colours', `<p class="ue-note">The team colours: stripes, panels and lines can follow them (pick one in their colour lists, or click a chip at the top).</p>${colours(JERSEY_ROLES)}`)
-      + sec('style', 'Stripe preset', `<p class="ue-note">Fills the hem and sleeve lists below; change a stripe to make them your own.</p>${this.stylePicker()}`)
       + sec('hem', 'Hem stripes', this.stripeList('hem') + this.sliders(HEM_PLACE))
-      + sec('sleeve', 'Sleeve bands', this.stripeList('sleeve') + this.sliders(SLEEVE_PLACE))
       + sec('yoke', 'Shoulders', `<p class="ue-note">Over the shoulders, down the front and back, and a cap on each sleeve; the line runs along its edge.</p>${colours(SHOULDER_ROLES)}${this.sliders(YOKE_PLACE)}`)
+      + sec('side', 'Side panels', this.sidePanel('side')) + sec('inset', 'Arm insets', this.sidePanel('inset'))
       + `</div><div class="ue-col">`
       + sec('pics', 'Crest &amp; patches', `<div class="ue-pics">${this.pictures()}</div>${this.sliders(CREST_PLACE)}`)
-      + sec('side', 'Side panels', this.sidePanel('side')) + sec('arm', 'Arm stripes', this.sidePanel('arm')) + sec('inset', 'Arm insets', this.sidePanel('inset'))
-      + sec('cloth', 'Cloth', this.sliders(CLOTH_PLACE)) + `</div></div>`;
+      + sec('sleeve', 'Sleeve stripes', this.stripeList('sleeve') + this.sliders(SLEEVE_PLACE))
+      + sec('style', 'Stripe preset', `<p class="ue-note">Fills the hem and sleeve lists; change a stripe to make them your own.</p>${this.stylePicker()}`)
+      + sec('arm', 'Arm stripes', this.sidePanel('arm')) + sec('cloth', 'Cloth', this.sliders(CLOTH_PLACE)) + `</div></div>`;
     if (tab === 'socks') body = sec(null, 'Colour', colours(SOCK_ROLES)) + sec(null, 'Stripes', this.stripeList('sock')) + sec(null, 'Placement', this.sliders(SOCK_PLACE));
     if (tab === 'pants') body = sec(null, 'Colour', colours(PANT_ROLES)) + sec(null, 'Side stripes', this.stripeList('pant')) + sec(null, 'Placement', this.sliders(PANT_PLACE))
       + sec(null, 'Picture', this.pantPicture());
     if (tab === 'gear') body = sec(null, 'Gloves', `<p class="ue-note">The cuff, the fingers, and the rest of the glove (the hand).</p>${colours(GLOVE_ROLES)}`)
-      + sec(null, 'Helmet', `<p class="ue-note">The shell, painted over the game's plain helmet (straps and padding stay). Automatic keeps this slot's own helmet.</p>${colours(HELMET_ROLES)}`);
+      + sec(null, 'Helmet', `<p class="ue-note">The shell, painted over the game's plain helmet (straps and padding stay). Automatic: the jersey's colour.</p>${colours(HELMET_ROLES)}`);
     if (tab === 'numbers') body = sec(null, 'Font', this.fontPicker())
       + sec(null, 'Number', `<p class="ue-note">Empty colours follow the jersey.</p>${colours(NUMROLES)}`)
       + sec(null, 'Name', `<p class="ue-note">The letters of the name above the number; the game sets their size.</p>${colours(NAMEROLES)}`)
@@ -492,7 +517,7 @@ class Editor {
         <div class="ue-tabs" role="tablist">${TABS.map(([k, n]) => `<button role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}" aria-selected="${k === tab}">${n}</button>`).join('')}</div></div>
       <div class="ue-tabbody">${body}</div>`;
     B.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => this.setTab(b.dataset.tab));
-    B.querySelectorAll('details').forEach(d => d.ontoggle = () => { open[d.dataset.s] = d.open; });
+    B.querySelectorAll('details').forEach(d => d.ontoggle = () => { open[d.dataset.s] = d.open; store.set(OPEN, open); });
     this.stylePickerBind();
     B.querySelectorAll('.ue-chip').forEach(c => c.onclick = () => {
       const r = c.dataset.role, k = String(this.active);
@@ -773,7 +798,8 @@ class Editor {
   sideBindOne(which) {
     const B = this.root.querySelector('.ue-insp-body'), t = this.t(), sec = B.querySelector(`[data-s="${which}"] .ue-sec-in`);
     if (!sec) return;
-    const redraw = () => { sec.innerHTML = this.sidePanel(which); this.sideBindOne(which); this.bindSliders(sec); this.overlay(); this.changed(); };
+    const redraw = () => { sec.innerHTML = this.sidePanel(which); this.sideBindOne(which); this.bindSliders(sec); this.overlay(); this.changed();
+      const b = sec.parentElement.querySelector('.ue-onbadge'); if (b) b.hidden = !t[which + '_on']; };
     const on = (sel, f) => { const x = sec.querySelector(sel); if (x) x.onchange = e => { f(e.target); redraw(); }; };
     on('[data-side]', x => { t.side_on = x.checked; });
     on('[data-arm]', x => { t.arm_on = x.checked; });

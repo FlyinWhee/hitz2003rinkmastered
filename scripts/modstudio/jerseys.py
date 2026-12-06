@@ -784,13 +784,11 @@ def helmet_base():
 
 
 def paint_helmet(t):
-    """the template's helmet (RGBA uint8), or None: the game's own"""
+    """the template's helmet (RGBA uint8): the shell in its colour, automatic ('') the jersey's"""
     t = _full(t)
-    if not t['helmet']:
-        return None
     a, shell, shade = helmet_base()
     out = a.copy()
-    out[shell] = np.clip(rgb(t['helmet']) * (0.25 + 0.75 * shade[shell, None]), 0, 1)
+    out[shell] = np.clip(rgb(t['helmet'] or t['body']) * (0.25 + 0.75 * shade[shell, None]), 0, 1)
     return np.concatenate([(out * 255).astype(np.uint8), np.full(a.shape[:2] + (1,), 255, np.uint8)], -1)
 
 
