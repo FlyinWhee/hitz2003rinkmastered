@@ -15,8 +15,13 @@ const PANT_ROLES = [['pants', 'Pants', false]];
 const PANT_PIC_ROLES = [['pant_img_col', 'Picture colour', true, 'its own colours']];
 const GLOVE_ROLES = [['gloves', 'Hand', true, 'pants'], ['glove_cuff', 'Cuff', true, 'hand'], ['glove_fingers', 'Fingers', true, 'hand']];
 const SOCK_ROLES = [['socks', 'Sock', true, 'jersey']];
-const NUMROLES = [['num_fill', 'Number fill', true], ['num_in', 'Inner outline', true], ['num_out', 'Outer outline', true]];
-const NAMEROLES = [['name_fill', 'Name', true, 'number fill'], ['name_out', 'Name outline', true, 'inner outline']];
+// the fifth: the colour may be 'none' (that outline left out)
+const NUMROLES = [['num_fill', 'Fill', true, '', false], ['num_in', 'Inner outline', true, '', true], ['num_out', 'Outer outline', true, '', true]];
+const NAMEROLES = [['name_fill', 'Letters', true, 'number fill', false], ['name_out', 'Outline', true, 'inner outline', true]];
+// a font file's settings (jerseys.draw_glyphs); the game's own glyphs keep theirs
+const NUM_PLACE = [['', 'outline widths in sheet px; the glyph fills its box, the game sets the box', [['num_in_w', 'Inner outline width', 0, 8, 1], ['num_out_w', 'Outer outline width', 0, 8, 1],
+  ['num_size', 'Height (% of its box)', 60, 100, 1, 'ttf'], ['num_width', 'Width (%)', 50, 150, 1, 'ttf']]]];
+const NAME_PLACE = [['', '', [['name_out_w', 'Outline width', 0, 6, 1], ['name_size', 'Height (% of its box)', 60, 100, 1, 'ttf'], ['name_width', 'Width (%)', 50, 150, 1, 'ttf']]]];
 const HELMET_ROLES = [['helmet', 'Shell', true, 'jersey']];
 const ROLES = JERSEY_ROLES.concat(COLLAR_ROLES, ZONE_ROLES, PANT_ROLES, PANT_PIC_ROLES, GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, HELMET_ROLES);
 // a sock stripe's colour: one of the template's colours (follows it) or its own
@@ -189,7 +194,7 @@ class Editor {
     this.team = ab; this.ctx.state.uniTeam = ab;
     this.st = await this.api('/api/uniform?mod=' + encodeURIComponent(this.mod) + '&abbr=' + ab);
     this.palette = this.st.palette || []; this.aspect = this.st.crest_aspect || 1; this.art = this.st.art || []; this.nhl = this.st.nhl || [];
-    this.fonts = this.st.fonts || []; this.ownFont = this.st.own_font || '';
+    this.fonts = this.st.fonts || []; this.ownFont = this.st.own_font || ''; this.ttfs = this.st.ttfs || [];
     delete this.st.palette; delete this.st.crest_aspect; delete this.st.art; delete this.st.nhl; delete this.st.fonts; delete this.st.own_font;
     this.saved = JSON.stringify(this.st);
     this.railList();
@@ -460,16 +465,81 @@ class Editor {
 
   // the digits and name letters: the team's own, or any team's in the game, redrawn into this team's
   // glyph boxes (the game reads their sizes from the team's own table)
+  // the numbers' and the name's font: a font file (bundled, or the mod's own) drawn into the team's own
+  // glyph boxes, or the team's own 2003 glyphs recoloured. Each picker shows every font in its own face.
   fontPicker() {
-    const t = this.t(), own = this.fonts.find(f => f.art === this.ownFont);
-    const cur = t.font && t.font !== this.ownFont ? t.font : '';
-    return `<select class="ue-font" style="width:100%"><option value="">The team's own${own ? ` (its game slot's: ${h(own.label)})` : ''}</option>${this.fonts.filter(f => f.art !== this.ownFont).map(f => `<option value="${f.art}"${f.art === cur ? ' selected' : ''}>${h(f.label)}</option>`).join('')}</select>
-      <p class="ue-note">Digits and name letters from any team in the game. A borrowed font is fitted to this team's letter widths, so it can look a little narrower or wider than on its own team.</p>`;
+    const t = this.t();
+    return `<div class="ue-zfields"><label>Numbers</label>${this.fpick('num', t.num_font || '')}
+        <label>Name</label>${this.fpick('name', t.name_font || '')}</div>
+      <p class="ue-note">A font is drawn into the team's glyph boxes (the game sets their size on the back), in the colours below. Your own fonts: .ttf or .otf.</p>
+      <label class="ue-btn ghost ue-fontadd" style="display:inline-block">Add a font file…<input type="file" accept=".ttf,.otf" hidden></label>`;
+  }
+
+  fontFace(f) {                                        // a CSS family for a font id (loaded once)
+    this._ff = this._ff || {};
+    if (!this._ff[f.id]) {
+      const fam = 'uef' + Object.keys(this._ff).length;
+      this._ff[f.id] = fam;
+      let st = document.getElementById('ue-fontfaces');
+      if (!st) { st = document.createElement('style'); st.id = 'ue-fontfaces'; document.head.appendChild(st); }
+      st.textContent += `@font-face { font-family: ${fam}; src: url("/api/uniform/fontfile?mod=${encodeURIComponent(this.mod)}&id=${encodeURIComponent(f.id)}"); font-weight: 1 1000; font-display: block; }\n`;
+    }
+    return `font-family:${this._ff[f.id]},sans-serif;${f.wght ? `font-variation-settings:'wght' ${f.wght};` : ''}`;
+  }
+
+  fpick(which, cur) {
+    const smp = which === 'num' ? '0123456789' : 'MCDONALD-O’REILLY';
+    const row = (v, label, style, sample) => `<button type="button" class="ue-frow${v === cur ? ' on' : ''}" data-v="${h(v)}" role="option" aria-selected="${v === cur}">
+        <span class="smp" style="${style}">${sample}</span><small>${h(label)}</small></button>`;
+    const own = which === 'num' ? [['', "The team's 2003 glyphs", 'game']] : [['', 'Same as the numbers', 'same'], ['game', "The team's 2003 letters", 'game']];
+    const rows = own.map(([v, l, k]) => row(v, l, 'font-family:inherit;font-weight:700;', k === 'same' ? '= numbers' : '2003'))
+      + this.ttfs.map(f => row(f.id, f.label, this.fontFace(f), smp)).join('');
+    const sel = this.ttfs.find(f => f.id === cur), o = own.find(([v]) => v === cur);
+    const shown = sel ? `<span class="smp" style="${this.fontFace(sel)}">${smp}</span><small>${h(sel.label)}</small>` : `<span>${h(o ? o[1] : cur)}</span>`;
+    return `<div class="ue-fpick" data-f="${which}"><button type="button" class="ue-fcur" aria-haspopup="listbox">${shown}<i>▾</i></button>
+      <div class="ue-flist" role="listbox" hidden>${rows}</div></div>`;
   }
 
   fontBind() {
-    const sel = this.root.querySelector('.ue-font');
-    if (sel) sel.onchange = () => { this.t().font = sel.value; this.changed(); this.numbers(); };
+    const t = this.t();
+    const close = () => this.root.querySelectorAll('.ue-flist').forEach(l => { l.hidden = true; });
+    this.root.querySelectorAll('.ue-fpick').forEach(p => {
+      const list = p.querySelector('.ue-flist');
+      p.querySelector('.ue-fcur').onclick = e => {
+        e.stopPropagation(); const was = list.hidden; close(); list.hidden = !was;
+        if (!list.hidden) { const on = list.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
+      };
+      list.querySelectorAll('.ue-frow').forEach(r => r.onclick = e => {
+        e.stopPropagation();
+        const v = r.dataset.v;
+        if (p.dataset.f === 'num') { t.num_font = v; t.font = ''; } else t.name_font = v;
+        this.changed(); this.inspector();
+      });
+    });
+    if (!this._fdoc) {                                 // a click elsewhere or Esc closes the list
+      this._fdoc = true;
+      document.addEventListener('click', e => { if (!e.target.closest('.ue-fpick')) this.root.querySelectorAll('.ue-flist').forEach(l => { l.hidden = true; }); });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') this.root.querySelectorAll('.ue-flist').forEach(l => { l.hidden = true; }); });
+    }
+    const f = this.root.querySelector('.ue-fontadd input');
+    if (f) f.onchange = () => {
+      const file = f.files[0]; if (!file) return;
+      const rd = new FileReader();
+      rd.onload = async () => {
+        try {
+          const r = await this.api('/api/uniform/font', { mod: this.mod, name: file.name, data: rd.result });
+          this.ttfs = r.fonts; t.num_font = r.id; t.font = ''; this.inspector(); this.changed();
+          this.footer(`Added the font ${h(file.name)}.`, true);
+        } catch (e) { this.footer('Could not add the font: ' + h(e.message)); }
+      };
+      rd.readAsDataURL(file);
+    };
+    this.showTtf();
+  }
+
+  showTtf() {                                          // a font file's own settings, shown only with one
+    const t = this.t(), nameTtf = t.name_font === '' ? !!t.num_font : t.name_font !== 'game';
+    this.root.querySelectorAll('[data-only=ttf]').forEach(x => { x.hidden = !(x.querySelector('[data-k^="name"]') ? nameTtf : !!t.num_font); });
   }
 
   numbers() {
@@ -480,6 +550,8 @@ class Editor {
       const r = await fetch('/api/uniform/numbers', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mod: this.mod, abbr: this.team, side: this.side, t: this.t() }) });
       if (r.ok) { const u = URL.createObjectURL(await r.blob()); if (im.dataset.u) URL.revokeObjectURL(im.dataset.u); im.src = u; im.dataset.u = u; }
+      const body = this.t().body;                      // on the jersey's own colour, as on the back
+      if (/^#[0-9a-f]{6}$/i.test(body || '')) im.parentNode.style.background = body;
     }, 200);
   }
 
@@ -533,9 +605,9 @@ class Editor {
     if (tab === 'gear') body = cols(sec('gloves', 'Gloves', `<p class="ue-note">The cuff, the fingers, and the rest of the glove (the hand).</p>${colours(GLOVE_ROLES)}`),
       sec('helmet', 'Helmet', `<p class="ue-note">The shell, painted over the game's plain helmet (straps and padding stay). Automatic: the jersey's colour.</p>${colours(HELMET_ROLES)}`));
     if (tab === 'numbers') body = cols(sec('font', 'Font', this.fontPicker())
-      + sec('number', 'Number', `<p class="ue-note">Empty colours follow the jersey.</p>${colours(NUMROLES)}`)
-      + sec('name', 'Name', `<p class="ue-note">The letters of the name above the number; the game sets their size.</p>${colours(NAMEROLES)}`),
-      sec('numprev', 'Preview', `<div class="ue-numbers"><img alt=""></div>`));
+      + sec('number', 'Number', `<p class="ue-note">Automatic colours follow the jersey; ∅ leaves an outline out.</p>${colours(NUMROLES)}${this.sliders(NUM_PLACE)}`)
+      + sec('name', 'Name', `<p class="ue-note">The letters of the name above the number.</p>${colours(NAMEROLES)}${this.sliders(NAME_PLACE)}`),
+      sec('numprev', 'Preview', `<div class="ue-numbers"><img alt=""></div>`)).replace('<div class="ue-cols">', '<div class="ue-cols ue-stickyr">');
     if (tab === 'goalie') body = sec(null, 'Goalie gear', this.goalieKits());
     B.innerHTML = `<div class="ue-insp-top">
         <div class="ue-palette"><small>Team colours</small>${TEAM_ROLES.filter(([r]) => t[r]).map(([r, n]) => `<button class="ue-chip" data-role="${r}" style="background:${t[r]}" title="${n} (${t[r]}): the selected colour follows it; change it in Jersey &gt; Colours"></button>`).join('')}
@@ -579,6 +651,8 @@ class Editor {
     this.picturesBind();
     this.pantPictureBind();
     if (tab === 'numbers') { this.numbers(); this.fontBind(); }
+    const top = B.querySelector('.ue-insp-top');
+    if (top) B.style.setProperty('--ue-toph', (top.offsetHeight - 6) + 'px');   // a sticky column sits under it
     this.goalieBind();
   }
 
@@ -878,13 +952,14 @@ class Editor {
     root.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => { const k = b.dataset.reset; this.set(k, JSON.parse(this.saved)[this.side][k]); this.overlay(); });
   }
 
-  colorRow([k, label, optional, autoIs]) {
-    const t = this.t(), v = t[k] || '', auto = optional && !v;
+  colorRow([k, label, optional, autoIs, noneOk]) {
+    const t = this.t(), v0 = t[k] || '', none = v0 === 'none', v = none ? '' : v0, auto = optional && !v0;
     const fol = TEAM_ROLES.find(([r]) => r === v), shown = fol ? this.stripeColour(v) : v;
-    return `<div class="ue-color${auto ? ' auto' : ''}${fol ? ' follows' : ''}${this.active === k ? ' active' : ''}" data-k="${k}">
+    return `<div class="ue-color${auto ? ' auto' : ''}${none ? ' none' : ''}${noneOk ? ' noneok' : ''}${fol ? ' follows' : ''}${this.active === k ? ' active' : ''}" data-k="${k}">
       <span class="sw" style="background:${shown || 'transparent'}"><input type="color" value="${shown || '#808080'}" title="pick a colour"></span>
-      <label>${label}${auto ? ` <small style="color:var(--ue-faint)">auto${autoIs ? ' · ' + autoIs : ''}</small>` : ''}${fol ? ` <small class="ue-follow">= ${fol[1]}</small>` : ''}</label>
-      <input class="hex" value="${h(shown)}" placeholder="auto" spellcheck="false" title="${fol ? 'follows the team colour ' + fol[1] + '; type or pick to give it its own' : ''}">
+      <label>${label}${auto ? ` <small style="color:var(--ue-faint)">auto${autoIs ? ' · ' + autoIs : ''}</small>` : ''}${none ? ' <small style="color:var(--ue-faint)">none</small>' : ''}${fol ? ` <small class="ue-follow">= ${fol[1]}</small>` : ''}</label>
+      <input class="hex" value="${h(shown)}" placeholder="${none ? 'none' : 'auto'}" spellcheck="false" title="${fol ? 'follows the team colour ' + fol[1] + '; type or pick to give it its own' : ''}">
+      ${noneOk ? `<button class="ue-iconbtn${none ? ' on' : ''}" data-none title="${none ? 'give it a colour again' : 'none: leave it out'}">∅</button>` : ''}
       ${optional ? `<button class="ue-iconbtn${auto ? ' on' : ''}" data-auto title="${auto ? 'set a colour' : 'automatic' + (autoIs ? ' (the ' + autoIs + "'s colour)" : '')}">A</button>` : '<span></span>'}</div>`;
   }
 
@@ -922,6 +997,8 @@ class Editor {
       row.querySelector('.hex').onchange = e => { const v = e.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) this.setColor(k, ('#' + v.replace('#', '')).toUpperCase()); else e.target.value = t[k] || ''; };
       const a = row.querySelector('[data-auto]');
       if (a) a.onclick = ev => { ev.stopPropagation(); if (t[k]) this.setColor(k, ''); else this.setColor(k, row.querySelector('input[type=color]').value.toUpperCase()); };
+      const nb = row.querySelector('[data-none]');
+      if (nb) nb.onclick = ev => { ev.stopPropagation(); this.setColor(k, t[k] === 'none' ? '' : 'none'); };
     });
   }
 

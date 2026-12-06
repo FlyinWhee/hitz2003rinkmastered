@@ -262,6 +262,8 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 hem_stripes=None, sleeve_stripes=None,
                 side_on=False, side_col='', side_w=22, side_back=14, side_top=322, side_arm=0,
                 collar_in='', collar_in_w=4, tab_on=False, tab_col='', collar_nhl=False, font='', weave=1.4,
+                num_font='', name_font='', num_in_w=3, num_out_w=3, num_size=100, num_width=100,
+                name_out_w=2, name_size=100, name_width=100,
                 pant_stripes=None, pant_x=63, waist_y=434,
                 pant_img='', pant_img_x=63, pant_img_y=96, pant_img_w=48, pant_img_rot=0, pant_img_col='',
                 pant_img_aspect=1.0, pant_img_flip=False,
@@ -952,6 +954,212 @@ def name_colours(t):
     return t['name_fill'] or fill, t['name_out'] or inner
 
 
+# ------------------------------------------------------------------ numbers and names drawn from a font
+# The game prints a player's number and name from the team's digits (<art>_h09, 512x256) and letters
+# (<art>_hAZ, 256x128), each glyph in a fixed box (its FONT table): the box sets the glyph's size on the
+# back, so a glyph drawn here fills its box. Their transparency is all or nothing (the game's 1555), so
+# a glyph's outer edge is hard; inside it the colours are smoothed (drawn at GLYPH_SS x).
+# num_font / name_font: a font file ('b:<file>' one of these, bundled from Google Fonts, OFL; 'm:<file>'
+# one of the mod's own, studio/fonts/), '' = the game's glyphs (font: whose, recoloured); name_font ''
+# follows the numbers, 'game' keeps the game's letters. Widths in sheet px: num_in_w (the inner outline),
+# num_out_w (the outer one), name_out_w; a colour 'none' leaves its outline out. num_size / name_size:
+# the glyph's height, % of its box; num_width / name_width: its width, % (squeezed to fit the box).
+FONTS_DIR = os.path.join(HERE, 'data', 'fonts')
+BUNDLED_FONTS = [                   # (file, label, variable font's axes or None)
+    ('Graduate-Regular.ttf', 'Graduate (collegiate block)', None),
+    ('Oswald[wght].ttf', 'Oswald Bold', [700]),
+    ('Anton-Regular.ttf', 'Anton', None),
+    ('BebasNeue-Regular.ttf', 'Bebas Neue', None),
+    ('SairaExtraCondensed-Bold.ttf', 'Saira Extra Condensed Bold', None),
+    ('SairaCondensed-Bold.ttf', 'Saira Condensed Bold', None),
+    ('SairaCondensed-Black.ttf', 'Saira Condensed Black', None),
+    ('Teko[wght].ttf', 'Teko SemiBold', [600]),
+    ('BigShouldersDisplay[wght].ttf', 'Big Shoulders Display ExtraBold', [800]),
+    ('AlfaSlabOne-Regular.ttf', 'Alfa Slab One (slab)', None),
+    ('ArchivoBlack-Regular.ttf', 'Archivo Black', None),
+    ('BarlowCondensed-Bold.ttf', 'Barlow Condensed Bold', None),
+    ('BarlowCondensed-ExtraBold.ttf', 'Barlow Condensed ExtraBold', None),
+    ('BarlowCondensed-BoldItalic.ttf', 'Barlow Condensed Bold Italic', None),
+    ('ChakraPetch-Bold.ttf', 'Chakra Petch Bold (angular)', None),
+    ('BlackOpsOne-Regular.ttf', 'Black Ops One (stencil)', None),
+    ('Staatliches-Regular.ttf', 'Staatliches', None),
+    ('RussoOne-Regular.ttf', 'Russo One', None),
+    ('SquadaOne-Regular.ttf', 'Squada One', None),
+    ('Kanit-Bold.ttf', 'Kanit Bold', None),
+    ('Kanit-BoldItalic.ttf', 'Kanit Bold Italic', None),
+    ('FjallaOne-Regular.ttf', 'Fjalla One', None),
+    ('RobotoCondensed[wght].ttf', 'Roboto Condensed Bold', [700]),
+]
+GLYPH_SS = 4
+FONT_EXT = ('.ttf', '.otf')
+
+
+def mod_fonts_dir(mod):
+    return os.path.join(logos._root(mod), 'studio', 'fonts')
+
+
+def ttf_list(mod):
+    """[{id, label}] the fonts a number or name can use: the bundled ones, then the mod's own"""
+    out = [dict(id='b:' + f, label=lab, wght=ax[0] if ax else None) for f, lab, ax in BUNDLED_FONTS]
+    d = mod_fonts_dir(mod) if mod else ''
+    if d and os.path.isdir(d):
+        out += [dict(id='m:' + f, label=os.path.splitext(f)[0] + ' (your font)')
+                for f in sorted(os.listdir(d)) if f.lower().endswith(FONT_EXT)]
+    return out
+
+
+def ttf_add(mod, name, data):
+    """a font file of the user's into the mod (studio/fonts/); its id"""
+    from PIL import ImageFont
+    import io
+    base = re.sub(r'[^A-Za-z0-9 ._()\[\]-]+', '_', os.path.basename(name or 'font.ttf')).strip() or 'font.ttf'
+    if not base.lower().endswith(FONT_EXT):
+        raise ValueError('a .ttf or .otf font file')
+    ImageFont.truetype(io.BytesIO(data), 40)            # it opens as a font
+    d = mod_fonts_dir(mod)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, base), 'wb') as f:
+        f.write(data)
+    return 'm:' + base
+
+
+def ttf_file(fid, mod):
+    """a font id's file path (for the Studio's font previews), or None"""
+    kind, _, f = (fid or '').partition(':')
+    f = os.path.basename(f)
+    if kind == 'b' and any(b[0] == f for b in BUNDLED_FONTS):
+        return os.path.join(FONTS_DIR, f)
+    if kind == 'm' and mod and f.lower().endswith(FONT_EXT):
+        p = os.path.join(mod_fonts_dir(mod), f)
+        return p if os.path.isfile(p) else None
+    return None
+
+
+def _ttf(fid, mod, px):
+    from PIL import ImageFont
+    kind, _, f = fid.partition(':')
+    if kind == 'b':
+        hit = next((b for b in BUNDLED_FONTS if b[0] == f), None)
+        if not hit:
+            return None
+        font = ImageFont.truetype(os.path.join(FONTS_DIR, f), px)
+        if hit[2]:
+            try:
+                font.set_variation_by_axes(hit[2])
+            except Exception:       # noqa: BLE001
+                pass
+        return font
+    if kind == 'm' and mod:
+        p = os.path.join(mod_fonts_dir(mod), os.path.basename(f))
+        return ImageFont.truetype(p, px) if os.path.exists(p) else None
+    return None
+
+
+def _grow(m, r):
+    """m (bool) grown by r px: alternately a square and a cross step (an octagon, near a disc)"""
+    for i in range(int(round(r))):
+        g = m.copy()
+        g[1:] |= m[:-1]; g[:-1] |= m[1:]; g[:, 1:] |= m[:, :-1]; g[:, :-1] |= m[:, 1:]
+        if i % 2 == 0:
+            g[1:, 1:] |= m[:-1, :-1]; g[:-1, :-1] |= m[1:, 1:]; g[1:, :-1] |= m[:-1, 1:]; g[:-1, 1:] |= m[1:, :-1]
+        m = g
+    return m
+
+
+def _ink(font, s):
+    from PIL import ImageDraw
+    w, h = font.getbbox(s)[2] + 8, font.getbbox(s)[3] + 8
+    im = Image.new('L', (max(w, 1), max(h, 1)), 0)
+    ImageDraw.Draw(im).text((4, 4), s, font=font, fill=255)
+    return np.asarray(im) > 127
+
+
+def draw_glyphs(shape, boxes, fid, mod, cols, widths, size=100, width=100, ref='0123456789'):
+    """a digits / letters texture (RGBA uint8, `shape`) with every glyph of `boxes` drawn from the font
+    `fid`: its fill and its outlines (cols: fill, then each outline from the inside out; widths px each,
+    a 'none' / '' colour or a width 0 leaves it out), as tall as its box (size %), its width (width %)
+    squeezed to fit"""
+    SS = GLYPH_SS
+    layers = [(c, float(w)) for c, w in zip(cols[1:], widths) if c and c != 'none' and float(w) > 0]
+    pad = sum(w for _, w in layers)
+    bh = max(y1 - y0 for x0, y0, x1, y1 in boxes.values())
+    probe = _ttf(fid, mod, 200)
+    if probe is None:
+        return None
+    m = _ink(probe, ref)
+    ys = np.nonzero(m.any(1))[0]
+    ref_h = (ys[-1] - ys[0] + 1) if len(ys) else 200
+    target = max(bh * size / 100.0 - 2 * pad, 4) * SS
+    font = _ttf(fid, mod, max(int(round(200 * target / ref_h)), 4))
+    rm = _ink(font, ref)
+    rys = np.nonzero(rm.any(1))[0]
+    top, bot = (rys[0], rys[-1] + 1) if len(rys) else (0, rm.shape[0])
+    out = np.zeros(shape[:2] + (4,), np.float32)
+    fill_rgb = rgb(cols[0]) if cols[0] and cols[0] != 'none' else None
+    for ch, (x0, y0, x1, y1) in boxes.items():
+        bw, bhh = x1 - x0, y1 - y0
+        if bw <= 0 or bhh <= 0 or not ch.strip():
+            continue
+        g = _ink(font, ch)
+        xs = np.nonzero(g.any(0))[0]
+        if not len(xs):
+            continue
+        g = g[top:bot, xs[0]:xs[-1] + 1]                 # the glyph, on the reference's line
+        gw = g.shape[1] * width / 100.0
+        room = (bw - 2 * pad) * SS
+        gw = max(1, int(round(min(gw, room))))
+        g = np.asarray(Image.fromarray(g.astype(np.uint8) * 255).resize((gw, g.shape[0]), Image.LANCZOS)) > 127
+        H, W = bhh * SS, bw * SS
+        canvas = np.zeros((H, W), bool)
+        oy, ox = int(round((H - g.shape[0]) / 2)), int(round((W - g.shape[1]) / 2))
+        sy0, sx0 = max(0, -oy), max(0, -ox)
+        gy = g[sy0:sy0 + H - max(oy, 0), sx0:sx0 + W - max(ox, 0)]
+        canvas[max(oy, 0):max(oy, 0) + gy.shape[0], max(ox, 0):max(ox, 0) + gy.shape[1]] = gy
+        masks, cur = [canvas], canvas
+        for _, w in layers:
+            cur = _grow(cur, w * SS)
+            masks.append(cur)
+        col = np.zeros((H, W, 3), np.float32)
+        for (c, _), mk in zip(reversed(layers), reversed(masks[1:])):
+            col[mk] = rgb(c)
+        if fill_rgb is not None:
+            col[canvas] = fill_rgb
+        cover = masks[-1] if fill_rgb is not None or layers else canvas
+        if fill_rgb is None:                              # no fill: a see-through middle
+            cover = cover & ~canvas
+        cv = cover.reshape(bhh, SS, bw, SS).mean((1, 3))
+        cs = (col * cover[..., None]).reshape(bhh, SS, bw, SS, 3).sum((1, 3)) / np.maximum(cover.reshape(bhh, SS, bw, SS).sum((1, 3)), 1)[..., None]
+        a = (cv >= 0.5).astype(np.float32)
+        out[y0:y1, x0:x1, :3] = cs
+        out[y0:y1, x0:x1, 3] = a
+    return (np.clip(out, 0, 1) * 255).astype(np.uint8)
+
+
+def glyph_texture(t, art, sd, part, mod=None):
+    """the finished digits ('09') or letters ('AZ') texture of a template: drawn from its font, or the
+    game's glyphs recoloured (RGBA uint8), or None"""
+    t = _full(t)
+    nm = '%s_%s%s' % (art, sd, part)
+    if part == '09':
+        fid, cols = t['num_font'], numbers_colours(t)
+        widths, size, width, ref = (t['num_in_w'], t['num_out_w']), t['num_size'], t['num_width'], '0123456789'
+    else:
+        fid = t['num_font'] if t['name_font'] == '' else ('' if t['name_font'] == 'game' else t['name_font'])
+        cols, widths = name_colours(t), (t['name_out_w'],)
+        size, width, ref = t['name_size'], t['name_width'], 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    if fid:
+        own = font_table(nm)
+        if own is not None:
+            img = draw_glyphs(own[0].shape, own[1], fid, mod, cols, widths, size, width, ref)
+            if img is not None:
+                return img
+    g = glyphs(t, art, sd, part)
+    if g is None:
+        r = texture(nm)
+        g = r[0] if r is not None else None
+    return recolour(g, cols) if g is not None else None
+
+
 # The helmet (HE<art><h|a>A, 128x128): the shell painted over the original Las Vegas slot's white home
 # helmet (no decals): its shell is all but the tan straps and inside and the chin strap along the
 # bottom; the shell keeps the helmet's own shading. Empty = the game's own helmet for the slot.
@@ -1021,13 +1229,21 @@ def recolour(arr, cols):
     by_depth = sorted(main, key=lambda v: -depth[alpha & (keys == v)].mean())     # fill first
     out = a.copy()
     lum = a[..., :3] @ W3
+    cols = list(cols)
+    for i in range(1, len(cols)):                        # 'none': an inner outline takes the colour inside it
+        if (not cols[i] or cols[i] == 'none') and i < len(by_depth) - 1:
+            cols[i] = cols[i - 1]
     for v, col in zip(by_depth, cols):
         m = alpha & (np.abs(keys - v) < 1e-6)
+        if not col or col == 'none':                     # the outer one (or the fill) left out: see-through
+            out[m, 3] = 0
+            continue
         base = lum[m].mean() if m.any() else 1
         out[m, :3] = np.clip(rgb(col) * (0.85 + 0.15 * lum[m, None] / max(base, 1e-3)), 0, 1)
     rest = alpha & ~np.isin(keys, by_depth)
     if rest.any():
-        out[rest, :3] = rgb(cols[min(len(cols) - 1, 1)])
+        c = cols[min(len(cols) - 1, 1)]
+        out[rest, :3] = rgb(c if c and c != 'none' else cols[0])
     return (np.clip(out, 0, 1) * 255).astype(np.uint8)
 
 
@@ -1460,14 +1676,13 @@ def build(mod, teams=None, log=print):
                 _write(dest, tex[nm][1], sheet, '%s_%s' % (ab, nm)); n += 1
             if nm + 'BAK' in tex:
                 _write(dest, tex[nm + 'BAK'][1], back, '%s_%sBAK' % (ab, nm)); n += 1
-            fill, inner, outer = numbers_colours(t)
             hel = paint_helmet(t)
             if hel is not None and 'HE%s%sA' % (art, sd) in tex:
                 _write(dest, tex['HE%s%sA' % (art, sd)][1], hel, '%s_HE%s%sA' % (ab, art, sd)); n += 1
-            for part, cols in (('09', (fill, inner, outer)), ('AZ', name_colours(t))):
+            for part in ('09', 'AZ'):
                 if nm + part in tex:
-                    g = glyphs(t, art, sd, part)
-                    _write(dest, tex[nm + part][1], recolour(g if g is not None else tex[nm + part][0], cols),
+                    g = glyph_texture(t, art, sd, part, mod)
+                    _write(dest, tex[nm + part][1], g if g is not None else tex[nm + part][0],
                            '%s_%s%s' % (ab, nm, part)); n += 1
     log('%d uniform texture(s) in %s' % (n, dest))
     return n
@@ -1535,15 +1750,15 @@ def numbers_preview(mod, ab, side, t):
     art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
     t = _full(t)
     sd = 'h' if side == 'home' else 'a'
-    r = glyphs(t, art, sd, '09')
+    r = glyph_texture(t, art, sd, '09', mod)
     if r is None:
         return None
-    img = Image.fromarray(recolour(r, numbers_colours(t)))
-    az = glyphs(t, art, sd, 'AZ')
+    img = Image.fromarray(r)
+    az = glyph_texture(t, art, sd, 'AZ', mod)
     if az is not None:                                   # the name's letters under the digits
         both = Image.new('RGBA', (img.width, img.height + az.shape[0] + 8))
         both.paste(img, (0, 0))
-        both.paste(Image.fromarray(recolour(az, name_colours(t))), (0, img.height + 8))
+        both.paste(Image.fromarray(az), (0, img.height + 8))
         img = both
     b = io.BytesIO()
     img.save(b, 'PNG')

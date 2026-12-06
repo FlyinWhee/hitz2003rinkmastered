@@ -132,11 +132,17 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(404, {'error': 'no image'})
             elif u.path == '/api/uniforms':
                 self._send(200, jerseys.editor_meta(safe_mod(q['mod'])))
+            elif u.path == '/api/uniform/fontfile':     # a number / name font, for the picker's samples
+                f = jerseys.ttf_file(q.get('id', ''), safe_mod(q['mod']) if q.get('mod') else None)
+                if f:
+                    self._send(200, open(f, 'rb').read(), 'font/otf' if f.lower().endswith('.otf') else 'font/ttf')
+                else:
+                    self._send(404, {'error': 'no font'})
             elif u.path == '/api/uniform':
                 mod = safe_mod(q['mod'])
                 st = jerseys.team_state(mod, q['abbr'])
                 st.update(palette=jerseys.palette(mod, q['abbr']), crest_aspect=jerseys.crest_aspect(mod, q['abbr']),
-                          fonts=jerseys.font_list(), own_font=logos.SLOT_ART[__import__('nhl').SLOT_OF[q['abbr']]][0],
+                          fonts=jerseys.font_list(), ttfs=jerseys.ttf_list(mod), own_font=logos.SLOT_ART[__import__('nhl').SLOT_OF[q['abbr']]][0],
                           art=jerseys.art_list(mod, q['abbr']), nhl=jerseys.nhl_list(q['abbr']))
                 self._send(200, st)
             elif u.path == '/api/uniform/art.png':      # one of the team's own pictures, small
@@ -281,6 +287,13 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, png, 'image/png')
                 else:
                     self._send(404, {'error': 'no digits'})
+            elif u.path == '/api/uniform/font':        # add a font file to the mod's own (data URL)
+                mod = safe_mod(body['mod'])
+                try:
+                    fid = jerseys.ttf_add(mod, body.get('name', ''), __import__('base64').b64decode(body['data'].partition(',')[2]))
+                    self._send(200, dict(id=fid, fonts=jerseys.ttf_list(mod)))
+                except Exception as e:      # noqa: BLE001
+                    self._send(400, {'error': str(e)})
             elif u.path == '/api/uniform/art':         # add a picture to the team's own (data URL)
                 mod = safe_mod(body['mod'])
                 b64 = body['data'].partition(',')[2]

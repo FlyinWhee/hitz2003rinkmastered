@@ -93,6 +93,7 @@
   .ue-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .ue-col { display: block; }
   .ue-col + .ue-col { border-left: 1px solid var(--ue-line); }
+  .ue-stickyr > .ue-col:last-child { position: sticky; top: var(--ue-toph, 0px); }   /* the numbers' preview stays in view */
   .ue-kits { grid-template-columns: 1fr 1fr; }
 }
 /* a feature section's On/Off switch (its header); off, the section stays shut and dim */
@@ -107,6 +108,21 @@
 /* under the stage: the view buttons, the regions toggle, the panel's wide toggle */
 .ue-zfields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; margin: 8px 0; font-size: 12.5px; }
 .ue-zfields select { width: 100%; }
+.ue-fpick { position: relative; min-width: 0; }
+.ue-fcur { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; background: var(--ue-bg, #15181d); color: inherit;
+  border: 1px solid var(--ue-line); border-radius: 6px; padding: 5px 8px; cursor: pointer; min-height: 34px; }
+.ue-fcur:hover { border-color: var(--ue-acc); }
+.ue-fcur i { margin-left: auto; font-style: normal; color: var(--ue-faint); }
+.ue-fpick .smp { font-size: 20px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: clip; min-width: 0; }
+.ue-fpick small { color: var(--ue-faint); font-size: 11px; white-space: nowrap; }
+.ue-fcur .smp { flex: 0 1 auto; }
+.ue-flist { position: absolute; left: 0; right: 0; top: calc(100% + 2px); z-index: 20; max-height: 360px; overflow: auto;
+  background: var(--ue-panel); border: 1px solid var(--ue-line); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.5); padding: 4px; }
+.ue-frow { display: flex; flex-direction: column; align-items: flex-start; width: 100%; background: none; border: 0; color: inherit;
+  padding: 5px 8px; border-radius: 4px; cursor: pointer; text-align: left; }
+.ue-frow:hover { background: color-mix(in srgb, var(--ue-acc) 18%, transparent); }
+.ue-frow.on { background: color-mix(in srgb, var(--ue-acc) 30%, transparent); }
+.ue-frow .smp { font-size: 24px; max-width: 100%; }
 .ue-zshapes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
 .ue-zshapes .ue-btn { padding: 4px 9px; font-size: 12px; }
 .ue-zshapes .ue-btn.on { color: var(--ue-text); border-color: var(--ue-acc); background: #2a2e36; }
@@ -145,6 +161,8 @@
 .ue-chip:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px #ffffff40, 0 2px 6px #0008; }
 .ue-colors { display: grid; gap: 4px; }
 .ue-color { display: grid; grid-template-columns: 30px 1fr 84px 26px; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 8px; border: 1px solid transparent; }
+.ue-color.noneok { grid-template-columns: 30px 1fr 84px 26px 26px; }
+.ue-color.none .sw { background: repeating-conic-gradient(#3a3f49 0 25%, #22262d 0 50%) 0 0 / 10px 10px !important; }
 .ue-color.active { background: #23272e; border-color: #3a404a; }
 .ue-color.auto .sw { background: repeating-linear-gradient(45deg, #2a2e36 0 4px, #1c1f25 4px 8px) !important; }
 .ue-color .sw { width: 30px; height: 24px; border-radius: 6px; border: 1px solid #0009; box-shadow: inset 0 0 0 1px #ffffff1f; position: relative; overflow: hidden; cursor: pointer; }

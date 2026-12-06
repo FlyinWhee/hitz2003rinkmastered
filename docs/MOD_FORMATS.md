@@ -275,9 +275,21 @@ some entries' LZSS streams end short of the stated size (past the texture).
 The glyph table (`FONT` chunk; `jerseys.font_table`): u16 first character, count, height, 0, then per
 glyph four floats u0 v0 u1 v1 and u16 width, advance. Digits: '0'..'9', all 99 px high, 47..68 wide,
 in a different order on every team's texture; letters: from `'` (39), 52 entries of which `'`, `-`
-and A-Z are drawn, 28 px high. Since the game reads the boxes from the team's own table, a template's
-`font` (another team's `<art>`) is redrawn glyph by glyph into the team's own boxes (`font_refit`: the
-box's height and width, so a borrowed font can come out narrower or wider), then recoloured as usual.
+and A-Z are drawn, 28 px high. Since the game reads the boxes from the team's own table, every glyph
+is drawn into the team's own boxes (the box sets its size on the back).
+
+`jerseys.glyph_texture` makes the finished digits / letters. With a font file (`num_font`,
+`name_font`) each glyph is drawn from it by `draw_glyphs`: supersampled 4x, the outlines grown around
+it in sheet px (`num_in_w`, `num_out_w`, `name_out_w`), as tall as its box (`num_size` / `name_size`,
+% of the box, the outlines included) and `num_width` / `name_width` % wide, squeezed to fit; alpha is
+all or nothing, as the game's 1555. Font ids: `b:<file>` one bundled in
+`scripts/modstudio/data/fonts/` (Google Fonts, OFL, licences beside them), `m:<file>` one of the
+mod's own in `<mod>/studio/fonts/` (added through POST `/api/uniform/font`; GET `/api/uniform/fontfile` serves a font to the picker, which
+shows every font in its own face). `num_font` '' uses the
+game's glyphs, recoloured: the team's own (`font`, another team's `<art>` redrawn into the team's
+boxes by `font_refit`, is still read but no longer offered); `name_font` '' follows the numbers, `'game'` keeps the game's letters.
+An outline's colour `'none'` leaves it out (in a recoloured sheet an inner outline takes the colour
+inside it, an outer one turns see-through).
 
 Goalies: each team has two gear sets in the same bundle, `<art>_g<item>.tga` and `<art>_g2<item>.tga`
 (item: `mask` 256x128, `pads` 256x256, `blocker`, `glove`, `stickblade` 128x128, `stick` 32x256;
