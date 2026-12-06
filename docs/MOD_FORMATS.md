@@ -185,8 +185,8 @@ the Jersey tab's four (`TEAM_ROLES` body, c2, c3, c4) sit on top of the inspecto
 (`COLOUR_KEYS`) may hold one of their names instead of a hex and follows it (`_full` resolves them
 before painting); the logo's colours beside them only copy a hex. The Jersey tab is laid out by part of the body,
 each section with its own colours and placement, the everyday ones first: Colours, Crest & patches, Hem
-stripes, Sleeve stripes (with the slant), Shoulders, Stripe preset; then Side panels,
-Stripes down the arm, Arm insets and Cloth. A section that is a feature (side panels, stripes down the arm, arm insets, the pants
+stripes, Sleeve stripes (with the slant), Shoulder zone, Collar, Stripe preset; then Side panels and
+Cloth. A section that is a feature (the shoulder zone, side panels, the pants
 picture) has an On/Off switch in its header: off, it stays shut; switched on, it opens. The inspector's left edge drags it wider, the « / » button in its top right
 corner toggles it (from 640 px every tab shows two columns); its width, the open sections and the stage's view are
 kept in localStorage (`ue-insp-w`, `ue-insp-wide`, `ue-open`, `ue-view`). Gear: an automatic helmet takes
@@ -209,12 +209,29 @@ capped at +-0.11 (`WEAVE_CAP`; the sheet's region edges reach +-0.47 and are not
 template's `weave` (default 1.4; 1 = the game's own, about +-7.5 levels on 37 original sheets, light and
 dark alike). A plain multiply had let it fade with the colour, to +-1 on navy.
 
-Shoulders (`yoke`, `yoke_paint()`): the band over the shoulders (sheet rows 228..) down the front to
-`yoke_front`, the back panel's top `yoke_back` rows, and (`yoke_arm` > 0) down each sleeve from the shoulder
-over the back, top and front of the arm (rows 188..310, `YOKE_ARM_Y1`; the underarm, beyond ~310, left;
-measured in the Studio's 3D view with a row map); 0 keeps the old small cap. `yoke_round` rounds the cap's
-corners toward the cuff (the Oilers'); `yoke_curve` dips the front's lower edge toward the sides.
-`yoke_line` / `yoke_line_w`: a line along its lower edge, front and back, and around each sleeve cap.
+The shoulder zone (`zone_*`, `ZONE_DEFAULTS`, `zone_paint()` / `zone_flare()` / `zone_back_paint()`;
+2026-12-06, it replaced the shoulders' yoke, the stripes down the arm and the arm insets, three takes on
+one design): the tops of the shoulders and the outside of the arms, `zone_col` inside ('' none), a line
+(`zone_line`, `zone_line_w`, inside the outline) and stripes (`zone_stripes`, [width, colour], outside the
+zone or inside: `zone_stripe_side`) along its edges: all round (`zone_edges` `both`: the chest, the arm,
+its end, the back) or the front edge only (`front`). Across the chest (`zone_chest`): `flat` to row
+`zone_front` dipping `zone_curve` toward the sides (the old yoke), `v` straight from the arm's front edge
+at the seam down to the neck's tip (256, `zone_front`), or `none`. On each sleeve `zone_arm` px down from
+the shoulder (128 the cuff, 0 a cap alone) between rows `zone_arm_back` and `zone_arm_front` (back of the
+arm ~208, top ~245, front ~283, underarm ~308; 188 all the way round the back), its end rounded
+(`zone_round`) or, `zone_end` `flare` (the Flyers'), the upper arm around it back in the jersey's colour
+over the sleeve stripes, flaring into them with concave corners. A flat chest whose edge at the seam runs
+below the arm's front edge gets the old yoke's cap to join them (sleeve x 100..128, rows 228 to the
+chest's edge). The back (name-and-number texture): down to `zone_back` at the middle and at the sides
+`zone_back_side`, 0 = meeting the arm's back edge at the armhole, the curve between following the chest's
+shape. Measured on the skater: a sleeve's row at the seam is the front's same row (~245..300); on the
+back the armhole runs from the shoulder top (sleeve row 245 = the back's 244.4) to the armpit (sleeve
+rows 188 / 346 = the back's 191.7; `SEAM_BACK`). The old settings (`yoke_*`, `arm_*`, `inset_*`) are moved
+over by `migrate()` when a template is read (`_full`, `team_state`); every saved jersey paints the same
+(checked pixel by pixel, 2026-12-06), but the Flyers' 60 px at the shoulder seam that the old inset
+outline had left orange. The Studio's Shoulder zone section: shapes to start from (Yoke, Rounded cap, V
+to the neck, Down to the cuff, To the elbow), then the colours, the edges and the placement; FRONT, ARM,
+END and BACK handles on the sheet.
 
 Slanted sleeve bands (`sleeve_tilt`, `sleeve_hi`, `sleeve_band()`; the Predators'): a sleeve's rows go once
 around the arm (back ~208, outside ~250, front ~283, underarm ~308), so a cut tilted around the arm is a
@@ -224,13 +241,6 @@ rows run evenly around the arm (measured on the skater), so this is a flat cut t
 `'straight'`: straight lines instead of the wave, peaking at `sleeve_hi` and falling evenly both ways around
 the arm to the opposite side (a V on the sheet).
 
-Arm insets (`inset_*`, `arm_insets()`; the Flyers' cut, measured on their 2003 sheet): the upper arm from
-the shoulder (sleeve x 128) to the elbow (`inset_elbow` from the cuff, 2003: ~60) in `inset_col` (default
-the jersey), all but the outside band (`inset_top`..`inset_bot`, 2003: 236..290; the back of the arm above,
-the underarm below; `inset_top` 188 leaves the underarm alone), the corner at the band and elbow rounded
-(`inset_r`, ~22), an optional outline (`inset_line`, `inset_line_w`, 2003: black ~5). Painted over the
-sleeve bands, so it cuts into a block sleeve.
-
 Stripes: a template's hem stripes and sleeve bands are its own lists (`hem_stripes`, `sleeve_stripes`:
 width px or `rest`, colour role or hex, or `none`: a gap that keeps its width and shows what is under
 it, such as an arm band), edited like the socks'; empty, they are its style's, and a
@@ -239,15 +249,7 @@ style (`STYLES`) is only a preset of the two lists, picked from a searchable gri
 side seams and the armpit is near y 330 on them; the back texture runs 1:1 across (its row 512 - y),
 so a panel wraps past the seam onto its edges (`side_back`), down to the bottom edge, the hem stripes drawn over it (a leading `rest` hem stripe is a band from the bottom edge up to `hem_y`, so a thin stripe over a thick one ends the panels there); a sleeve's underarm is rows ~288..336
 (`SIDE_ARM_Y` 308), the outside of the arm ~248, its shoulder end x 128 / 384, and the front of the
-arm (facing forward with the arm down) rows ~270..285. Arm stripes (`arm_*`, `arm_stripes()`): a line
-along row `arm_y` from cuff to shoulder, stripes stacked beside it (`arm_stripes`, [width, colour] from the
-line out, the first under the line; none set: the older single `arm_stripe`, `arm_stripe_w`; `arm_list()`;
-the Studio calls the section Stripes down the arm), and the line carried on across the chest to meet the
-other side's at the neck's tip (256, `arm_vy`; `arm_chest_all`: the stripes beside it too). The Capitals' 2023 drafts use both. `arm_side` `out` puts the stripe on
-the line's other side, over the outside of the arm (measured: back of the arm rows ~192..225, outside
-~240..260, front ~280..290, underarm ~300..330; the pose is not quite symmetric), and line width 0
-leaves it alone: a band down the arm (Winnipeg's away, rows 188..282). The shoulder colour (`yoke`)
-reaches down to `yoke_front` on the front (from row 228) and `yoke_back` px down the back.
+arm (facing forward with the arm down) rows ~270..285. The stripes down the arm and across the chest are the shoulder zone's edges (above).
 
 Crests and shoulder patches: each jersey picks its crest picture (`crest_img`) and, when shown
 (`shoulder_on`), its shoulder patches' (`shoulder_img`): '' = the team's logo (the Logos tab's, light or

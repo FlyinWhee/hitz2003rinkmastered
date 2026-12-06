@@ -105,6 +105,11 @@
 .ue-sec.off > summary { cursor: default; opacity: .75; }
 .ue-sec.off > summary::before { visibility: hidden; }
 /* under the stage: the view buttons, the regions toggle, the panel's wide toggle */
+.ue-zfields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; margin: 8px 0; font-size: 12.5px; }
+.ue-zfields select { width: 100%; }
+.ue-zshapes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.ue-zshapes .ue-btn { padding: 4px 9px; font-size: 12px; }
+.ue-zshapes .ue-btn.on { color: var(--ue-text); border-color: var(--ue-acc); background: #2a2e36; }
 .ue-viewbar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-top: 1px solid var(--ue-line); background: var(--ue-panel); flex-wrap: wrap; }
 .ue-viewbar .ue-toggle { font-size: 12px; white-space: nowrap; }
 /* the panel's widen / narrow button, its top right corner */
