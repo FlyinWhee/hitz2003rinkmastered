@@ -206,8 +206,8 @@ around the arm (back ~208, outside ~250, front ~283, underarm ~308), so a cut ti
 wave across the rows: every band edge moves `sleeve_tilt * cos(2 pi (row - sleeve_hi) / 158)` px up the arm,
 highest at `sleeve_hi`; edges at the cuff or the shoulder stay put (a block still reaches the cuff). The
 rows run evenly around the arm (measured on the skater), so this is a flat cut through it. `sleeve_slant`
-`'straight'`: a straight line across the rows instead (a stripe printed on a flat sleeve piece), rising
-`sleeve_tilt` px once around the arm from `sleeve_hi`, where it jumps back (the seam: the underarm, ~308).
+`'straight'`: straight lines instead of the wave, peaking at `sleeve_hi` and falling evenly both ways around
+the arm to the opposite side (a V on the sheet).
 
 Arm insets (`inset_*`, `arm_insets()`; the Flyers' cut, measured on their 2003 sheet): the upper arm from
 the shoulder (sleeve x 128) to the elbow (`inset_elbow` from the cuff, 2003: ~60) in `inset_col` (default

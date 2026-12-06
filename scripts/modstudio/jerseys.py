@@ -282,9 +282,9 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
 # tilted cut is a wave across them, every band edge moved sleeve_tilt * cos(row from sleeve_hi) px up
 # the arm: highest at row sleeve_hi, lowest opposite. Edges at the cuff (x 0) or the shoulder stay put.
 # (Measured on the skater, 2026-12-06: the rows run evenly around the arm, ~2.3 degrees a row, its radius
-# ~26 px, so the wave is a flat cut through the arm.) sleeve_slant 'straight': a straight line across the
-# rows instead, as a stripe printed on a flat sleeve piece and sewn up: the edge rises sleeve_tilt px from
-# row sleeve_hi once around the arm and jumps back there (the seam; put it at the underarm, ~308).
+# ~26 px, so the wave is a flat cut through the arm.) sleeve_slant 'straight': straight lines instead of
+# the wave: the edge peaks at row sleeve_hi (+sleeve_tilt) and falls evenly both ways around the arm to
+# the opposite side (-sleeve_tilt): a V on the sheet.
 # Arm insets (the Flyers' cut, measured on their 2003 sheet, phi_h): on the upper arm, from the shoulder
 # (sleeve x 128) down to the elbow (inset_elbow, from the cuff), every row outside the outside band
 # (inset_top..inset_bot: the back of the arm above it, the underarm below) in inset_col ('' = the jersey),
@@ -584,7 +584,7 @@ def sleeve_band(p, t, a, b, col):
     rows = (p.yy >= SLEEVE_Y0) & (p.yy < SLEEVE_Y1)
     turn = (p.yy + 0.5 - float(t['sleeve_hi'])) / SLEEVE_TURN
     if t.get('sleeve_slant') == 'straight':
-        off = tilt * (2 * (turn % 1.0) - 1)                # -tilt just after the seam, +tilt just before it
+        off = tilt * (1 - 4 * np.abs((turn + 0.5) % 1.0 - 0.5))   # +tilt at sleeve_hi, -tilt opposite
     else:
         off = tilt * np.cos(2 * np.pi * turn)
     A = a + off if a > 0 else np.full_like(off, a)

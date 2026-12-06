@@ -24,7 +24,7 @@ const STRIPE_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent 
 const PLACE = [
   ['Hem stripes', 'drag the line across the jersey front', [['hem_y', 'Position', 380, 512, 1], ['hem_scale', 'Size', 0.4, 2.5, 0.05]]],
   ['Sleeve bands', 'from the cuff; tilt highest at row: back 208, outside 250, front 283, underarm 308', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05],
-    ['sleeve_tilt', 'Tilt (0: none)', -60, 60, 1], ['sleeve_hi', 'Highest at / seam', 188, 346, 1],
+    ['sleeve_tilt', 'Tilt (0: none)', -60, 60, 1], ['sleeve_hi', 'Highest at', 188, 346, 1],
     ['sleeve_top', 'Block top', 40, 128, 1, 'block']]],
   ['Crest', 'drag it, or scroll over it to resize', [['crest_x', 'Across', 180, 332, 1], ['crest_y', 'Up / down', 300, 470, 1], ['crest_w', 'Size', 40, 190, 1]]],
   ['Shoulder patches', 'one each shoulder, top toward the neck', [['shoulder_x', 'Across', 112, 184, 1], ['shoulder_y', 'Up / down', 236, 292, 1], ['shoulder_w', 'Size', 14, 60, 1]]],
@@ -287,7 +287,7 @@ class Editor {
       s += `<g class="ue-h" data-h="hem"><line class="hit" x1="128" y1="${t.hem_y}" x2="384" y2="${t.hem_y}"/><line class="line" x1="128" y1="${t.hem_y}" x2="384" y2="${t.hem_y}"/>${tag(132, t.hem_y - 12, 'HEM')}</g>`;
       s += `<line x1="128" y1="${512 - t.hem_y}" x2="384" y2="${512 - t.hem_y}" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
       s += `<line x1="520" y1="${512 - t.hem_y}" x2="776" y2="${512 - t.hem_y}" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
-      const slant = y => { const u = (y - t.sleeve_hi) / 158; return t.sleeve_slant === 'straight' ? 2 * (u - Math.floor(u)) - 1 : Math.cos(2 * Math.PI * u); };
+      const slant = y => { const u = (y - t.sleeve_hi) / 158; return t.sleeve_slant === 'straight' ? 1 - 4 * Math.abs(u + 0.5 - Math.floor(u + 0.5) - 0.5) : Math.cos(2 * Math.PI * u); };
       const wave = (x, dir) => { const pts = []; for (let y = 188; y <= 346; y += 2) pts.push(`${x + dir * (t.sleeve_tilt || 0) * slant(y)},${y}`); return pts.join(' '); };
       for (const x of [sx, 512 - sx]) s += `<g class="ue-h" data-h="sleeve"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/>${t.sleeve_tilt && sx > 0 ? `<polyline class="line" points="${wave(x, x < 256 ? 1 : -1)}"/>` : `<line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>`}${tag(x < 256 ? x + 4 : x - 52, 200, 'CUFF')}</g>`;
       if (this.hasBlock()) for (const x of [t.sleeve_top, 512 - t.sleeve_top]) s += `<g class="ue-h" data-h="top"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/><line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>${tag(x < 256 ? x - 34 : x + 4, 334, 'TOP')}</g>`;
@@ -591,7 +591,7 @@ class Editor {
     const t = this.t();
     const toggle = name => name === 'Crest' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-crest${t.crest_on ? ' checked' : ''}> show</label>`
       : name === 'Shoulder patches' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-shoulder${t.shoulder_on ? ' checked' : ''}> show</label>`
-      : name === 'Sleeve bands' ? `<span style="flex:1"></span><select data-slant title="how a tilted band runs around the arm"><option value="wave"${t.sleeve_slant !== 'straight' ? ' selected' : ''}>Slant: flat cut</option><option value="straight"${t.sleeve_slant === 'straight' ? ' selected' : ''}>Slant: straight, seam</option></select>` : '';
+      : name === 'Sleeve bands' ? `<span style="flex:1"></span><select data-slant title="how a tilted band runs around the arm"><option value="wave"${t.sleeve_slant !== 'straight' ? ' selected' : ''}>Slant: curved</option><option value="straight"${t.sleeve_slant === 'straight' ? ' selected' : ''}>Slant: straight</option></select>` : '';
     return groups.map(([name, note, items]) => `<div class="ue-group"><h4>${name} <small>${note}</small>${toggle(name)}</h4>
       ${items.map(([k, label, a, b, step, only]) => `<div class="ue-slider"${only ? ` data-only="${only}"${this.hasBlock() ? '' : ' hidden'}` : ''}><label for="r_${k}">${label}</label>
         <input id="r_${k}" type="range" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${t[k]}">
