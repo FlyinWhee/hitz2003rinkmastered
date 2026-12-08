@@ -163,7 +163,8 @@ socks top right, the sleeve band, the front column below the collar, gloves bott
 top middle is never drawn. Without the files `jerseys.py` falls back to the old median of every
 team's white. A template (`DEFAULTS`: a stripe style from `STYLES` with colour roles body / c2 / c3 /
 c4, collar, shoulders, pants, gloves, socks, number colours; hem, sleeve and sock bands and the crest
-placed in the sheet's own pixels, as the originals were painted: no remapping) is painted over it,
+placed in the sheet's own pixels (a hem stripe whose third item is `'front'` is on the front only,
+the back plain under it: a band at the crest's height, lifted there by `body` stripes below it), as the originals were painted: no remapping) is painted over it,
 the crest printed in (the NHL's dark-background logo on dark jerseys), the digits and letters
 recoloured. Per mod, `studio/uniforms.json` keeps each team's mode (`template`, or `keep`: the game's
 uniforms with home and away swapped, as today's NHL wears the dark one at home) and its two
@@ -283,13 +284,117 @@ is drawn into the team's own boxes (the box sets its size on the back).
 it in sheet px (`num_in_w`, `num_out_w`, `name_out_w`), as tall as its box (`num_size` / `name_size`,
 % of the box, the outlines included) and `num_width` / `name_width` % wide, squeezed to fit; alpha is
 all or nothing, as the game's 1555. Font ids: `b:<file>` one bundled in
-`scripts/modstudio/data/fonts/` (Google Fonts, OFL, licences beside them), `m:<file>` one of the
+`scripts/modstudio/data/fonts/` (Google Fonts, OFL, licences beside them), `u:<file>` one of the
+user's font library, `%LOCALAPPDATA%\NHLHitz2003\fonts\` (every mod's; for fonts that may not be
+shipped with the Studio, e.g. fan-made team lettering licensed for personal use only: never in the
+repo). A mod carries the library fonts its templates use: build and package export copy them into
+`<mod>/studio/fonts/library/` (`jerseys.keep_lib_fonts`), so a `.hitzmod` stays editable anywhere; a
+`u:` font is read from the library, else from that copy, `m:<file>` one of the
 mod's own in `<mod>/studio/fonts/` (added through POST `/api/uniform/font`; GET `/api/uniform/fontfile` serves a font to the picker, which
-shows every font in its own face). `num_font` '' uses the
+shows every font in its own face: a pop-up font browser with a search box, grouped bundled / library /
+the mod's own; arrows and Enter pick, Esc closes). `num_font` '' uses the
 game's glyphs, recoloured: the team's own (`font`, another team's `<art>` redrawn into the team's
 boxes by `font_refit`, is still read but no longer offered); `name_font` '' follows the numbers, `'game'` keeps the game's letters.
 An outline's colour `'none'` leaves it out (in a recoloured sheet an inner outline takes the colour
 inside it, an outer one turns see-through).
+
+### Names and numbers on the back
+
+In a match the game builds each player's back on the CPU (read from the code, 2026-12-06): the team's
+`<art>_<s>BAK` (256x256) with his number (`sub_00149A40`) and name (`sub_00149B30`) stamped on, each
+glyph copied 1:1 from its box (`sub_00149950`, which calls the copy at `sub_00022CD0`; opaque pixels
+only), so a box's size is the glyph's size on the back. The back texture is stored turned half round
+(its top row at the hem); seen as worn, x counts from the left and y up from the hem, a glyph's
+bottom-left corner at (x, y):
+
+- number: `'%d'` (`'%02d'` for 0); one digit at x = 128 - w/2, two at x = 128 - (w1 + w2 + 4)/2, the
+  second w1 + 4 after the first; y = 135 - height/2 (the table's height, 99).
+- name: x = 128 - W/2 with W the sum of (width + 1) over its characters inside the letter table (upper
+  case: `'` and `-` count; `sub_00134DD0`); then each A-Z is stamped and steps width + 1, anything else
+  steps 4 unstamped (so `'` and `-` are never drawn); y = 210 - height/2 (28).
+
+w and width are the table's per-glyph width; halves round down. `jerseys.back_layout` / `compose_back`
+do the same for the Studio's previews (the Numbers tab, and Name & number on the 3D model).
+
+A template moves them (Numbers tab, Placement; px, y up): `num_x`, `num_y`, `num_gap` (the digits'
+gap, game 4: e = gap - 4, the first digit e/2 left, the second e - e/2 right), `name_x`, `name_y`,
+`name_gap` (each step's gap, game 1: e = gap - 1 more per character, the whole name -(e x its
+characters in the table)/2, rounded down). `build()` writes them, where they differ from the game's,
+to the mod's `textures/uniforms/backs.ini`, one section per `<art>_<h|a>`; `hitz_backs.c` applies them
+from entry hooks on the three functions, recognising the team by its texture's name hash (the
+loader's: h = h * 33 + c from -1, letters lowered) in the slot's numbers / letters record (the loader
+object + slot x 0xF0 + 0xBC / 0xD0; +0x14 its font: +8 first character, +0xA count, +0xC height).
+
+**Glyph boxes of the mod's own** (2026-12-06). The game's letters are 28 px tall against a 99 px
+number (real jerseys: ~38 %), and a font's glyphs squeezed into the game's boxes keep the game's
+spacing. Drawn from a font file, a template's glyphs get boxes of their own (`jerseys.glyph_layout`):
+each as wide as its glyph with its outlines and weight, packed row by row; the digits keep the game's
+99 px (real size, ~30 cm) and stay above the arm digits; the letters are `name_h` px tall (default 36,
+24..38). `num_wt` / `name_wt` (px) grow the fill before the outlines: bolder. `num_slant` /
+`name_slant` (degrees, 0..20) lean the glyphs (italic, any font): each box grows by the lean, but its
+step (the table's width, which the game lays out with; the stamp copies u0..u1 and never reads it) is
+the upright width, so the glyphs overhang and sit as close as upright ones; the number and name move
+half the lean left (in backs.ini's `num_x` / `name_x`) to stay centred. Glyphs too wide for the
+texture are narrowed (6 % a step) until they fit. A name whose span (each
+character's width + `name_gap`) passes 224 px is set in condensed letters (72 % wide). No texture
+grows (a 256x192 letters texture crashed the match's loader, 2026-12-06): the letters keep the game's
+256x128, and the condensed ones go into the digits texture's free room (right of the digits' last row,
+above the arm digits); for such a name the hook points the letters' font (`[font]`) at the digits'
+texture and puts it back at the next number / name. backs.ini carries the boxes: `num_h` / `num_box`, `name_h` / `name_box`, `name_cond`,
+`name_fit` (`code x0 y0 x1 y1 step` in texels, comma separated). Before a team's number / name is laid out,
+`hitz_backs.c` writes them into the font's glyph table (records at `[font+4]`, 20 bytes: u0 v0 u1 v1
+floats normalised by the texture's size at `[font]` +0x18 / +0x1C, u16 width, u16 advance; the
+height at +0xC), so the game centres and spaces them itself. The game's own glyphs (no font file)
+keep the game's boxes: enlarging them would only upscale them.
+
+### Arm numbers
+
+The skater (`player.pck` "player", `playerx.pck` "player15" / "player33") has two more parts,
+`NUMBER_10` and `NUMBER_01`: on each upper arm two quads side by side (the tens, the ones), about 6 cm
+wide and 10 cm tall each, sharing their middle edge and its vertices. Their materials have no texture
+(hash 0) and the game never draws them. A model's runtime materials are its file's, 0x40 each from the
+chunk's 0x58: +0 texture hash, +4 flags, +8 texture (set at load, `sub_0001CA90`), +0xC name. Their
+texture coordinates are placeholders (the shared edge's all 0.996).
+
+The back has no room for arm art (the model uses 94% of it), but it is a linear texture: no mipmaps,
+texture coordinates in texels (the model file stores them so; the vertex buffer holds them in texels,
+the 0..1 file values x 256), and the game's stamp (`sub_00022CD0`) counts rows from the start of its
+memory, mirroring x across its width. So rows added below it change nothing of the back. A team with
+arm numbers (Numbers tab, "Arm numbers") gets a back 256x290 (and then every back the mod writes
+does, both sides of every team: a player's back is made once, `sub_00149E60` via TexMgr
+`sub_00044E30` at his team back's size, and refreshed from whichever team's back he wears with
+`sub_000448F0`, a D3D rect copy at the size of the back he has, which fails outright when that rect is
+taller than the team's back: he kept a stale back, another side's or another team's, with the new
+number stamped over it, 2026-12-06. `hitz_backs.c` `backs_refit` copies again at the smaller height
+when the two differ, from the `sub_00149A40` enter (the team back: loader + slot x 0xF0 + 0x94, +0x14),
+for teams outside the mod; a back too short gets no arm number) (the bundle patch takes a 1555 picture
+up to 64 rows taller than the game's and grows the chunk: its size at +4, its height; the word after
+the format tag is the row pitch - 1, unchanged). Each player's copy of it (made by `sub_00044E30` /
+refreshed by `sub_000448F0` from `sub_00149E60`) carries his arm window: cols 1..38, rows 257..288,
+38 x 32 texels, clear round it. At the jersey's own resolution (~3.2 texels a cm on the sleeve and on
+the back's number alike, measured on the meshes) that is the two quads' 12 x 10 cm.
+
+When the game stamps a player's number (`sub_00149A40`, its third argument the back), `hitz_backs.c`
+stamps his arm number into the window with the same stamp (a glyph record of its own: u0 v0 u1 v1 of
+the digits texture, the width), digit by digit from the arm digits the Studio draws into the team's
+digits texture below its glyph boxes (digit d at x = 38 d + 1, y = 200, `arm_h` tall, `arm_w` wide).
+Seen from outside, the arm reads a (0 at the tens' outer edge .. 38 at the ones') by b (0 at the top ..
+32); the digits sit (38 - total)/2 + `arm_x` from the tens' edge (total: the widths and `arm_gap`),
+(32 - `arm_h`)/2 - `arm_y` from the top. The window holds the picture turned half round (col 38 - a,
+row 288 - b), as the stamp turns glyphs: a digit at (a, b) is stamped at x = 217 + a, y = 289 - b - h.
+On each draw of a skater whose back has a window (`sub_0001CD90` / `sub_0001C480`, the "numbers"
+material's texture), both arm parts take that texture (flags as "numbers", bit 0 clear) and the arm
+vertices point at the window (u = 39 - a, v = 289 - b), in the batch's vertex copy or else its vertex
+buffer (batches at +0x38, 0x14 each: +0 u16 vertex count, +8 the buffer, its data at +4 in the
+0x80000000 alias of RAM, +0x10 the copy; 36-byte vertices, u v at +0x1C). The arm vertices per model
+are in `hitz_backs.c` (from `jerseys.arm_strip`); the hook first checks the shared edge still holds
+the model's value or its own. The quads alpha-test, so the sleeve shows round the digits (the rows
+under them are also painted in the sleeve's colour and grain). `backs.ini`: `arm=1`, `arm_h`, `arm_w`
+(the ten digits' widths), `arm_gap`, `arm_x`, `arm_y`.
+
+The back has little other room: free are about 85x9 px at the hem's middle and 16x38 at a corner.
+
+### Goalie gear
 
 Goalies: each team has two gear sets in the same bundle, `<art>_g<item>.tga` and `<art>_g2<item>.tga`
 (item: `mask` 256x128, `pads` 256x256, `blocker`, `glove`, `stickblade` 128x128, `stick` 32x256;
@@ -301,6 +406,65 @@ plain sets (black, white with a wood stick, white with black trim) and `white`, 
 blank pieces of several teams (`GEAR_WHITE`; Carolina's blocker lettering filled in). Default: `white`
 for the teams in `logos.PENNANT_NEW`, else `original`. Some sets share a texture with a classic or
 alternate set; those change with it.
+
+`modern` is the Studio's own set, in styles whose layers are only coloured, never drawn per team
+(`goalie_styles`, `_modern_art`, `modern_kit`). A style is a pad's build, a folder
+`data/goalie/modern/<style>/` with a `style.json` (`name`, `order`, `pattern`: its usual sub-style): `baseline` (a sleek pad:
+one flat face broken at the knee and the boot) and `tstyle` (thigh ribs, three flat knee rolls, a
+stitched shin). Its `pads.png` is its own art for the columns it covers (x 0..185; measured on
+goalie.pck's pad mesh: x 0..33 the inner side, 36..137 the front, 137..153 the outer roll, 153..186 the
+outer side, the back beyond; both pads share it, mirror pairs), the `white` kit's elsewhere;
+`pads_clean.png` its clean twin. Both are painted by `data/goalie/modern/paint_pads.py` (run by hand)
+from the white kit's own leather: whole seam-free pieces of it moved into the new panels, the seams
+drawn to the original's profile. A pattern (the Studio's sub-style) is a set of colour regions, shared by every
+style: `data/goalie/modern/patterns/patterns.json`, `<key>` = `{name, pads: [[layer, label, default
+colour]], blocker, glove}` (the gloves' lists optional), its masks `patterns/<pattern>/<item>_<layer>.png`
+(grey, 255 = all the layer's colour; `base` if not drawn is all of the style's columns). So far: `plain`
+(base); `classic` (the T-Style's usual: `roll` the outer roll and side, `knee` the outer knee rolls,
+`centre` the middle one, and on the gloves `band` and `trim`, a band across the blocker's board and
+round the catcher's cuff with a thin trim on both edges: both glove textures run along the arm, the cuff
+end at the left, so the band is a column, blocker x 47..58, catcher x 11..24); `chevron` (a swept
+chevron growing out of the outer roll, a long arm from the roll's top to a point near the pad's inner
+edge below the knee and a shorter one back down to the roll at the boot: `roll`; `chevron` its body;
+`edge` the outer stripe along its arms, running on across the roll; `line` a stripe inside it and two
+arrow outlines nested in the body); `panels` (a pad of zones, each its own colour, so one drawing gives many real sets'
+looks: `col` a column down the outer side ending in a point below the knee; `stripe` a wide stripe
+beside it that bends into a diagonal band out to the roll; `line` piping along the stripe; `band` the
+diagonal band under it; `face` the lower face; `stripe2` a short stripe into the boot's outer block; the
+base is the inner upper panel); `bolt` (`outer` a dark panel down
+the outer side, from a point high on the roll, spreading across the lower face to the toe; `bolt` beside
+it, its edge against the base a zigzag down the face; on the catcher both sit on the wrist cover); `slash` (a pad cut on one long diagonal: `wedge` all that lies outside / below a line from the roll's top across the face to the inner edge below the knee; in it `stripe`, a long stripe from high on the roll to the toe, and `dart`, a narrow dart beside it; `outer` the roll outside the stripe; in the inner panel, the base, `arrow`, an arrow outline, and `corner`, the corner it cuts off); on the catcher `slash` sits on the wrist cover, and `body` is the back of the hand (the upper half beyond the cuff). `chevron`,
+`panels`, `bolt` and `slash` are drawn by
+rule, each traced from a photo of a real set (`data/goalie/modern/paint_regions.py`, run by hand: the
+pads on a unit pad, the gloves their own drawings: on the model the board's texture y grows toward its
+outer edge, the left of a photo from the front; the catcher's upper half, y 0..61, is the back of the
+hand, the lower the palm side, the cuff x 0..44 on both. `panels` on the catcher: on the wrist
+cover `col` at the cuff's end, then `stripe`, `band` and the piping, their ends cut to a point toward the
+hand; the body `face`). A pattern may name the `styles` that offer it (`classic`: the T-Style only) and its `looks`: ways to colour the whole set with a few colours, as real sets do (`pattern_looks()`: each look a list of groups `[label, default colour, regions]`, a region a layer name, meaning every piece's, or `item:layer`; a pattern without any gets one group per layer name). The Goalies tab's Colours select picks a look, whose groups are its colour rows (a row sets all its regions on the pads, the blocker and the catcher; choosing a look writes its defaults onto them), or Every region; saved as `goalie_look` (the look's number or `custom`); only the regions' colours reach the build. The pieces a pattern does not name (the helmet; the blocker and the catcher
+of `plain`; `MODERN_ITEMS`) have the layers `base`, `primary`, `secondary` (`MODERN_LAYERS`, masks
+`<style>/<item>_<layer>.png`), the helmet a `cage` too; the stick (`stick`, the shaft, and `stickblade`,
+the paddle above and the blade below, whose colours it takes: `COLS_OF`) has `base` and `tape`, the
+blade's pale tape (`BLADE_TAPE`; the stick's dark grey art is lifted to white so its colour shows at
+full strength) (`ITEM_LAYERS`; `style_layers` lists a style/pattern's). In `uniforms.json`:
+`goalie_style`, `goalie_pattern`, `goalie_wear` (the Scuffs slider, 0..1: the art blended toward its
+clean twin, for the pieces without one their pale texels lifted to white) and `goalie_cols`, `{item:
+{layer: colour}}`, a home team colour `body` / `c2` / `c3` / `c4`, `away` for the away jersey, or a hex;
+a layer left out follows its default (`goalie_raw` reads the first format, `{pads, gloves, mask:
+colour}`, as base colours). Those pieces' base layer, if not drawn, is every pale, unsaturated texel of
+the art, less `BASE_KEEP` (the blocker's glove inside, its fingers); their stripe layers only ever come
+drawn. The cage: its bars all
+sample one point of the mask texture (`CAGE_TEXEL`, 218.3 x 70.5, on the backplate's cross), so the
+`cage` layer is a small disc there (a dot of the cross takes the cage's colour). Painting is the
+jersey's: colour x the art's broad shading plus its fine detail, so drawn texture shows through any
+colour. The Goalies tab shows the goalie in the 3D view (`goalie_figure`), as a match draws him,
+learned from a renderer capture of a match (`import_goalie_pose`, `data/goalie_pose.json`): the model is
+goalie.pck's `Player33` (its vertex bytes are the draws'; `Player`, 2804 vertices, numbers its bones
+otherwise and skins wrong with a match's palette), all his draws one bone palette (rows 96..179); the
+pose is flip 2400's relaxed stance (head straight ahead). His mask (Equipg.pck `Ghe00_0`, the team's
+`_gmask`, scaled 1.104) and stick (`stick`: `_gstick`, `_gstickblade`) are fixed-function draws whose
+model matrices are undone with the body's camera, as the skater's helmet; the mask rides bone 30 (the
+head: the same offset from it in every frame), the stick no single bone (taken from the pose's frame).
+The goalie is turned to the camera by his catch glove (on his left) and blocker.
 
 ## The skater and his helmet (for the Studio's 3D preview)
 

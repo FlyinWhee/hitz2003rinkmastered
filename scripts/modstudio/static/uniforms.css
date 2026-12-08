@@ -93,7 +93,9 @@
   .ue-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .ue-col { display: block; }
   .ue-col + .ue-col { border-left: 1px solid var(--ue-line); }
-  .ue-stickyr > .ue-col:last-child { position: sticky; top: var(--ue-toph, 0px); }   /* the numbers' preview stays in view */
+  /* the Numbers tab's Placement stays in view, scrolling on its own when taller than the panel */
+  .ue-stickyr > .ue-col:last-child { position: sticky; top: var(--ue-toph, 0px); align-self: start;
+    max-height: calc(var(--ue-bodyh, 100vh) - var(--ue-toph, 0px) - 12px); overflow-y: auto; overscroll-behavior: contain; }
   .ue-kits { grid-template-columns: 1fr 1fr; }
 }
 /* a feature section's On/Off switch (its header); off, the section stays shut and dim */
@@ -109,6 +111,29 @@
 .ue-zfields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; margin: 8px 0; font-size: 12.5px; }
 .ue-zfields select { width: 100%; }
 .ue-fpick { position: relative; min-width: 0; }
+/* the font browser (a pop-up over the Studio) */
+.ue-fpop { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; }
+.ue-fdlg { width: min(1100px, 94vw); height: min(780px, 90vh); display: flex; flex-direction: column; background: var(--ue-panel, #1b1f26);
+  border: 1px solid var(--ue-line, #333); border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); color: var(--ue-text, #e8e8e8); }
+.ue-fhead { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--ue-line, #333); }
+.ue-fhead b { white-space: nowrap; }
+.ue-fhead .ue-fq { flex: 1; min-width: 0; background: #15181d; color: inherit; border: 1px solid var(--ue-line, #333); border-radius: 6px; padding: 7px 10px; font: inherit; }
+.ue-fbody { overflow: auto; padding: 6px 14px 14px; flex: 1; overscroll-behavior: contain; }
+.ue-fbody h5 { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ue-faint, #999); }
+.ue-fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.ue-fcard { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 8px 10px; text-align: left; cursor: pointer;
+  background: #15181d; color: inherit; border: 1px solid var(--ue-line, #333); border-radius: 6px; }
+.ue-fcard:hover, .ue-fcard.kb { border-color: var(--ue-acc); }
+.ue-fcard.on { background: color-mix(in srgb, var(--ue-acc) 28%, #15181d); border-color: var(--ue-acc); }
+.ue-fcard .smp { font-size: 28px; line-height: 1.15; white-space: nowrap; overflow: hidden; max-width: 100%; }
+.ue-fcard small { color: var(--ue-faint, #999); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ue-sample .ue-in { width: 100%; background: #15181d; color: inherit; border: 1px solid var(--ue-line); border-radius: 6px; padding: 5px 8px; font: inherit; text-transform: uppercase; }
+.ue-place-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.ue-place-top .ue-sample { display: flex; gap: 6px; flex: 1 1 180px; min-width: 0; }
+.ue-place-top .ue-sample #ue-snum { flex: 0 0 64px; }
+.ue-look button { padding: 4px 10px; }
+details[data-s=place] .ue-group { margin-bottom: 8px; }
+details[data-s=place] .ue-slider { margin: 2px 0; }
 .ue-fcur { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; background: var(--ue-bg, #15181d); color: inherit;
   border: 1px solid var(--ue-line); border-radius: 6px; padding: 5px 8px; cursor: pointer; min-height: 34px; }
 .ue-fcur:hover { border-color: var(--ue-acc); }
@@ -203,6 +228,8 @@
 .ue-stripe input[type=number] { font: 12px ui-monospace, Consolas, monospace; }
 .ue-stripe-btns { display: flex; }
 .ue-stripe-btns .ue-iconbtn { width: 22px; height: 24px; }
+.ue-stripe-btns .ue-front { color: var(--ue-faint); font: 600 11px system-ui; }
+.ue-stripe-btns .ue-front.on { color: #111; background: var(--ue-acc); }
 .ue-stripe-btns .ue-iconbtn:disabled { opacity: .3; cursor: default; background: transparent; }
 .ue-hemgap { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; font-size: 12px; color: var(--ue-faint); }
 .ue-hemgap input { width: 56px; }
@@ -257,6 +284,8 @@ main.ue-full { padding: 0 !important; }
 .ue-3d-views { left: 10px; }
 .ue-3d-views button { border: 0; background: transparent; color: var(--ue-dim); padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
 .ue-3d-views button:hover { color: var(--ue-text); background: #2c313a; }
+.ue-3d-views [data-names] { margin-left: 6px; border-left: 1px solid var(--ue-line); border-radius: 0 6px 6px 0; }
+.ue-3d-views [data-names].on { color: var(--ue-acc); }
 .ue-3d-hint { position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; color: var(--ue-faint); font-size: 11.5px; pointer-events: none; }
 .ue-keepsheet { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; align-items: start; max-width: 1100px; }
 .ue-keepsheet img { width: 100%; border-radius: 6px; box-shadow: 0 10px 40px #000a; }
@@ -269,6 +298,18 @@ main.ue-full { padding: 0 !important; }
 .ue-kit.on { border-color: #b8923a; background: #2a2617; }
 .ue-kit img { width: 100%; height: auto; image-rendering: auto; border-radius: 3px; }
 .ue-kit span { font-size: 12px; }
+/* the Goalies tab: the kit switch and style; built-in kits; layers the style has none of */
+.ue-gtop { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.ue-gstyle { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ue-dim); }
+.ue-gstyle select { padding: 4px 6px; border-radius: 6px; border: 1px solid var(--ue-line); background: #101215; color: var(--ue-text); font: 12px system-ui; }
+.ue-gkits { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 8px; }
+.ue-gkit { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--ue-line); border-radius: 8px; background: #14171b; color: var(--ue-text); text-align: left; cursor: pointer; }
+.ue-gkit b { font-size: 13px; font-weight: 600; }
+.ue-gkit small { font-size: 11px; color: var(--ue-faint); }
+.ue-gkit:hover { border-color: #3a404a; }
+.ue-gkit.on { border-color: var(--ue-acc); background: #2a2415; }
+.ue-color.ue-goff { opacity: .45; pointer-events: none; }
+.ue-gh { margin: 12px 0 4px; font-size: 12px; font-weight: 600; }
 .ue-bar .ue-toggle { flex: none; font-size: 12px; white-space: nowrap; }
 
 /* crest & shoulder patch pictures */

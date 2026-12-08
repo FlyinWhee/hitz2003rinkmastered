@@ -111,6 +111,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_NO_PATCHES=1` | ignore the `patches\` layer (original menus) |
 | `RECOMP_MOD=<name>` | activate a mod for this run (overrides `[mods] active`) |
 | `RECOMP_MOD_LOG=1/2` | log keyed textures (hits, or hits and misses) — for mapping mod textures |
+| `RECOMP_BACKS_TRACE=1` | logs the back stamping (`[BACKS]`: each slot's numbers / letters record and the team found, each glyph moved, each arm number) and the skater's materials and arm vertices (`hitz_backs.c`) |
 | `RECOMP_RESTART_OF=<pid>` | set by the game when it restarts itself (MODS..., RESET PROGRESS): the new run waits for that process to exit before touching its patch files; not for manual use |
 | `RECOMP_SSAO_CTL=<file>` | live tuning, re-read every 60 flips: `<dbg> <radius> <strength> <fade> <players> <haze> <bloom> <sheen> <height> <spx> <spy> <shin> <scratch cell> <scratch str>` |
 | `RECOMP_SSAO_DEBUG=<n>` | show the AO buffer / debug views instead of the picture |

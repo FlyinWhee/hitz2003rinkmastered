@@ -107,6 +107,8 @@ def export(mod):
     if not os.path.isdir(d):
         raise ValueError('no mod %s' % mod)
     set_info(mod, {})                                            # [mod] id= is there
+    import jerseys
+    jerseys.keep_lib_fonts(mod)                                  # the library fonts it uses, along
     b = io.BytesIO()
     with zipfile.ZipFile(b, 'w') as z:
         z.write(os.path.join(d, 'mod.ini'), 'mod.ini', compress_type=zipfile.ZIP_DEFLATED)

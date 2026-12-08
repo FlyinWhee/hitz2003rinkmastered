@@ -453,6 +453,27 @@ static void hitz_group_done(void)
     sub_0003D650();
 }
 
+/* The name and number on a player's back (hitz_backs.c): the number (0x149A40) and the name (0x149B30)
+ * pick each glyph's place, 0x149950 stamps it; the mod's backs.ini moves them per team. The model draws
+ * (0x1CD90, 0x1C480) for the arm-number test (RECOMP_ARM_NUMBERS) and RECOMP_BACKS_TRACE. */
+#ifdef _WIN32
+void hitz_backs_number(uint32_t self, uint32_t esp);
+void hitz_backs_name(uint32_t self, uint32_t esp);
+void hitz_backs_stamp(uint32_t esp, uint32_t *ecx);
+void hitz_backs_model(uint32_t self);
+void sub_00149A40_enter(void) { hitz_backs_number(g_ecx, g_esp); }
+void sub_00149B30_enter(void) { hitz_backs_name(g_ecx, g_esp); }
+void sub_00149950_enter(void) { hitz_backs_stamp(g_esp, &g_ecx); }
+void sub_0001CD90_enter(void) { hitz_backs_model(g_ecx); }
+void sub_0001C480_enter(void) { hitz_backs_model(g_ecx); }
+#else
+void sub_00149A40_enter(void) { }
+void sub_00149B30_enter(void) { }
+void sub_00149950_enter(void) { }
+void sub_0001CD90_enter(void) { }
+void sub_0001C480_enter(void) { }
+#endif
+
 /* The trivia screen's update (this = the screen): its "save your settings?" prompt becomes a silent
  * save (hitz_autosave.c), or the whole screen is skipped ([saves] skip_trivia). */
 void hitz_autosave_trivia(uint32_t self);

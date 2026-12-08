@@ -18,15 +18,31 @@ const SOCK_ROLES = [['socks', 'Sock', true, 'jersey']];
 // the fifth: the colour may be 'none' (that outline left out)
 const NUMROLES = [['num_fill', 'Fill', true, '', false], ['num_in', 'Inner outline', true, '', true], ['num_out', 'Outer outline', true, '', true]];
 const NAMEROLES = [['name_fill', 'Letters', true, 'number fill', false], ['name_out', 'Outline', true, 'inner outline', true]];
+// the numbers on the arms (jerseys.arm_digits): their own colours (empty: the back number's), sizes in px of the arm window
+const ANUMROLES = [['anum_fill', 'Fill', true, 'number fill', false], ['anum_in', 'Inner outline', true, 'number inner', true], ['anum_out', 'Outer outline', true, 'number outer', true]];
+const ANUM_LOOK = [['', 'drawn at the jersey\'s own resolution: the arm patch is 32 px tall; outlines in px', [
+  ['anum_size', 'Height (% of the patch)', 50, 100, 1], ['anum_width', 'Width (%)', 50, 150, 1],
+  ['anum_in_w', 'Inner outline width', 0, 3, 0.5], ['anum_out_w', 'Outer outline width', 0, 3, 0.5]]]];
+// the Numbers tab's Placement panel: every place in one spot (px; the back's 256, the arm patch's 38 x 32)
+const PLACE_BACKNUM = [['Number', 'on the back', [['num_y', 'Up / down', -60, 60, 1], ['num_x', 'Left / right', -40, 40, 1], ['num_gap', 'Digit gap', 0, 24, 1]]]];
+const PLACE_NAME = [['Name', 'on the back', [['name_y', 'Up / down', -100, 40, 1], ['name_x', 'Left / right', -40, 40, 1], ['name_gap', 'Letter spacing', 0, 8, 1]]]];
+const PLACE_ARMS = [['Arm numbers', 'on both arms', [['anum_y', 'Up / down', -3, 3, 1], ['anum_x', 'Along the arm', -4, 4, 1], ['anum_gap', 'Digit gap', 0, 6, 1]]]];
 // a font file's settings (jerseys.draw_glyphs); the game's own glyphs keep theirs
+// where the game stamps them on the back (jerseys.back_layout), moved per team: px on the 256 back, y up
+const NUMS_ON = 'hitz.uniforms.names', SAMPLE = 'hitz.uniforms.sample';
 const NUM_PLACE = [['', 'outline widths in sheet px; the glyph fills its box, the game sets the box', [['num_in_w', 'Inner outline width', 0, 8, 1], ['num_out_w', 'Outer outline width', 0, 8, 1],
-  ['num_size', 'Height (% of its box)', 60, 100, 1, 'ttf'], ['num_width', 'Width (%)', 50, 150, 1, 'ttf']]]];
-const NAME_PLACE = [['', '', [['name_out_w', 'Outline width', 0, 6, 1], ['name_size', 'Height (% of its box)', 60, 100, 1, 'ttf'], ['name_width', 'Width (%)', 50, 150, 1, 'ttf']]]];
+  ['num_size', 'Height (% of its box)', 60, 100, 1, 'ttf'], ['num_width', 'Width (%)', 50, 150, 1, 'ttf'],
+  ['num_wt', 'Weight (bolder, px)', 0, 3, 0.5, 'ttf'], ['num_slant', 'Slant (italic, °)', 0, 20, 1, 'ttf']]]];
+const NAME_PLACE = [['', '', [['name_out_w', 'Outline width', 0, 6, 1], ['name_h', 'Letter height (px; the game\'s 28)', 24, 38, 1, 'ttf'],
+  ['name_size', 'Height (% of its box)', 60, 100, 1, 'ttf'], ['name_width', 'Width (%)', 50, 150, 1, 'ttf'],
+  ['name_wt', 'Weight (bolder, px)', 0, 3, 0.5, 'ttf'], ['name_slant', 'Slant (italic, °)', 0, 20, 1, 'ttf']]]];
 const HELMET_ROLES = [['helmet', 'Shell', true, 'jersey']];
-const ROLES = JERSEY_ROLES.concat(COLLAR_ROLES, ZONE_ROLES, PANT_ROLES, PANT_PIC_ROLES, GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, HELMET_ROLES);
+const ROLES =JERSEY_ROLES.concat(COLLAR_ROLES, ZONE_ROLES, PANT_ROLES, PANT_PIC_ROLES, GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, ANUMROLES, HELMET_ROLES);
 // a sock stripe's colour: one of the template's colours (follows it) or its own
 // the team colours (the Jersey tab's Colours): anything else may follow one of them
 const TEAM_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent']];
+// the goalie's: the home uniform's colours, and the away uniform's jersey (usually the white)
+const GOALIE_ROLES = [['body', 'Home jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent'], ['away', 'Away jersey']];
 const STRIPE_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent'], ['pants', 'Pants'], ['socks', 'Sock'], ['none', 'No colour (a gap)']];
 const HEM_PLACE = [['', '', [['hem_scale', 'Size', 0.4, 2.5, 0.05]]]];
 const SLEEVE_PLACE = [['', 'or drag the CUFF line on the sheet', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05],
@@ -53,10 +69,10 @@ const CLOTH_PLACE = [['', "the weave and vent holes (1 = the game's strength)", 
 // are open, the stage's view
 const INSP_W = 'ue-insp-w', INSP_WIDE = 'ue-insp-wide', OPEN = 'ue-open', VIEW = 'ue-view';
 const WIDE = 640;                  // from here the Jersey tab shows two columns (uniforms.css @container)
-const RARE = ['cloth'];                                // sections folded until opened
+const RARE = ['cloth', 'numprev'];                     // sections folded until opened
 // sections that are a feature: an On/Off switch in the header; off, the section stays shut; on, it opens
 // (and may still be folded). Their template key; pant_img is a picture's name ('' = none).
-const FEATURES = { side: 'side_on', zone: 'zone_on', pant_pic: 'pant_img' };
+const FEATURES = { side: 'side_on', zone: 'zone_on', pant_pic: 'pant_img', arms: 'anum_on' };
 const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const SIDE_PLACE = [['Placement', 'from the side seams', [['side_w', 'Front width', 0, 90, 1], ['side_back', 'Back width', 0, 90, 1],
@@ -87,6 +103,7 @@ export async function mount(root, ctx) {
 class Editor {
   constructor(root, ctx) {
     this.root = root; this.api = ctx.api; this.mod = ctx.state.mod; this.ctx = ctx;
+    this.names = store.get(NUMS_ON, true); this.sample = store.get(SAMPLE, { name: 'MCDAVID', number: 97 });
     this.side = 'home'; this.view = store.get(VIEW, '3d'); this.regions = false; this.split = 256; this.filter = 'all'; this.q = '';
     this.active = 'body'; this.inflight = false; this.pending = false; this.sel = null;
   }
@@ -119,6 +136,7 @@ class Editor {
         <div class="ue-viewbar">
           <div class="ue-seg" data-g="view"><button data-v="both" title="the player model and the sheet side by side">3D + sheet</button><button data-v="edit">Sheet</button><button data-v="3d">3D</button><button data-v="compare" title="the game's own sheet against the template">Compare</button></div>
           <label class="ue-toggle" title="outline the sheet's regions"><input type="checkbox" class="ue-reg"> Regions</label>
+          <label class="ue-toggle" title="a player's name and number on the back, as the game prints them in a match (the name and number: Numbers tab)"><input type="checkbox" class="ue-names"${this.names ? ' checked' : ''}> Name &amp; number</label>
         </div></section>
       <aside class="ue-insp"><div class="ue-gutter" title="drag to widen the panel · double-click: back to normal"></div><button class="ue-iconbtn ue-widebtn"></button><div class="ue-insp-body"></div>
         <div class="ue-foot"><div class="ue-status"></div>
@@ -131,6 +149,7 @@ class Editor {
     R.querySelector('.ue-rail-select').onchange = e => this.pick(e.target.value);
     R.querySelectorAll('.ue-seg').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; this.seg(g.dataset.g, b.dataset.v); });
     R.querySelector('.ue-reg').onchange = e => { this.regions = e.target.checked; this.overlay(); };
+    R.querySelector('.ue-names').onchange = e => this.setNames(e.target.checked);
     R.querySelector('.ue-save').onclick = () => this.save();
     R.querySelector('.ue-buildall').onclick = () => this.buildAll();
     R.querySelector('.ue-revert').onclick = () => { this.st = JSON.parse(this.saved); this.render(); };
@@ -254,7 +273,7 @@ class Editor {
     if (this.viewer) { this.viewer.dispose(); this.viewer = null; }
     this.img = null; this.svg = null; this.canvas = null;
     const v = this.view, with3d = v === 'both' || v === '3d', withSheet = v !== '3d';
-    const model = `<div class="ue-3d"><div class="ue-3d-views">${['front', 'back', 'left', 'three'].map(k => `<button data-cam="${k}">${{ front: 'Front', back: 'Back', left: 'Side', three: '¾' }[k]}</button>`).join('')}</div>
+    const model = `<div class="ue-3d"><div class="ue-3d-views">${['front', 'back', 'left', 'three'].map(k => `<button data-cam="${k}">${{ front: 'Front', back: 'Back', left: 'Side', three: '¾' }[k]}</button>`).join('')}<button data-names class="${this.names ? 'on' : ''}" title="the name and number on the back, as the game prints them in a match (the name and number shown: Numbers tab, Preview)">Name &amp; number</button></div>
       <div class="ue-3d-hint">Drag to turn · scroll to zoom · right-drag to move</div></div>`;
     let sheet = '';
     if (withSheet && tmpl) sheet = `<div class="ue-canvas"><img class="sheet" alt="">${v === 'compare' ? `<img class="orig" src="${origUrl(gameSide)}">` : ''}
@@ -263,6 +282,7 @@ class Editor {
     W.innerHTML = `<div class="ue-stagebox v-${v}">${with3d ? model : ''}${sheet}</div>
       <div class="ue-under"><div class="ue-hint">${!tmpl ? "The game's own uniform, as worn " + (this.side === 'home' ? 'at home' : 'away') + ' after the swap'
         : v === 'compare' ? "Drag the divider: left the game's own, right the template"
+        : this.goalieView && v !== 'sheet' ? 'The goalie as a match shows him, in his kit and the template’s jersey'
         : v === '3d' ? 'The template on the game\u2019s skater · switch to 3D + sheet to drag the stripes and crest'
         : 'Drag the gold handles · scroll over the crest to resize · arrow keys nudge the last one moved'}</div>
       <div class="ue-coord"></div></div>`;
@@ -278,8 +298,9 @@ class Editor {
       const box = W.querySelector('.ue-3d');
       import('/static/model3d.js').then(m => {
         if (!box.isConnected) return;
-        const vw = this.viewer = new m.Viewer(box);
+        const vw = this.viewer = new m.Viewer(box, this.goalieView ? 'goalie' : 'skater');
         vw.ready.then(() => {
+          if (this.goalieView) vw.setGear(this.gearUrls());
           if (!tmpl) { const hl = new Image(); hl.onload = () => vw.setHelmet(hl); hl.src = origUrl(gameSide, 'HE'); }   // a template's comes with its preview
           if (tmpl) { if (this.prevImg && this.prevImg.complete) vw.setTexture(this.prevImg); }
           else {
@@ -289,7 +310,9 @@ class Editor {
           }
         });
         box.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => vw.view(b.dataset.cam));
-        if (tmpl && TAB_FOCUS[this.tab]) vw.focus(TAB_FOCUS[this.tab]);
+        const nb = box.querySelector('[data-names]');
+        if (nb) nb.onclick = () => this.setNames(!this.names);
+        if (tmpl && TAB_FOCUS[this.tab] && !this.goalieView) vw.focus(TAB_FOCUS[this.tab]);
       }).catch(e => { box.innerHTML = '<p class="ue-note" style="padding:16px">The 3D view could not start: ' + h(e.message) + '</p>'; });
     }
     if (tmpl) { this.preview(); this.overlay(); this.compareClip(); }
@@ -446,13 +469,14 @@ class Editor {
     this.inflight = true; if (this.canvas) this.canvas.classList.add('busy');
     try {
       const r = await fetch('/api/uniform/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mod: this.mod, abbr: this.team, side: this.side, t: this.t() }) });
+        body: JSON.stringify({ mod: this.mod, abbr: this.team, side: this.side, t: this.t(), names: this.names ? this.sample : null }) });
       if (r.ok) {
         const u = URL.createObjectURL(await r.blob());
         if (this.lastUrl) URL.revokeObjectURL(this.lastUrl);
         this.lastUrl = u;
         if (this.img && this.img.isConnected) this.img.src = u;
         if (!this.prevImg) { this.prevImg = new Image(); this.prevImg.onload = () => { if (this.viewer) this.viewer.setTexture(this.prevImg); }; }
+        if (this.viewer && this.viewer.setArms) this.viewer.setArms(!!(this.names && this.t().anum_on));
         this.prevImg.src = u;
       }
     } finally {
@@ -470,7 +494,8 @@ class Editor {
   fontPicker() {
     const t = this.t();
     return `<div class="ue-zfields"><label>Numbers</label>${this.fpick('num', t.num_font || '')}
-        <label>Name</label>${this.fpick('name', t.name_font || '')}</div>
+        <label>Name</label>${this.fpick('name', t.name_font || '')}
+        <label>Arms</label>${this.fpick('arm', t.anum_font || '')}</div>
       <p class="ue-note">A font is drawn into the team's glyph boxes (the game sets their size on the back), in the colours below. Your own fonts: .ttf or .otf.</p>
       <label class="ue-btn ghost ue-fontadd" style="display:inline-block">Add a font file…<input type="file" accept=".ttf,.otf" hidden></label>`;
   }
@@ -487,54 +512,144 @@ class Editor {
     return `font-family:${this._ff[f.id]},sans-serif;${f.wght ? `font-variation-settings:'wght' ${f.wght};` : ''}`;
   }
 
+  // the choices besides font files: the team's 2003 glyphs, or the numbers' font
+  fownChoices(which) {
+    return which === 'num' ? [['', "The team's 2003 glyphs", 'game']]
+      : which === 'arm' ? [['', 'Same as the numbers', 'same'], ['game', "The team's 2003 digits", 'game']]
+      : [['', 'Same as the numbers', 'same'], ['game', "The team's 2003 letters", 'game']];
+  }
+
+  fsample(which) {                                     // what a font shows: the sample name / the digits
+    return which === 'name' ? h((this.sample && this.sample.name) || 'MCDONALD') : '0123456789';
+  }
+
+  // the current font, a button: it opens the font browser (fontBrowse)
   fpick(which, cur) {
-    const smp = which === 'num' ? '0123456789' : 'MCDONALD-O’REILLY';
-    const row = (v, label, style, sample) => `<button type="button" class="ue-frow${v === cur ? ' on' : ''}" data-v="${h(v)}" role="option" aria-selected="${v === cur}">
-        <span class="smp" style="${style}">${sample}</span><small>${h(label)}</small></button>`;
-    const own = which === 'num' ? [['', "The team's 2003 glyphs", 'game']] : [['', 'Same as the numbers', 'same'], ['game', "The team's 2003 letters", 'game']];
-    const rows = own.map(([v, l, k]) => row(v, l, 'font-family:inherit;font-weight:700;', k === 'same' ? '= numbers' : '2003'))
-      + this.ttfs.map(f => row(f.id, f.label, this.fontFace(f), smp)).join('');
+    const smp = this.fsample(which), own = this.fownChoices(which);
     const sel = this.ttfs.find(f => f.id === cur), o = own.find(([v]) => v === cur);
     const shown = sel ? `<span class="smp" style="${this.fontFace(sel)}">${smp}</span><small>${h(sel.label)}</small>` : `<span>${h(o ? o[1] : cur)}</span>`;
-    return `<div class="ue-fpick" data-f="${which}"><button type="button" class="ue-fcur" aria-haspopup="listbox">${shown}<i>▾</i></button>
-      <div class="ue-flist" role="listbox" hidden>${rows}</div></div>`;
+    return `<div class="ue-fpick" data-f="${which}"><button type="button" class="ue-fcur" aria-haspopup="dialog" title="choose a font (search, browse)">${shown}<i>▾</i></button></div>`;
+  }
+
+  // the font browser: every font in its own face, a search box, grouped (bundled, the font library,
+  // the mod's own); arrows and Enter pick, Esc closes
+  fontBrowse(which) {
+    const t = this.t(), cur = which === 'num' ? (t.num_font || '') : which === 'arm' ? (t.anum_font || '') : (t.name_font || '');
+    const what = { num: 'Numbers', name: 'Name', arm: 'Arm numbers' }[which];
+    const smp = this.fsample(which), own = this.fownChoices(which);
+    const groups = [['', 'The game', own.map(([v, l, k]) => ({ id: v, label: l, own: k }))],
+      ['b', 'Bundled (free fonts, OFL)', this.ttfs.filter(f => (f.group || (f.id[0] === 'm' ? 'm' : 'b')) === 'b')],
+      ['u', 'Font library (every mod: %LOCALAPPDATA%\\NHLHitz2003\\fonts)', this.ttfs.filter(f => f.group === 'u')],
+      ['m', 'This mod\'s own', this.ttfs.filter(f => (f.group || (f.id[0] === 'm' ? 'm' : 'b')) === 'm')]];
+    const card = f => `<button type="button" class="ue-fcard${f.id === cur ? ' on' : ''}" data-v="${h(f.id)}" data-q="${h((f.label + ' ' + f.id).toLowerCase())}">
+        <span class="smp" style="${f.own ? 'font-family:inherit;font-weight:700;' : this.fontFace(f)}">${f.own ? (f.own === 'same' ? '= numbers' : '2003') : smp}</span><small>${h(f.label)}</small></button>`;
+    const box = document.createElement('div');
+    box.className = 'ue-fpop';
+    box.innerHTML = `<div class="ue-fdlg" role="dialog" aria-label="${what} font">
+        <div class="ue-fhead"><b>${what} font</b><input class="ue-in ue-fq" type="search" placeholder="Search fonts… (e.g. carolina, condensed, slab)" spellcheck="false">
+          <label class="ue-btn ghost ue-fontadd2">Add a font file…<input type="file" accept=".ttf,.otf" hidden></label><button type="button" class="ue-btn ghost ue-fx" title="close (Esc)">✕</button></div>
+        <div class="ue-fbody">${groups.filter(g => g[2].length).map(([k, l, fs]) => `<section data-g="${k}"><h5>${h(l)} <small>${fs.length}</small></h5><div class="ue-fgrid">${fs.map(card).join('')}</div></section>`).join('')}
+          <p class="ue-note ue-fnone" hidden>No font matches.</p></div></div>`;
+    document.body.appendChild(box);
+    const q = box.querySelector('.ue-fq'), cards = [...box.querySelectorAll('.ue-fcard')];
+    const close = () => { box.remove(); document.removeEventListener('keydown', key, true); };
+    const pick = v => {
+      if (which === 'num') { t.num_font = v; t.font = ''; } else if (which === 'arm') t.anum_font = v; else t.name_font = v;
+      close(); this.changed(); this.inspector();
+    };
+    const shown = () => cards.filter(c => !c.hidden);
+    let at = Math.max(0, cards.findIndex(c => c.classList.contains('on')));
+    const focus = i => { const s = shown(); if (!s.length) return; at = (i + s.length) % s.length; s.forEach(c => c.classList.remove('kb')); s[at].classList.add('kb'); s[at].scrollIntoView({ block: 'nearest' }); };
+    const filter = () => {
+      const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+      cards.forEach(c => { c.hidden = !words.every(w => c.dataset.q.includes(w)); });
+      box.querySelectorAll('section').forEach(s => { s.hidden = !s.querySelector('.ue-fcard:not([hidden])'); });
+      box.querySelector('.ue-fnone').hidden = shown().length > 0;
+      at = 0; if (words.length) focus(0); else cards.forEach(c => c.classList.remove('kb'));
+    };
+    const cols = () => { const s = shown(); if (s.length < 2) return 1; const y = s[0].offsetTop; const n = s.findIndex(c => c.offsetTop !== y); return n < 0 ? s.length : n; };
+    function key(e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (e.key === 'Enter') { const s = shown(); if (s[at]) { e.preventDefault(); pick(s[at].dataset.v); } }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); focus(at + 1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); focus(at - 1); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); focus(at + cols()); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); focus(at - cols()); }
+    }
+    document.addEventListener('keydown', key, true);
+    q.oninput = filter;
+    cards.forEach(c => c.onclick = () => pick(c.dataset.v));
+    box.onclick = e => { if (e.target === box) close(); };
+    box.querySelector('.ue-fx').onclick = close;
+    const up = box.querySelector('.ue-fontadd2 input');
+    up.onchange = () => { close(); this.fontUpload(up.files[0], which); };
+    q.focus();
+    const on = box.querySelector('.ue-fcard.on'); if (on) on.scrollIntoView({ block: 'center' });
+  }
+
+  fontUpload(file, which) {                            // a font file of the user's into the mod, then chosen
+    if (!file) return;
+    const t = this.t(), rd = new FileReader();
+    rd.onload = async () => {
+      try {
+        const r = await this.api('/api/uniform/font', { mod: this.mod, name: file.name, data: rd.result });
+        this.ttfs = r.fonts;
+        if (which === 'name') t.name_font = r.id; else if (which === 'arm') t.anum_font = r.id; else { t.num_font = r.id; t.font = ''; }
+        this.inspector(); this.changed();
+        this.footer(`Added the font ${h(file.name)}.`, true);
+      } catch (e) { this.footer('Could not add the font: ' + h(e.message)); }
+    };
+    rd.readAsDataURL(file);
   }
 
   fontBind() {
-    const t = this.t();
-    const close = () => this.root.querySelectorAll('.ue-flist').forEach(l => { l.hidden = true; });
     this.root.querySelectorAll('.ue-fpick').forEach(p => {
-      const list = p.querySelector('.ue-flist');
-      p.querySelector('.ue-fcur').onclick = e => {
-        e.stopPropagation(); const was = list.hidden; close(); list.hidden = !was;
-        if (!list.hidden) { const on = list.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
-      };
-      list.querySelectorAll('.ue-frow').forEach(r => r.onclick = e => {
-        e.stopPropagation();
-        const v = r.dataset.v;
-        if (p.dataset.f === 'num') { t.num_font = v; t.font = ''; } else t.name_font = v;
-        this.changed(); this.inspector();
-      });
+      p.querySelector('.ue-fcur').onclick = e => { e.stopPropagation(); this.fontBrowse(p.dataset.f); };
     });
-    if (!this._fdoc) {                                 // a click elsewhere or Esc closes the list
-      this._fdoc = true;
-      document.addEventListener('click', e => { if (!e.target.closest('.ue-fpick')) this.root.querySelectorAll('.ue-flist').forEach(l => { l.hidden = true; }); });
-      document.addEventListener('keydown', e => { if (e.key === 'Escape') this.root.querySelectorAll('.ue-flist').forEach(l => { l.hidden = true; }); });
-    }
     const f = this.root.querySelector('.ue-fontadd input');
-    if (f) f.onchange = () => {
-      const file = f.files[0]; if (!file) return;
-      const rd = new FileReader();
-      rd.onload = async () => {
-        try {
-          const r = await this.api('/api/uniform/font', { mod: this.mod, name: file.name, data: rd.result });
-          this.ttfs = r.fonts; t.num_font = r.id; t.font = ''; this.inspector(); this.changed();
-          this.footer(`Added the font ${h(file.name)}.`, true);
-        } catch (e) { this.footer('Could not add the font: ' + h(e.message)); }
-      };
-      rd.readAsDataURL(file);
-    };
+    if (f) f.onchange = () => this.fontUpload(f.files[0], 'num');
     this.showTtf();
+  }
+
+  setNames(on) {                                       // the name and number on the model's back (both toggles)
+    this.names = on; store.set(NUMS_ON, on);
+    const c = this.root.querySelector('.ue-names'); if (c) c.checked = on;
+    this.root.querySelectorAll('[data-names]').forEach(b => b.classList.toggle('on', on));
+    this.preview();
+  }
+
+  // every place on one panel: the sample shown, where to look, then the number's, the name's, the arms'
+  placement() {
+    const t = this.t();
+    return `<div class="ue-place-top">
+        <div class="ue-sample"><input id="ue-sname" class="ue-in" maxlength="16" value="${h(this.sample.name)}" spellcheck="false" title="the name shown" aria-label="Sample name">
+          <input id="ue-snum" class="ue-in" type="number" min="0" max="99" value="${this.sample.number}" title="the number shown" aria-label="Sample number"></div>
+        <div class="ue-seg ue-look"><button data-look="back" title="the 3D view to the back">Back</button><button data-look="arm" title="the 3D view to an arm (again: the other arm)">Arms ⇄</button></div>
+        <button class="ue-btn ghost ue-numcopy" title="this side's numbers, name and arm numbers (fonts, sizes, weights, outlines, places) to the other side; colours too where they are automatic or follow a team colour (they then take the other side's own); picked colours are left as the other side has them. Nothing else changes.">Copy to ${this.side === 'home' ? 'away' : 'home'}</button></div>
+      <p class="ue-note">On the model in the 3D view (Name &amp; number on). px: the back is 256 across; an arm patch 38 x 32.</p>
+      ${this.sliders(PLACE_BACKNUM)}${this.sliders(PLACE_NAME)}
+      ${t.anum_on ? this.sliders(PLACE_ARMS) : '<div class="ue-group"><h4>Arm numbers <small>off: switch them on at the left</small></h4></div>'}`;
+  }
+
+  lookAt(where) {                                      // turn the 3D view to the back or an arm, names on
+    if (!this.names) this.setNames(true);
+    const go = () => {
+      const vw = this.viewer;
+      if (!vw) return;
+      if (where === 'back') vw.view('back');
+      else { this._arm = this._arm ? 0 : 1; if (vw.focusArm) vw.focusArm(this._arm); }
+    };
+    if (this.view === 'edit') { this.seg('view', '3d'); setTimeout(go, 1200); } else go();
+  }
+
+  sampleBind() {                                       // the name and number the previews show
+    const n = this.root.querySelector('#ue-sname'), d = this.root.querySelector('#ue-snum');
+    if (!n || !d) return;
+    const upd = () => {
+      this.sample = { name: n.value.toUpperCase().slice(0, 16), number: Math.max(0, Math.min(99, parseInt(d.value, 10) || 0)) };
+      store.set(SAMPLE, this.sample); this.numbers(); if (this.names) this.preview();
+    };
+    n.oninput = upd; d.oninput = upd;
   }
 
   showTtf() {                                          // a font file's own settings, shown only with one
@@ -544,11 +659,11 @@ class Editor {
 
   numbers() {
     const im = this.root.querySelector('.ue-numbers img');
-    if (!im) return;
+    if (!im || (im.closest('details') && !im.closest('details').open)) return;
     clearTimeout(this._nt);
     this._nt = setTimeout(async () => {
       const r = await fetch('/api/uniform/numbers', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mod: this.mod, abbr: this.team, side: this.side, t: this.t() }) });
+        body: JSON.stringify({ mod: this.mod, abbr: this.team, side: this.side, t: this.t(), name: this.sample.name, number: this.sample.number }) });
       if (r.ok) { const u = URL.createObjectURL(await r.blob()); if (im.dataset.u) URL.revokeObjectURL(im.dataset.u); im.src = u; im.dataset.u = u; }
       const body = this.t().body;                      // on the jersey's own colour, as on the back
       if (/^#[0-9a-f]{6}$/i.test(body || '')) im.parentNode.style.background = body;
@@ -564,8 +679,9 @@ class Editor {
         <p class="ue-note">This team wears the game's own uniforms, with home and away swapped: today's NHL wears the dark uniform at home.</p>
         <p class="ue-note">If its uniforms have changed since 2003, draw new ones from a stripe template.</p>
         <button class="ue-btn" style="width:100%" id="ue-totmpl">Draw from a template</button></div></details>
-        <div class="ue-sec ue-plain"><h3>Goalies</h3><div class="ue-sec-in">${this.goalieKits()}</div></div>`;
+        <div class="ue-sec ue-plain"><h3>Goalies</h3><div class="ue-sec-in">${this.goalieBody((k, n, inner) => k === 'g_kit' ? inner : `<h4 class="ue-gh">${n}</h4>${inner}`, (a, b) => a + b)}</div></div>`;
       B.querySelector('#ue-totmpl').onclick = () => this.seg('mode', 'template');
+      this.inspectorColorsRebind();
       this.goalieBind();
       return;
     }
@@ -578,7 +694,8 @@ class Editor {
     // melt away). Section keys are unique across the tabs (their open state is kept by key).
     const ORDER = { jersey: ['colours', 'pics', 'hem', 'sleeve', 'zone', 'collar', 'style', 'side', 'cloth'],
       socks: ['sock_col', 'sock_stripes', 'sock_place'], pants: ['pant_col', 'pant_stripes', 'pant_pic'],
-      gear: ['gloves', 'helmet'], numbers: ['font', 'number', 'name', 'numprev'] }[tab] || [];
+      gear: ['gloves', 'helmet'], numbers: ['place', 'font', 'number', 'name', 'arms', 'numprev'],
+      goalie: ['g_kit', 'g_set', 'g_pads', 'g_blocker', 'g_glove', 'g_mask', 'g_stick'] }[tab] || [];
     const cols = (left, right) => `<div class="ue-cols"><div class="ue-col">${left}</div><div class="ue-col">${right}</div></div>`;
     const sec = (key, title, inner) => key ? `<details class="ue-sec${FEATURES[key] && !t[FEATURES[key]] ? ' off' : ''}" data-s="${key}" style="order:${ORDER.indexOf(key)}"${isOpen(key) ? ' open' : ''}><summary>${title}${FEATURES[key] ? sw(key) : ''}</summary><div class="ue-sec-in">${inner}</div></details>`
       : `<div class="ue-sec ue-plain"><h3>${title}</h3><div class="ue-sec-in">${inner}</div></div>`;
@@ -604,13 +721,17 @@ class Editor {
       sec('pant_pic', 'Picture', this.pantPicture()));
     if (tab === 'gear') body = cols(sec('gloves', 'Gloves', `<p class="ue-note">The cuff, the fingers, and the rest of the glove (the hand).</p>${colours(GLOVE_ROLES)}`),
       sec('helmet', 'Helmet', `<p class="ue-note">The shell, painted over the game's plain helmet (straps and padding stay). Automatic: the jersey's colour.</p>${colours(HELMET_ROLES)}`));
-    if (tab === 'numbers') body = cols(sec('font', 'Font', this.fontPicker())
+    if (tab === 'numbers') body = cols(sec('font', 'Fonts', this.fontPicker())
       + sec('number', 'Number', `<p class="ue-note">Automatic colours follow the jersey; ∅ leaves an outline out.</p>${colours(NUMROLES)}${this.sliders(NUM_PLACE)}`)
-      + sec('name', 'Name', `<p class="ue-note">The letters of the name above the number.</p>${colours(NAMEROLES)}${this.sliders(NAME_PLACE)}`),
-      sec('numprev', 'Preview', `<div class="ue-numbers"><img alt=""></div>`)).replace('<div class="ue-cols">', '<div class="ue-cols ue-stickyr">');
-    if (tab === 'goalie') body = sec(null, 'Goalie gear', this.goalieKits());
+      + sec('name', 'Name', `<p class="ue-note">The letters of the name above the number. The game draws A-Z only: an apostrophe or a hyphen leaves a gap.</p>${colours(NAMEROLES)}${this.sliders(NAME_PLACE)}`)
+      + sec('arms', 'Arm numbers', `<p class="ue-note">The number on both upper arms, from the model's own arm patches (the game left them blank).</p>${colours(ANUMROLES)}${this.sliders(ANUM_LOOK)}`)
+      + sec('numprev', 'Flat preview', `<div class="ue-numbers"><img alt=""></div><p class="ue-note">The back as the game builds it in a match, then the digits and letters.</p>`),
+      sec('place', 'Placement', this.placement())).replace('<div class="ue-cols">', '<div class="ue-cols ue-stickyr">');
+    if (tab === 'goalie') body = this.goalieBody(sec, cols);
     B.innerHTML = `<div class="ue-insp-top">
-        <div class="ue-palette"><small>Team colours</small>${TEAM_ROLES.filter(([r]) => t[r]).map(([r, n]) => `<button class="ue-chip" data-role="${r}" style="background:${t[r]}" title="${n} (${t[r]}): the selected colour follows it; change it in Jersey &gt; Colours"></button>`).join('')}
+        <div class="ue-palette"><small>Team colours</small>${tab === 'goalie'   // the goalie's colours: the home uniform's, and the away jersey
+          ? GOALIE_ROLES.map(([r, n]) => [r, n, this.modernHex(r)]).filter(([r, , c], i, a) => a.findIndex(x => x[2] === c) === i).map(([r, n, c]) => `<button class="ue-chip" data-role="${r}" style="background:${c}" title="${n} (${c}): the selected colour follows it"></button>`).join('')
+          : TEAM_ROLES.filter(([r]) => t[r]).map(([r, n]) => `<button class="ue-chip" data-role="${r}" style="background:${t[r]}" title="${n} (${t[r]}): the selected colour follows it; change it in Jersey &gt; Colours"></button>`).join('')}
           ${this.palette.length ? `<span class="ue-palsep"></span><small>Logo</small>${this.palette.map(c => `<button class="ue-chip sm" data-c="${c}" style="background:${c}" title="${c}: copy it to the selected colour"></button>`).join('')}` : ''}</div>
         <div class="ue-tabs" role="tablist">${TABS.map(([k, n]) => `<button role="tab" data-tab="${k}" class="${k === tab ? 'on' : ''}" aria-selected="${k === tab}">${n}</button>`).join('')}</div></div>
       <div class="ue-tabbody">${body}</div>`;
@@ -650,27 +771,132 @@ class Editor {
       B.querySelectorAll('[data-shoulder]').forEach(y => { y.checked = t.shoulder_on; }); this.changed(); });
     this.picturesBind();
     this.pantPictureBind();
-    if (tab === 'numbers') { this.numbers(); this.fontBind(); }
+    if (tab === 'numbers') {
+      this.numbers(); this.fontBind(); this.sampleBind();
+      B.querySelectorAll('[data-look]').forEach(b => b.onclick = () => this.lookAt(b.dataset.look));
+      const nc = B.querySelector('.ue-numcopy');
+      if (nc) nc.onclick = () => this.copyNumbers();
+      const fp = B.querySelector('details[data-s=numprev]');
+      if (fp) fp.addEventListener('toggle', () => { if (fp.open) this.numbers(); });
+    }
     const top = B.querySelector('.ue-insp-top');
     if (top) B.style.setProperty('--ue-toph', (top.offsetHeight - 6) + 'px');   // a sticky column sits under it
+    B.style.setProperty('--ue-bodyh', B.clientHeight + 'px');                    // ... no taller than the panel
+    if (this._broEl !== B) {
+      if (this._bro) this._bro.disconnect();
+      this._broEl = B; this._bro = new ResizeObserver(() => B.style.setProperty('--ue-bodyh', B.clientHeight + 'px')); this._bro.observe(B);
+    }
     this.goalieBind();
   }
 
-  // both goalies' mask, pads, blocker, glove and stick: the team's 2003 set or one of the game's plain ones
-  goalieKits() {
-    const cur = this.st.goalie || 'original';
-    return `<p class="ue-note">Both goalies' mask, pads, blocker, glove and stick: the team's own 2003 set, or one of the game's plain ones.</p>
-      <div class="ue-kits">${this.meta.goalie_kits.map(([k, n]) => `<button class="ue-kit${k === cur ? ' on' : ''}" data-kit="${k}">
-        <img alt="" loading="lazy" src="/api/uniform/goalie.png?kit=${k}&abbr=${this.team}"><span>${h(n)}</span></button>`).join('')}</div>`;
+  // Both goalies' kit (the Goalies tab): Modern (a style, then per item a base colour and primary /
+  // secondary stripes, the helmet's cage too; jerseys.MODERN_*) or Built-in (the team's 2003 set or one of
+  // the game's plain ones). Built from the tab's own pieces: sections, two columns, the colour rows (keys
+  // 'g:<item>:<layer>', a team colour of the home uniform, 'away' or a '#hex'; empty = the default).
+  // sec / cols: the inspector's (keep mode passes plain ones).
+  goalieBody(sec, cols) {
+    const cur = this.st.goalie || 'original', modern = cur === 'modern', wear = Math.round((this.st.goalie_wear ?? 1) * 100);
+    const looks = this.goaliePat()[3] || [], look = this.goalieLook(), grouped = modern && look >= 0;
+    if (modern && /^g:(pads|blocker|glove|@):/.test(this.active) && (this.active.startsWith('g:@:') !== grouped)) this.active = grouped ? 'g:@:0' : 'g:pads:base';
+    const kit = sec('g_kit', 'Kit', `<div class="ue-gtop"><div class="ue-seg"><button data-gm="modern" class="${modern ? 'on' : ''}">Modern</button><button data-gm="builtin" class="${modern ? '' : 'on'}">Built-in</button></div>
+      ${modern ? `<label class="ue-gstyle">Style <select data-gstyle>${this.meta.goalie_styles.map(([k, n]) => `<option value="${k}"${k === this.goalieStyle() ? ' selected' : ''}>${h(n)}</option>`).join('')}</select></label>
+        <label class="ue-gstyle">Sub-style <select data-gpattern>${this.goalieDef()[2].map(([k, n]) => `<option value="${k}"${k === this.goaliePattern() ? ' selected' : ''}>${h(n)}</option>`).join('')}</select></label>
+        ${looks.length ? `<label class="ue-gstyle">Colours <select data-glook>${looks.map(([n], i) => `<option value="${i}"${i === look ? ' selected' : ''}>${h(n)}</option>`).join('')}<option value="custom"${look < 0 ? ' selected' : ''}>Every region</option></select></label>` : ''}` : ''}</div>
+      ${modern ? `<div class="ue-slider"><label for="g_wear">Scuffs</label><input id="g_wear" type="range" data-gwear min="0" max="100" step="5" value="${wear}">
+        <input type="number" data-gwear min="0" max="100" step="5" value="${wear}"><button class="ue-iconbtn rs" data-gwear-reset title="as painted (100)">↺</button></div>` : ''}
+      <p class="ue-note">${modern ? "Both goalies. A style is a pad's build, a sub-style its colour regions; Colours: a few colours for the whole set (a real set's arrangement), or every region on its own. Each colour: a team colour (click a chip at the top) or any you pick; automatic is the default shown. Scuffs: how worn the gear looks."
+        : "Both goalies: the team's own 2003 set, or one of the game's plain ones."}</p>
+      ${modern ? '' : `<div class="ue-gkits">${this.meta.goalie_kits.map(([k, n]) => `<button class="ue-gkit${k === cur ? ' on' : ''}" data-kit="${k}"><b>${h(n)}</b><small>${k === 'original' ? "The team's 2003 art" : "The game's plain set"}</small></button>`).join('')}</div>`}`);
+    if (!modern) return kit;
+    const item = it => { const [, n] = this.meta.goalie_items.find(x => x[0] === it);
+      return sec('g_' + it, h(n), `<div class="ue-colors">${this.gLayers()[it].map(([ly]) => this.colorRow(['g:' + it + ':' + ly])).join('')}</div>`); };
+    if (grouped) return cols(kit + sec('g_set', 'Pads, blocker and catcher', `<div class="ue-colors">${looks[look][1].map((g, i) => this.colorRow(['g:@:' + i])).join('')}</div>`), item('mask') + item('stick'));
+    return cols(kit + item('pads') + item('glove'), item('blocker') + item('mask') + item('stick'));
+  }
+
+  // the style [key, name, sub-styles] and its sub-style in use; {item: [[layer, label, default, has]]}
+  goalieDef() { const S = this.meta.goalie_styles; return S.find(s => s[0] === this.st.goalie_style) || S[0]; }
+  goalieStyle() { return this.goalieDef()[0]; }
+  goaliePat() { const [, , P, usual] = this.goalieDef(); return P.find(p => p[0] === this.st.goalie_pattern) || P.find(p => p[0] === usual) || P[0]; }
+  goaliePattern() { return this.goaliePat()[0]; }
+  gLayers() { return this.goaliePat()[2]; }
+  // the look in use (a few colours for the whole set: groups [label, default, [[item, layer]]]); -1: every region on its own
+  goalieLook() { const L = this.goaliePat()[3] || [], v = this.st.goalie_look; return v === 'custom' || !L.length ? -1 : L[+v] ? +v : 0; }
+  gGroup(k) { return (this.goaliePat()[3][this.goalieLook()] || [, []])[1][+k.split(':')[2]]; }
+  gDefault(it, ly) { return this.gLayers()[it].find(x => x[0] === ly)[2]; }
+  // a look's colours on its regions: each group's own default (a region that has it as its default: automatic)
+  gLook(i) { for (const [, d, regs] of (this.goaliePat()[3][i] || [, []])[1]) for (const [it, ly] of regs) this.gSet(`g:${it}:${ly}`, d === this.gDefault(it, ly) ? '' : d); }
+
+  // a goalie row's saved colour ('' = its default), and setting it
+  gGet(k) {
+    if (k.startsWith('g:@:')) { const [, d, [[it, ly]]] = this.gGroup(k), v = this.gGet(`g:${it}:${ly}`) || this.gDefault(it, ly); return v === d ? '' : v; }   // a group: its first region's
+    const [, it, ly] = k.split(':'), c = (this.st.goalie_cols || {})[it]; return (typeof c === 'string' ? (ly === 'base' ? c : '') : (c || {})[ly]) || ''; }
+  gSet(k, v) {
+    if (k.startsWith('g:@:')) { const [, d, regs] = this.gGroup(k); for (const [it, ly] of regs) this.gSet(`g:${it}:${ly}`, (v || d) === this.gDefault(it, ly) ? '' : v || d); return; }
+    const [, it, ly] = k.split(':'), all = this.st.goalie_cols || (this.st.goalie_cols = {});
+    if (typeof all[it] !== 'object' || !all[it]) all[it] = typeof all[it] === 'string' ? { base: all[it] } : {};
+    if (v) all[it][ly] = v; else delete all[it][ly];
+  }
+
+  // a goalie row: the colour row of the other tabs (a team colour it follows, its own, or automatic)
+  goalieRow(k) {
+    const [, it, ly] = k.split(':'), v = this.gGet(k), [, label, d, has] = it === '@' ? [, h(this.gGroup(k)[0]), this.gGroup(k)[1], true] : this.gLayers()[it].find(x => x[0] === ly), auto = !v, u = v || d;
+    const fol = GOALIE_ROLES.find(([r]) => r === u), shown = this.modernHex(u);
+    const dname = (GOALIE_ROLES.find(([r]) => r === d) || [, d])[1];
+    return `<div class="ue-color${auto ? ' auto' : ''}${fol ? ' follows' : ''}${has ? '' : ' ue-goff'}${this.active === k ? ' active' : ''}" data-k="${k}"${has ? '' : ' title="this style has no such stripes"'}>
+      <span class="sw" style="background:${shown}"><input type="color" value="${shown}" title="pick a colour"></span>
+      <label>${label}${has ? '' : ' <small style="color:var(--ue-faint)">none in this style</small>'}${auto && has ? ` <small style="color:var(--ue-faint)">auto</small>` : ''}${fol ? ` <small class="ue-follow">= ${fol[1]}</small>` : ''}</label>
+      <input class="hex" value="${h(shown)}" placeholder="auto" spellcheck="false" title="${fol ? 'follows the team colour ' + fol[1] + '; type or pick to give it its own' : ''}">
+      <button class="ue-iconbtn${auto ? ' on' : ''}" data-auto title="${auto ? 'set a colour' : 'automatic (' + h(dname) + ')'}">A</button></div>`;
+  }
+
+  // a goalie colour as a hex: a team colour of the home uniform, 'away' (the away uniform's jersey) or a hex
+  modernHex(v) {
+    const pick = (t, c, d = 0) => { const x = t[c] || t.body; return d < 3 && x && !x.startsWith('#') ? pick(t, x, d + 1) : x; };
+    if (v && v.startsWith('#')) return v;
+    return (v === 'away' ? pick(this.st.away, 'body') : pick(this.st.home, v)) || '#808080';
+  }
+
+  // the goalie's pieces in the team's kit, for the 3D view
+  gearUrls() {
+    const k = this.st.goalie || 'original', u = {};
+    for (const it of ['pads', 'blocker', 'glove', 'mask', 'stick', 'stickblade']) u[it] = this.kitUrl(k).replace('/goalie.png?', `/goalie_item.png?item=${it}&`);
+    return u;
+  }
+
+  refreshGear() { if (this.viewer && this.viewer.kind === 'goalie') this.viewer.setGear(this.gearUrls()); }
+
+  kitUrl(k) {
+    let u = `/api/uniform/goalie.png?kit=${k}&abbr=${this.team}`;
+    if (k === 'modern') {
+      const hex = {};
+      for (const [it, lays] of Object.entries(this.gLayers())) { hex[it] = {}; for (const [ly, , d] of lays) hex[it][ly] = this.modernHex(this.gGet(`g:${it}:${ly}`) || d); }
+      u += `&style=${this.goalieStyle()}/${this.goaliePattern()}&wear=${this.st.goalie_wear ?? 1}&cols=${encodeURIComponent(JSON.stringify(hex))}`;
+    }
+    return u;
   }
 
   goalieBind() {
     const B = this.root.querySelector('.ue-insp-body');
-    B.querySelectorAll('.ue-kit').forEach(b => b.onclick = () => {
-      this.st.goalie = b.dataset.kit;
-      B.querySelectorAll('.ue-kit').forEach(x => x.classList.toggle('on', x === b));
-      this.footer();
+    const redraw = () => { this.inspector(); this.refreshGear(); this.footer(); };
+    B.querySelectorAll('[data-gm]').forEach(b => b.onclick = () => {
+      const cur = this.st.goalie || 'original';
+      if (b.dataset.gm === 'modern' && cur !== 'modern') { this.gBuiltin = cur; this.st.goalie = 'modern'; redraw(); }
+      if (b.dataset.gm === 'builtin' && cur === 'modern') { this.st.goalie = this.gBuiltin || 'original'; redraw(); }
     });
+    B.querySelectorAll('.ue-gkit').forEach(b => b.onclick = () => { this.st.goalie = b.dataset.kit; redraw(); });
+    const sty = B.querySelector('[data-gstyle]');
+    if (sty) sty.onchange = () => { this.st.goalie_style = sty.value; this.st.goalie_pattern = ''; this.st.goalie_look = ''; redraw(); };
+    const pat = B.querySelector('[data-gpattern]');
+    if (pat) pat.onchange = () => { this.st.goalie_pattern = pat.value; this.st.goalie_look = ''; redraw(); };
+    const lk = B.querySelector('[data-glook]');             // a look: its colours onto the regions; every region: as they are
+    if (lk) lk.onchange = () => { this.st.goalie_look = lk.value; if (lk.value !== 'custom') this.gLook(+lk.value); redraw(); };
+    const wr = [...B.querySelectorAll('[data-gwear]')], setWear = (v, done) => {       // dragging: the view; let go: the rest
+      v = Math.min(100, Math.max(0, +v || 0)); this.st.goalie_wear = v / 100; wr.forEach(x => { x.value = v; });
+      clearTimeout(this._gw); this._gw = setTimeout(() => this.refreshGear(), done ? 0 : 120); this.footer(); };
+    wr.forEach(x => { x.oninput = () => setWear(x.value); x.onchange = () => setWear(x.value, true); });
+    const wz = B.querySelector('[data-gwear-reset]');
+    if (wz) wz.onclick = () => setWear(100, true);
   }
 
   setTab(k) {
@@ -679,8 +905,10 @@ class Editor {
     if (k === 'gear' && !String(this.active).startsWith('glove') && this.active !== 'helmet') this.active = 'gloves';
     if (k === 'pants' && !String(this.active).startsWith('pant')) this.active = 'pants';
     if (k === 'jersey' && !JERSEY_ROLES.concat(COLLAR_ROLES, ZONE_ROLES).some(r => r[0] === this.active)) this.active = 'body';
+    if (k === 'goalie' && !String(this.active).startsWith('g:')) this.active = 'g:pads:base';
     if (k === 'numbers' && !NUMROLES.concat(NAMEROLES).some(r => r[0] === this.active)) this.active = 'num_fill';
     this.inspector();
+    if ((k === 'goalie') !== !!this.goalieView) { this.goalieView = k === 'goalie'; this.stage(); return; }   // his tab: the goalie
     if (this.viewer) this.viewer.focus(TAB_FOCUS[k] || null);
   }
 
@@ -798,13 +1026,14 @@ class Editor {
 
   stripeList(kind) {
     const t = this.t(), list = this.stripes(kind), own = kind === 'pant' || kind === 'zone', follow = !own && !t[kind + '_stripes'], rest = !own && kind !== 'sock';
-    const rows = list.map(([w, c], i) => {
+    const rows = list.map(([w, c, fr], i) => {
       const k = kind + ':' + i, own = c.startsWith('#');
+      const front = kind === 'hem' ? `<button class="ue-iconbtn ue-front${fr === 'front' ? ' on' : ''}" data-front title="${fr === 'front' ? 'front only: the back is plain under this stripe (click: on the back too)' : 'on the front and the back (click: front only, e.g. a band at the height of the crest)'}">F</button>` : '';
       return `<div class="ue-stripe${this.active === k ? ' active' : ''}" data-i="${i}">
         <span class="sw${c === 'none' ? ' none' : ''}" style="${c === 'none' ? '' : `background:${this.stripeColour(c)}`}" title="${c === 'none' ? 'no colour: what is under the stripe shows' : ''}"><input type="color" value="${c === 'none' ? '#FFFFFF' : this.stripeColour(c)}" title="pick a colour"></span>
         <select title="the stripe's colour">${STRIPE_ROLES.map(([r, n]) => `<option value="${r}"${r === c ? ' selected' : ''}>${n}</option>`).join('')}<option value="own"${own ? ' selected' : ''}>${own ? c : 'Own colour'}</option></select>
         <input ${rest ? 'type="text"' : `type="number" min="1" max="${kind === 'zone' ? 120 : 40}" step="1"`} class="w" value="${w}" title="width (sheet px)${rest ? '; rest = all the way' : ''}">
-        <span class="ue-stripe-btns"><button class="ue-iconbtn" data-mv="-1" title="move up"${i ? '' : ' disabled'}>↑</button><button class="ue-iconbtn" data-mv="1" title="move down"${i < list.length - 1 ? '' : ' disabled'}>↓</button><button class="ue-iconbtn" data-del title="remove">×</button></span></div>`;
+        <span class="ue-stripe-btns">${front}<button class="ue-iconbtn" data-mv="-1" title="move up"${i ? '' : ' disabled'}>↑</button><button class="ue-iconbtn" data-mv="1" title="move down"${i < list.length - 1 ? '' : ' disabled'}>↓</button><button class="ue-iconbtn" data-del title="remove">×</button></span></div>`;
     }).join('');
     const total = list.reduce((a, [w]) => a + (w === 'rest' ? 0 : +w), 0);
     const note = {
@@ -839,6 +1068,9 @@ class Editor {
       w.onchange = () => redraw();
       row.querySelectorAll('[data-mv]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const s = this.ownStripes(kind), j = i + +b.dataset.mv; [s[i], s[j]] = [s[j], s[i]]; this.active = kind + ':' + j; redraw(); });
       row.querySelector('[data-del]').onclick = ev => { ev.stopPropagation(); this.ownStripes(kind).splice(i, 1); this.active = 'body'; redraw(); };
+      const fb = row.querySelector('[data-front]');       // a hem stripe on the front only, or both
+      if (fb) fb.onclick = ev => { ev.stopPropagation(); const s = this.ownStripes(kind)[i];
+        if (s[2] === 'front') s.length = 2; else s[2] = 'front'; redraw(); };
     });
     const add = box.querySelector('[data-add]');
     if (add) add.onclick = () => { const s = this.ownStripes(kind); s.push([6, s.length >= 2 ? s[s.length - 2][1] : 'c2']); this.active = kind + ':' + (s.length - 1); redraw(); };
@@ -953,6 +1185,7 @@ class Editor {
   }
 
   colorRow([k, label, optional, autoIs, noneOk]) {
+    if (String(k).startsWith('g:')) return this.goalieRow(k);
     const t = this.t(), v0 = t[k] || '', none = v0 === 'none', v = none ? '' : v0, auto = optional && !v0;
     const fol = TEAM_ROLES.find(([r]) => r === v), shown = fol ? this.stripeColour(v) : v;
     return `<div class="ue-color${auto ? ' auto' : ''}${none ? ' none' : ''}${noneOk ? ' noneok' : ''}${fol ? ' follows' : ''}${this.active === k ? ' active' : ''}" data-k="${k}">
@@ -964,6 +1197,13 @@ class Editor {
   }
 
   setColor(k, v) {
+    if (String(k).startsWith('g:')) {                     // a goalie piece's layer
+      this.gSet(k, v);
+      const row = this.root.querySelector(`.ue-color[data-k="${k}"]`);
+      if (row) row.outerHTML = this.goalieRow(k);
+      this.inspectorColorsRebind(); this.refreshGear(); this.footer();
+      return;
+    }
     const m = /^(sock|hem|sleeve|pant|zone):(\d+)$/.exec(String(k));
     if (m) {                                            // a stripe of one of the lists
       const s = this.ownStripes(m[1]), i = +m[2];
@@ -991,12 +1231,12 @@ class Editor {
     // (re-)attach the handlers of the colour rows
     const B = this.root.querySelector('.ue-insp-body'), t = this.t();
     B.querySelectorAll('.ue-color').forEach(row => {
-      const k = row.dataset.k;
+      const k = row.dataset.k, get = () => k.startsWith('g:') ? this.gGet(k) : t[k];
       row.onclick = () => { this.active = k; B.querySelectorAll('.ue-color, .ue-stripe').forEach(x => x.classList.toggle('active', x === row)); };
       row.querySelector('input[type=color]').oninput = e => this.setColor(k, e.target.value.toUpperCase());
-      row.querySelector('.hex').onchange = e => { const v = e.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) this.setColor(k, ('#' + v.replace('#', '')).toUpperCase()); else e.target.value = t[k] || ''; };
+      row.querySelector('.hex').onchange = e => { const v = e.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) this.setColor(k, ('#' + v.replace('#', '')).toUpperCase()); else e.target.value = get() || ''; };
       const a = row.querySelector('[data-auto]');
-      if (a) a.onclick = ev => { ev.stopPropagation(); if (t[k]) this.setColor(k, ''); else this.setColor(k, row.querySelector('input[type=color]').value.toUpperCase()); };
+      if (a) a.onclick = ev => { ev.stopPropagation(); if (get()) this.setColor(k, ''); else this.setColor(k, row.querySelector('input[type=color]').value.toUpperCase()); };
       const nb = row.querySelector('[data-none]');
       if (nb) nb.onclick = ev => { ev.stopPropagation(); this.setColor(k, t[k] === 'none' ? '' : 'none'); };
     });
@@ -1038,6 +1278,20 @@ class Editor {
     const keep = TEAM_ROLES.map(([r]) => r), o = this.st[other];
     for (const k of Object.keys(t)) if (!keep.includes(k)) o[k] = t[k] && typeof t[k] === 'object' ? JSON.parse(JSON.stringify(t[k])) : t[k];
     this.footer(`Everything but the team colours copied to ${other} (Revert undoes it).`, true);
+    setTimeout(() => this.footer(), 2500);
+  }
+
+  // the numbers, name and arm numbers to the other side, nothing else: a fixed (hex) colour stays the
+  // other side's; automatic ones and team roles go across (they resolve to that side's own colours)
+  copyNumbers() {
+    const other = this.side === 'home' ? 'away' : 'home', t = this.t(), o = this.st[other];
+    const fixed = v => typeof v === 'string' && v.startsWith('#');
+    let n = 0;
+    for (const k of Object.keys(t)) {
+      if (!/^(num_|name_|anum_)/.test(k) || (fixed(t[k]) || fixed(o[k])) && /_(fill|in|out)$/.test(k)) continue;
+      if (o[k] !== t[k]) { o[k] = t[k]; n++; }
+    }
+    this.footer(`Numbers &amp; names copied to ${other}: ${n} setting${n === 1 ? '' : 's'} changed (Revert undoes it).`, true);
     setTimeout(() => this.footer(), 2500);
   }
 

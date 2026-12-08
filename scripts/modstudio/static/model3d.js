@@ -7,11 +7,15 @@ import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 
 const SHEET_PARTS = ['pjersey', 'ppants', 'psocks', 'cooperalls', 'pgloveL', 'pgloveR'];
 const BACK_PARTS = ['numbers'];
-let MODEL = null;
+// the goalie's gear (goalie.pck 'Player'): each piece its own picture (jerseys.goalie_pics), its size
+const GEAR_PARTS = { Pads: ['pads', 256, 256], Blocker: ['blocker', 128, 128], Glove: ['glove', 128, 128],
+  gmask: ['mask', 256, 128], gstick: ['stick', 32, 256], gstickblade: ['stickblade', 128, 128] };
+const MODELS = {};
 
 export class Viewer {
-  constructor(el) {
-    this.el = el; el.viewer = this;                  // (for tests and the console)
+  // kind: 'skater' (Choose Jerseys' player) or 'goalie' (goalie.pck, in his stance)
+  constructor(el, kind = 'skater') {
+    this.el = el; el.viewer = this; this.kind = kind;                  // (for tests and the console)
     const R = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     R.outputColorSpace = THREE.SRGBColorSpace;
@@ -46,6 +50,15 @@ export class Viewer {
     this.backCanvas = document.createElement('canvas'); this.backCanvas.width = this.backCanvas.height = 256;
     this.helmCanvas = document.createElement('canvas'); this.helmCanvas.width = this.helmCanvas.height = 128;
     this.sheetTex = this.tex(this.sheetCanvas); this.backTex = this.tex(this.backCanvas); this.helmTex = this.tex(this.helmCanvas);
+    // the arm numbers: what both arms show (38 x 32 texels of the digits texture, as the game maps them)
+    this.armCanvas = document.createElement('canvas'); this.armCanvas.width = 38; this.armCanvas.height = 32;
+    this.armTex = this.tex(this.armCanvas); this.armTex.generateMipmaps = false; this.armTex.minFilter = THREE.LinearFilter;
+    this.gear = {};
+    for (const [part, [, w, hh]] of Object.entries(GEAR_PARTS)) {
+      const c = document.createElement('canvas'); c.width = w; c.height = hh;
+      c.getContext('2d').fillStyle = '#e6e6e6'; c.getContext('2d').fillRect(0, 0, w, hh);
+      this.gear[part] = { canvas: c, tex: this.tex(c) };
+    }
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el);
     this.alive = true;
     const loop = () => {
@@ -64,7 +77,8 @@ export class Viewer {
   }
 
   async load() {
-    if (!MODEL) MODEL = await (await fetch('/api/uniform/model')).json();
+    const MODEL = MODELS[this.kind] || (MODELS[this.kind] = await (await fetch(this.kind === 'goalie' ? '/api/uniform/goalie_model' : '/api/uniform/model')).json());
+    this.model = MODEL;
     const n = MODEL.positions.length;
     this.rest = new Float32Array(n * 3);
     MODEL.positions.forEach((p, i) => this.rest.set(p, 3 * i));
@@ -78,13 +92,19 @@ export class Viewer {
     // cloth: barely any sheen (the standard material's fixed 4% reflection greyed the dark colours)
     const cloth = map => new THREE.MeshPhysicalMaterial({ map, roughness: 0.85, metalness: 0, specularIntensity: 0.25, side: THREE.DoubleSide });
     for (const [name, tris] of Object.entries(MODEL.parts)) {
-      if (name.startsWith('NUMBER') || name === 'visor') continue;   // number decals: the game's own; no visor
+      if (name === 'visor') continue;                   // no visor
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', this.pos); g.setAttribute('uv', this.uvAttr); g.setIndex(tris.flat());
       const m = SHEET_PARTS.includes(name) ? cloth(this.sheetTex) : BACK_PARTS.includes(name) ? cloth(this.backTex)
         : name === 'helmet' ? new THREE.MeshStandardMaterial({ map: this.helmTex, roughness: 0.35, metalness: 0.05, side: THREE.DoubleSide })
+        : GEAR_PARTS[name] ? new THREE.MeshStandardMaterial({ map: this.gear[name].tex, roughness: name === 'gmask' ? 0.35 : 0.55, metalness: 0.02, alphaTest: 0.5, side: THREE.DoubleSide })
         : name.startsWith('pskate') ? plain(0x15171b, 0.35) : plain(0x6f6f6f);
-      const mesh = new THREE.Mesh(g, m); mesh.castShadow = true;
+      const arm = name.startsWith('NUMBER');
+      const mesh = new THREE.Mesh(g, arm ? cloth(this.armTex) : m); mesh.castShadow = !arm;
+      if (arm) {                                        // the arm patches (arm numbers on): the digits, the rest keyed out
+        mesh.visible = false; mesh.renderOrder = 1; (this.armMeshes = this.armMeshes || []).push(mesh);
+        Object.assign(mesh.material, { alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      }
       this.geoms.push(g); this.group.add(mesh);
     }
     this.scene.add(this.group);
@@ -109,7 +129,11 @@ export class Viewer {
     const n = a.length / 3;
     for (let i = 0; i < n; i++) { cx += a[3 * i]; cz += a[3 * i + 2]; }
     cx /= n; cz /= n;
-    for (const i of this.crest) { fx += a[3 * i] - cx; fz += a[3 * i + 2] - cz; }
+    if (this.kind === 'goalie') {                     // the goalie: the catch glove on his left, so he faces
+      const mean = p => { const v = this.partVerts(p), m = [0, 0]; v.forEach(i => { m[0] += a[3 * i]; m[1] += a[3 * i + 2]; }); return m.map(x => x / v.length); };
+      const g = mean('Glove'), b = mean('Blocker'), lx = g[0] - b[0], lz = g[1] - b[1];   // left = up x forward
+      fx = -lz; fz = lx;                                // forward = left x up (y up, right-handed)
+    } else for (const i of this.crest) { fx += a[3 * i] - cx; fz += a[3 * i + 2] - cz; }
     const yaw = Math.atan2(fx, fz);                   // the crest's direction from the body's centre
     this.group.rotation.y = Math.PI - yaw;            // ... turned to face -z
     this.group.position.set(0, 0, 0);
@@ -120,12 +144,26 @@ export class Viewer {
     this.height = box.max.y - box.min.y;
   }
 
+  // the goalie's gear pictures: {item: url} (pads, blocker, glove)
+  setGear(urls) {
+    for (const [part, [item]] of Object.entries(GEAR_PARTS)) {
+      if (!urls[item]) continue;
+      const im = new Image(), g = this.gear[part];
+      im.onload = () => { g.canvas.getContext('2d').drawImage(im, 0, 0, g.canvas.width, g.canvas.height); g.tex.needsUpdate = true; };
+      im.src = urls[item];
+    }
+  }
+
+  setArms(on) { (this.armMeshes || []).forEach(m => { m.visible = on; }); }
+
   // the editor's preview image (sheet 0..512, back 520..776 of a 776x512 picture, the helmet at 520, 264)
   setTexture(img) {
     if (!img || !img.naturalWidth) return;
     this.sheetCanvas.getContext('2d').drawImage(img, 0, 0, 512, 512, 0, 0, 512, 512);
     this.backCanvas.getContext('2d').drawImage(img, 520, 0, 256, 256, 0, 0, 256, 256);
     this.helmCanvas.getContext('2d').drawImage(img, 520, 264, 128, 128, 0, 0, 128, 128);   // the helmet, below the back
+    const ac = this.armCanvas.getContext('2d');                                         // the arms, beside it
+    ac.clearRect(0, 0, 38, 32); ac.drawImage(img, 656, 264, 38, 32, 0, 0, 38, 32); this.armTex.needsUpdate = true;
     this.sheetTex.needsUpdate = true; this.backTex.needsUpdate = true; this.helmTex.needsUpdate = true;
   }
 
@@ -145,7 +183,7 @@ export class Viewer {
   focus(part) {
     if (!part) { this.controls.minDistance = 0.8; this.view('three'); return; }
     const run = () => {
-      const idx = this.partVerts(part), a = this.pos.array;
+      const idx = this.partVerts(part), a = this.pos.array;   // (none on this model: nothing to do)
       if (!idx.length) return;
       const box = new THREE.Box3();
       for (const i of idx) box.expandByPoint(new THREE.Vector3(a[3 * i], a[3 * i + 1], a[3 * i + 2]));
@@ -160,12 +198,42 @@ export class Viewer {
     this.ready.then(run);
   }
 
+  // a close look at an arm patch (k 0 / 1), square on from outside
+  focusArm(k) {
+    const run = () => {
+      const a = this.pos.array, ids = [...new Set((this.armMeshes || []).flatMap(m => [...m.geometry.index.array]))];
+      if (!ids.length) return;
+      const P = i => new THREE.Vector3(a[3 * i], a[3 * i + 1], a[3 * i + 2]);
+      const mx = ids.reduce((s, i) => s + a[3 * i], 0) / ids.length;
+      const side = ids.filter(i => (a[3 * i] > mx) === (k === 1));
+      const c = new THREE.Vector3(); side.forEach(i => c.add(P(i))); c.multiplyScalar(1 / side.length);
+      const tri = (this.armMeshes[0].geometry.index.array.length ? [...this.armMeshes[0].geometry.index.array, ...this.armMeshes[1].geometry.index.array] : [])
+        .reduce((acc, v, j, arr) => (j % 3 === 0 && side.includes(arr[j]) ? acc.concat([[arr[j], arr[j + 1], arr[j + 2]]]) : acc), []);
+      const n = new THREE.Vector3();
+      tri.forEach(([p, q, r]) => n.add(new THREE.Vector3().subVectors(P(q), P(p)).cross(new THREE.Vector3().subVectors(P(r), P(p)))));
+      n.normalize();
+      const mz = ids.reduce((s, i) => s + a[3 * i + 2], 0) / ids.length;
+      const out = new THREE.Vector3(c.x - mx, 0, c.z - mz);   // away from the body
+      if (n.dot(out) < 0) n.negate();
+      this.group.updateMatrixWorld();
+      n.transformDirection(this.group.matrixWorld);
+      const w = this.group.localToWorld(c.clone());
+      this.controls.minDistance = 0.2;
+      this.controls.target.copy(w);
+      this.camera.position.copy(w).addScaledVector(n, 0.85).add(new THREE.Vector3(0, 0.06, 0));
+      this.controls.update();
+    };
+    this.ready.then(run);
+  }
+
   view(which) {
     this.controls.minDistance = 0.8;
-    const h = this.height || 1.7, d = h * 2.05, ty = h * 0.55;
+    // the goalie: framed as the user placed him (2026-12-07: camera 4.6 m out at 1.32 m, looking at 0.86 m,
+    // nudged 0.12 m toward his blocker side; height 1.6), in proportion to his height
+    const g = this.kind === 'goalie', h = this.height || 1.7, d = h * (g ? 2.88 : 2.05), ty = h * (g ? 0.54 : 0.55), tx = g ? -0.076 * h : 0;
     const dir = { front: [0, 0.1, -1], back: [0, 0.1, 1], left: [-1, 0.1, 0], right: [1, 0.1, 0], three: [-0.72, 0.2, -0.72] }[which] || [0, 0.1, -1];
-    this.controls.target.set(0, ty, 0);
-    this.camera.position.set(dir[0] * d, ty + dir[1] * d, dir[2] * d);
+    this.controls.target.set(tx, ty, 0);
+    this.camera.position.set(tx + dir[0] * d, ty + dir[1] * d, dir[2] * d);
     this.controls.update();
   }
 

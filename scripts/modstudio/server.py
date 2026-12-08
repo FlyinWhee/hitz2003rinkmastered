@@ -27,6 +27,7 @@ import jerseys  # noqa: E402
 import modpkg  # noqa: E402
 
 _MODEL = None                      # the skater model as JSON, read once
+_GMODEL = None                     # the goalie's
 SETTINGS = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'NHLHitz2003', 'settings.ini')
 
 
@@ -156,8 +157,20 @@ class Handler(BaseHTTPRequestHandler):
                 if _MODEL is None:
                     _MODEL = json.dumps(jerseys.figure()).encode()
                 self._send(200, _MODEL)
+            elif u.path == '/api/uniform/goalie_model':  # the goalie model, for the 3D preview
+                global _GMODEL
+                if _GMODEL is None:
+                    _GMODEL = json.dumps(jerseys.goalie_figure()).encode()
+                self._send(200, _GMODEL)
+            elif u.path == '/api/uniform/goalie_item.png':   # one piece of a goalie kit (the 3D preview)
+                cols = json.loads(q['cols']) if q.get('cols') else None    # the modern kit: {item: {layer: hex}}
+                pics = jerseys.goalie_pics(q['kit'], q.get('abbr'), cols, q.get('style', 'baseline'), float(q.get('wear', 1)))
+                from PIL import Image as _Im
+                b = io.BytesIO(); _Im.fromarray(pics[q['item']]).save(b, 'PNG')
+                self._send(200, b.getvalue(), 'image/png')
             elif u.path == '/api/uniform/goalie.png':    # a goalie kit's pieces in a row
-                b = io.BytesIO(); jerseys.goalie_strip(q['kit'], q.get('abbr')).save(b, 'PNG')
+                cols = json.loads(q['cols']) if q.get('cols') else None    # the modern kit: {item: {layer: hex}}
+                b = io.BytesIO(); jerseys.goalie_strip(q['kit'], q.get('abbr'), cols, q.get('style', 'baseline'), float(q.get('wear', 1))).save(b, 'PNG')
                 self._send(200, b.getvalue(), 'image/png')
             elif u.path == '/api/uniform/original.png':
                 im = jerseys.original(q['abbr'], q.get('side', 'h'), q.get('part', ''))
@@ -272,6 +285,11 @@ class Handler(BaseHTTPRequestHandler):
                 import numpy as _np
                 from PIL import Image as _Im
                 sheet, back = jerseys.render(safe_mod(body['mod']), body['abbr'], body['t'])
+                if body.get('names'):                    # the name and number on the back, as in a match
+                    import nhl as _nhl
+                    back = jerseys.back_with_name(safe_mod(body['mod']), logos.SLOT_ART[_nhl.SLOT_OF[body['abbr']]][0],
+                                                  'h' if body.get('side', 'home') == 'home' else 'a', body['t'], back,
+                                                  body['names'].get('name', jerseys.SAMPLE_NAME), body['names'].get('number', jerseys.SAMPLE_NUMBER))
                 out = _Im.new('RGB', (512 + 8 + 256, 512), (29, 32, 38))
                 out.paste(_Im.fromarray((_np.clip(sheet, 0, 1) * 255).astype(_np.uint8)), (0, 0))
                 out.paste(_Im.fromarray((_np.clip(back, 0, 1) * 255).astype(_np.uint8)), (520, 0))
@@ -280,9 +298,18 @@ class Handler(BaseHTTPRequestHandler):
                     body['abbr'], 'h' if body.get('side', 'home') == 'home' else 'a', 'HE')
                 if hel is not None:
                     out.paste(hel.convert('RGB'), (520, 264))
+                if body.get('names'):                    # the arm numbers (RGBA; the viewer keys out the rest)
+                    arm = jerseys.arms_with_number(safe_mod(body['mod']), logos.SLOT_ART[_nhl.SLOT_OF[body['abbr']]][0],
+                                                   'h' if body.get('side', 'home') == 'home' else 'a', body['t'],
+                                                   body['names'].get('number', jerseys.SAMPLE_NUMBER))
+                    if arm is not None:
+                        out = out.convert('RGBA')
+                        out.paste(_Im.new('RGBA', (jerseys.ARM_A, jerseys.ARM_H), (0, 0, 0, 0)), (656, 264))
+                        out.paste(_Im.fromarray(arm), (656, 264))
                 b = _io.BytesIO(); out.save(b, 'PNG'); self._send(200, b.getvalue(), 'image/png')
             elif u.path == '/api/uniform/numbers':      # the digits in the template's number colours
-                png = jerseys.numbers_preview(safe_mod(body['mod']), body['abbr'], body.get('side', 'home'), body['t'])
+                png = jerseys.numbers_preview(safe_mod(body['mod']), body['abbr'], body.get('side', 'home'), body['t'],
+                                              body.get('name', jerseys.SAMPLE_NAME), body.get('number', jerseys.SAMPLE_NUMBER))
                 if png:
                     self._send(200, png, 'image/png')
                 else:

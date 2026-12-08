@@ -263,7 +263,10 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 side_on=False, side_col='', side_w=22, side_back=14, side_top=322, side_arm=0,
                 collar_in='', collar_in_w=4, tab_on=False, tab_col='', collar_nhl=False, font='', weave=1.4,
                 num_font='', name_font='', num_in_w=3, num_out_w=3, num_size=100, num_width=100,
-                name_out_w=2, name_size=100, name_width=100,
+                name_out_w=2, name_size=100, name_width=100, name_h=36, num_wt=0, name_wt=0, num_slant=0, name_slant=0,
+                num_x=0, num_y=0, num_gap=4, name_x=0, name_y=0, name_gap=1,
+                anum_on=False, anum_font='', anum_fill='', anum_in='', anum_out='', anum_in_w=1, anum_out_w=1,
+                anum_size=85, anum_width=100, anum_gap=2, anum_x=0, anum_y=0,
                 pant_stripes=None, pant_x=63, waist_y=434,
                 pant_img='', pant_img_x=63, pant_img_y=96, pant_img_w=48, pant_img_rot=0, pant_img_col='',
                 pant_img_aspect=1.0, pant_img_flip=False,
@@ -281,7 +284,7 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
 # instead of a hex (pants='c2'): it follows that colour (_full resolves them before painting).
 TEAM_ROLES = ('body', 'c2', 'c3', 'c4')
 COLOUR_KEYS = ('collar', 'collar_in', 'tab_col', 'zone_col', 'zone_line', 'pants', 'gloves', 'glove_cuff', 'glove_fingers', 'socks', 'helmet',
-               'num_fill', 'num_in', 'num_out', 'name_fill', 'name_out', 'side_col',
+               'num_fill', 'num_in', 'num_out', 'name_fill', 'name_out', 'side_col', 'anum_fill', 'anum_in', 'anum_out',
                'pant_img_col')
 # pant_img: a picture on the side of the pants ('' none, 'logo' the team's logo, else as crest_img), centred
 # (pant_img_x, pant_img_y) on the shell, pant_img_w its longest side, turned pant_img_rot degrees
@@ -299,6 +302,8 @@ COLOUR_KEYS = ('collar', 'collar_in', 'tab_col', 'zone_col', 'zone_line', 'pants
 # '' = the team's own. The game reads each glyph's box from the team's own table (FONT, beside the
 # pixels), so a borrowed glyph is redrawn into that box: its height, the box's width (font_refit).
 # hem_stripes / sleeve_stripes: the template's own [(width px or 'rest', colour role or '#hex')], none =
+# its style's. A hem stripe may carry a third item, 'front': on the front only, the back left plain under
+# it (a band at the crest's height; 'body' stripes below it lift it there). None =
 # its style's (a style is only a preset of the two lists).
 # Side panels (measured on the skater: the front column's edges x 128 / 384 are the side seams; the
 # armpit is about y 330 on them; the back texture runs 1:1 across, its row 512 - y; a sleeve's underarm is
@@ -380,9 +385,10 @@ def paint_template(t, shade, logo, shoulder=None, pant_pic=None):
     p.rect(0, 0, 512, 512, t['body'])
     zone_paint(p, t)                                        # the shoulders and arms
     side_panels(p, t)                                       # under the hem stripes and sleeve bands
-    for a, b, col in hem_bands(t, hem_l):
+    for a, b, col, front in hem_bands(t, hem_l):
         p.rect(128, a, 384, b, col)                         # front
-        p.rect(128, 512 - b, 384, 512 - a, col)             # back, upside down
+        if not front:
+            p.rect(128, 512 - b, 384, 512 - a, col)         # back, upside down
     top = max(min(float(t['sleeve_top']), SHOULDER_X), t['sleeve_x'])
     for a, b, col in _stack(t, sleeve_l, t['sleeve_x'], t['sleeve_scale'], top):
         sleeve_band(p, t, a, b, col)
@@ -492,8 +498,9 @@ def paint_template_back(t, shade):
         col, bw = _role(t, t['side_col'] or 'c2'), t['side_back']
         p.rect(0, 0, bw, 512 - t['side_top'], col)
         p.rect(256 - bw, 0, 256, 512 - t['side_top'], col)
-    for a, b, col in hem_bands(t, stripe_lists(t)[0]):  # over the panels
-        p.rect(0, 512 - b, 256, 512 - a, col)
+    for a, b, col, front in hem_bands(t, stripe_lists(t)[0]):  # over the panels
+        if not front:
+            p.rect(0, 512 - b, 256, 512 - a, col)
     zone_back_paint(p, t)
     return p.out()
 
@@ -501,20 +508,25 @@ def paint_template_back(t, shade):
 def stripe_lists(t):
     """(hem, sleeve) stripe lists: the template's own, else its style's"""
     st = STYLES.get(t.get('style'), STYLES['none'])
-    fix = lambda L: [(w if w == 'rest' else float(w), c) for w, c in L]
+    fix = lambda L: [(x[0] if x[0] == 'rest' else float(x[0]), x[1]) for x in L]
     hem = t.get('hem_stripes')
     sleeve = t.get('sleeve_stripes')
     return (fix(hem) if hem is not None else st['hem']), (fix(sleeve) if sleeve is not None else st['sleeve'])
 
 
 def hem_bands(t, hem):
-    """[(y0, y1, colour)] of the hem stripes on the front: stacked up from hem_y; a leading 'rest' is a
-    band from the bottom edge up to hem_y (the block style)"""
+    """[(y0, y1, colour, front only)] of the hem stripes on the front: stacked up from hem_y; a leading
+    'rest' is a band from the bottom edge up to hem_y (the block style); front only: the stripe's third
+    item 'front' (the template's own list), the back plain under it"""
     if not hem:
         return []
+    own = t.get('hem_stripes') or []
+    front = [len(x) > 2 and x[2] == 'front' for x in own] if len(own) == len(hem) else [False] * len(hem)
     if hem[0][0] == 'rest':
-        return [(t['hem_y'], 512, _role(t, hem[0][1]))] + _stack(t, hem[1:], t['hem_y'], t['hem_scale'], 288)
-    return _stack(t, hem, t['hem_y'], t['hem_scale'], 288)
+        out = [(t['hem_y'], 512, _role(t, hem[0][1]))] + _stack(t, hem[1:], t['hem_y'], t['hem_scale'], 288)
+    else:
+        out = _stack(t, hem, t['hem_y'], t['hem_scale'], 288)
+    return [(a, b, c, f) for (a, b, c), f in zip(out, front)]
 
 
 def side_panels(p, t):
@@ -998,12 +1010,93 @@ def mod_fonts_dir(mod):
     return os.path.join(logos._root(mod), 'studio', 'fonts')
 
 
+def lib_fonts_dir():
+    """the user's font library (every mod's: 'u:<file>'), %LOCALAPPDATA%\\NHLHitz2003\\fonts: fonts kept
+    out of the repo (no licence to ship them, e.g. fan-made team lettering); a build bakes the glyphs
+    into the mod's textures, so a mod never needs them to run"""
+    import hitzdata
+    return os.path.join(os.path.dirname(hitzdata.MODS), 'fonts')
+
+
+def mod_lib_dir(mod):
+    """the mod's copies of the library fonts it uses (studio/fonts/library/): a package carries them, so
+    the mod stays editable without the library (the user's mods are for personal use)"""
+    return os.path.join(mod_fonts_dir(mod), 'library')
+
+
+def _lib_path(f, mod=None):
+    """a library font's file: the user's library, else the mod's copy; or None"""
+    f = os.path.basename(f)
+    if not f.lower().endswith(FONT_EXT):
+        return None
+    for d in ([lib_fonts_dir()] + ([mod_lib_dir(mod)] if mod else [])):
+        p = os.path.join(d, f)
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def keep_lib_fonts(mod):
+    """every library font the mod's templates use (numbers, names, arms) copied into the mod (new or
+    changed ones); the count copied"""
+    import filecmp
+    st = {}
+    if os.path.exists(_state_file(mod)):
+        st = json.load(open(_state_file(mod)))
+    used = {v[2:] for team in st.values() if isinstance(team, dict) for side in ('home', 'away')
+            for k in ('num_font', 'name_font', 'anum_font')
+            for v in [(team.get(side) or {}).get(k) or ''] if v.startswith('u:')}
+    n = 0
+    for f in sorted(used):
+        src = os.path.join(lib_fonts_dir(), os.path.basename(f))
+        dst = os.path.join(mod_lib_dir(mod), os.path.basename(f))
+        if os.path.isfile(src) and not (os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False)):
+            os.makedirs(mod_lib_dir(mod), exist_ok=True)
+            import shutil
+            shutil.copyfile(src, dst)
+            n += 1
+    return n
+
+
+_FONT_NAMES = {}
+
+
+def _font_name(path):
+    """a font file's own family name (cached by path and time), or its file name"""
+    from PIL import ImageFont
+    try:
+        k = (path, os.path.getmtime(path))
+    except OSError:
+        return os.path.splitext(os.path.basename(path))[0]
+    if k not in _FONT_NAMES:
+        try:
+            fam, style = ImageFont.truetype(path, 20).getname()
+            _FONT_NAMES[k] = fam + ('' if style in ('Regular', 'Normal', None, '') else ' ' + style)
+        except Exception:       # noqa: BLE001
+            _FONT_NAMES[k] = os.path.splitext(os.path.basename(path))[0]
+    return _FONT_NAMES[k]
+
+
 def ttf_list(mod):
     """[{id, label}] the fonts a number or name can use: the bundled ones, then the mod's own"""
-    out = [dict(id='b:' + f, label=lab, wght=ax[0] if ax else None) for f, lab, ax in BUNDLED_FONTS]
+    out = [dict(id='b:' + f, label=lab, wght=ax[0] if ax else None, group='b') for f, lab, ax in BUNDLED_FONTS]
+    d = lib_fonts_dir()
+    if os.path.isdir(d) or (mod and os.path.isdir(mod_lib_dir(mod))):
+        lib = [] if not os.path.isdir(d) else sorted((dict(id='u:' + f, label=_font_name(os.path.join(d, f)), group='u')
+                      for f in os.listdir(d) if f.lower().endswith(FONT_EXT)), key=lambda x: x['label'].lower())
+        have = {x['id'] for x in lib}
+        md = mod_lib_dir(mod) if mod else ''
+        if md and os.path.isdir(md):                    # carried by the mod, not in this library
+            lib += [dict(id='u:' + f, label=_font_name(os.path.join(md, f)), group='u') for f in os.listdir(md)
+                    if f.lower().endswith(FONT_EXT) and 'u:' + f not in have]
+            lib.sort(key=lambda x: x['label'].lower())
+        for x in lib:                                   # two fonts of one name: their files tell them apart
+            if sum(y['label'] == x['label'] for y in lib) > 1:
+                x['label'] += ' (%s)' % os.path.splitext(x['id'][2:])[0]
+        out += lib
     d = mod_fonts_dir(mod) if mod else ''
     if d and os.path.isdir(d):
-        out += [dict(id='m:' + f, label=os.path.splitext(f)[0] + ' (your font)')
+        out += [dict(id='m:' + f, label=os.path.splitext(f)[0] + ' (your font)', group='m')
                 for f in sorted(os.listdir(d)) if f.lower().endswith(FONT_EXT)]
     return out
 
@@ -1032,6 +1125,8 @@ def ttf_file(fid, mod):
     if kind == 'm' and mod and f.lower().endswith(FONT_EXT):
         p = os.path.join(mod_fonts_dir(mod), f)
         return p if os.path.isfile(p) else None
+    if kind == 'u':
+        return _lib_path(f, mod)
     return None
 
 
@@ -1052,6 +1147,9 @@ def _ttf(fid, mod, px):
     if kind == 'm' and mod:
         p = os.path.join(mod_fonts_dir(mod), os.path.basename(f))
         return ImageFont.truetype(p, px) if os.path.exists(p) else None
+    if kind == 'u':
+        p = _lib_path(f, mod)
+        return ImageFont.truetype(p, px) if p else None
     return None
 
 
@@ -1074,26 +1172,55 @@ def _ink(font, s):
     return np.asarray(im) > 127
 
 
-def draw_glyphs(shape, boxes, fid, mod, cols, widths, size=100, width=100, ref='0123456789'):
-    """a digits / letters texture (RGBA uint8, `shape`) with every glyph of `boxes` drawn from the font
-    `fid`: its fill and its outlines (cols: fill, then each outline from the inside out; widths px each,
-    a 'none' / '' colour or a width 0 leaves it out), as tall as its box (size %), its width (width %)
-    squeezed to fit"""
-    SS = GLYPH_SS
-    layers = [(c, float(w)) for c, w in zip(cols[1:], widths) if c and c != 'none' and float(w) > 0]
-    pad = sum(w for _, w in layers)
-    bh = max(y1 - y0 for x0, y0, x1, y1 in boxes.values())
+def _glyph_font(fid, mod, bh, size, pad, ref):
+    """the font sized so `ref` is bh * size% - 2 pad px tall (at GLYPH_SS x), and that line's top and
+    bottom rows; or None"""
     probe = _ttf(fid, mod, 200)
     if probe is None:
         return None
     m = _ink(probe, ref)
     ys = np.nonzero(m.any(1))[0]
     ref_h = (ys[-1] - ys[0] + 1) if len(ys) else 200
-    target = max(bh * size / 100.0 - 2 * pad, 4) * SS
+    target = max(bh * size / 100.0 - 2 * pad, 4) * GLYPH_SS
     font = _ttf(fid, mod, max(int(round(200 * target / ref_h)), 4))
     rm = _ink(font, ref)
     rys = np.nonzero(rm.any(1))[0]
-    top, bot = (rys[0], rys[-1] + 1) if len(rys) else (0, rm.shape[0])
+    return font, ((rys[0], rys[-1] + 1) if len(rys) else (0, rm.shape[0]))
+
+
+def _layers(cols, widths):
+    return [(c, float(w)) for c, w in zip(cols[1:], widths) if c and c != 'none' and float(w) > 0]
+
+
+def _shear(g, slant):
+    """a glyph mask (bool) leaned right by `slant` degrees (italic: its top moved right, its bottom row
+    in place), wider by its height x tan"""
+    t = np.tan(np.radians(float(slant)))
+    H, W = g.shape
+    extra = int(np.ceil(H * t))
+    out = np.zeros((H, W + extra), bool)
+    for y in range(H):
+        dx = int(round((H - 1 - y) * t))
+        out[y, dx:dx + W] = g[y]
+    return out
+
+
+def draw_glyphs(shape, boxes, fid, mod, cols, widths, size=100, width=100, ref='0123456789', weight=0, out=None, slant=0):
+    """a digits / letters texture (RGBA uint8, `shape`) with every glyph of `boxes` drawn from the font
+    `fid`: its fill (grown `weight` px: bolder) and its outlines (cols: fill, then each outline from the
+    inside out; widths px each, a 'none' / '' colour or a width 0 leaves it out), as tall as its box
+    (size %), its width (width %) squeezed to fit, leaned `slant` degrees (italic); drawn into `out`
+    (RGBA uint8) if given"""
+    SS = GLYPH_SS
+    layers = _layers(cols, widths)
+    weight = max(float(weight or 0), 0.0)
+    pad = sum(w for _, w in layers) + weight
+    bh = max(y1 - y0 for x0, y0, x1, y1 in boxes.values())
+    f = _glyph_font(fid, mod, bh, size, pad, ref)
+    if f is None:
+        return None
+    font, (top, bot) = f
+    base = out
     out = np.zeros(shape[:2] + (4,), np.float32)
     fill_rgb = rgb(cols[0]) if cols[0] and cols[0] != 'none' else None
     for ch, (x0, y0, x1, y1) in boxes.items():
@@ -1106,15 +1233,20 @@ def draw_glyphs(shape, boxes, fid, mod, cols, widths, size=100, width=100, ref='
             continue
         g = g[top:bot, xs[0]:xs[-1] + 1]                 # the glyph, on the reference's line
         gw = g.shape[1] * width / 100.0
-        room = (bw - 2 * pad) * SS
+        lean = g.shape[0] * np.tan(np.radians(float(slant or 0)))   # what the slant adds
+        room = (bw - 2 * pad) * SS - lean
         gw = max(1, int(round(min(gw, room))))
         g = np.asarray(Image.fromarray(g.astype(np.uint8) * 255).resize((gw, g.shape[0]), Image.LANCZOS)) > 127
+        if slant:
+            g = _shear(g, slant)
         H, W = bhh * SS, bw * SS
         canvas = np.zeros((H, W), bool)
         oy, ox = int(round((H - g.shape[0]) / 2)), int(round((W - g.shape[1]) / 2))
         sy0, sx0 = max(0, -oy), max(0, -ox)
         gy = g[sy0:sy0 + H - max(oy, 0), sx0:sx0 + W - max(ox, 0)]
         canvas[max(oy, 0):max(oy, 0) + gy.shape[0], max(ox, 0):max(ox, 0) + gy.shape[1]] = gy
+        if weight:
+            canvas = _grow(canvas, weight * SS)
         masks, cur = [canvas], canvas
         for _, w in layers:
             cur = _grow(cur, w * SS)
@@ -1132,25 +1264,212 @@ def draw_glyphs(shape, boxes, fid, mod, cols, widths, size=100, width=100, ref='
         a = (cv >= 0.5).astype(np.float32)
         out[y0:y1, x0:x1, :3] = cs
         out[y0:y1, x0:x1, 3] = a
-    return (np.clip(out, 0, 1) * 255).astype(np.uint8)
+    img = (np.clip(out, 0, 1) * 255).astype(np.uint8)
+    if base is not None:                                  # onto another drawing (its boxes kept)
+        keep = np.ones(shape[:2], bool)
+        for x0, y0, x1, y1 in boxes.values():
+            keep[y0:y1, x0:x1] = False
+        img[keep] = base[keep]
+    return img
 
 
-def glyph_texture(t, art, sd, part, mod=None):
-    """the finished digits ('09') or letters ('AZ') texture of a template: drawn from its font, or the
-    game's glyphs recoloured (RGBA uint8), or None"""
-    t = _full(t)
-    nm = '%s_%s%s' % (art, sd, part)
+# ------------------------------------------------------------------ the mod's own glyph boxes
+# Drawn from a font file, a template's glyphs get boxes of their own instead of the game's: each as wide
+# as its glyph (with its outlines and weight), the letters name_h px tall (the game's 28; real jerseys'
+# names are ~38 % of the number's height: ~36 against its 99). The Studio packs them into the digits /
+# letters texture row by row and backs.ini carries the boxes (num_box / name_box: 'code x0 y0 x1 y1' in
+# texels, num_h / name_h); the hook (hitz_backs.c) writes them into the font's glyph table before the
+# game lays the number / name out, so the game centres and spaces them itself (a glyph steps its width
+# + 1 in a name, the digits 4 apart). The digits keep the game's height (99, real size: ~30 cm) and its
+# two rows above the arm digits (ARM_Y). A name wider than NAME_FIT px (its steps and gaps) is set in
+# the condensed letters (NAME_COND % wide, name_cond). No texture grows (a taller letters texture
+# crashed the match's loader, 2026-12-06): the letters stay in the game's 256 x 128, and the condensed
+# ones go into the digits texture's free room (right of the digits' last row, above the arm digits);
+# for those the hook points the letters' font at the digits texture.
+NAME_H_GAME, NAME_H_MAX, NAME_FIT, NAME_COND = 28, 38, 224, 72
+_GW = {}
+
+
+def glyph_widths(fid, mod, chars, bh, size, width, pad, ref, slant=0):
+    """{char: box width px} of each glyph drawn bh tall (size %) and width % wide, leaned slant degrees,
+    pad px round it"""
+    key = (fid, mod, chars, bh, size, width, pad, ref, slant)
+    if key in _GW:
+        return _GW[key]
+    f = _glyph_font(fid, mod, bh, size, pad, ref)
+    out = {}
+    if f is not None:
+        font, (top, bot) = f
+        lean = (bot - top) * np.tan(np.radians(float(slant or 0)))
+        out['lean'] = int(round(lean / GLYPH_SS))          # (not a glyph: what the slant adds, px)
+        for ch in chars:
+            g = _ink(font, ch)
+            xs = np.nonzero(g.any(0))[0]
+            if len(xs):
+                out[ch] = int(np.ceil(((xs[-1] - xs[0] + 1) * float(width) / 100.0 + lean) / GLYPH_SS + 2 * pad))
+    _GW[key] = out
+    return out
+
+
+def _pack(ws, h, W, y, x0=0):
+    """boxes for glyphs ws ({char: width}) in rows h tall from row y, x0..W across: ({char: box}, the end row)"""
+    boxes, x = {}, x0
+    for ch, w in ws.items():
+        w = min(w, W - x0)
+        if x + w > W:
+            x, y = x0, y + h
+        boxes[ch] = (x, y, x + w, y + h)
+        x += w
+    return boxes, (y + h if boxes else y)
+
+
+def _glyph_style(t, part):
+    """(font id, colours, outline widths, size %, width %, reference line, weight) of the digits / letters"""
     if part == '09':
-        fid, cols = t['num_font'], numbers_colours(t)
-        widths, size, width, ref = (t['num_in_w'], t['num_out_w']), t['num_size'], t['num_width'], '0123456789'
+        return (t['num_font'], numbers_colours(t), (t['num_in_w'], t['num_out_w']), t['num_size'], t['num_width'],
+                '0123456789', float(t['num_wt']))
+    fid = t['num_font'] if t['name_font'] == '' else ('' if t['name_font'] == 'game' else t['name_font'])
+    return (fid, name_colours(t), (t['name_out_w'],), t['name_size'], t['name_width'], 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+            float(t['name_wt']))
+
+
+def _slant(t, part):
+    return float(t['num_slant'] if part == '09' else t['name_slant'])
+
+
+def glyph_layout(t, art, sd, part, mod=None):
+    """a template's own glyph boxes (drawn from a font file): dict(shape, h, boxes, cond: the condensed
+    letters' boxes or None, width, cond_width) or None (the game's boxes)"""
+    t = _full(t)
+    fid, cols, widths, size, width, ref, wt = _glyph_style(t, part)
+    raw = font_raw('%s_%s%s' % (art, sd, part))
+    if not fid or raw is None:
+        return None
+    first, count, gh, recs = raw
+    chars = ''.join(chr(first + k) for k in range(count) if recs[k][4])
+    pad = sum(w for _, w in _layers(cols, widths)) + max(wt, 0)
+    sl = _slant(t, part)
+
+    def fit(w0, H, W, y, x0, ylim, floor):
+        """the glyphs at width w0 %, narrowed (6 % a step, down to floor x w0) until they fit by row ylim:
+        (boxes, width %, lean) or None"""
+        w = float(w0)
+        while w >= w0 * floor - 1e-6:
+            ws = dict(glyph_widths(fid, mod, chars, H, size, w, pad, ref, sl))
+            lean = ws.pop('lean', 0)
+            if not ws:
+                return None
+            boxes, end = _pack(ws, H, W, y, x0)
+            if end <= ylim:
+                return boxes, w, lean
+            w *= 0.94
+        return None
+    if part == '09':
+        r = fit(width, gh, 512, 0, 0, ARM_Y - 2, 0.6)
+        if r is None:
+            return None
+        return dict(shape=(256, 512), h=gh, boxes=r[0], cond=None, width=r[1], cond_width=r[1], lean=r[2])
+    h = max(16, min(NAME_H_MAX, int(t['name_h'])))
+    r = fit(width, h, 256, 0, 0, 128, 0.5)
+    if r is None:
+        return None
+    boxes, width, lean = r
+    cond, cw = None, float(width) * NAME_COND / 100.0
+    free = _free09(t, art, sd, mod)
+    if free:
+        x0, y0, y1 = free
+        c = fit(cw, h, 512, y0, x0, y1, 0.7)
+        if c is not None:
+            cond, cw = c[0], c[1]
+    return dict(shape=(128, 256), h=h, boxes=boxes, cond=cond, width=width, cond_width=cw, lean=lean)
+
+
+def _free09(t, art, sd, mod=None):
+    """the digits texture's free room for the condensed letters: (x0, y0, y1), right of the digits'
+    last row and above the arm digits, or None"""
+    lay = glyph_layout(t, art, sd, '09', mod)
+    if lay is not None:
+        bs = list(lay['boxes'].values())
     else:
-        fid = t['num_font'] if t['name_font'] == '' else ('' if t['name_font'] == 'game' else t['name_font'])
-        cols, widths = name_colours(t), (t['name_out_w'],)
-        size, width, ref = t['name_size'], t['name_width'], 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+        raw = font_raw('%s_%s09' % (art, sd))
+        if raw is None:
+            return None
+        bs = [(round(r[0] * 512), round(r[1] * 256), round(r[2] * 512), round(r[3] * 256)) for r in raw[3] if r[4]]
+    if not bs:
+        return None
+    top = max(b[1] for b in bs)
+    x0 = max(b[2] for b in bs if b[1] == top) + 1
+    y1 = min(ARM_Y - 2, 256)
+    return (x0, top, y1) if x0 < 500 and top < y1 else None
+
+
+def glyph_table(t, art, sd, part, mod=None, cond=False):
+    """the glyph table the game lays a template's number / name out with: font_raw's (first, count,
+    height, records), the template's own boxes in it (normalised to its texture); None for the
+    condensed letters if it has none"""
+    raw = font_raw('%s_%s%s' % (art, sd, part))
+    lay = glyph_layout(t, art, sd, part, mod)
+    if raw is None or lay is None:
+        return None if cond else raw
+    boxes = lay['cond'] if cond else lay['boxes']
+    if boxes is None:
+        return None
+    first, count, _, recs = raw
+    H, W = (256, 512) if cond else lay['shape']        # the condensed letters: in the digits texture
+    recs = list(recs)
+    ln = lay.get('lean', 0)
+    for ch, (x0, y0, x1, y1) in boxes.items():
+        a = max(1, x1 - x0 - ln)                        # the step: the box but the slant's lean
+        recs[ord(ch) - first] = (x0 / W, y0 / H, x1 / W, y1 / H, a, a)
+    return (first, count, lay['h'], recs, ln)
+
+
+def glyph_ini(t, art, sd, mod=None):
+    """a template's own glyph boxes as backs.ini lines"""
+    out = []
+    for part, pre in (('09', 'num'), ('AZ', 'name')):
+        lay = glyph_layout(t, art, sd, part, mod)
+        if lay is None:
+            continue
+        ln = lay.get('lean', 0)
+        box = lambda bs: ','.join('%d %d %d %d %d %d' % ((ord(c),) + b + (max(1, b[2] - b[0] - ln),)) for c, b in bs.items())
+        out += ['%s_h=%d' % (pre, lay['h']), '%s_box=%s' % (pre, box(lay['boxes']))]
+        if lay['cond']:
+            out += ['name_cond=%s' % box(lay['cond']), 'name_fit=%d' % NAME_FIT]
+    return out
+
+
+def glyph_texture(t, art, sd, part, mod=None, arm=True):
+    """the finished digits ('09') or letters ('AZ') texture of a template: drawn from its font, or the
+    game's glyphs recoloured (RGBA uint8), or None; the digits carry the arm cells (arm numbers on)"""
+    t = _full(t)
+    if part == '09' and arm and t['anum_on']:
+        g = glyph_texture(t, art, sd, part, mod, arm=False)
+        a = arm_digits(t, art, sd, mod)
+        return arm_cells(g, a, t) if g is not None and a else g
+    nm = '%s_%s%s' % (art, sd, part)
+    if part == '09':                                    # with the condensed letters, if any
+        g = _glyph_texture(t, art, sd, part, mod)
+        az = glyph_layout(t, art, sd, 'AZ', mod)
+        if g is not None and az is not None and az['cond']:
+            fid, cols, widths, size, width, ref, wt = _glyph_style(t, 'AZ')
+            g = draw_glyphs(g.shape, az['cond'], fid, mod, cols, widths, size, az['cond_width'], ref, wt, g, _slant(t, 'AZ'))
+        return g
+    return _glyph_texture(t, art, sd, part, mod)
+
+
+def _glyph_texture(t, art, sd, part, mod=None):
+    nm = '%s_%s%s' % (art, sd, part)
+    fid, cols, widths, size, width, ref, wt = _glyph_style(t, part)
     if fid:
+        lay = glyph_layout(t, art, sd, part, mod)
+        if lay is not None:
+            img = draw_glyphs(lay['shape'], lay['boxes'], fid, mod, cols, widths, size, lay['width'], ref, wt, slant=_slant(t, part))
+            if img is not None:
+                return img
         own = font_table(nm)
         if own is not None:
-            img = draw_glyphs(own[0].shape, own[1], fid, mod, cols, widths, size, width, ref)
+            img = draw_glyphs(own[0].shape, own[1], fid, mod, cols, widths, size, width, ref, wt, slant=_slant(t, part))
             if img is not None:
                 return img
     g = glyphs(t, art, sd, part)
@@ -1158,6 +1477,364 @@ def glyph_texture(t, art, sd, part, mod=None):
         r = texture(nm)
         g = r[0] if r is not None else None
     return recolour(g, cols) if g is not None else None
+
+
+# ------------------------------------------------------------------ the name and number on the back
+# In a match the game builds each player's back on the CPU (2026-12-06, read from the code): the team's
+# back (<art>_<s>BAK, 256x256) with his number (sub_00149A40) and name (sub_00149B30) stamped on, each
+# glyph copied 1:1 from its box in the digits / letters texture (sub_00149950, alpha all or nothing).
+# The back texture is stored turned half round (its top row at the hem), and the stamp turns each glyph
+# with it; seen as worn (from behind, collar up), positions count x from the left and y up from the hem,
+# a glyph's bottom-left corner at (x, y):
+#   number: '%d' ('%02d' for 0); one digit at x = 128 - w/2, two at x = 128 - (w1 + w2 + 4)/2, the
+#           second w1 + 4 after the first; y = 135 - height/2 (height: the table's, 99)
+#   name:   x = 128 - W/2, W = the sum of (width + 1) over its characters in the table (upper case;
+#           ' and - count); then each A-Z is stamped and steps width + 1, anything else steps 4 unstamped
+#           (so ' and - are never drawn); y = 210 - height/2 (28)
+# (w: each glyph's table width; halves rounded down.) The mod moves them per team and side
+# (hitz_jersey_patch.c, backs.ini written by build()): num_x / num_y / name_x / name_y px (y up), num_gap
+# the digits' gap (game 4: e = gap - 4 more, the first digit e/2 left, the second e - e/2 right), name_gap
+# each step's gap (game 1: e = gap - 1 more per character, the whole name -(e * its characters in the
+# table)/2, rounded down).
+BACK_GAME = dict(num_cx=128, num_cy=135, num_gap=4, name_cx=128, name_cy=210, name_gap=1, name_step=4)
+BACK_KEYS = ('num_x', 'num_y', 'num_gap', 'name_x', 'name_y', 'name_gap')
+_FONT_RAW = {}
+
+
+def font_raw(name):
+    """a digits / letters texture's glyph table: (first char, count, height, [(u0, v0, u1, v1, width,
+    advance)]) or None"""
+    import struct
+    import lzss
+    if name in _FONT_RAW:
+        return _FONT_RAW[name]
+    buf, ents = _bundle()
+    e = ents.get(_hash(name))
+    out = None
+    if e:
+        o, u, p = e
+        d = lzss.decompress(buf[o:o + p], u) if p else buf[o:o + u]
+        i = d.find(b'FONT')
+        if i >= 0:
+            b = d[i + 8:i + 8 + struct.unpack_from('<I', d, i + 4)[0]]
+            first, count, height = struct.unpack_from('<3H', b, 0)
+            recs = [struct.unpack_from('<4f2H', b, 8 + 20 * k) for k in range(count)]
+            out = (first, count, height, recs)
+    _FONT_RAW[name] = out
+    return out
+
+
+def _glyph_rec(raw, ch):
+    first, count, _, recs = raw[:4]
+    k = ord(ch.upper()) - first
+    return recs[k] if 0 <= k < count else None
+
+
+def back_tables(t, art, sd, mod=None):
+    """(digits, letters, condensed letters) tables of a template, for back_layout"""
+    return (glyph_table(t, art, sd, '09', mod), glyph_table(t, art, sd, 'AZ', mod),
+            glyph_table(t, art, sd, 'AZ', mod, cond=True))
+
+
+def name_span(name_raw, name, gap):
+    """how wide a name is set (each character in the table: its width + gap)"""
+    first, count = name_raw[:2]
+    return sum(_glyph_rec(name_raw, c)[4] + gap for c in name if 0 <= ord(c.upper()) - first < count)
+
+
+def back_layout(t, num_raw, name_raw, number, name, name_cond=None):
+    """where the game stamps a player's number and name on the back, with the template's moves:
+    [(part '09' / 'AZ', glyph record, x, y)] (x from the left, y up from the bottom); a name wider than
+    NAME_FIT in name_raw is set in name_cond (the condensed letters) if given"""
+    t = _full(t)
+    npart = 'AZ'
+    if name_cond is not None and name_raw is not None and name and name_span(name_raw, name, int(t['name_gap'])) > NAME_FIT:
+        name_raw, npart = name_cond, '09'                # the condensed letters live in the digits texture
+    out = []
+    lean = lambda raw: (raw[4] // 2) if raw is not None and len(raw) > 4 else 0
+    if num_raw is not None and number is not None:
+        s = '%02d' % number if number == 0 else '%d' % number
+        h = num_raw[2]
+        y = BACK_GAME['num_cy'] - (h >> 1) + int(t['num_y'])
+        r1 = _glyph_rec(num_raw, s[0])
+        if len(s) == 1 and r1:
+            out.append(('09', r1, BACK_GAME['num_cx'] - (r1[4] >> 1) + int(t['num_x']) - lean(num_raw), y))
+        elif len(s) >= 2:
+            r2 = _glyph_rec(num_raw, s[1])
+            if r1 and r2:
+                e = int(t['num_gap']) - BACK_GAME['num_gap']
+                x0 = BACK_GAME['num_cx'] - ((r1[4] + r2[4] + 4) >> 1) + int(t['num_x']) - lean(num_raw)
+                out.append(('09', r1, x0 - (e // 2), y))
+                out.append(('09', r2, x0 + r1[4] + 4 + e - (e // 2), y))
+    if name_raw is not None and name:
+        first, count, h = name_raw[:3]
+        inside = [c for c in name if 0 <= ord(c.upper()) - first < count]
+        W = sum(_glyph_rec(name_raw, c)[4] + 1 for c in inside)
+        e = int(t['name_gap']) - BACK_GAME['name_gap']
+        x = BACK_GAME['name_cx'] - (W >> 1) + int(t['name_x']) - ((e * len(inside)) // 2) - lean(name_raw)
+        y = BACK_GAME['name_cy'] - (h >> 1) + int(t['name_y'])
+        for c in name:
+            if c.isascii() and c.isalpha():
+                r = _glyph_rec(name_raw, c)
+                if r:
+                    out.append((npart, r, x, y))
+                x += (r[4] if r else 0) + 1 + e
+            else:
+                x += BACK_GAME['name_step'] + e
+    return out
+
+
+def compose_back(back, glyphs, layout):
+    """the back (float RGB 0..1 or RGBA uint8, 256x256, as stored: turned half round) with the layout's
+    glyphs stamped on as the game does (each glyph's box copied 1:1, its opaque pixels only, upright as
+    worn); glyphs: {'09': RGBA, 'AZ': RGBA}"""
+    out = np.array(back, np.float32)
+    if out.max() > 1.5:
+        out = out / 255.0
+    out = out[::-1, ::-1, :3].copy()                    # as worn
+    H = out.shape[0]
+    for part, rec, x, y in layout:
+        g = glyphs.get(part)
+        if g is None:
+            continue
+        gh, gw = g.shape[:2]
+        u0, v0, u1, v1 = rec[:4]
+        sx, sy, sw, sh = int(gw * u0), int(gh * v0), int(gw * (u1 - u0)), int(gh * (v1 - v0))
+        top = H - y - sh                                  # y counts up from the bottom
+        src = g[sy:sy + sh, sx:sx + sw]
+        for r in range(src.shape[0]):
+            yy = top + r
+            if not 0 <= yy < H:
+                continue
+            row = src[r]
+            for c in np.nonzero(row[:, 3] >= 128)[0]:
+                xx = x + c
+                if 0 <= xx < out.shape[1]:
+                    out[yy, xx] = row[c, :3] / 255.0
+    return out[::-1, ::-1].copy()                       # stored again
+
+
+SAMPLE_NAME, SAMPLE_NUMBER = 'MCDAVID', 97
+
+
+def back_with_name(mod, art, sd, t, back, name=SAMPLE_NAME, number=SAMPLE_NUMBER):
+    """a template's back with a player's name and number on it, as the game prints them"""
+    glyphs = {p: glyph_texture(t, art, sd, p, mod) for p in ('09', 'AZ')}
+    tb = back_tables(t, art, sd, mod)
+    lay = back_layout(t, tb[0], tb[1], number, name, tb[2])
+    return compose_back(back, glyphs, lay)
+
+
+def arms_with_number(mod, art, sd, t, number=SAMPLE_NUMBER):
+    """what a template's arms show for a number (RGBA, ARM_H x ARM_A), or None (no arm numbers)"""
+    arm = arm_digits(t, art, sd, mod)
+    return arm_picture(arm, t, number) if arm else None
+
+
+def backs_ini(t, art=None, sd=None, mod=None):
+    """a template's moves as backs.ini lines (only those off the game's), and its arm numbers"""
+    t = _full(t)
+    mv = {k: int(t[k]) for k in BACK_KEYS}
+    if art:                                             # a slanted glyph leans right of its step: back by half
+        for part, k in (('09', 'num_x'), ('AZ', 'name_x')):
+            lay = glyph_layout(t, art, sd, part, mod)
+            if lay is not None:
+                mv[k] -= lay.get('lean', 0) // 2
+    out = ['%s=%d' % (k, mv[k]) for k in BACK_KEYS if mv[k] != DEFAULTS[k]]
+    if art:
+        out += glyph_ini(t, art, sd, mod)
+    if art and t['anum_on']:
+        out += arm_ini(t, arm_digits(t, art, sd, mod))
+    return out
+
+
+# ------------------------------------------------------------------ numbers on the arms
+# The skater models carry two quads on each upper arm, side by side: NUMBER_10 (the tens) and NUMBER_01
+# (the ones), about 6 cm wide and 10 cm tall each, sharing their middle edge (and its vertices: each arm
+# shows one stretch of texture). The game never draws them (no texture). The mod's arm numbers
+# (hitz_backs.c) draw them from the player's own back, made ARM_ROWS rows taller: the back is a linear
+# texture (texture coordinates in texels, no mipmaps) and the game's stamp counts rows from the start of
+# its memory, so the rows below it change nothing of the back. Rows 257..288, cols 1..38 hold the arm
+# window (38 x 32 texels; row 256, row 289 and col 0, col 39 stay clear so nothing bleeds in), at the
+# jersey's own resolution (~3.2 texels a cm on the sleeve and the back's number alike, measured on the
+# meshes 2026-12-06): 12 x 10 cm. When the game stamps a player's number on his back, the hook stamps his
+# arm number into the window with the game's own stamp, digit by digit, from the arm digits the Studio
+# draws into the digits texture below its glyph boxes (digit d at x = 38 d + 1, y = ARM_Y, arm_h tall,
+# its own width). Seen from outside, the arm reads a (0 at the tens' outer edge .. 38 at the ones') by b
+# (0 at the top .. 32): the digits centred, (38 - total) / 2 + arm_x from the tens' edge, total = the
+# widths and the gaps, (32 - h) / 2 - arm_y from the top; the window holds it turned half round (the
+# stamp turns glyphs so: col 38 - a, row 288 - b). The rows round the digits are transparent (and in the
+# sleeve's colour and grain under that).
+ARM_A, ARM_H, ARM_PITCH, ARM_Y, ARM_ROWS = 38, 32, 38, 200, 34
+_ARM_MAP = {}
+
+
+def arm_strip(m):
+    """{vertex: (s, t)} of a skater mesh's arm quads: s 0 the tens' outer edge, 0.5 the shared edge, 1 the
+    ones' outer edge; t 0 the top (each quad's wider end), 1 the bottom"""
+    P = np.array(m['positions']).reshape(-1, 3)
+    q01 = np.array(m['parts']['NUMBER_01']).reshape(-1, 3)
+    q10 = np.array(m['parts']['NUMBER_10']).reshape(-1, 3)
+    out = {}
+
+    def quads(tris):                                    # pairs of triangles -> 4-vertex sets
+        sets = [set(t) for t in tris.tolist()]
+        return [sets[i] | sets[i + 1] for i in range(0, len(sets), 2)]
+    for a in quads(q01):
+        b = next(x for x in quads(q10) if len(x & a) == 2)
+        shared = sorted(a & b)
+        ones, tens = sorted(a - b), sorted(b - a)
+        near = lambda v, pool: min(pool, key=lambda o: np.linalg.norm(P[v] - P[o]))
+        rows = [(v, near(v, ones), near(v, tens)) for v in shared]
+        wide = [np.linalg.norm(P[v] - P[o]) + np.linalg.norm(P[v] - P[t]) for v, o, t in rows]
+        top = int(np.argmax(wide))                      # the top pair is the wider one
+        for k, (v, o, tn) in enumerate(rows):
+            tt = 0.0 if k == top else 1.0
+            out[v] = (0.5, tt)
+            out[o] = (1.0, tt)
+            out[tn] = (0.0, tt)
+    return out
+
+
+def arm_colours(t):
+    t = _full(t)
+    f, i, o = numbers_colours(t)
+    return t['anum_fill'] or f, t['anum_in'] or i, t['anum_out'] or o
+
+
+def arm_digits(t, art, sd, mod=None):
+    """the arm digits of a template: {digit: RGBA ARM_H x w, the digit's own columns} or None (off)"""
+    t = _full(t)
+    if not t['anum_on']:
+        return None
+    h = max(12, min(ARM_H, int(round(ARM_H * float(t['anum_size']) / 100))))
+    wmax = (ARM_A - int(t['anum_gap'])) // 2            # two digits and their gap fit the arm
+    fid = t['anum_font'] or t['num_font']
+    if fid == 'game':
+        fid = ''
+    cells = {}
+    if fid:
+        boxes = {str(d): (40 * d, 0, 40 * d + wmax, h) for d in range(10)}
+        img = draw_glyphs((h, 400), boxes, fid, mod, arm_colours(t), (t['anum_in_w'], t['anum_out_w']),
+                          100, t['anum_width'], slant=_slant(t, '09'))
+        if img is not None:
+            for d in range(10):
+                cells[d] = img[:, 40 * d:40 * d + wmax]
+    if not cells:                                       # the team's own 2003 digits, made smaller
+        g = glyph_texture(t, art, sd, '09', mod, arm=False)
+        raw = font_raw('%s_%s09' % (art, sd))
+        if g is None or raw is None:
+            return None
+        gh, gw = g.shape[:2]
+        for d in range(10):
+            r = _glyph_rec(raw, str(d))
+            if not r:
+                continue
+            sx, sy, sw, sh = int(gw * r[0]), int(gh * r[1]), int(gw * (r[2] - r[0])), int(gh * (r[3] - r[1]))
+            c = g[sy:sy + sh, sx:sx + sw].astype(np.float32)
+            if c.size == 0:
+                continue
+            w = max(1, min(wmax, int(round(sw * h / max(sh, 1) * float(t['anum_width']) / 100))))
+            c[..., :3] *= c[..., 3:4] / 255.0           # premultiplied, then the alpha all or nothing
+            sm = np.stack([np.asarray(Image.fromarray(c[..., k]).resize((w, h), Image.LANCZOS)) for k in range(4)], -1)
+            al = np.clip(sm[..., 3], 0, 255)
+            rgb_ = np.clip(sm[..., :3] / np.maximum(al[..., None] / 255.0, 1e-3), 0, 255)
+            cells[d] = np.dstack([rgb_, np.where(al >= 128, 255, 0)]).astype(np.uint8)
+    out = {}
+    for d, c in cells.items():
+        xs = np.nonzero((c[..., 3] >= 128).any(0))[0]
+        if len(xs):
+            out[d] = c[:, xs[0]:xs[-1] + 1]
+    return out or None
+
+
+def arm_cells(g09, arm, t):
+    """the digits texture with the arm digits drawn below its glyph boxes (digit d at x = 38 d + 1)"""
+    g = np.array(g09, np.uint8)
+    g[ARM_Y:ARM_Y + ARM_H, 0:10 * ARM_PITCH] = 0
+    for d, D in arm.items():
+        h, w = D.shape[:2]
+        g[ARM_Y:ARM_Y + h, ARM_PITCH * d + 1:ARM_PITCH * d + 1 + w] = D
+    return g
+
+
+def arm_layout(arm, t, number):
+    """the arm digits' places for a number, as the hook works them out: [(digit, a, b)] (a from the tens'
+    outer edge, b from the top), or []"""
+    t = _full(t)
+    s = '%02d' % number if number == 0 else '%d' % number
+    ds = [int(c) for c in s]
+    if any(d not in arm for d in ds):
+        return []
+    gap = int(t['anum_gap'])
+    h = next(iter(arm.values())).shape[0]
+    total = sum(arm[d].shape[1] for d in ds) + gap * (len(ds) - 1)
+    if total > ARM_A:
+        return []
+    a = min(max((ARM_A - total) // 2 + int(t['anum_x']), 0), ARM_A - total)
+    b = min(max((ARM_H - h) // 2 - int(t['anum_y']), 0), ARM_H - h)
+    out = []
+    for d in ds:
+        out.append((d, a, b))
+        a += arm[d].shape[1] + gap
+    return out
+
+
+def arm_picture(arm, t, number):
+    """what the arms show for a number: RGBA ARM_H x ARM_A (seen from outside, the tens' edge left)"""
+    out = np.zeros((ARM_H, ARM_A, 4), np.uint8)
+    for d, a, b in arm_layout(arm, t, number):
+        D = arm[d]
+        m = D[..., 3] >= 128
+        out[b:b + D.shape[0], a:a + D.shape[1]][m] = D[m]
+    return out
+
+
+def arm_rows(sheet, back):
+    """the back made ARM_ROWS rows taller (RGBA uint8): the rows below it transparent, in the sleeve's colour
+    and grain (from the jersey round the arm quads)"""
+    if '_g' not in _ARM_MAP:
+        m = skater_mesh()
+        P = np.array(m['positions']).reshape(-1, 3)
+        U = np.array(m['uvs'], np.float32)
+        arm = arm_strip(m)
+        jv = np.array(sorted(set(np.array(m['parts']['pjersey']).ravel().tolist())))
+        uvs = []
+        for side in (1, -1):                            # each arm: the jersey vertices nearest its quads
+            vs = [v for v in arm if np.sign(P[v][1]) == side] or list(arm)
+            d = np.linalg.norm(P[jv] - P[vs].mean(0), axis=1)
+            uvs += U[jv[np.argsort(d)[:4]]].tolist()
+        _ARM_MAP['_g'] = np.array(uvs)
+    s = np.asarray(sheet, np.float32)
+    s = s / 255.0 if s.max() > 1.5 else s
+    H, W = s.shape[:2]
+    col = np.median(np.array([s[min(H - 1, int(v * H)), min(W - 1, int(u * W)), :3] for u, v in _ARM_MAP['_g']]), 0)
+    u, v = np.median(_ARM_MAP['_g'], 0)
+    y0 = min(max(int(v * H) - ARM_ROWS // 2, 0), H - ARM_ROWS)
+    b = np.asarray(back, np.float32)
+    b = b / 255.0 if b.max() > 1.5 else b
+    bw = b.shape[1]
+    reps = -(-bw // 40)
+    grain = np.tile(s[y0:y0 + ARM_ROWS, min(max(int(u * W) - 20, 0), W - 40):][:, :40, :3], (1, reps, 1))[:, :bw]
+    dev = grain - col
+    dev[np.abs(dev).max(-1) > 0.08] = 0
+    rows = np.clip(col + dev, 0, 1)
+    out = np.zeros((b.shape[0] + ARM_ROWS, bw, 4), np.uint8)
+    out[:b.shape[0], :, :3] = (np.clip(b[..., :3], 0, 1) * 255).round()
+    out[:b.shape[0], :, 3] = 255
+    out[b.shape[0]:, :, :3] = (rows * 255).round()
+    return out
+
+
+def arm_ini(t, arm):
+    """a template's arm lines for backs.ini (the hook's layout: the digits' height and widths, the gap, the
+    moves)"""
+    if not arm:
+        return []
+    t = _full(t)
+    h = next(iter(arm.values())).shape[0]
+    return ['arm=1', 'arm_h=%d' % h, 'arm_w=%s' % ','.join(str(arm[d].shape[1] if d in arm else 0) for d in range(10)),
+            'arm_gap=%d' % int(t['anum_gap']), 'arm_x=%d' % int(t['anum_x']), 'arm_y=%d' % int(t['anum_y'])]
 
 
 # The helmet (HE<art><h|a>A, 128x128): the shell painted over the original Las Vegas slot's white home
@@ -1341,6 +2018,9 @@ def team_state(mod, ab):
     tp = TEMPLATES.get(ab) or _pair('classic', '#1F3F7A', W_, W_, '#1F1F1F')
     return dict(mode=st.get('mode', 'template' if ab in GENERATE else 'keep'),
                 goalie=st.get('goalie', goalie_default(ab)),
+                goalie_cols=goalie_raw(st.get('goalie_cols')), goalie_style=st.get('goalie_style', 'baseline'),
+                goalie_pattern=st.get('goalie_pattern', ''), goalie_wear=st.get('goalie_wear', 1.0),
+                goalie_look=st.get('goalie_look', ''),
                 home=dict(DEFAULTS, **dict(tp['home'], **migrate(st.get('home', {})))),
                 away=dict(DEFAULTS, **dict(tp['away'], **migrate(st.get('away', {})))))
 
@@ -1351,6 +2031,16 @@ def save_state(mod, ab, state):
     allst = json.load(open(f)) if os.path.exists(f) else {}
     allst[ab] = dict(mode=state['mode'], goalie=state.get('goalie', goalie_default(ab)),
                      home=state['home'], away=state['away'])
+    if state.get('goalie_cols'):
+        allst[ab]['goalie_cols'] = state['goalie_cols']
+    if state.get('goalie_style'):
+        allst[ab]['goalie_style'] = state['goalie_style']
+    if state.get('goalie_pattern'):
+        allst[ab]['goalie_pattern'] = state['goalie_pattern']
+    if state.get('goalie_look') not in (None, ''):          # the look's number, or 'custom': every region
+        allst[ab]['goalie_look'] = state['goalie_look']
+    if state.get('goalie_wear') is not None:
+        allst[ab]['goalie_wear'] = float(state['goalie_wear'])
     with open(f, 'w') as fh:
         json.dump(allst, fh, indent=1)
 
@@ -1380,7 +2070,8 @@ def render(mod, ab, t):
     crest = picture(mod, ab, t['crest_img'], _is_dark(t['body']))
     shoulder = picture(mod, ab, t['shoulder_img'], _is_dark((t['zone_on'] and t['zone_col']) or t['body'])) if t['shoulder_on'] else None
     pant = picture(mod, ab, '' if t['pant_img'] == 'logo' else t['pant_img'], _is_dark(t['pants'])) if t['pant_img'] else None
-    return paint_template(t, sheet_base, crest, shoulder, pant), paint_template_back(t, back_base)
+    sheet, back = paint_template(t, sheet_base, crest, shoulder, pant), paint_template_back(t, back_base)
+    return sheet, back
 
 
 def picture(mod, ab, name, dark_bg):
@@ -1580,6 +2271,283 @@ def goalie_kit(kit):
     return out
 
 
+# The modern kit (2026-12-07): goalie gear in styles whose layers are only coloured, never drawn per team
+# (the user's design: a style picker, then per item a base colour and primary / secondary stripes). A
+# style is a folder, data/goalie/modern/<style>/: <item>.png, its own art for the columns it covers (the
+# pads' front, sides and roll, x 0..185; the white kit's art elsewhere: the pads' back and straps, and
+# whatever it has no picture of), and per layer a grey mask <item>_<layer>.png (255 = all the layer's
+# colour). The base layer, if not drawn, is the style's own columns and every pale unsaturated texel
+# of the rest of the art (laces, stitching, the leather fist, cage clips, vents and the backplate's cross keep
+# theirs); a stripe layer is only ever drawn. Each layer tints over the ones before it, keeping the art's
+# shading: colour x (texel / the layer's white).
+MODERN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'goalie', 'modern')
+_STYLES = None
+LAYER_NAMES = dict(base='Base colour', primary='Primary stripes', secondary='Secondary stripes', cage='Cage', tape='Blade tape')
+
+
+def goalie_styles():
+    """{style: {name, patterns: {pattern: {name, <item>: [[layer, label, default colour]]}}}}: the folders
+    of MODERN_DIR with a style.json, in their 'order'. A pattern (the Studio's sub-style) is a set of colour
+    regions of the pieces (the pads; the blocker and catcher if it names them, else the standard layers),
+    shared by every style: patterns/patterns.json, its masks patterns/<pattern>/<item>_<layer>.png"""
+    global _STYLES
+    if _STYLES is None:
+        found = []
+        pats = json.load(open(os.path.join(MODERN_DIR, 'patterns', 'patterns.json'), encoding='utf-8'))
+        for k in sorted(os.listdir(MODERN_DIR)):
+            f = os.path.join(MODERN_DIR, k, 'style.json')
+            if os.path.exists(f):
+                found.append((k, dict(json.load(open(f, encoding='utf-8')),      # 'styles': only theirs
+                                      patterns={pk: pv for pk, pv in pats.items() if k in pv.get('styles', [k])})))
+        _STYLES = dict(sorted(found, key=lambda x: x[1].get('order', 99)))
+    return _STYLES
+
+
+def style_of(style):
+    """(style, pattern) of a 'style' or 'style/pattern' name: a known pair (else the first)"""
+    S = goalie_styles()
+    k, _, pk = (style or '').partition('/')
+    if k not in S:
+        k = 'baseline' if 'baseline' in S else next(iter(S))
+    pats = S[k]['patterns']
+    return k, pk if pk in pats else S[k].get('pattern') if S[k].get('pattern') in pats else next(iter(pats))
+
+
+def style_layers(style):
+    """{item: [[layer, label, default colour, the style has it]]} of a style/pattern: the pads' are the
+    pattern's own, the other pieces' the standard ones"""
+    k, pk = style_of(style)
+    art = _modern_art(k + '/' + pk)
+    have = {}
+    for it, (_, lays, _) in art.items():
+        have.setdefault(COLS_OF.get(it, it), set()).update(lays)
+    out = {}
+    for it in MODERN_ITEMS:
+        if it in goalie_styles()[k]['patterns'][pk]:
+            out[it] = [[ly, n, d, True] for ly, n, d in goalie_styles()[k]['patterns'][pk][it]]
+        else:
+            nm = dict(LAYER_NAMES, base='Shell' if it == 'mask' else 'Stick' if it == 'stick' else 'Base colour')
+            out[it] = [[ly, nm[ly], MODERN_DEFAULT[it][ly], ly in have.get(it, ())] for ly in ITEM_LAYERS[it]]
+    return out
+
+
+def pattern_looks(style):
+    """[[name, [[group label, default colour, [[item, layer]]]]]] of a style/pattern: its looks, each a
+    way to colour the set with a few colours: groups of regions that take one colour together, on the
+    pads, the blocker and the catcher at once (patterns.json 'looks': a group's regions are layer names,
+    meaning every piece's, or 'item:layer'). A pattern without any gets one, a group per layer name, if
+    every piece gives a name the same default."""
+    k, pk = style_of(style)
+    pat, L = goalie_styles()[k]['patterns'][pk], style_layers(style)
+    items = [it for it in ('pads', 'blocker', 'glove') if it in L]
+    have = {it: [ly for ly, _, _, has in L[it] if has] for it in items}
+    out = []
+    for look in pat.get('looks', []):
+        groups = []
+        for label, d, regs in look['groups']:
+            z = []
+            for r in regs:
+                it, _, ly = r.rpartition(':')
+                z += [[i, ly] for i in ([it] if it else items) if ly in have.get(i, ()) and [i, ly] not in z]
+            if z:
+                groups.append([label, d, z])
+        out.append([look['name'], groups])
+    if not out:
+        names = []
+        for it in items:
+            names += [(ly, n, d) for ly, n, d, has in L[it] if has and ly not in [x[0] for x in names]]
+        if all(d == dd for ly, _, d in names for it in items for l2, _, dd, has in L[it] if l2 == ly and has):
+            out.append(['Matched set', [[n, d, [[it, ly] for it in items if ly in have[it]]] for ly, n, d in names]])
+    return out
+
+
+MODERN_ITEMS = {'pads': 'Pads', 'blocker': 'Blocker', 'glove': 'Catcher', 'mask': 'Helmet', 'stick': 'Stick'}
+# textures that take another item's colours: the stick's blade and paddle (the shaft is 'stick')
+COLS_OF = {'stickblade': 'stick'}
+# the blade's tape on the stickblade texture (x0, y0, x1, y1): the blade is its lower half (the tape
+# between dark heel and toe ends), the paddle its upper half
+BLADE_TAPE = (8, 66, 103, 125)
+MODERN_LAYERS = ('base', 'primary', 'secondary')
+# the helmet's cage: its bars all sample one point of the mask texture (texel 218, 70, on the backplate's
+# cross: the game's own masks colour the cage so), a small patch round it its own layer (a few texels of
+# the cross take the cage's colour too)
+CAGE_TEXEL, CAGE_R = (218.3, 70.5), 2.5
+# art the auto base layer leaves alone (x0, y0, x1, y1): the blocker's glove inside, its fingers
+BASE_KEEP = {'blocker': [(70, 68, 128, 108)]}
+ITEM_LAYERS = {it: MODERN_LAYERS + (('cage',) if it == 'mask' else ()) for it in ('pads', 'blocker', 'glove', 'mask')}
+ITEM_LAYERS['stick'] = ITEM_LAYERS['stickblade'] = ('base', 'tape')
+# a layer's colour: a team colour of the home uniform (body c2 c3 c4), 'away' (the away uniform's body:
+# usually the white), or a '#hex'
+MODERN_DEFAULT = {it: dict(base='body' if it == 'mask' else 'away', primary='c2' if it == 'mask' else 'body',
+                           secondary='c3' if it == 'mask' else 'c2') for it in MODERN_ITEMS}
+MODERN_DEFAULT['mask']['cage'] = '#C8CCD0'
+MODERN_DEFAULT['stick'] = dict(base='body', tape='#EEEEEE')
+_MODERN = {}
+
+
+def modern_colour(st, v):
+    """a layer's colour as a hex, from the team state (its home / away templates)"""
+    if v and v.startswith('#'):
+        return v
+    if v == 'away':
+        return _full(st['away'])['body']
+    h = _full(st['home'])
+    return h.get(v) or h['body']
+
+
+def goalie_raw(saved):
+    """{item: {layer: colour}} as saved (a layer left out follows its default); the first modern kit's
+    {pads, gloves, mask: colour} read as base colours"""
+    saved = saved or {}
+    out = {}
+    for it in MODERN_ITEMS:
+        v = saved.get(it, saved.get('gloves') if it in ('blocker', 'glove') else None)
+        out[it] = {k: c for k, c in (dict(base=v) if isinstance(v, str) else (v or {})).items() if c}
+    return out
+
+
+def goalie_cols(saved, style='baseline'):
+    """{item: {layer: colour}} with the style's defaults"""
+    L = style_layers(style)
+    return {it: dict({ly: d for ly, _, d, _ in L[it]}, **c) for it, c in goalie_raw(saved).items()}
+
+
+def goalie_style(st):
+    """a team state's 'style/pattern'"""
+    return '/'.join(style_of('%s/%s' % (st.get('goalie_style') or 'baseline', st.get('goalie_pattern') or '')))
+
+
+def modern_cols(st):
+    """{item: {layer: hex}} of a team's modern kit"""
+    return {it: {ly: modern_colour(st, v) for ly, v in c.items()} for it, c in goalie_cols(st.get('goalie_cols'), goalie_style(st)).items()}
+
+
+def _modern_art(style):
+    """{item: (RGBA uint8, {layer: mask float 0..1}, its clean twin RGB float 0..1)}: a style/pattern's
+    uncoloured kit, cached. The clean twin (the Scuffs slider's other end): <item>_clean.png, else the
+    art's pale texels lifted to its white (seams and dark detail stay)"""
+    sk, pk = style_of(style)
+    style = sk + '/' + pk
+    if style in _MODERN:
+        return _MODERN[style]
+    d = os.path.join(MODERN_DIR, sk)
+    pat = goalie_styles()[sk]['patterns'][pk]
+    ownl = {it: [ly for ly, _, _ in v] for it, v in pat.items() if it in MODERN_ITEMS}   # the pattern's own regions
+    white = goalie_kit('white')
+    kit = {}
+    for it in GEAR_ITEMS:
+        a = white[it].copy()
+        own = os.path.join(d, it + '.png')
+        cov = np.zeros(a.shape[:2], bool)
+        if os.path.exists(own):
+            o = np.asarray(Image.open(own).convert('RGB'))
+            h, w = min(o.shape[0], a.shape[0]), min(o.shape[1], a.shape[1])
+            a[:h, :w, :3] = o[:h, :w]
+            cov[:h, :w] = True
+        lays = {}
+        if it == 'stickblade':                      # the blade's tape (its pale texels), the rest the stick
+            for ly in ITEM_LAYERS[it]:
+                f = os.path.join(d, '%s_%s.png' % (it, ly))
+                if os.path.exists(f):
+                    lays[ly] = np.asarray(Image.open(f).convert('L').resize(a.shape[1::-1])).astype(np.float32) / 255
+            f = a[..., :3].astype(np.float32) / 255
+            if 'tape' not in lays:
+                x0, y0, x1, y1 = BLADE_TAPE
+                t = np.zeros(a.shape[:2], np.float32)
+                t[y0:y1, x0:x1] = np.clip((f[y0:y1, x0:x1].mean(-1) - 0.42) / 0.12, 0, 1)
+                lays['tape'] = np.asarray(Image.fromarray((t * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))
+                                          .filter(ImageFilter.MinFilter(3))).astype(np.float32) / 255
+            if 'base' not in lays:
+                lays['base'] = 1 - lays['tape']
+                # the stick's art is dark grey: lifted to the white of the other pieces, its grain kept,
+                # so a colour shows at its own strength
+                b = lays['base'] > 0.5
+                k = 0.86 / max(float(np.median(f.mean(-1)[b])), 0.05)
+                lift = np.clip(f * k, 0, 1)
+                f = f * (1 - lays['base'][..., None]) + lift * lays['base'][..., None]
+                a[..., :3] = (f * 255 + 0.5).astype(np.uint8)
+        elif it == 'stick':                         # the shaft: all the stick's colour
+            f = os.path.join(d, 'stick_base.png')
+            lays['base'] = (np.asarray(Image.open(f).convert('L').resize(a.shape[1::-1])).astype(np.float32) / 255
+                            if os.path.exists(f) else np.ones(a.shape[:2], np.float32))
+        elif it in MODERN_ITEMS:
+            for ly in ownl.get(it, MODERN_LAYERS):
+                f = os.path.join(MODERN_DIR, 'patterns', pk, '%s_%s.png' % (it, ly)) if it in ownl else os.path.join(d, '%s_%s.png' % (it, ly))
+                if os.path.exists(f):
+                    lays[ly] = np.asarray(Image.open(f).convert('L').resize(a.shape[1::-1])).astype(np.float32) / 255
+            if it == 'mask' and 'cage' not in lays:  # the cage's point (CAGE_TEXEL), soft-edged
+                yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]].astype(np.float32)
+                r = np.hypot(xx + 0.5 - CAGE_TEXEL[0], yy + 0.5 - CAGE_TEXEL[1])
+                lays['cage'] = np.clip(CAGE_R + 0.5 - r, 0, 1)
+            if 'base' not in lays:                  # the style's own columns, and every pale texel elsewhere
+                f = a[..., :3].astype(np.float32) / 255     # (the pads' back and straps too: the user's call)
+                lum, sat = f.mean(-1), f.max(-1) - f.min(-1)
+                m = np.clip((lum - 0.20) / 0.14, 0, 1) * np.clip((0.12 - sat) / 0.05, 0, 1)
+                m = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(3))
+                               ).astype(np.float32) / 255
+                m[cov] = 1.0
+                lays['base'] = m
+            if 'base' in lays and not os.path.exists(os.path.join(MODERN_DIR, 'patterns', pk, it + '_base.png') if it in ownl else os.path.join(d, it + '_base.png')):
+                for x0, y0, x1, y1 in BASE_KEEP.get(it, ()):
+                    lays['base'][y0:y1, x0:x1] = 0
+        f = a[..., :3].astype(np.float32) / 255
+        cf = os.path.join(d, it + '_clean.png')
+        if os.path.exists(cf):
+            clean = f.copy()
+            o = np.asarray(Image.open(cf).convert('RGB')).astype(np.float32) / 255
+            h, w = min(o.shape[0], a.shape[0]), min(o.shape[1], a.shape[1])
+            clean[:h, :w] = o[:h, :w]
+        else:
+            lum = f.mean(-1)
+            b = lays.get('base')
+            ref = max(float(np.percentile(lum[b > 0.5], 97)) if b is not None and (b > 0.5).any() else 0.9, 0.05)
+            sh = lum / ref
+            w = np.clip((sh - 0.62) / 0.2, 0, 1) * (b if b is not None else 0) * 0.8
+            clean = f + (np.clip(f / np.maximum(sh, 0.05)[..., None], 0, 1) - f) * (w[..., None] if b is not None else 0)
+        order = ownl.get(it) or ITEM_LAYERS.get(it, ())
+        if it == 'mask' and it in ownl and 'cage' not in order:
+            order = list(order) + ['cage']
+        kit[it] = (a, {ly: lays[ly] for ly in order if ly in lays}, clean)
+    _MODERN[style] = kit
+    return kit
+
+
+def modern_kit(cols, style='baseline', wear=1.0):
+    """{item: RGBA uint8}: a style in these colours ({item: {layer: hex}}), painted as the jersey is
+    (Paint): the layers' flat colours times the art's broad shading (its folds: blurred), its fine detail
+    (seams, grain, any texture drawn into the art) added back at the same strength on every colour, so it
+    reads as well on navy as on white (a plain multiply fades it with the colour)"""
+    out = {}
+    wear = min(max(float(wear), 0.0), 1.0)                  # the Scuffs slider: 0 the clean twin, 1 as painted
+    for it, (a, lays, clean) in _modern_art(style).items():
+        a = a.copy()
+        if wear < 1:
+            a[..., :3] = ((clean + (a[..., :3].astype(np.float32) / 255 - clean) * wear) * 255 + 0.5).astype(np.uint8)
+        todo = [(m, (cols.get(COLS_OF.get(it, it)) or {}).get(ly)) for ly, m in lays.items()]
+        todo = [(m, hx) for m, hx in todo if hx and m.any()]
+        if todo:
+            f = a[..., :3].astype(np.float32) / 255
+            lum = f.mean(-1)
+            base = lays.get('base', todo[0][0])
+            ref = max(np.percentile(lum[base > 0.5], 97) if (base > 0.5).any() else 0.9, 0.05)
+            sh = lum / ref                                   # the art's white = 1
+            folds = _box(_box(sh, 2), 2)
+            detail = GEAR_DETAIL_CAP * np.tanh((sh - folds) / GEAR_DETAIL_CAP)
+            c, cover = f.copy(), np.zeros_like(lum)
+            for m, hx in todo:
+                c = c * (1 - m[..., None]) + rgb(hx) * m[..., None]
+                cover = cover + m * (1 - cover)
+            painted = np.clip(c * np.clip(folds, 0, 1.1)[..., None] + detail[..., None], 0, 1)
+            f = f * (1 - cover[..., None]) + painted * cover[..., None]
+            a[..., :3] = (f * 255 + 0.5).astype(np.uint8)
+        out[it] = a
+    return out
+
+
+# the gear's fine detail, softly capped: seams and stitching are part of it (wider than the jersey's weave)
+GEAR_DETAIL_CAP = 0.35
+
+
 _GEAR_KEYS = None
 
 
@@ -1603,11 +2571,25 @@ def goalie_default(ab):
     return 'white' if ab in logos.PENNANT_NEW else 'original'
 
 
-def goalie_strip(kit, ab=None):
+def goalie_strip(kit, ab=None, cols=None, style='baseline', wear=1.0):
     """a kit's pieces side by side (pads, mask, blocker, glove, stick, blade) as a picture; 'original':
-    the team's own first goalie's"""
+    the team's own first goalie's; 'modern': in these colours ({part: hex}, else its defaults' white)"""
+    pics = goalie_pics(kit, ab, cols, style, wear)
+    order = ('pads', 'mask', 'blocker', 'glove', 'stick', 'stickblade')
+    out = Image.new('RGBA', (sum(pics[i].shape[1] for i in order) + 6 * (len(order) - 1), 256))
+    x = 0
+    for i in order:
+        out.paste(Image.fromarray(pics[i]), (x, 0))
+        x += pics[i].shape[1] + 6
+    return out
+
+
+def goalie_pics(kit, ab=None, cols=None, style='baseline', wear=1.0):
+    """{item: RGBA uint8} of a kit (as goalie_strip; 'modern': {item: {layer: hex}} in a style)"""
     import nhl
-    if kit == 'original':
+    if kit == 'modern':
+        pics = modern_kit(cols or {it: dict(base='#F4F4F4') for it in MODERN_ITEMS}, style, wear)
+    elif kit == 'original':
         art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
         f = os.path.join(CACHE, 'goalie_orig_%s_%%s.png' % art)
         if not all(os.path.exists(f % it) for it in GEAR_ITEMS):     # every team's at once: one scan
@@ -1617,15 +2599,9 @@ def goalie_strip(kit, ab=None):
                 for it, (a, _) in gear_index().get(a0, {}).items():
                     Image.fromarray(a).save(os.path.join(CACHE, 'goalie_orig_%s_%s.png' % (a0, it)))
         pics = {it: np.asarray(Image.open(f % it).convert('RGBA')) for it in GEAR_ITEMS}
-    else:
+    elif kit != 'modern':
         pics = goalie_kit(kit)
-    order = ('pads', 'mask', 'blocker', 'glove', 'stick', 'stickblade')
-    out = Image.new('RGBA', (sum(pics[i].shape[1] for i in order) + 6 * (len(order) - 1), 256))
-    x = 0
-    for i in order:
-        out.paste(Image.fromarray(pics[i]), (x, 0))
-        x += pics[i].shape[1] + 6
-    return out
+    return pics
 
 
 def gear_arts(art):
@@ -1645,11 +2621,20 @@ def build(mod, teams=None, log=print):
         if f.endswith('.png') and f.split('_')[1] in abs_:
             os.remove(os.path.join(dest, f))
     n = 0
+    ini = _backs_ini_read(dest)                # the name and number moves (hitz_jersey_patch.c)
+    # every back as tall if any team has arm numbers: a player's back is made once and refreshed from
+    # whichever team's he wears (sub_000448F0) at the size of the one he has (hitz_backs.c backs_refit
+    # copes with a mismatch, but a back too short has no arm window)
+    tall = any(st_['mode'] == 'template' and any(_full(st_[k])['anum_on'] for k in ('home', 'away'))
+               for st_ in (team_state(mod, a_) for a_ in nhl.SLOT_OF))
     for ab in abs_:
         art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
+        for sd in 'ha':
+            ini.pop('%s_%s' % (art, sd), None)
         st = team_state(mod, ab)
-        if st['goalie'] in GOALIE_KITS:       # both goalies in a plain kit (a set sharing a texture
-            kit = goalie_kit(st['goalie'])    # with them -- some classic ones do -- changes with it)
+        if st['goalie'] in GOALIE_KITS or st['goalie'] == 'modern':   # both goalies in a plain kit (a set
+            kit = modern_kit(modern_cols(st), goalie_style(st), st.get('goalie_wear', 1.0)) if st['goalie'] == 'modern' else goalie_kit(st['goalie'])
+            # (one sharing a texture with them -- some classic ones do -- changes with it)
             for g in gear_arts(art):
                 for it, ks in gear_keys()[g].items():
                     if ks:
@@ -1664,8 +2649,12 @@ def build(mod, teams=None, log=print):
             for part in PARTS:
                 h, a = part % (art, 'h'), part % (art, 'a')
                 if h in tex and a in tex:
-                    _write(dest, tex[h][1], tex[a][0], '%s_%s' % (ab, h))
-                    _write(dest, tex[a][1], tex[h][0], '%s_%s' % (ab, a))
+                    ph, pa = tex[a][0], tex[h][0]
+                    if tall and part == '%s_%sBAK':
+                        ph = arm_rows(tex['%s_a' % art][0], ph)
+                        pa = arm_rows(tex['%s_h' % art][0], pa)
+                    _write(dest, tex[h][1], ph, '%s_%s' % (ab, h))
+                    _write(dest, tex[a][1], pa, '%s_%s' % (ab, a))
                     n += 2
             continue
         for sd, key in (('h', 'home'), ('a', 'away')):
@@ -1674,8 +2663,9 @@ def build(mod, teams=None, log=print):
             sheet, back = render(mod, ab, t)
             if nm in tex:
                 _write(dest, tex[nm][1], sheet, '%s_%s' % (ab, nm)); n += 1
-            if nm + 'BAK' in tex:
-                _write(dest, tex[nm + 'BAK'][1], back, '%s_%sBAK' % (ab, nm)); n += 1
+            if nm + 'BAK' in tex:                 # (arm numbers: rows below it, hitz_backs.c)
+                _write(dest, tex[nm + 'BAK'][1], arm_rows(sheet, back) if tall else back,
+                       '%s_%sBAK' % (ab, nm)); n += 1
             hel = paint_helmet(t)
             if hel is not None and 'HE%s%sA' % (art, sd) in tex:
                 _write(dest, tex['HE%s%sA' % (art, sd)][1], hel, '%s_HE%s%sA' % (ab, art, sd)); n += 1
@@ -1684,8 +2674,48 @@ def build(mod, teams=None, log=print):
                     g = glyph_texture(t, art, sd, part, mod)
                     _write(dest, tex[nm + part][1], g if g is not None else tex[nm + part][0],
                            '%s_%s%s' % (ab, nm, part)); n += 1
+            lines = backs_ini(t, art, sd, mod)
+            if lines:
+                ini[nm] = lines
+    _backs_ini_write(dest, ini)
+    k = keep_lib_fonts(mod)
+    if k:
+        log('%d library font(s) copied into the mod (studio/fonts/library)' % k)
     log('%d uniform texture(s) in %s' % (n, dest))
     return n
+
+
+BACKS_INI = 'backs.ini'
+
+
+def _backs_ini_read(dest):
+    """{section: [lines]} of the mod's backs.ini"""
+    out, cur = {}, None
+    p = os.path.join(dest, BACKS_INI)
+    if os.path.exists(p):
+        for ln in open(p, encoding='utf-8'):
+            ln = ln.strip()
+            if ln.startswith('[') and ln.endswith(']'):
+                cur = ln[1:-1].lower()
+                out[cur] = []
+            elif cur and '=' in ln and not ln.startswith(';'):
+                out[cur].append(ln)
+    return out
+
+
+def _backs_ini_write(dest, ini):
+    """backs.ini: per <art>_<h|a> (the game's texture names) the moves of its name and number, px, y up
+    (read by hitz_jersey_patch.c; none: the game's places)"""
+    p = os.path.join(dest, BACKS_INI)
+    secs = {k: v for k, v in ini.items() if v}
+    if not secs:
+        if os.path.exists(p):
+            os.remove(p)
+        return
+    with open(p, 'w', encoding='utf-8', newline='\r\n') as f:
+        f.write('; the name and number on each back, moved from the game\'s places (px; y up). Written by the Mod Studio.\n')
+        for k in sorted(secs):
+            f.write('[%s]\n%s\n' % (k, '\n'.join(secs[k])))
 
 
 if __name__ == '__main__':
@@ -1714,7 +2744,12 @@ def editor_meta(mod):
                         mode=team_state(mod, ab)['mode']))
     styles = {k: dict(hem=[[w, r] for w, r in v['hem']], sleeve=[[w, r] for w, r in v['sleeve']]) for k, v in STYLES.items()}
     kits = [['original', 'Original (2003)']] + [[k, v[0]] for k, v in GOALIE_KITS.items()]
-    return dict(teams=out, styles=styles, defaults=DEFAULTS, shoulder_x=SHOULDER_X, goalie_kits=kits)
+    return dict(teams=out, styles=styles, defaults=DEFAULTS, shoulder_x=SHOULDER_X, goalie_kits=kits,
+                goalie_items=[[k, v] for k, v in MODERN_ITEMS.items()],
+                # [style, name, [[pattern, name, {item: [[layer, label, default, has]]}, its looks]], its usual pattern]
+                goalie_styles=[[k, v['name'], [[pk, pv['name'], style_layers(k + '/' + pk), pattern_looks(k + '/' + pk)]
+                                               for pk, pv in v['patterns'].items()], style_of(k)[1]]
+                               for k, v in goalie_styles().items()])
 
 
 def palette(mod, ab, n=8):
@@ -1743,8 +2778,9 @@ def crest_aspect(mod, ab):
     return light.height / light.width
 
 
-def numbers_preview(mod, ab, side, t):
-    """the team's digits in the template's number colours (a PNG), as the game will print them"""
+def numbers_preview(mod, ab, side, t, name=SAMPLE_NAME, number=SAMPLE_NUMBER, back=None):
+    """the template's back with a name and number on it as the game stamps them (256x256, `back`: the
+    template's own back, float RGB), then its digits and letters (a PNG)"""
     import io
     import nhl
     art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
@@ -1753,13 +2789,19 @@ def numbers_preview(mod, ab, side, t):
     r = glyph_texture(t, art, sd, '09', mod)
     if r is None:
         return None
-    img = Image.fromarray(r)
     az = glyph_texture(t, art, sd, 'AZ', mod)
-    if az is not None:                                   # the name's letters under the digits
-        both = Image.new('RGBA', (img.width, img.height + az.shape[0] + 8))
-        both.paste(img, (0, 0))
-        both.paste(Image.fromarray(az), (0, img.height + 8))
-        img = both
+    if back is None:
+        back = render(mod, ab, t)[1]
+    tb = back_tables(t, art, sd, mod)
+    lay = back_layout(t, tb[0], tb[1], number, name, tb[2])
+    bk = Image.fromarray((np.clip(compose_back(back, {'09': r, 'AZ': az}, lay), 0, 1) * 255).astype(np.uint8)).convert('RGBA')
+    bk = bk.rotate(180).resize((512, 512), Image.NEAREST)  # shown as worn, as wide as the digits
+    parts = [bk, Image.fromarray(r)] + ([Image.fromarray(az)] if az is not None else [])
+    img = Image.new('RGBA', (max(p.width for p in parts), sum(p.height for p in parts) + 8 * (len(parts) - 1)))
+    y = 0
+    for p in parts:
+        img.paste(p, (0, y))
+        y += p.height + 8
     b = io.BytesIO()
     img.save(b, 'PNG')
     return b.getvalue()
@@ -1891,6 +2933,71 @@ def import_pose(capture_dir, flip, player=0):
     return data
 
 
+# The goalie, from a renderer capture of a match (2026-12-07, flip 2400: the Islanders' goalie in a relaxed
+# stance, head straight ahead -- flip 1800 was a lunge, the head turned; 1200 the faceoff crouch): goalie.pck's 'Player33' (what a match draws: its vertex bytes are the
+# draws'; 'Player', 2804 vertices, numbers its bones otherwise) skinned with one bone palette for all his
+# draws (rows 96..179, as the skater), his mask Equipg.pck 'Ghe00_0' (the team's _gmask) and his stick
+# Equipg.pck 'stick' (_gstick, _gstickblade) drawn fixed-function with their own model matrices, undone
+# with the body's camera as the skater's helmet (import_pose); the mask rides bone 30 (the head: its
+# offset from it the same in every frame to 3e-5), the stick no one bone. Kept in data/goalie_pose.json.
+GOALIE_POSE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'goalie_pose.json')
+EQUIPG = {'mask': 3532, 'stick': 0}             # the models' offsets in Equipg.pck
+
+
+def import_goalie_pose(capture_dir, flip, body, mask, stick):
+    """from a RECOMP_MESH_DUMP capture of a match: the goalie's bones (his body draw `body`, a draw
+    number) and the model matrices of his mask and stick draws (drawn with the same camera)."""
+    import meshdump
+    fr = {d['n']: d for d in meshdump.frame(capture_dir, flip)}
+    bd = fr[body]
+    C = bd['C'].astype(np.float64)
+    A = C[187:191]
+
+    def solve(od):
+        c74 = od['C'][74].astype(np.float64)
+        T = np.array([[C[58, 0], 0, 0, C[59, 0] - c74[0]], [0, C[58, 1], 0, C[59, 1] - c74[1]],
+                      [0, 0, C[58, 2], C[59, 2] - c74[2]], [0, 0, 0, 1]])
+        return np.round(np.linalg.solve(T @ A, od['C'][0:4].astype(np.float64)), 6).tolist()
+    data = dict(source='RECOMP_MESH_DUMP flip %d, draws %d / %d / %d' % (flip, body, mask, stick),
+                bones=np.round(C[96:180], 6).tolist(), mask=solve(fr[mask]), stick=solve(fr[stick]))
+    with open(GOALIE_POSE, 'w') as fh:
+        json.dump(data, fh)
+    return data
+
+
+def goalie_figure():
+    """the preview's goalie as a match shows him (GOALIE_POSE): goalie.pck's 'Player33' posed, as
+    player_mesh; the jersey and pants take the uniform sheet, 'numbers' the back, Pads / Blocker / Glove
+    / gmask / gstick / gstickblade their gear pictures (the mask and stick placed as the game draws them)"""
+    import logo3d
+    m = player_mesh(data=_ksPX(os.path.join(logos.XBOX, 'Player', 'goalie.pck'), 'Player33'))
+    P = np.array(m['positions']); B = np.array(m['bones']); W = np.array(m['weights'])
+    parts = dict(m['parts']); U = [list(t) for t in m['uvs']]
+    pose = json.load(open(GOALIE_POSE))
+    R = np.array(pose['bones'])
+    X = np.zeros_like(P)
+    for k in range(4):
+        i = B[:, k]
+        X += W[:, k, None] * np.einsum('nij,nj->ni', np.stack([R[i], R[i + 1], R[i + 2]], 1), np.c_[P, np.ones(len(P))])
+    d = open(os.path.join(logos.XBOX, 'Player', 'Equipment', 'Equipg.pck'), 'rb').read()
+    for nm, off in EQUIPG.items():
+        h = logo3d.parse(d[off:])
+        V = h['V']
+        H = np.c_[V[:, :3], np.ones(len(V))] @ np.array(pose[nm]).T
+        base = len(X)
+        N = V[:, 3:6]
+        for x in h['mats']:
+            T = np.array(logo3d.strip_tris(list(x['idx'])), np.int64).reshape(-1, 3)
+            f = np.cross(V[T[:, 1], :3] - V[T[:, 0], :3], V[T[:, 2], :3] - V[T[:, 0], :3])
+            back = np.einsum('ij,ij->i', f, N[T].sum(1)) < 0       # wound against the file's own normals
+            T[back] = T[back][:, [1, 0, 2]]
+            T += base
+            item = 'g' + re.sub(r'^[a-z0-9]+_g', '', x['tex'].lower()).split('.')[0]    # buf_gmask.tga -> gmask
+            parts.setdefault(item, []).extend(T.tolist())
+        X = np.vstack([X, H[:, :3] / H[:, 3:4]]); U += V[:, 6:8].tolist()
+    return dict(positions=np.round(X, 5).tolist(), uvs=U, parts=parts)
+
+
 def figure():
     """the preview's skater as the game shows him on Choose Jerseys: {positions (world, z up), uvs,
     parts: {material: triangles}}; the helmet's parts are 'helmet' (and 'visor', not shown)."""
@@ -1918,4 +3025,6 @@ def figure():
             T += base
             parts.setdefault('visor' if x['tex'] == 'visor.tga' else 'helmet', []).extend(T.tolist())
         X = np.vstack([X, H[:, :3] / H[:, 3:4]]); U += V[:, 6:8].tolist()
+    for v, (s, tt) in arm_strip(m).items():          # the arm quads: the arm picture (arms_with_number)
+        U[v] = [s, tt]
     return dict(positions=np.round(X, 5).tolist(), uvs=U, parts=parts)

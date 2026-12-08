@@ -26,7 +26,7 @@
 #include <string.h>
 #include "texture_memory_hash.h"
 
-#define JERSEYS_VERSION 3   /* 3: the digits' and letters' chunk follows their glyph table */
+#define JERSEYS_VERSION 5   /* 3: the digits' and letters' chunk follows their glyph table; 4: taller backs; 5: their outer chunk grows too */
 
 typedef struct { uint64_t key; wchar_t path[MAX_PATH]; } Pic;
 
@@ -235,6 +235,28 @@ int hitz_jerseys_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const
                             if (k < npic) {
                                 UINT pw = 0, ph = 0;
                                 uint8_t *px = jp_png(fac, pics[k].path, &pw, &ph);
+                                if (px && pw == w && ph > h && ph <= h + 64 && bpp == 2) {
+                                    /* a taller back: the same picture with rows below it (the arm numbers'
+                                     * window, hitz_backs.c); the chunk grows (its size, its height) */
+                                    size_t lv0 = (size_t)(lvl - raw), old = (size_t)w * h * bpp, nw = (size_t)w * ph * bpp;
+                                    size_t tail = got > lv0 + old ? got - lv0 - old : 0;
+                                    uint8_t *g = (uint8_t *)calloc(1, lv0 + nw + tail);
+                                    if (g) {
+                                        uint32_t csz, h32 = ph;
+                                        memcpy(g, raw, lv0);
+                                        memcpy(g + lv0 + nw, raw + lv0 + old, tail);
+                                        memcpy(&csz, g + at + 4, 4); csz += (uint32_t)(nw - old); memcpy(g + at + 4, &csz, 4);
+                                        if (at >= 8) {      /* inside an outer chunk (the digits' and letters':
+                                                               its size at +4 counts the rest of the entry) */
+                                            memcpy(&csz, g + 4, 4);
+                                            if ((size_t)csz + 8 == got) { csz += (uint32_t)(nw - old); memcpy(g + 4, &csz, 4); }
+                                        }
+                                        memcpy(g + (q - raw) + 8, &h32, 4);
+                                        free(raw); raw = g; got = lv0 + nw + tail; un = (uint32_t)got;
+                                        lvl = raw + lv0; h = ph;
+                                        fprintf(stderr, "[PATCH] jerseys: %S: %ux%u, %u rows taller than the game's\n", pics[k].path, pw, ph, ph - (uint32_t)(old / ((size_t)w * bpp)));
+                                    }
+                                }
                                 if (px && pw == w && ph == h) {
                                     size_t p;
                                     for (p = 0; p < (size_t)w * h; p++) {

@@ -1,0 +1,601 @@
+{
+ "plain": {
+  "name": "Plain",
+  "pads": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ]
+  ]
+ },
+ "classic": {
+  "name": "Classic bands",
+  "pads": [
+   [
+    "base",
+    "Face",
+    "body"
+   ],
+   [
+    "roll",
+    "Outer roll",
+    "c2"
+   ],
+   [
+    "knee",
+    "Knee rolls",
+    "away"
+   ],
+   [
+    "centre",
+    "Centre roll",
+    "c2"
+   ]
+  ],
+  "blocker": [
+   [
+    "base",
+    "Base colour",
+    "body"
+   ],
+   [
+    "band",
+    "Band",
+    "c2"
+   ],
+   [
+    "trim",
+    "Band trim",
+    "away"
+   ]
+  ],
+  "glove": [
+   [
+    "base",
+    "Base colour",
+    "body"
+   ],
+   [
+    "band",
+    "Band",
+    "c2"
+   ],
+   [
+    "trim",
+    "Band trim",
+    "away"
+   ]
+  ],
+  "styles": [
+   "tstyle"
+  ]
+ },
+ "chevron": {
+  "name": "Chevron",
+  "pads": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ],
+   [
+    "roll",
+    "Outer roll",
+    "body"
+   ],
+   [
+    "chevron",
+    "Chevron",
+    "body"
+   ],
+   [
+    "edge",
+    "Chevron edge",
+    "c2"
+   ],
+   [
+    "line",
+    "Chevron line",
+    "away"
+   ]
+  ],
+  "blocker": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ],
+   [
+    "chevron",
+    "Chevron",
+    "body"
+   ],
+   [
+    "edge",
+    "Chevron edge",
+    "c2"
+   ],
+   [
+    "line",
+    "Chevron line",
+    "away"
+   ]
+  ],
+  "glove": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ],
+   [
+    "chevron",
+    "Chevron",
+    "body"
+   ],
+   [
+    "edge",
+    "Chevron edge",
+    "c2"
+   ],
+   [
+    "line",
+    "Chevron line",
+    "away"
+   ]
+  ]
+ },
+ "panels": {
+  "name": "Panels",
+  "pads": [
+   [
+    "base",
+    "Inner panel",
+    "away"
+   ],
+   [
+    "col",
+    "Outer column",
+    "body"
+   ],
+   [
+    "stripe",
+    "Stripe",
+    "c2"
+   ],
+   [
+    "band",
+    "Band",
+    "away"
+   ],
+   [
+    "face",
+    "Lower face",
+    "body"
+   ],
+   [
+    "stripe2",
+    "Boot stripe",
+    "c2"
+   ],
+   [
+    "line",
+    "Piping",
+    "body"
+   ]
+  ],
+  "blocker": [
+   [
+    "base",
+    "Inner panel",
+    "away"
+   ],
+   [
+    "col",
+    "Outer column",
+    "body"
+   ],
+   [
+    "stripe",
+    "Stripe",
+    "c2"
+   ],
+   [
+    "band",
+    "Band",
+    "away"
+   ],
+   [
+    "face",
+    "Cuff corner",
+    "body"
+   ],
+   [
+    "line",
+    "Piping",
+    "body"
+   ]
+  ],
+  "glove": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ],
+   [
+    "col",
+    "Wrist end",
+    "body"
+   ],
+   [
+    "stripe",
+    "Wrist stripe",
+    "c2"
+   ],
+   [
+    "band",
+    "Wrist band",
+    "away"
+   ],
+   [
+    "face",
+    "Body",
+    "c2"
+   ],
+   [
+    "line",
+    "Piping",
+    "body"
+   ]
+  ],
+  "looks": [
+   {
+    "name": "Two colours on white",
+    "groups": [
+     [
+      "Base colour",
+      "away",
+      [
+       "base",
+       "band"
+      ]
+     ],
+     [
+      "Main colour",
+      "body",
+      [
+       "col",
+       "pads:face",
+       "blocker:face",
+       "line"
+      ]
+     ],
+     [
+      "Stripes",
+      "c2",
+      [
+       "stripe",
+       "stripe2",
+       "glove:face"
+      ]
+     ]
+    ]
+   },
+   {
+    "name": "Dark upper",
+    "groups": [
+     [
+      "Main colour",
+      "body",
+      [
+       "pads:base",
+       "blocker:base",
+       "col",
+       "stripe",
+       "glove:face"
+      ]
+     ],
+     [
+      "Accent",
+      "c2",
+      [
+       "band",
+       "line"
+      ]
+     ],
+     [
+      "Base colour",
+      "away",
+      [
+       "glove:base",
+       "pads:face",
+       "blocker:face",
+       "stripe2"
+      ]
+     ]
+    ]
+   },
+   {
+    "name": "White column",
+    "groups": [
+     [
+      "Base colour",
+      "away",
+      [
+       "base",
+       "col"
+      ]
+     ],
+     [
+      "Main colour",
+      "body",
+      [
+       "stripe",
+       "face"
+      ]
+     ],
+     [
+      "Accent",
+      "c2",
+      [
+       "band",
+       "stripe2",
+       "line"
+      ]
+     ]
+    ]
+   }
+  ]
+ },
+ "bolt": {
+  "name": "Bolt",
+  "pads": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ],
+   [
+    "bolt",
+    "Bolt",
+    "body"
+   ],
+   [
+    "outer",
+    "Outer panel",
+    "c2"
+   ]
+  ],
+  "blocker": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ],
+   [
+    "bolt",
+    "Bolt",
+    "body"
+   ],
+   [
+    "outer",
+    "Outer panel",
+    "c2"
+   ]
+  ],
+  "glove": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ],
+   [
+    "bolt",
+    "Bolt",
+    "body"
+   ],
+   [
+    "outer",
+    "Outer panel",
+    "c2"
+   ]
+  ]
+ },
+ "slash": {
+  "name": "Slash",
+  "pads": [
+   [
+    "base",
+    "Inner panel",
+    "away"
+   ],
+   [
+    "corner",
+    "Top corner",
+    "away"
+   ],
+   [
+    "arrow",
+    "Arrow",
+    "away"
+   ],
+   [
+    "wedge",
+    "Wedge",
+    "body"
+   ],
+   [
+    "outer",
+    "Outer roll",
+    "body"
+   ],
+   [
+    "stripe",
+    "Stripe",
+    "c2"
+   ],
+   [
+    "dart",
+    "Dart",
+    "c2"
+   ]
+  ],
+  "blocker": [
+   [
+    "base",
+    "Inner panel",
+    "away"
+   ],
+   [
+    "corner",
+    "Top corner",
+    "away"
+   ],
+   [
+    "arrow",
+    "Arrow",
+    "away"
+   ],
+   [
+    "wedge",
+    "Wedge",
+    "body"
+   ],
+   [
+    "outer",
+    "Outer edge",
+    "body"
+   ],
+   [
+    "stripe",
+    "Stripe",
+    "c2"
+   ],
+   [
+    "dart",
+    "Dart",
+    "c2"
+   ]
+  ],
+  "glove": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ],
+   [
+    "body",
+    "Back of hand",
+    "away"
+   ],
+   [
+    "wedge",
+    "Wrist cover",
+    "body"
+   ],
+   [
+    "stripe",
+    "Stripe",
+    "c2"
+   ],
+   [
+    "dart",
+    "Dart",
+    "c2"
+   ]
+  ],
+  "looks": [
+   {
+    "name": "Wedge, stripe and dart",
+    "groups": [
+     [
+      "Base colour",
+      "away",
+      [
+       "base",
+       "corner",
+       "arrow",
+       "body"
+      ]
+     ],
+     [
+      "Wedge",
+      "body",
+      [
+       "wedge",
+       "outer"
+      ]
+     ],
+     [
+      "Stripe",
+      "c2",
+      [
+       "stripe"
+      ]
+     ],
+     [
+      "Dart",
+      "c2",
+      [
+       "dart"
+      ]
+     ]
+    ]
+   },
+   {
+    "name": "Wedge and arrow",
+    "groups": [
+     [
+      "Base colour",
+      "away",
+      [
+       "base",
+       "corner",
+       "stripe",
+       "dart",
+       "body"
+      ]
+     ],
+     [
+      "Main colour",
+      "body",
+      [
+       "wedge",
+       "outer",
+       "arrow"
+      ]
+     ]
+    ]
+   },
+   {
+    "name": "Coloured inner panel",
+    "groups": [
+     [
+      "Main colour",
+      "body",
+      [
+       "pads:base",
+       "arrow",
+       "outer",
+       "glove:stripe"
+      ]
+     ],
+     [
+      "Base colour",
+      "away",
+      [
+       "blocker:base",
+       "glove:base",
+       "corner",
+       "wedge",
+       "pads:stripe",
+       "blocker:stripe",
+       "dart",
+       "body"
+      ]
+     ]
+    ]
+   }
+  ]
+ }
+}
