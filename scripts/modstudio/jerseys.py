@@ -217,7 +217,11 @@ def _fill(out):
     return np.where(hole, WHITE, v)
 
 
-ONE_COLOUR = [((0, 0, 128, 192), 'cze_h'), ((384, 344, 512, 512), 'cze_h'), ((0, 424, 128, 512), 'cze_h')]
+# The pant shell (y 0..192) and the waist piece (from y 344) share their edge rows with the sleeves (y 188..346:
+# measured, both): the sleeve's seam runs under the arm in plain sight while those pants edges sit under the
+# jersey, so the sleeves keep the shared rows (a pants colour there was a line along the underarm, 2026-12-11).
+PANTS_Y1, WAIST_Y0 = 188, 346
+ONE_COLOUR = [((0, 0, 128, PANTS_Y1), 'cze_h'), ((384, WAIST_Y0, 512, 512), 'cze_h'), ((0, 424, 128, 512), 'cze_h')]
 
 
 def white_bases(refresh=False):
@@ -476,8 +480,8 @@ def paint_template(t, shade, logo, shoulder=None, pant_pic=None):
         sleeve_band(p, t, a, b, col)
     zone_flare(p, t)                                        # cut into the sleeve bands
     collar_paint(p, t)
-    p.rect(0, 0, 128, 192, t['pants'])
-    p.rect(384, 344, 512, 512, t['pants'])
+    p.rect(0, 0, 128, PANTS_Y1, t['pants'])
+    p.rect(384, WAIST_Y0, 512, 512, t['pants'])
     pant_stripes(p, t)
     hand = t['gloves'] or t['pants']
     p.rect(*GLOVE, hand)
@@ -499,6 +503,20 @@ def paint_template(t, shade, logo, shoulder=None, pant_pic=None):
         img = print_pant(img, pant_pic, t, shade)
     if t['collar_nhl'] and nhl_shield() is not None:
         img = _print(img, logos._fit(nhl_shield(), NHL_W, NHL_W), 512, NHL_Y, shade, 0.95)
+    return seam_gutter(img)
+
+
+# Texture filtering reads past a sleeve's edge rows (188 / 345): the pants' rows beside them showed as a line
+# along the arm when it is seen small (mip levels: 2026-12-11). A few hidden pants rows (under the jersey)
+# repeat the sleeve's edge instead.
+SEAM_GUTTER = 4
+
+
+def seam_gutter(img):
+    img = img.copy()
+    for x0, x1 in ((0, 128), (384, 512)):
+        img[PANTS_Y1 - SEAM_GUTTER:PANTS_Y1, x0:x1] = img[PANTS_Y1, x0:x1]
+    img[WAIST_Y0:WAIST_Y0 + SEAM_GUTTER, 384:512] = img[WAIST_Y0 - 1, 384:512]
     return img
 
 
@@ -523,7 +541,7 @@ def print_pant(img, pic, t, shade, strength=0.95):
     canvas = Image.new('RGBA', (img.shape[1], img.shape[0]))
     canvas.paste(lg, (int(round(t['pant_img_x'] - lg.width / 2)), int(round(t['pant_img_y'] - lg.height / 2))))   # may hang off the edge
     c = np.asarray(canvas, np.float32) / 255
-    c[192:, :, 3] = 0
+    c[PANTS_Y1:, :, 3] = 0
     c[:, 128:, 3] = 0
     a = c[..., 3:] * strength
     printed = c[..., :3] * (0.3 + 0.7 * np.clip(shade, 0, 1.1)[..., None])
@@ -947,8 +965,8 @@ def pant_stripes(p, t):
     x, y = t['pant_x'] - total / 2, t['waist_y'] - total * WAIST_SCALE / 2
     for w, c in items:
         col = _role(t, c)
-        p.rect(max(x, 0), 0, min(x + w, 128), 192, col)
-        p.rect(384, max(y, 344), 512, min(y + w * WAIST_SCALE, 512), col)
+        p.rect(max(x, 0), 0, min(x + w, 128), PANTS_Y1, col)
+        p.rect(384, max(y, WAIST_Y0), 512, min(y + w * WAIST_SCALE, 512), col)
         x += w
         y += w * WAIST_SCALE
 

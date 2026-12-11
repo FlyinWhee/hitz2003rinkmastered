@@ -323,6 +323,51 @@ void sub_001A7990(void)
     sub_001A7990_gen();
 }
 void sub_000F39F0_enter(void) { hitz_teams_globe(); }
+/* Choose Franchise with autosave (hitz_autosave.c): its constructor (thiscall, one argument) makes the
+ * list full at 5 teams (FRANCHISE.db's slots); its cursor move (thiscall: direction, sound) steps over
+ * the hidden LOAD FRANCHISE row (row 1). */
+extern void sub_000D66C0_gen(void);
+void hitz_franchise_screen(uint32_t self);
+void sub_000D66C0(void)
+{
+    uint32_t self = g_ecx;
+    sub_000D66C0_gen();
+    hitz_franchise_screen(self);
+}
+extern void sub_000D6530_gen(void);
+int hitz_franchise_nav_before(uint32_t self, int dir);
+void hitz_franchise_nav_after(uint32_t self, int how);
+void sub_000D6530(void)
+{
+    uint32_t self = g_ecx;
+    int how = hitz_franchise_nav_before(self, (int)PADS_ARG(1));
+    if (how < 0) { pads_ret(g_eax, 2); return; }
+    g_ecx = self;
+    sub_000D6530_gen();
+    if (how) hitz_franchise_nav_after(self, how);
+}
+/* Ref trace (2026-12-11, the ref who slides away at faceoffs in some sessions): the ref's puck drop is
+ * move 0xB (animation ref400; move 0xC ref401; the move table at 0x2EB2D0, 10 dwords a move, the first
+ * an index into the animation names at 0x2EAC60). sub_00064DC0 (thiscall: move, flag, arg) starts a
+ * move on a player-type object. The object that plays a drop is taken for the ref (g_hitz_ref_obj); his
+ * moves are logged as [REF], and backend_d3d11.c logs his state fields as they change. */
+volatile uint32_t g_hitz_ref_obj;
+extern volatile unsigned g_hitz_match_ticks;
+extern void sub_00064DC0_gen(void);
+void sub_00064DC0(void)
+{
+    uint32_t self = g_ecx, move = PADS_ARG(1);
+    if ((move == 0xB || move == 0xC) && self != g_hitz_ref_obj) {
+        g_hitz_ref_obj = self;
+        fprintf(stderr, "[REF] the ref is object %08X\n", (unsigned)self);
+    }
+    if (self && self == g_hitz_ref_obj)
+        fprintf(stderr, "[REF] tick %u: move %X (flag %u, %u), state %u\n", (unsigned)g_hitz_match_ticks,
+                (unsigned)move, (unsigned)(PADS_ARG(2) & 0xFF), (unsigned)PADS_ARG(3),
+                (unsigned)*(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + self + 0x3468));
+    g_ecx = self;
+    sub_00064DC0_gen();
+}
 /* a match loads its stadium (sub_0003F680: pack, rink, crowd) and its rink size (sub_000581B0): the
  * mod's extra NHL teams' stadiums as NHL arenas, or junior rinks in franchise (hitz_teams.c) */
 void hitz_teams_stadium(void);

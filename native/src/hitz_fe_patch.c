@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FE_PATCH_VERSION 13  /* 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 14  /* 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -941,6 +941,33 @@ static int patch_no_save_cup(Pkg *pk) { return remove_menu_entry(pk, "SAVE"); }
 static uint32_t obj_parent(const Buf *o);
 static int patch_no_save_franchise(Pkg *pk) { return remove_menu_entry(pk, "SAVE FRANCHISE"); }
 
+/* an object's text replaced (and moved by dy) */
+static int set_text(Pkg *pk, int i, const char *text, float dy)
+{
+    Buf nb = { 0 };
+    if (!clone_object(&pk->objs.v[i].d, &nb, obj_guid(&pk->objs.v[i].d), NULL, text, 0.0f, dy, -1)) { b_free(&nb); return 0; }
+    b_free(&pk->objs.v[i].d);
+    pk->objs.v[i].d = nb;
+    return 1;
+}
+/* Choose Franchise: the franchise file loads at boot (hitz_autosave.c), so LOAD FRANCHISE goes. Its
+ * object stays (the screen's code finds it by name and lights it) with no text, the cursor steps over
+ * it (recomp_manual.c), and NEW FRANCHISE moves down half a row to the middle of their box. */
+static int patch_choose_franchise(Pkg *pk)
+{
+    int ni = find_obj(pk, "NEW FRANCHISE"), li = find_obj(pk, "LOAD FRANCHISE");
+    float dy;
+    if (ni < 0 || li < 0) return 0;
+    dy = (obj_y(&pk->objs.v[li].d) - obj_y(&pk->objs.v[ni].d)) * 0.5f;
+    return set_text(pk, li, "", 0.0f) && set_text(pk, ni, NULL, dy);
+}
+/* leaving a franchise: autosave keeps it, so the warning about unsaved information goes */
+static int patch_franchise_exit(Pkg *pk)
+{
+    int ti = find_obj(pk, "EXIT TEXT");
+    return ti >= 0 && set_text(pk, ti, "ARE YOU SURE YOU WANT TO\r\nLEAVE FRANCHISE?", 0.0f);
+}
+
 /* add focus moves (kind 256) for the given pad messages to an object that has none for them */
 static int add_focus(Buf *obj, const uint32_t *msgs, int nm, uint32_t guid)
 {
@@ -1180,6 +1207,7 @@ uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n)
             { "playoffcentral.fng", patch_no_save_playoffs, 0 }, { "stanleycupcentral.fng", patch_no_save_cup, 0 },
             { "midwaycupcentral.fng", patch_no_save_cup, 0 }, { "options_main.fng", patch_options_reset, 0 },
             { "headquarters.fng", patch_no_save_franchise, 0 }, { "spn_quick menu.fng", patch_quick_menu, 0 },
+            { "choosefranchise.fng", patch_choose_franchise, 0 }, { "OVERLAY_FRANCHISE_EXIT.fng", patch_franchise_exit, 0 },
             { "title.fng", patch_title, 0 } };
         int which = -1, k2;
         Pkg pk;

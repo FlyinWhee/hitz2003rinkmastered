@@ -1092,13 +1092,37 @@ void xbox_time_pause_end(void)
 
 /* QPC counts to subtract from a host reading taken at `now`. */
 extern LONGLONG xbox_time_ff_counts(LONGLONG now);   /* host_time.c: start-up fast-forward */
+/* RECOMP_CLOCK_UPTIME=<seconds> (test switch, 2026-12-11): the guest's clocks (KeTickCount, the
+ * performance counter, the interrupt time) start at that uptime instead of the host's own, which
+ * after a long time without a reboot is far beyond what a console ever shows. Unset: the host's. */
+static LONGLONG clock_base(void)
+{
+    static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
+    static LONGLONG base;
+    BOOL pending;
+    if (InitOnceBeginInitialize(&once, 0, &pending, NULL) && pending) {
+        const char *e = getenv("RECOMP_CLOCK_UPTIME");
+        if (e && *e) {
+            LARGE_INTEGER n;
+            ULONGLONG ms = GetTickCount64(), want = (ULONGLONG)_strtoui64(e, NULL, 10) * 1000ull;
+            QueryPerformanceCounter(&n);
+            /* one shift for both bases: the tick count's (ms) decides it, in QPC counts */
+            base = (LONGLONG)((double)((LONGLONG)ms - (LONGLONG)want) * (double)pz_freq() / 1000.0);
+            fprintf(stderr, "[TIME] guest clocks start at %llu s of uptime (host %llu s)\n",
+                    (unsigned long long)(want / 1000), (unsigned long long)(ms / 1000));
+        }
+        InitOnceComplete(&once, 0, NULL);
+    }
+    return base;
+}
+
 static LONGLONG pz_counts(LONGLONG now)
 {
     LONGLONG t;
     AcquireSRWLockShared(&s_pz_lock);
     t = s_pz_total + (s_pz_on ? now - s_pz_begin : 0);
     ReleaseSRWLockShared(&s_pz_lock);
-    return t - xbox_time_ff_counts(now);
+    return t - xbox_time_ff_counts(now) + clock_base();
 }
 
 static LONGLONG pz_ms(void)

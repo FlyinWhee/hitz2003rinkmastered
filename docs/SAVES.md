@@ -17,8 +17,8 @@ Four kinds of save data (`XCreateSaveGame` containers under `UDATA\4d57000b\<id>
 
 The dev build keeps them in `runtime\SaveData\UDATA\4d57000b\` (installed builds:
 `%LOCALAPPDATA%\NHLHitz2003\SaveData`). Settings **load by themselves at boot** (the log shows the
-`SETTINGS` container opened during start-up); seasons, tourneys and franchises load from their
-"LOAD ..." menus (`loadseason.fng`, `loadfranchise.fng`).
+`SETTINGS` container opened during start-up); seasons and tourneys load from their
+"LOAD ..." menus (`loadseason.fng`); franchises load by themselves at the first main menu (below).
 
 ## Where the game asks
 
@@ -147,17 +147,27 @@ with no complaint.
 - **The menus.** The central screens' SAVE entries are deleted from their packages; Options' SAVE
   OPTIONS is RESET PROGRESS; SKIP TRIVIA (`[saves] skip_trivia`) answers the trivia screen on its first
   frame. The disk icon: `backend_d3d11.c` `save_icon_frame`, while `hitz_autosave_active()`.
-- **Franchise** (built 2026-12-02; the full path waits on a test in a real franchise). One
-  `FRANCHISE.db` holds up to five franchise teams (a checksum dword, then five `0xE04`-byte slots; empty:
-  first dword 0). The game's franchise memory-card screen (`0xF7F40`) serializes the current team
-  (`0x193260(team [0x44D8A8], slot)`) into the slot the player picked, checksums (`0x193150`) and saves
-  `(3, 0, 0)`; the whole-list serializer `0x194890` is dead code. The autosave: list, load the file
-  (none yet: start blank), find the current team's slot the way the loader `0x1948F0` assigned it (the
-  j-th non-empty slot, j = team - first franchise index `[[0x4B4F9C]+0x28]+0x1C`; a team added since:
-  the first empty slot), serialize, checksum, save. When: after a match, when globe.fng /
-  headquarters.fng comes back (game mode 1), and when the main menu comes back after a hub was up.
-  SAVE FRANCHISE is gone from headquarters and the quick menu (whose wrap-around now joins EXIT
-  FRANCHISE and TEAM REPORT).
+- **Franchise** (built 2026-12-02; reworked 2026-12-11). One `FRANCHISE.db` holds up to five franchise
+  teams (on disk a 0x18-byte header, size and signature, then the game's block: a checksum dword, then
+  five `0xE04`-byte slots; empty: first dword 0). The game keeps up to 16 franchise teams in memory (the
+  list at `[[0x4B4F9C]+0x28]`: first team `+0x1C`, count `+0x20`); LOAD FRANCHISE's loader `0x1948F0`
+  empties that list and adds the file's non-empty slots in order. With autosave:
+  - **Loaded at boot**: at the first main menu the exe reads the file from disk (`kernel_path.c`
+    `hitz_save_read`) and hands it to `0x1948F0`. From then on the list in memory is the whole truth.
+    A file that will not load (wrong size, bad checksum) turns franchise saves off for the run, so it is
+    never written over.
+  - **Saved whole**: every save serializes each team in the list (`0x193260(team, slot)`) into slots
+    1..n, checksums (`0x193150`) and writes the file with the game's job. When: after a match, when
+    globe.fng / headquarters.fng comes back (game mode 1), when the main menu comes back after a hub
+    was up, and when a team is removed on Choose Franchise (the count drops).
+  - **Choose Franchise** (`choosefranchise.fng`; screen ctor `0xD66C0`, rows `+0x108` NEW, LOAD,
+    TEAM 1..6; cursor `+0x128`, scroll `+0x12C`, `+0x131` room for a new team): LOAD FRANCHISE keeps
+    its object (the code finds it by name) with no text, the cursor steps over it (wrapper of the move
+    `0xD6530`), NEW FRANCHISE sits in the middle of the box. Full at 5 teams (wrapper of the ctor), as
+    the game makes it at 16, so no team goes unsaved.
+  - SAVE FRANCHISE is gone from headquarters and the quick menu (whose wrap-around now joins EXIT
+    FRANCHISE and TEAM REPORT). Leaving (`OVERLAY_FRANCHISE_EXIT.fng`) asks only "ARE YOU SURE YOU
+    WANT TO / LEAVE FRANCHISE?" (no more "ANY UNSAVED INFORMATION WILL BE LOST").
 
 ## Open questions for the design
 

@@ -277,6 +277,8 @@ static int msaa_effective(void)
 #define SET_ITEMS 25
 enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_TRIVIA, IT_SLEEVE, IT_CLOSE, IT_QUIT };
 
+static volatile LONG s_bugcap_req;          /* F12: a bug capture (bugcap_frame) */
+
 static int cfg_path(char *out, size_t n)
 {
     char base[MAX_PATH];
@@ -1628,6 +1630,10 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
             if (!(l & (1L << 30))) { if (!s_q_active) { s_set_style = hm_ready() ? 1 : 0; set_open(); } else if (s_set_active) quit_close(); }
             return 0;
         }
+        if (w == VK_F12) {                 /* bug capture (bugcap_frame), written at the frame's end */
+            if (!(l & (1L << 30))) InterlockedExchange(&s_bugcap_req, 1);
+            return 0;
+        }
         if (w == VK_F8) {                  /* dedicated hi-res toggle; ignore native 1x and repeats */
             if (!(l & (1L << 30)) && s_scale_f >= 2.0f && !set_disabled(IT_HIRES)) {
                 set_put(IT_HIRES, !s_hires);
@@ -1643,7 +1649,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
     case WM_KEYUP: case WM_SYSKEYUP:
         if (w == VK_F11 && f11_on()) return 0;
         if (w == VK_RETURN && m == WM_SYSKEYUP && f11_on()) return 0;   /* the Alt+Enter release */
-        if (w == VK_F1 || w == VK_F8) return 0;
+        if (w == VK_F1 || w == VK_F8 || w == VK_F12) return 0;
         if (quit_key(w, l, 0)) return 0;
         keylog((int)w, 0);
         xbox_InputKeySet((int)w, 0);
@@ -4127,17 +4133,50 @@ static float ws_menu_model(float sq, float *off)
     return S * sq;
 }
 
+/* Wide menus, backdrop-only screens: is a draw lying off the 4:3 picture moving (sliding in or out)?
+ * It is when the previous frame had the same texture at the same width somewhere else, and none at
+ * this very place: parked draws sit still, and a new one shows from its second frame on. */
+#define WS_OFF_MAX 256
+typedef struct { uint32_t tex; float w, lo; } WsOff;
+static int ws_off_moving(const Nv2aTexture *t, float lo, float hi)
+{
+    static WsOff prev[WS_OFF_MAX], cur[WS_OFF_MAX];
+    static int np, nc;
+    static uint32_t flip;
+    uint32_t tex = t ? t->offset : 0;
+    float w = hi - lo;
+    int i, moved = 0;
+    if (flip != g.flips) {
+        if (g.flips - flip == 1u) { memcpy(prev, cur, sizeof(WsOff) * (size_t)nc); np = nc; } else np = 0;
+        nc = 0;
+        flip = g.flips;
+    }
+    if (nc < WS_OFF_MAX) { cur[nc].tex = tex; cur[nc].w = w; cur[nc].lo = lo; nc++; }
+    for (i = 0; i < np; i++) {
+        if (prev[i].tex != tex || fabsf(prev[i].w - w) > 0.5f) continue;
+        if (fabsf(prev[i].lo - lo) < 0.25f) return 0;          /* the same draw, in the same place */
+        moved = 1;
+    }
+    return moved;
+}
+
 /* a menu draw on a wide-menu screen: its squeeze, and its shift in *off (see ws_menu_on) */
 static float ws_menu_place(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *off)
 {
-    float sq = 1.0f / s_wsx_applied, lo, hi, a, bb;
+    float sq = 1.0f / s_wsx_applied, lo, hi, a, bb, side;
     const Nv2aTexture *t = (x && x->tex_valid[0]) ? &x->tex[0] : b->texture;
     int fe = tex_fe(t);
     if (s_ws_pass) { ws_swoop_pass(s_ws_pass, &sq, off, &a, &bb); return sq; }
     if (s_ws_menu == 2) {                                       /* the backdrop only: content stays centred */
         if (!ws_draw_x(b, x, gpu, &lo, &hi)) return sq;
         if (lo <= 1.0f && hi >= (float)r->w - 1.0f) return 1.0f;
-        if (hi <= 0.0f || lo >= (float)r->w) *off = lo >= (float)r->w ? 4.0f : -4.0f;
+        /* centred at its size, so the sides show what lies just off the 4:3 picture: a list sliding in
+         * from the left is seen entering at the screen's edge, not popping in at the 4:3 edge. What
+         * lies there and does not move is parked (Options parks a column of black bars at x -103..-23)
+         * and stays out of sight, as does everything past the wide screen's edges. */
+        side = ((float)r->w * s_wsx_applied - (float)r->w) * 0.5f;
+        if (hi <= -side || lo >= (float)r->w + side || ((hi <= 0.0f || lo >= (float)r->w) && !ws_off_moving(t, lo, hi)))
+            *off = lo >= (float)r->w ? 4.0f : -4.0f;
         else if (fe == WS_FE_SLIDER || (t && t->width == 256 && t->height == 512 && t->color == 0x25))
             *off = 1.0f - sq;                                   /* the backdrop's slider and movie: right edge */
         return sq;
@@ -4878,6 +4917,167 @@ static void ssao_note_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRender
     }
 }
 
+/* Bug capture (F12; 2026-12-11, for the ref who slides away at faceoffs in some sessions only). Always
+ * on, cheap: of the draws that use the ref's uniform (mod texture key REF_UNI_KEY) the first of each
+ * frame is kept in a ring -- flip, draw number in its frame, index count, his draws that frame, the
+ * vertex program's 192 constants -- the last REFCAP_N frames he was drawn (over two minutes). F12 (or RECOMP_BUGCAP_AT=<flip>, for scripted runs) writes
+ * to %LOCALAPPDATA%\NHLHitz2003\bugcap\<date-time>\: ref_ring.bin (header 'RFC1', count, then the
+ * entries oldest first), ram.bin (the guest's 64 MB, unreadable pages zero), frame.bmp, and the next
+ * frame's ref draws whole as mesh_<flip>_<n>.bin (RECOMP_MESH_DUMP's format, meshdump.py). Read by
+ * scripts/refcap.py. A texture's key is hashed once per REFCAP_RECHECK frames at most, by its
+ * guest address and shape. */
+#define REF_UNI_KEY 0x7D25AA32170DF2BCull
+#define REFCAP_N 8192
+#define REFCAP_RECHECK 300u
+typedef struct { uint32_t flip, n, nidx, pad; float c[192 * 4]; } RefCapEnt;
+static RefCapEnt *s_refcap;
+static uint32_t s_refcap_head, s_refcap_count;
+static uint32_t s_bugcap_mesh_flip = 0xFFFFFFFFu;
+static char s_bugcap_dir[MAX_PATH];
+
+static int refcap_is_ref(const Nv2aTexture *t)
+{
+    static struct { uint32_t off, shape, flip; uint8_t used, hit; } c[512];
+    uint32_t shape = (uint32_t)t->width << 16 ^ (uint32_t)t->height << 4 ^ t->color;
+    uint32_t i = (t->offset >> 8 ^ shape) & 511u;
+    if (!c[i].used || c[i].off != t->offset || c[i].shape != shape || g.flips - c[i].flip > REFCAP_RECHECK) {
+        c[i].off = t->offset; c[i].shape = shape; c[i].flip = g.flips; c[i].used = 1;
+        c[i].hit = mod_tex_key(t) == REF_UNI_KEY;
+    }
+    return c[i].hit;
+}
+
+static void refcap_write_mesh(const Nv2aBatchExt *x, const Nv2aGpuVs *gv, uint32_t n)
+{
+    char path[MAX_PATH + 64];
+    FILE *f;
+    uint32_t hdr[7];
+    uint64_t keys[4];
+    int k;
+    snprintf(path, sizeof path, "%s\\mesh_%06u_%03u.bin", s_bugcap_dir, (unsigned)g.flips, (unsigned)n);
+    if (!(f = fopen(path, "wb"))) return;
+    hdr[0] = 0x3148534Du; hdr[1] = g.flips; hdr[2] = n; hdr[3] = gv->nidx;
+    hdr[4] = gv->block_bytes; hdr[5] = gv->fixed_function; hdr[6] = 0;
+    for (k = 0; k < 4; k++) {
+        keys[k] = x->tex_valid[k] ? mod_tex_key(&x->tex[k]) : 0;
+        if (x->tex_valid[k]) hdr[6] |= 1u << k;
+    }
+    fwrite(hdr, 4, 7, f); fwrite(keys, 8, 4, f); fwrite(gv->block, 1, gv->block_bytes, f);
+    fclose(f);
+}
+
+static void refcap_draw(const Nv2aBatchExt *x, const Nv2aGpuVs *gv)
+{
+    static uint32_t cur_flip = 0xFFFFFFFFu, n, seen;
+    uint32_t me;
+    int k, hit = 0;
+    if (g.flips != cur_flip) { cur_flip = g.flips; n = 0; }
+    me = n++;
+    if (!gv || !gv->block || gv->block_bytes < 3072) return;
+    for (k = 0; k < 4 && !hit; k++)
+        if (x->tex_valid[k]) hit = refcap_is_ref(&x->tex[k]);
+    if (!hit) return;
+    if (!s_refcap && !(s_refcap = (RefCapEnt *)calloc(REFCAP_N, sizeof *s_refcap))) return;
+    if (!seen) { seen = 1; fprintf(stderr, "[BUGCAP] the ref is drawn (flip %u): F12 saves a bug capture\n", (unsigned)g.flips); }
+    if (g.flips == s_bugcap_mesh_flip) refcap_write_mesh(x, gv, me);
+    if (s_refcap_count && s_refcap[(s_refcap_head + REFCAP_N - 1) % REFCAP_N].flip == g.flips) {
+        s_refcap[(s_refcap_head + REFCAP_N - 1) % REFCAP_N].pad++;     /* his draws this frame */
+        return;
+    }
+    {   /* the frame's first ref draw: his ~33 (parts x passes) share the frame's constants */
+        RefCapEnt *e = &s_refcap[s_refcap_head];
+        e->flip = g.flips; e->n = me; e->nidx = gv->nidx; e->pad = 1;
+        memcpy(e->c, gv->block, sizeof e->c);
+        s_refcap_head = (s_refcap_head + 1) % REFCAP_N;
+        if (s_refcap_count < REFCAP_N) s_refcap_count++;
+    }
+}
+
+/* the guest's main RAM to a file, page range by page range (VirtualQuery: unreadable ranges as zeros) */
+static void bugcap_ram(const char *path)
+{
+    const uint8_t *base = (const uint8_t *)xbox_GetMemoryOffset();
+    const size_t total = 64u * 1024 * 1024;
+    static uint8_t zero[65536];
+    size_t at = 0;
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    while (at < total) {
+        MEMORY_BASIC_INFORMATION mi;
+        size_t run;
+        int ok = VirtualQuery(base + at, &mi, sizeof mi) == sizeof mi && mi.State == MEM_COMMIT
+                 && !(mi.Protect & (PAGE_NOACCESS | PAGE_GUARD));
+        run = (size_t)((const uint8_t *)mi.BaseAddress + mi.RegionSize - (base + at));
+        if (!run || run > total - at) run = total - at;
+        if (ok) fwrite(base + at, 1, run, f);
+        else { size_t z = run; while (z) { size_t c = z < sizeof zero ? z : sizeof zero; fwrite(zero, 1, c, f); z -= c; } }
+        at += run;
+    }
+    fclose(f);
+}
+
+/* at the end of a frame: a requested capture is written here, on the render thread */
+static void bugcap_frame(RenderTarget *best)
+{
+    static int at = -2;
+    char base[MAX_PATH], path[MAX_PATH + 64];
+    SYSTEMTIME st;
+    {   /* the ref's state fields as they change, and when he is drawn or not (recomp_manual.c [REF]) */
+        extern volatile uint32_t g_hitz_ref_obj;
+        static uint32_t last[3], drawn;
+        uint32_t o = g_hitz_ref_obj, now[3], d;
+        const uint8_t *m = (const uint8_t *)xbox_GetMemoryOffset();
+        if (o >= 0x10000u && o < 0x4000000u - 0x3500u) {
+            now[0] = *(const volatile uint32_t *)(m + o + 0x3468);
+            now[1] = *(const volatile uint32_t *)(m + o + 0x3480);
+            now[2] = *(const volatile uint32_t *)(m + o + 0x346C);
+            if (memcmp(now, last, sizeof now)) {
+                fprintf(stderr, "[REF] flip %u: state %u, kept anim %X (%u)\n", (unsigned)g.flips, (unsigned)now[0],
+                        (unsigned)now[1], (unsigned)now[2]);
+                memcpy(last, now, sizeof now);
+            }
+        }
+        d = s_refcap_count && s_refcap[(s_refcap_head + REFCAP_N - 1) % REFCAP_N].flip == g.flips;
+        if (d != drawn) {
+            fprintf(stderr, "[REF] flip %u: %s\n", (unsigned)g.flips, d ? "drawn" : "no longer drawn");
+            drawn = d;
+        }
+    }
+    if (at == -2) { const char *e = getenv("RECOMP_BUGCAP_AT"); at = e ? atoi(e) : -1; }
+    if (at >= 0 && g.flips == (uint32_t)at) s_bugcap_req = 1;
+    if (!InterlockedExchange(&s_bugcap_req, 0)) return;
+    if (!GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof base) || strlen(base) > MAX_PATH - 64) return;
+    GetLocalTime(&st);
+    snprintf(path, sizeof path, "%s\\NHLHitz2003\\bugcap", base);
+    CreateDirectoryA(path, NULL);
+    snprintf(s_bugcap_dir, sizeof s_bugcap_dir, "%s\\%04u%02u%02u-%02u%02u%02u", path, st.wYear, st.wMonth, st.wDay,
+             st.wHour, st.wMinute, st.wSecond);
+    CreateDirectoryA(s_bugcap_dir, NULL);
+    snprintf(path, sizeof path, "%s\\ref_ring.bin", s_bugcap_dir);
+    {
+        FILE *f = fopen(path, "wb");
+        if (f) {
+            uint32_t hdr[4] = { 0x31434652u, s_refcap_count, (uint32_t)sizeof(RefCapEnt), g.flips }, i;
+            fwrite(hdr, 4, 4, f);
+            for (i = 0; i < s_refcap_count; i++)
+                fwrite(&s_refcap[(s_refcap_head + REFCAP_N - s_refcap_count + i) % REFCAP_N], sizeof(RefCapEnt), 1, f);
+            fclose(f);
+        }
+    }
+    snprintf(path, sizeof path, "%s\\ram.bin", s_bugcap_dir);
+    bugcap_ram(path);
+    if (best) {
+        const char *keep = g.dump_prefix;
+        snprintf(path, sizeof path, "%s\\frame", s_bugcap_dir);
+        g.dump_prefix = "";
+        dump_tex(best->tex, path, 0);
+        g.dump_prefix = keep;
+    }
+    s_bugcap_mesh_flip = g.flips + 1;
+    fprintf(stderr, "[BUGCAP] flip %u: %u ref draws, RAM and the frame saved to %s\n", (unsigned)g.flips,
+            (unsigned)s_refcap_count, s_bugcap_dir);
+}
+
 /* RECOMP_MESH_DUMP=<dir>: every RECOMP_MESH_EVERY-th frame (default 120), write each GPU-vertex-program
  * draw's whole data block -- constants, attribute descriptors, indices, raw vertices -- with its
  * textures' keys (mod_tex_key) to <dir>/mesh_<flip>_<n>.bin: 'MSH1', flip, draw n, nidx, block bytes,
@@ -5441,6 +5641,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     bind_viewports(g.ctx, 1, &vp);
     if (x && x->gpu) {                    /* the vertex program runs on the GPU */
         mesh_dump(x, x->gpu);
+        refcap_draw(x, x->gpu);
         if (SUCCEEDED(upload_constants(g.ctx, g.cb_rc, &rcc, sizeof rcc))) {
             gvs_draw(x->gpu, &rcc, rc_srv, rc_smp);
         }
@@ -7147,6 +7348,7 @@ static void be_flip(void)
     if (post3d_on() && s_ao_flip == g.flips && s_ao_seen && !s_ao_done && s_ao_rt) { ssao_run(s_ao_rt); s_ao_done = 1; }
     rt_resolve(best);
     capture_requested_frame(best);
+    bugcap_frame(best);
 #ifdef XRDBG
     if (best) {                          /* DEL-mark screenshots of the game image (bmp, beside the log) */
         char cap[MAX_PATH];

@@ -602,6 +602,55 @@ int hitz_save_slots_used(const char *container)
     return used;
 }
 
+/* Autosave: read a file of a save container (found as above, by its SaveMeta name) straight from disk.
+ * Returns the bytes read, -1 when the container or the file is not there. */
+int hitz_save_read(const char *container, const char *file, void *buf, int cap)
+{
+    WCHAR top[MAX_PATH], pat[MAX_PATH], sub[MAX_PATH], want[64], meta[256];
+    WIN32_FIND_DATAW fd, fe;
+    HANDLE h, he, hm;
+    DWORD got;
+    int result = -1;
+    if (!s_initialized) return -1;
+    swprintf_s(want, 64, L"Name=%S", container);
+    swprintf_s(top, MAX_PATH, L"%s\\UDATA", s_user_dir);
+    swprintf_s(pat, MAX_PATH, L"%s\\*", top);
+    h = FindFirstFileW(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return -1;
+    do {
+        WCHAR title[MAX_PATH];
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.') continue;
+        swprintf_s(title, MAX_PATH, L"%s\\%s", top, fd.cFileName);
+        swprintf_s(pat, MAX_PATH, L"%s\\*", title);
+        he = FindFirstFileW(pat, &fe);
+        if (he == INVALID_HANDLE_VALUE) continue;
+        do {
+            const WCHAR *m;
+            size_t wl;
+            if (!(fe.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fe.cFileName[0] == L'.') continue;
+            swprintf_s(sub, MAX_PATH, L"%s\\%s\\SaveMeta.xbx", title, fe.cFileName);
+            hm = CreateFileW(sub, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+            if (hm == INVALID_HANDLE_VALUE) continue;
+            got = 0;
+            memset(meta, 0, sizeof meta);
+            ReadFile(hm, meta, sizeof meta - sizeof(WCHAR), &got, NULL);
+            CloseHandle(hm);
+            m = meta[0] == 0xFEFF ? meta + 1 : meta;
+            wl = wcslen(want);
+            if (wcsncmp(m, want, wl) || (m[wl] && m[wl] != L'\r' && m[wl] != L'\n')) continue;
+            swprintf_s(sub, MAX_PATH, L"%s\\%s\\%S", title, fe.cFileName, file);
+            hm = CreateFileW(sub, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+            if (hm == INVALID_HANDLE_VALUE) continue;
+            got = 0;
+            if (ReadFile(hm, buf, (DWORD)cap, &got, NULL)) result = (int)got;
+            CloseHandle(hm);
+        } while (result < 0 && FindNextFileW(he, &fe));
+        FindClose(he);
+    } while (result < 0 && FindNextFileW(h, &fd));
+    FindClose(h);
+    return result;
+}
+
 /* Directory opens need real filesystem handles for enumeration and relative
  * child opens, while raw device opens use the memory-only disk. */
 void hitz_disk_directory(unsigned part, WCHAR out[MAX_PATH])
