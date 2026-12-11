@@ -604,9 +604,10 @@ def import_current(mod, log=print, balance=1.0):
     for p in base['players']:
         tmpl.setdefault(p['position'], []).append(p['index'])
     next_index, next_id = len(players), max(FIRST_NEW_ID, max(p['id'] for p in players) + 1)
-    orig_count = len(hitzdata.decode(hitzdata.read_files(None))['players'])
     added_before = {}                                  # a re-import updates these (same names: in order)
-    for p in players[orig_count:]:
+    for p in players:
+        if p['id'] < FIRST_NEW_ID:                     # the game's own (the mod may have left cut ones out)
+            continue
         added_before.setdefault((p['first'], p['last']), []).append(p)
     for e in entries:
         pool = tmpl.get(e['position']) or [0]

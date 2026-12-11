@@ -70,5 +70,6 @@ Open issues:
   "Franchise"), built but not yet played by the user. Starting lines (lines.db) written by the Studio.
   Twin textures in the jersey bundle salted (textures/uniforms/salt.txt). Still 30 teams: season,
   playoffs. Not started: match-by-name, photo cards and crowd signs, face picker, name calls, the
-  non-NHL teams. Unknown: whether the game shows a goalie's catching hand (the data is imported).
+  non-NHL teams, free-agent management (user, 2026-12-11: choose a mod's free agents, at most 35; today a save
+  keeps only the game's own 35 and drops cut players, docs/MOD_FORMATS.md). Unknown: whether the game shows a goalie's catching hand (the data is imported).
   The user wants a cohesive look: no HD art until all of it is.

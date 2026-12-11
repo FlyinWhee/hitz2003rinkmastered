@@ -218,6 +218,47 @@ def roster_led(team):
     return lead + [v for v in team['roster'] if v not in lead]
 
 
+TEAMLESS_MAX = 35      # players on no roster: the game's own free agents. Season mode builds its free-agent
+                       # pool (every player on no roster) in a 236-record array with no bound check
+                       # (sub_0019CA80, sub_0018B930): more overruns the stack into the heap and crashes later
+
+
+def on_rosters(data):
+    """the ids on any team's roster"""
+    out = set()
+    for t in data['teams']:
+        out |= set(t['roster'])
+    return out
+
+
+def drop_cut(files):
+    """players.db without the players a mod cut: on no roster now, though the game had them on one (an
+    import's replaced players, anyone a roster edit took off a team). The game's own free agents stay, the
+    rest keep their order (rosters and lines list ids, portraits go by name). Returns (files, dropped):
+    dropped as 'First Last' names. Raises ValueError past TEAMLESS_MAX players on no roster."""
+    d = decode(files)
+    base = decode(read_files(None))
+    on = on_rosters(d)
+    free = {p['id'] for p in base['players']} - on_rosters(base)
+    pb = files['players.db']
+    keep, dropped, teamless = bytearray(), [], 0
+    for p in d['players']:
+        i = p['index']
+        if p['id'] in on or p['id'] in free:
+            keep += pb[i * PLAYER_SIZE:(i + 1) * PLAYER_SIZE]
+            teamless += p['id'] not in on
+        else:
+            dropped.append(('%s %s' % (p['first'], p['last'])).strip())
+    if teamless > TEAMLESS_MAX:
+        raise ValueError('%d players are on no team; the game holds at most %d (its own free agents). '
+                         'Put them on a roster or leave them out.' % (teamless, TEAMLESS_MAX))
+    if not dropped:
+        return files, dropped
+    out = dict(files)
+    out['players.db'] = bytes(keep)
+    return out, dropped
+
+
 def save(mod, files):
     d = mod_fe(mod)
     os.makedirs(d, exist_ok=True)

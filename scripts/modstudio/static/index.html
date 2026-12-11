@@ -105,7 +105,7 @@ async function api(path, body) {
   const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j;
 }
 function dirty() { return JSON.stringify(state.data) !== JSON.stringify(state.orig); }
-function mark() { $('#save').disabled = !state.mod || !dirty(); }
+function mark() { $('#save').disabled = !state.mod; }   // a save with no edits still runs the save's fixes (cut players, lines, twins)
 // the game's own overall (0x1958E0): skaters speed 4, passing 2, shooting 2, checking 2, toughness 1;
 // goalies 3, 3, 3, 3, 1 -- shown as the game shows ratings (30 + 0.7 x raw)
 function ovr(p) { const w = p.position === 0 ? [3,3,3,3,1] : [4,2,2,2,1];
@@ -465,7 +465,14 @@ $('#newmod').onclick = async () => {
 $('#openpkg').onclick = importPkg;
 $('#activate').onclick = async () => { await api('/api/activate', { mod: state.mod }); await loadMods(state.mod); };
 $('#save').onclick = async () => {
-  await api('/api/save', { mod: state.mod, data: { players: state.data.players, teams: state.data.teams } });
+  let r;
+  try { r = await api('/api/save', { mod: state.mod, data: { players: state.data.players, teams: state.data.teams } }); }
+  catch (e) { alert('Not saved: ' + e.message); return; }
+  if (r.dropped && r.dropped.length) {       // players on no team left out: the records moved, so read them again
+    alert(r.dropped.length + ' player(s) on no team were left out of the mod (the game holds only its own '
+          + 'free agents): ' + r.dropped.slice(0, 12).join(', ') + (r.dropped.length > 12 ? ', ...' : ''));
+    await loadData(); return;
+  }
   state.orig = JSON.parse(JSON.stringify(state.data)); render(); mark();
 };
 window.onbeforeunload = e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } };

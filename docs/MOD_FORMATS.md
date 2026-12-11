@@ -29,6 +29,16 @@ replaced (the Studio asks first).
   it keeps 372 blank records after them for players created in game. So records can be appended (the
   NHL import does). Fields: `hitzdata.py` (id, names, initial, number, position 0 G 1 C 2 W 3 D,
   height cm / in, weight kg / lb, shoots, ratings). Ids: the game's run 4..3876; imports start at 4000.
+  **Free agents**: season mode builds its free-agent pool from every player on no roster, in a
+  236-record stack array with no bound check (`sub_0019CA80`, and `sub_0018B930` from season setup's
+  list), then copies it into a 236-record table (`[0x4B4FB0]+0x18`, count at `+0xC748`). The game has 35
+  such players; an import that left the 2002 players teamless (316) overran the array into the heap
+  header and crashed later (Season > Choose User Teams, then Choose Players). So the Studio's save drops
+  cut players (`hitzdata.drop_cut`: on no roster though the game had them on one) and refuses more than
+  35 on no roster (`TEAMLESS_MAX`); rosters and lines list ids and portraits go by name, so the records
+  can move. The mod's game save (`hitz20-03.db`) does not move with them: after a save that dropped
+  players, the old save made Choose Teams stall about 17 s (user, 2026-12-11); clearing the mod's save
+  (`runtime\SaveData\mods\<mod>\UDATA`) fixed it. Not handled yet in the Studio or the game.
 - **teams.db**: 216-byte records in slot order (0-29 the NHL, then international, all-stars,
   fictional, legends, mini games, bonus). Text fields to offset 192; then 196 founding year - 1900,
   197.. Stanley Cups and other counts, 200-203 small values (style / division / conference?).

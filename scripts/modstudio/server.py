@@ -241,13 +241,14 @@ class Handler(BaseHTTPRequestHandler):
                 if hitzdata.fix_lines(d):                   # starters a roster edit took off their team
                     files = hitzdata.encode(files, {'teams': d['teams']})
                 files, _ = nhl.franchise_twins(files)       # the tour's stand-ins for the extra NHL teams
+                files, dropped = hitzdata.drop_cut(files)   # cut players left out (season mode's free-agent cap)
                 hitzdata.save(mod, files)
                 nhl.write_mod_ini(mod, hitzdata.decode(files)['teams'])   # extra NHL slots, team order
                 # portraits: headshots of imported players (fetched once, cached), then the mod's bundle
                 nhl.fetch_portraits(mod, [p for p in data.get('players', []) if p.get('headshot')])
                 nhl.save_notes(mod, data.get('players', []))
                 added = nhl.build_portrait_bundle(mod)
-                self._send(200, {'ok': True, 'portraits': added})
+                self._send(200, {'ok': True, 'portraits': added, 'dropped': dropped})
             elif u.path == '/api/activate':
                 set_active(safe_mod(body['mod']) if body.get('mod') else '')
                 self._send(200, list_mods())
