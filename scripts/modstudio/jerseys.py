@@ -2630,15 +2630,82 @@ def goalie_masks():
     return _MASKS
 
 
+MASK_S = 4                                              # the helmet's surface map: samples a texel, each way
+_MASK_SURF = None
+
+
+def mask_surface():
+    """where each point of the helmet's picture is on its model: (128*MASK_S, 256*MASK_S, 3) float32 metres (up,
+    forward, across: the model's own, one sign each side of the middle), from the game's own model
+    (Equipg.pck). The picture is not an even unwrap (above the ears a texel covers a third of the height it does
+    below them), so anything that must keep its shape on the helmet is drawn through this. Points no triangle
+    covers take their nearest neighbour's. Cached in CACHE/mask_surface.npy"""
+    global _MASK_SURF
+    if _MASK_SURF is not None:
+        return _MASK_SURF
+    f = os.path.join(CACHE, 'mask_surface.npy')
+    if os.path.exists(f):
+        _MASK_SURF = np.load(f)
+        return _MASK_SURF
+    import logo3d
+    W, H, S = 256, 128, MASK_S
+    d = open(os.path.join(logos.XBOX, 'Player', 'Equipment', 'Equipg.pck'), 'rb').read()
+    h = logo3d.parse(d[EQUIPG['mask']:])
+    V = h['V']
+    T = np.concatenate([np.array(logo3d.strip_tris(list(m['idx'])), np.int64).reshape(-1, 3) for m in h['mats'] if 'mask' in m['tex'].lower()])
+    P = np.full((H * S, W * S, 3), np.nan, np.float32)
+    for t in T:
+        uv, p = V[t, 6:8] * [W * S, H * S], V[t, :3]
+        A = np.array([[uv[1, 0] - uv[0, 0], uv[2, 0] - uv[0, 0]], [uv[1, 1] - uv[0, 1], uv[2, 1] - uv[0, 1]]])
+        if abs(np.linalg.det(A)) < 1e-9:
+            continue
+        x0, y0 = np.maximum(np.floor(uv.min(0)).astype(int) - 1, 0)
+        x1, y1 = np.minimum(np.ceil(uv.max(0)).astype(int) + 1, [W * S - 1, H * S - 1])
+        gy, gx = np.mgrid[y0:y1 + 1, x0:x1 + 1]
+        b = np.linalg.solve(A, np.stack([gx.ravel() + 0.5 - uv[0, 0], gy.ravel() + 0.5 - uv[0, 1]]))
+        ins = (b[0] >= -0.02) & (b[1] >= -0.02) & (b[0] + b[1] <= 1.02)
+        P[gy.ravel()[ins], gx.ravel()[ins]] = p[0] + np.outer(b[0][ins], p[1] - p[0]) + np.outer(b[1][ins], p[2] - p[0])
+    for _ in range(400):                                 # grow into the gaps
+        hole = np.isnan(P[..., 0])
+        if not hole.any():
+            break
+        ok = (~hole).astype(np.float32)
+        Z = np.where(hole[..., None], 0, P)
+        num, den = np.zeros_like(Z), np.zeros_like(ok)
+        for dy_, dx_ in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            num += np.roll(Z, (dy_, dx_), (0, 1)); den += np.roll(ok, (dy_, dx_), (0, 1))
+        fill = hole & (den > 0)
+        P[fill] = num[fill] / den[fill][:, None]
+    os.makedirs(CACHE, exist_ok=True)
+    np.save(f, P)
+    _MASK_SURF = P
+    return P
+
+
+def _surf_at(P, cx, cy):
+    """the helmet's point at texel (cx, cy), and the picture's x and y directions there (metres a texel)"""
+    S = MASK_S
+    H, W = P.shape[:2]
+    i, j = int(np.clip(cy * S, 2 * S, H - 1 - 2 * S)), int(np.clip(cx * S, 2 * S, W - 1 - 2 * S))
+    dX = (P[i, j + 2 * S] - P[i, j - 2 * S]) / 4
+    dY = (P[i + 2 * S, j] - P[i - 2 * S, j]) / 4
+    return P[i, j], dX, dY
+
+
 def mask_stamp(a, logo, at, outline=None, size=1.0, dx=0, dy=0):
-    """the helmet's picture (RGBA uint8) with a logo on it: at MASK_LOGO[at], flat on the texture as the
-    jersey's crest; `outline` (a hex): a line of that colour round it, ~1.5 texels (drawn at 4x); size: times
-    the usual box; dx, dy: texels across (the forehead's: to the right; the sides': each away from the
-    opening, toward the back of the shell) and down"""
+    """the helmet's picture (RGBA uint8) with a logo on it: at MASK_LOGO[at], laid on the model like a decal (its
+    size in metres fixed by its box at the usual spot, so moving it keeps its shape where the picture is
+    squeezed); `outline` (a hex): a line of that colour round it, ~1.5 texels (drawn at 4x); size: times the
+    usual box; dx, dy: texels across (the forehead's: to the right; the sides': each away from the opening,
+    toward the back of the shell) and down, moving its centre"""
     im = Image.fromarray(a).convert('RGBA')
     k, o = 4, 6
     size = min(max(float(size or 1), 0.3), 3.0)
+    P = mask_surface()
+    S = MASK_S
     for cx, cy, w, h in MASK_LOGO.get(at, ()):
+        _, dX0, dY0 = _surf_at(P, cx, cy)
+        mpt = float(np.sqrt(np.linalg.norm(dX0) * np.linalg.norm(dY0)))   # metres a texel at the usual spot
         cx, cy = cx + float(dx or 0) * (-1 if at == 'sides' and cx < 91 else 1), cy + float(dy or 0)
         lg = logos._fit(logo.convert('RGBA'), max(4, int(w * k * size)), max(4, int(h * k * size)))
         tile = Image.new('RGBA', (lg.width + 4 * o, lg.height + 4 * o))
@@ -2648,11 +2715,54 @@ def mask_stamp(a, logo, at, outline=None, size=1.0, dx=0, dy=0):
             al = al.filter(ImageFilter.MaxFilter(2 * o + 1)).filter(ImageFilter.GaussianBlur(1))
             tile = Image.merge('RGBA', [Image.new('L', tile.size, int(c * 255 + 0.5)) for c in rgb(outline)] + [al])
         tile.alpha_composite(lg, (2 * o, 2 * o))
-        tile = tile.resize((max(1, tile.width // k), max(1, tile.height // k)), Image.LANCZOS)
-        x0, y0 = int(round(cx - tile.width / 2)), int(round(cy - tile.height / 2))
-        box = (max(0, -x0), max(0, -y0), min(tile.width, 181 - x0), min(tile.height, im.height - y0))   # on the shell only: not the back plate
-        if box[2] > box[0] and box[3] > box[1]:
-            im.alpha_composite(tile.crop(box), (x0 + box[0], y0 + box[1]))
+        # the decal's frame at its centre: across (the picture's x), up (against the picture's y), out
+        C, dX, dY = _surf_at(P, cx, cy)
+        # its plane: fitted to the shell within 3 cm of the centre (the picture's own directions are noise where
+        # it is squeezed), facing the way the picture's x, y turn
+        pts = P[::2, :181 * S:2].reshape(-1, 3)
+        pts = pts[np.linalg.norm(pts - C, axis=1) < 0.03]
+        n = np.linalg.svd(pts - pts.mean(0), full_matrices=False)[2][2] if len(pts) > 8 else np.cross(dX, dY)
+        if n @ np.cross(dX, dY) < 0:
+            n = -n
+        n /= np.linalg.norm(n) or 1
+        e1 = dX - n * (dX @ n)
+        e1 /= np.linalg.norm(e1) or 1
+        e2 = np.cross(n, e1)
+        if e2 @ dY > 0:                                   # the decal's down follows the picture's down
+            e2 = -e2
+        tw, th = tile.width, tile.height
+        mpp = mpt / k                                     # metres a tile pixel
+        r = 0.5 * np.hypot(tw, th) * mpp
+        x0, x1 = int(max(0, cx - 3 * w * size)), int(min(181, cx + 3 * w * size))
+        y0, y1 = int(max(0, cy - 3 * h * size)), int(min(im.height, cy + 3 * h * size))
+        if x1 <= x0 or y1 <= y0:
+            continue
+        Q = P[y0 * S:y1 * S, x0 * S:x1 * S] - C
+        u = (Q @ e1) / mpp + tw / 2                       # tile pixel across
+        v = -(Q @ e2) / mpp + th / 2                      # tile pixel down
+        near = (np.abs(Q @ n) < 0.4 * r) & (np.linalg.norm(Q, axis=-1) < 1.2 * r)   # the shell round the spot only
+        side = np.sign((np.arange(x0 * S, x1 * S) + 0.5) / S - 91)
+        if at == 'sides':                                 # the stamp stays on its own side of the helmet
+            near &= (side == np.sign(cx - 91))[None, :]
+        T = np.asarray(tile, np.float32)
+        ui, vi = np.floor(u - 0.5), np.floor(v - 0.5)
+        fu, fv = (u - 0.5 - ui)[..., None], (v - 0.5 - vi)[..., None]
+
+        def px(yy, xx):
+            ok = (xx >= 0) & (xx < tw) & (yy >= 0) & (yy < th) & near
+            out = T[np.clip(yy, 0, th - 1).astype(int), np.clip(xx, 0, tw - 1).astype(int)]
+            return out * ok[..., None]
+        smp = (px(vi, ui) * (1 - fu) * (1 - fv) + px(vi, ui + 1) * fu * (1 - fv) +
+               px(vi + 1, ui) * (1 - fu) * fv + px(vi + 1, ui + 1) * fu * fv)
+        # premultiplied, then down to texels (each texel the mean of its S x S samples)
+        al = smp[..., 3:] / 255
+        pm = np.concatenate([smp[..., :3] * al, al], -1)
+        hh, ww = (y1 - y0), (x1 - x0)
+        pm = pm.reshape(hh, S, ww, S, 4).mean((1, 3))
+        A = pm[..., 3:]
+        rgbv = np.where(A > 1e-4, pm[..., :3] / np.maximum(A, 1e-4), 0)
+        patch = Image.fromarray(np.concatenate([np.clip(rgbv, 0, 255), np.clip(A * 255, 0, 255)], -1).round().astype(np.uint8), 'RGBA')
+        im.alpha_composite(patch, (x0, y0))
     return np.asarray(im).copy()
 
 

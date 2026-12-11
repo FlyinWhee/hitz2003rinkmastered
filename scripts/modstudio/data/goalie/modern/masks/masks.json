@@ -5,6 +5,9 @@
  "arcs": {
   "name": "Arcs"
  },
+ "stripes": {
+  "name": "Front stripes"
+ },
  "rays": {
   "name": "Rays"
  },

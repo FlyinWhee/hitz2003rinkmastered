@@ -50,8 +50,9 @@ Toward 1.0 (user, 2026-12-11): fewer new features; experience polish and the imp
 Planned, in the user's order:
 1. Widescreen front-end menus (the screens outside a match): investigate and plan first.
 2. An installer: a Windows app that takes the user's own ISO and prepares a ready-to-play game.
-3. Linux / SteamOS made easy: an "add to Steam" option, and mods that are simple to install there
-   (Flatpak sandboxing, where the mods folder lives).
+3. Linux / SteamOS made easy: the Windows build through Proton only (user, 2026-12-11: the native
+   Linux renderer is to be dropped, not maintained); an "add to Steam" option, and mods that are
+   simple to install there (Flatpak sandboxing, where the mods folder lives under the Proton prefix).
 4. Mod Studio refactor: a team-centred layout (the Uniforms tab's shell for everything), then a roster
    import a modder can tune (presets, EA NHL comparison, review with per-player locks).
 
