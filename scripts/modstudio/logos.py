@@ -49,6 +49,37 @@ def pack_of(slot):
     return 'Stadium/%s.xtp' % SLOT_PACK.get(slot, SLOT_ART[slot][0])
 
 
+# The extra slots' own packs (j_lv, j_seat) are junior rinks, kept for the franchise tour. Outside
+# franchise the game gives the stadium an NHL arena with Stadium/<pack>.xtp from the mod (hitz_teams.c,
+# mod.ini pack<slot>=): a copy of an NHL team's pack whose own textures (centre ice, ice logo: the only
+# ones no two NHL packs share) are this team's. Their first level's last block is changed so the
+# renderer's keys differ from the donor's, and the logos are written for those keys.
+NHL_ARENA = {50: 'ana', 54: 'van'}              # slot: the NHL team's pack it is made from
+ARENA_OWN = ('logo_spot.tga', 'ice_center1.tga', 'ice_center2.tga', 'ice_center3.tga', 'ice_center4.tga')
+
+
+def arena_pack_name(slot):
+    return nhl_abbr(slot).lower()
+
+
+def arena_pack(slot):
+    """(bytes of an extra slot's NHL arena pack, {texture name: record} of its own textures)"""
+    import gc_textures
+    import img_chunks
+    buf = bytearray(open(os.path.join(XBOX, 'Stadium', NHL_ARENA[slot] + '.xtp'), 'rb').read())
+    for c in list(img_chunks.chunks(bytes(buf))):
+        if c['name'].lower() in ARENA_OWN:
+            buf[c['hdr_end'] + 4 + gc_textures.level0_size(c['fmt'], c['w'], c['h']) - 1] ^= (0x40 | slot) & 0xFF
+    data, recs = bytes(buf), {}
+    for c in img_chunks.chunks(data):
+        nm = c['name'].lower()
+        if nm in ARENA_OWN:
+            b, c2 = gc_textures._rebase(data, c)
+            recs[nm] = dict(w=c['w'], h=c['h'], keys=gc_textures.xbox_keys(b, c2), fmt=c['fmt'], data=b, c=c2,
+                            file='Stadium/%s.xtp' % arena_pack_name(slot), name=nm)
+    return data, recs
+
+
 # ------------------------------------------------------------------ source logo
 def render_svg(svg, width):
     try:
@@ -334,15 +365,18 @@ def style_ice(logo, quarters, strength=0.72, box=0.86, reach=96):
     ice = np.median(rgb[2:8, 2:8].reshape(-1, 3), axis=0)
     inside = r < 112.0                          # the ring is at ~118 px; keep it and what's outside
     rgb[inside] = ice
-    # the centre line, redrawn: its solid red profile from the top rows (above the ring, which crosses
-    # the line at y ~8..16), white dashes in its core every 22 px (rows 11..20 of each period, as the
-    # originals), mirrored about the middle
+    # the centre line, redrawn: its solid red profile from the top rows (above the ring), white dashes
+    # every 22 px (rows 11..20 of each period, as the originals), mirrored about the middle. A dash's
+    # width is the original's own: its first dash (rows 12..19, the line's own pixels above the ring) is
+    # measured column by column against the solid profile (7 px of white inside the 10 px of red, a
+    # little off centre), not the whole red core
     band = slice(112, 145)
     prof = rgb[0:4, band].mean(0)
-    red = prof[:, 0] - prof[:, 2]
-    core = red > 0.6 * red.max()
-    dash = prof.copy()
-    dash[core] = 247 / 255.0
+    white = 247 / 255.0
+    first = a[13:19, band, :3].mean(0)          # the middle of the first dash (the ring is above it)
+    room = white - prof[:, 2]                   # blue: red and white differ most there
+    colw = np.where(room > 0.15, np.clip((first[:, 2] - prof[:, 2]) / np.maximum(room, 1e-3), 0, 1), 0.0)
+    dash = prof * (1 - colw[:, None]) + white * colw[:, None]
     w = np.zeros(22, np.float32)
     w[11], w[12:19], w[19], w[20] = 0.6, 1.0, 0.95, 0.4
     rows = np.where(np.arange(256) < 128, np.arange(256) % 22, (255 - np.arange(256)) % 22)
@@ -606,8 +640,12 @@ def slot_looks(slot, logo, pennant=False):
         out['icon'] = (ab + '.tga', icon_recs, style_icon(logo, np.array(_orig(icon_recs[0]))[..., 3]))
     out['rec'] = (ab + '_rec_logo.tga', _recs(ab + '_rec_logo.tga'), style_crop(logo, 128, 64))
     out['cal'] = (ab + '_cal.tga', _recs(ab + '_cal.tga'), style_crop(logo, 64, 32))
-    out['spot'] = ('logo_spot.tga', _recs('logo_spot.tga', file=pack), style_spot(logo))
-    q = [_recs('ice_center%d.tga' % i, file=pack) for i in (1, 2, 3, 4)]
+    if slot in NHL_ARENA:                       # its NHL arena's (the junior rink keeps the fictional team's)
+        own = arena_pack(slot)[1]
+        spot, q = [own['logo_spot.tga']], [[own['ice_center%d.tga' % i]] for i in (1, 2, 3, 4)]
+    else:
+        spot, q = _recs('logo_spot.tga', file=pack), [_recs('ice_center%d.tga' % i, file=pack) for i in (1, 2, 3, 4)]
+    out['spot'] = ('logo_spot.tga', spot, style_spot(logo))
     if all(q):
         for i, im in enumerate(style_ice(logo, [_orig(r[0]) for r in q])):
             out['ice%d' % (i + 1)] = ('ice_center%d.tga' % (i + 1), q[i], im)
@@ -760,12 +798,19 @@ def apply(mod, sources, log=print):
     os.makedirs(fe, exist_ok=True)
     with open(mine, 'wb') as fh:
         fh.write(logo3d.rebuild(base, repl))
+    for slot in sources:                        # the extra teams' NHL arenas
+        if slot in NHL_ARENA:
+            d = os.path.join(root, 'Stadium')
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, arena_pack_name(slot) + '.xtp'), 'wb') as fh:
+                fh.write(arena_pack(slot)[0])
+            log('  %s: NHL arena Stadium/%s.xtp (from %s)' % (ab_of(slot), arena_pack_name(slot), NHL_ARENA[slot]))
     log('%d logo texture(s), %d 3D logo model(s)' % (written, len(repl)))
     return dict(textures=written, models=len(repl))
 
 
 def build(mod, slots=None, log=print):
-    """the logos of these slots (all 30 when None) into the mod: the user's own where set, else NHL.com"""
+    """the logos of these slots (all 32 NHL teams when None) into the mod: the user's own where set, else NHL.com"""
     sources = {}
     for slot in (sorted(SLOT_ART) if slots is None else slots):
         try:
@@ -785,6 +830,10 @@ def remove(mod):
     f = os.path.join(root, 'FE', '3DLogos.cmn')
     if os.path.exists(f):
         os.remove(f)
+    for slot in NHL_ARENA:
+        f = os.path.join(root, 'Stadium', arena_pack_name(slot) + '.xtp')
+        if os.path.exists(f):
+            os.remove(f)
 
 
 def listing(mod):

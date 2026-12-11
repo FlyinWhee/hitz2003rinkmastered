@@ -1,4 +1,4 @@
-/* The name and number on a player's back, moved per team; and the arm-number test.
+/* The name and number on a player's back, moved per team; and the sleeve-number test.
  *
  * In a match the game builds each player's back on the CPU (docs/MOD_FORMATS.md "Names and numbers on
  * the back"): sub_00149A40 (the number) and sub_00149B30 (the name) work out where each glyph goes and
@@ -17,7 +17,7 @@
  * lowered) among the first words of the slot's numbers / letters record. The first calls are logged
  * ([BACKS]) so a capture can confirm it.
  *
- * Arm numbers (docs/MOD_FORMATS.md; jerseys.py "numbers on the arms"): the skater models' NUMBER_10 /
+ * Sleeve numbers (docs/MOD_FORMATS.md; jerseys.py "numbers on the arms"): the skater models' NUMBER_10 /
  * NUMBER_01 parts (two quads on each upper arm, the tens and the ones) have no texture and are skipped
  * by the model draw (sub_0001CD90 / sub_0001C480: a part whose material has bit 0 at +4 set is not
  * drawn). For a team with arm=1 in backs.ini:
@@ -26,7 +26,7 @@
  *     and the stamp counts rows from the start of its memory (its x is mirrored across the width): the
  *     rows below change nothing of the back. They hold the arm window, cols 1..38, rows 257..288 (38 x 32
  *     texels, ~12 x 10 cm at the jersey's own ~3.2 texels a cm), clear round it;
- *   - when its number is stamped (sub_00149A40 enter), its arm number is stamped into the window too,
+ *   - when its number is stamped (sub_00149A40 enter), its sleeve number is stamped into the window too,
  *     with the game's own stamp (sub_00149950), digit by digit from the arm digits the Studio drew into
  *     its digits texture (digit d at x = 38 d + 1, y = 200, arm_h tall, arm_w[d] wide). Seen from outside
  *     the arm reads a (0 at the tens' outer edge .. 38 at the ones') by b (0 at the top .. 32), the
@@ -73,11 +73,30 @@ extern void sub_00022CD0(void);         /* copy a rect: ecx dest; (src, sx, sy, 
 #define ARM_B 32                        /* down it */
 #define ARM_CELL_Y 200                  /* the arm digits' row in the digits texture */
 #define ARM_BACK_H 290                  /* the back's height with the window */
-static uint32_t s_armtex[64];           /* the backs stamped with arm numbers (their textures) */
+static uint32_t s_armtex[64];           /* the backs stamped with sleeve numbers (their textures) */
 static int s_narmtex;
 static int s_armok;                     /* -1: a skater's arm vertices were not where expected (stopped) */
 static int s_refits;                    /* backs copied again (logged) */
 static void armtex_drop(uint32_t dest);
+
+/* SLEEVE NUMBERS ([display] sleeve_numbers, the in-game menu; off in the Original presentation): off,
+ * the arm quads go back to having no texture (skipped, as the game shipped). The window is stamped
+ * all the same, so switching on in a match shows them at once. */
+static int s_sleeves = -1;
+void hitz_backs_set_sleeves(int on) { s_sleeves = on ? 1 : 0; }
+static int sleeves_on(void)
+{
+    if (s_sleeves < 0) {
+        char ini[MAX_PATH];
+        DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", ini, MAX_PATH);
+        s_sleeves = 1;
+        if (n && n < MAX_PATH - 40) {
+            strcat(ini, "\\NHLHitz2003\\settings.ini");
+            s_sleeves = (int)GetPrivateProfileIntA("display", "sleeve_numbers", 1, ini) != 0;
+        }
+    }
+    return s_sleeves;
+}
 
 static Back *s_backs;
 static int s_nbacks, s_loaded, s_trace, s_logged;
@@ -284,7 +303,7 @@ static void backs_arm(const Back *b, uint32_t value, uint32_t dest, uint32_t fon
         armtex_drop(dest);
         if (s_trace && s_logged < 40) {
             s_logged++;
-            fprintf(stderr, "[BACKS] arm number %u: back %08X is %ux%u, not 256x%d: none\n", value, dest,
+            fprintf(stderr, "[BACKS] sleeve number %u: back %08X is %ux%u, not 256x%d: none\n", value, dest,
                     GM32(dest + 0x18u), GM32(dest + 0x1Cu), ARM_BACK_H);
         }
         return;
@@ -325,7 +344,7 @@ static void backs_arm(const Back *b, uint32_t value, uint32_t dest, uint32_t fon
     }
     if (s_trace && s_logged < 40) {
         s_logged++;
-        fprintf(stderr, "[BACKS] arm number %u on %08X (%s)\n", value, dest, b->key);
+        fprintf(stderr, "[BACKS] sleeve number %u on %08X (%s)\n", value, dest, b->key);
     }
     for (i = 0; i < s_narmtex && s_armtex[i] != dest; i++) {}
     if (i == s_narmtex) {
@@ -345,7 +364,7 @@ static void armtex_drop(uint32_t dest)
 /* A player's back is made once from his team's (sub_00149E60: TexMgr sub_00044E30, at the team back's
  * size) and later refreshed from whichever team's back he wears (sub_000448F0: a rect copy at the size
  * of the back he has, which fails outright when that rect is taller than the team's back: he keeps the
- * old one, another side's or another team's, with this number stamped over it). The arm numbers' backs
+ * old one, another side's or another team's, with this number stamped over it). The sleeve numbers' backs
  * are 290 rows, the game's 256: when the two differ, the copy again at the smaller height. */
 static void backs_refit(uint32_t self, uint32_t slot, uint32_t dest)
 {
@@ -386,7 +405,7 @@ void hitz_backs_number(uint32_t self, uint32_t esp)
     s_cur = backs_find(rec, 0);
     if (s_trace || s_cur || s_nbacks) backs_log_rec("number", rec, s_cur);
     backs_refit(self, slot, GM32(esp + 12));
-    if (!(s_cur && s_cur->arm)) armtex_drop(GM32(esp + 12));   /* no arm numbers on this one now */
+    if (!(s_cur && s_cur->arm)) armtex_drop(GM32(esp + 12));   /* no sleeve numbers on this one now */
     s_digits = (value < 10 && value != 0) ? 1 : 2;
     s_mode = s_cur ? 1 : 0;
     az_restore_all();
@@ -533,7 +552,7 @@ static int backs_arm_uvs(uint32_t self, int log)
         else if (o[0] > 0.077f && o[0] < 0.079f && o[1] > 0.8f && o[1] < 1.0f) scale = 1.0f;  /* ours, 0..1 */
         else if (o[0] == 20.0f && o[1] >= 257.0f && o[1] <= 289.0f) scale = 256.0f;          /* ours, texels */
         else {
-            fprintf(stderr, "[BACKS] model %08X vertex %u (at %08X) uv %.3f %.3f: not the arm quad, arm numbers off\n",
+            fprintf(stderr, "[BACKS] model %08X vertex %u (at %08X) uv %.3f %.3f: not the arm quad, sleeve numbers off\n",
                     self, am->v[i], at, o[0], o[1]);
             s_armok = -1;
             return 0;
@@ -581,10 +600,21 @@ void hitz_backs_model(uint32_t self)
                     GM32(mats + i * 0x40u + 4u), GM32(mats + i * 0x40u + 8u));
     }
     for (i = 0; i < (uint32_t)s_narmtex && !on; i++) on = s_armtex[i] == back;
+    if (on && !sleeves_on()) {                           /* switched off: the quads untextured again */
+        for (i = 0; i < n; i++) {
+            uint32_t m = mats + i * 0x40u;
+            const char *nm = (const char *)((uintptr_t)g_xbox_mem_offset + m + 0xCu);
+            if ((!memcmp(nm, "NUMBER_10", 10) || !memcmp(nm, "NUMBER_01", 10)) && GM32(m + 8u) == back) {
+                GM32(m + 8u) = 0;
+                GM32(m + 4u) |= 1u;
+            }
+        }
+        return;
+    }
     if (!on) {
         if (s_trace && s_narmtex && armlogged < 6) {
             armlogged++;
-            fprintf(stderr, "[BACKS] model %08X back %08X: no arm numbers (%d backs have them, first %08X)\n", self, back,
+            fprintf(stderr, "[BACKS] model %08X back %08X: no sleeve numbers (%d backs have them, first %08X)\n", self, back,
                     s_narmtex, s_armtex[0]);
         }
         return;

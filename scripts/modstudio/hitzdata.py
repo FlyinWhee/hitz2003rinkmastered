@@ -16,6 +16,11 @@ Layouts (worked out by comparing in-game screens with the bytes; see gc_db_layou
       0  u32 team id   4 city (32)   36 name (32)   68 full name (40)   108 abbreviation (4)
     112 arena (40)    152 location (40)
   rosters.db  110 teams x 40 u16 player ids, 0xFFFF = empty slot (same order as teams.db)
+  lines.db    110 teams x 4 u16 player ids: the starting three skaters and the goalie, also the
+              team's "star players" (dbLines, sub_00192850). 0xFFFF: the game fills it at load (the
+              best skaters by overall, the first goalie). An id no longer on the team is not checked
+              at load; at face-off the game takes the first skaters in roster order instead (and the
+              better of the first two goalies), so a stale line starts whoever is listed first.
 """
 import os
 import struct
@@ -28,7 +33,9 @@ PLAYER_U8 = (('number', 44), ('position', 45), ('height_cm', 48), ('height', 50)
 POSITIONS = ('G', 'C', 'W', 'D')
 TEAM_TEXT = (('city', 4, 32), ('name', 36, 32), ('full', 68, 40), ('abbr', 108, 4), ('arena', 112, 40),
              ('location', 152, 40))
-FILES = ('players.db', 'teams.db', 'rosters.db')
+FILES = ('players.db', 'teams.db', 'rosters.db', 'lines.db')
+LINE_SLOTS = 4                          # three skaters, then the goalie
+LINE_POS = (1, 2, 3, 0)                 # the position each slot prefers: C, W, D, G (most of the game's own)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 XBOX_FE = os.path.normpath(os.path.join(HERE, '..', '..', 'extracted', 'FE'))
@@ -84,7 +91,7 @@ def read_files(mod=None):
 
 def decode(files):
     """JSON-friendly teams, players and rosters"""
-    pb, tb, rb = files['players.db'], files['teams.db'], files['rosters.db']
+    pb, tb, rb, lb = files['players.db'], files['teams.db'], files['rosters.db'], files['lines.db']
     players = []
     for i in range(len(pb) // PLAYER_SIZE):
         rec = pb[i * PLAYER_SIZE:(i + 1) * PLAYER_SIZE]
@@ -104,13 +111,15 @@ def decode(files):
             t[k] = _text(rec, off, n)
         ids = struct.unpack_from('<%dH' % ROSTER_SLOTS, rb, i * ROSTER_SLOTS * 2)
         t['roster'] = [v for v in ids if v != 0xFFFF]
+        if (i + 1) * LINE_SLOTS * 2 <= len(lb):
+            t['line'] = [None if v == 0xFFFF else v for v in struct.unpack_from('<%dH' % LINE_SLOTS, lb, i * LINE_SLOTS * 2)]
         teams.append(t)
     return {'players': players, 'teams': teams}
 
 
 def encode(files, data):
     """apply edited JSON data onto copies of the raw files"""
-    pb, tb, rb = (bytearray(files[f]) for f in FILES)
+    pb, tb, rb, lb = (bytearray(files[f]) for f in FILES)
     count = len(pb) // PLAYER_SIZE
     for p in sorted(data.get('players', []), key=lambda q: q['index']):
         if p['index'] >= count:            # a new player: appended, starting from a template record
@@ -143,7 +152,70 @@ def encode(files, data):
             ids = [int(v) for v in t['roster']][:ROSTER_SLOTS]
             ids += [0xFFFF] * (ROSTER_SLOTS - len(ids))
             struct.pack_into('<%dH' % ROSTER_SLOTS, rb, t['index'] * ROSTER_SLOTS * 2, *ids)
-    return {'players.db': pb, 'teams.db': tb, 'rosters.db': rb}
+        if t.get('line') and (t['index'] + 1) * LINE_SLOTS * 2 <= len(lb):
+            ids = [0xFFFF if v is None else int(v) for v in (list(t['line']) + [None] * LINE_SLOTS)[:LINE_SLOTS]]
+            struct.pack_into('<%dH' % LINE_SLOTS, lb, t['index'] * LINE_SLOTS * 2, *ids)
+    return {'players.db': pb, 'teams.db': tb, 'rosters.db': rb, 'lines.db': lb}
+
+
+def overall(p):
+    """the game's overall (0x1958E0, byte 59), raw: skaters speed 4, passing 2, shooting 2, checking 2,
+    toughness 1; goalies 3, 3, 3, 3, 1"""
+    w = (3, 3, 3, 3, 1) if p['position'] == 0 else (4, 2, 2, 2, 1)
+    v = (p['speed'], p['passing'], p['shooting'], p['checking'], p['toughness'])
+    return sum(a * b for a, b in zip(v, w)) / float(sum(w))
+
+
+def dressed(team, by_id):
+    """the players the game dresses for a team (sub_0019A1E0): its goalies, and its first 9 skaters in
+    roster order (any more are dropped)"""
+    ps = [by_id[i] for i in team['roster'] if i in by_id]
+    return [p for p in ps if p['position'] == 0], [p for p in ps if p['position'] != 0][:9]
+
+
+def line_fill(team, by_id, line=None):
+    """a team's line with every slot that is empty in `line` (None: all) filled: each slot's preferred
+    position (C, W, D, G) by best overall, else the best skater left"""
+    goalies, skaters = dressed(team, by_id)
+    line = list(line or [None] * LINE_SLOTS)
+    used = set(v for v in line if v is not None)
+    for k in range(LINE_SLOTS):
+        if line[k] is not None:
+            continue
+        pool = goalies if k == LINE_SLOTS - 1 else skaters
+        pick = sorted((p for p in pool if p['id'] not in used), key=overall, reverse=True)
+        pref = [p for p in pick if p['position'] == LINE_POS[k]]
+        if pref or pick:
+            line[k] = (pref or pick)[0]['id']
+            used.add(line[k])
+    return line
+
+
+def fix_lines(data):
+    """teams whose line lists a player no longer on the team (an import or a roster edit): those slots
+    filled again (line_fill). Slots the game left empty stay empty, for the game to fill.
+    Returns {team index: the line it had}"""
+    by_id = {p['id']: p for p in data['players']}
+    fixed = {}
+    for t in data['teams']:
+        line = t.get('line')
+        if not line or not t['roster']:
+            continue
+        goalies, skaters = dressed(t, by_id)
+        ok = [{p['id'] for p in skaters}] * (LINE_SLOTS - 1) + [{p['id'] for p in goalies}]
+        stale = [v is not None and v not in ok[k] for k, v in enumerate(line)]
+        if any(stale):
+            fixed[t['index']] = list(line)
+            t['line'] = line_fill(t, by_id, [None if s else v for v, s in zip(line, stale)])
+    return fixed
+
+
+def roster_led(team):
+    """the roster with the line's skaters first and its goalie first among the goalies: what the game
+    falls back on (roster order) then starts the same players"""
+    line = team.get('line') or []
+    lead = [v for v in line if v is not None]
+    return lead + [v for v in team['roster'] if v not in lead]
 
 
 def save(mod, files):

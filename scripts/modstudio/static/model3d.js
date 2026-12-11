@@ -50,7 +50,7 @@ export class Viewer {
     this.backCanvas = document.createElement('canvas'); this.backCanvas.width = this.backCanvas.height = 256;
     this.helmCanvas = document.createElement('canvas'); this.helmCanvas.width = this.helmCanvas.height = 128;
     this.sheetTex = this.tex(this.sheetCanvas); this.backTex = this.tex(this.backCanvas); this.helmTex = this.tex(this.helmCanvas);
-    // the arm numbers: what both arms show (38 x 32 texels of the digits texture, as the game maps them)
+    // the sleeve numbers: what both arms show (38 x 32 texels of the digits texture, as the game maps them)
     this.armCanvas = document.createElement('canvas'); this.armCanvas.width = 38; this.armCanvas.height = 32;
     this.armTex = this.tex(this.armCanvas); this.armTex.generateMipmaps = false; this.armTex.minFilter = THREE.LinearFilter;
     this.gear = {};
@@ -101,7 +101,7 @@ export class Viewer {
         : name.startsWith('pskate') ? plain(0x15171b, 0.35) : plain(0x6f6f6f);
       const arm = name.startsWith('NUMBER');
       const mesh = new THREE.Mesh(g, arm ? cloth(this.armTex) : m); mesh.castShadow = !arm;
-      if (arm) {                                        // the arm patches (arm numbers on): the digits, the rest keyed out
+      if (arm) {                                        // the arm patches (sleeve numbers on): the digits, the rest keyed out
         mesh.visible = false; mesh.renderOrder = 1; (this.armMeshes = this.armMeshes || []).push(mesh);
         Object.assign(mesh.material, { alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       }

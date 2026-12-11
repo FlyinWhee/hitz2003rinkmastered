@@ -1,0 +1,20 @@
+{
+ "plain": {
+  "name": "Plain"
+ },
+ "arcs": {
+  "name": "Arcs"
+ },
+ "rays": {
+  "name": "Rays"
+ },
+ "sweep": {
+  "name": "Swept bands"
+ },
+ "crown": {
+  "name": "Jagged crown"
+ },
+ "bolts": {
+  "name": "Lightning"
+ }
+}

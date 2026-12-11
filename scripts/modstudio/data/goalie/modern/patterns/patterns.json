@@ -80,24 +80,24 @@
     "away"
    ],
    [
-    "roll",
-    "Outer roll",
+    "main",
+    "Arrowhead",
     "body"
    ],
    [
-    "chevron",
-    "Chevron",
-    "body"
-   ],
-   [
-    "edge",
-    "Chevron edge",
-    "c2"
+    "upper",
+    "Upper panel",
+    "away"
    ],
    [
     "line",
-    "Chevron line",
-    "away"
+    "Line",
+    "c2"
+   ],
+   [
+    "lower",
+    "Lower corner",
+    "body"
    ]
   ],
   "blocker": [
@@ -107,19 +107,24 @@
     "away"
    ],
    [
-    "chevron",
-    "Chevron",
+    "main",
+    "Arrowhead",
     "body"
    ],
    [
-    "edge",
-    "Chevron edge",
-    "c2"
+    "upper",
+    "Upper panel",
+    "away"
    ],
    [
     "line",
-    "Chevron line",
-    "away"
+    "Line",
+    "c2"
+   ],
+   [
+    "lower",
+    "Lower corner",
+    "body"
    ]
   ],
   "glove": [
@@ -129,20 +134,89 @@
     "away"
    ],
    [
-    "chevron",
-    "Chevron",
+    "main",
+    "Arrowhead",
     "body"
    ],
    [
-    "edge",
-    "Chevron edge",
-    "c2"
+    "upper",
+    "Upper panel",
+    "away"
    ],
    [
     "line",
-    "Chevron line",
-    "away"
+    "Line",
+    "c2"
+   ],
+   [
+    "lower",
+    "Lower corner",
+    "body"
    ]
+  ],
+  "looks": [
+   {
+    "name": "Main colour and a line",
+    "groups": [
+     [
+      "Base colour",
+      "away",
+      [
+       "base",
+       "upper"
+      ]
+     ],
+     [
+      "Main colour",
+      "body",
+      [
+       "main",
+       "lower"
+      ]
+     ],
+     [
+      "Line",
+      "c2",
+      [
+       "line"
+      ]
+     ]
+    ]
+   },
+   {
+    "name": "Coloured upper panel",
+    "groups": [
+     [
+      "Base colour",
+      "away",
+      [
+       "base",
+       "lower"
+      ]
+     ],
+     [
+      "Arrowhead",
+      "body",
+      [
+       "main"
+      ]
+     ],
+     [
+      "Upper panel",
+      "c2",
+      [
+       "upper"
+      ]
+     ],
+     [
+      "Line",
+      "c3",
+      [
+       "line"
+      ]
+     ]
+    ]
+   }
   ]
  },
  "panels": {
@@ -592,6 +666,268 @@
        "blocker:stripe",
        "dart",
        "body"
+      ]
+     ]
+    ]
+   }
+  ]
+ },
+ "diagonals": {
+  "name": "Diagonals",
+  "styles": [
+   "baseline"
+  ],
+  "pads": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ],
+   [
+    "tri",
+    "Knee triangle",
+    "body"
+   ],
+   [
+    "line",
+    "Thin line",
+    "c3"
+   ],
+   [
+    "band",
+    "Band",
+    "c2"
+   ],
+   [
+    "toe",
+    "Lower panel",
+    "body"
+   ],
+   [
+    "roll",
+    "Outer roll",
+    "away"
+   ]
+  ],
+  "blocker": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ],
+   [
+    "tri",
+    "Knee triangle",
+    "body"
+   ],
+   [
+    "line",
+    "Thin line",
+    "c3"
+   ],
+   [
+    "band",
+    "Band",
+    "c2"
+   ],
+   [
+    "toe",
+    "Lower panel",
+    "body"
+   ]
+  ],
+  "glove": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ],
+   [
+    "tri",
+    "Knee triangle",
+    "body"
+   ],
+   [
+    "line",
+    "Thin line",
+    "c3"
+   ],
+   [
+    "band",
+    "Band",
+    "c2"
+   ],
+   [
+    "toe",
+    "Lower panel",
+    "body"
+   ],
+   [
+    "roll",
+    "Strip by the hand",
+    "away"
+   ]
+  ],
+  "looks": [
+   {
+    "name": "Three colours",
+    "groups": [
+     [
+      "Base colour",
+      "away",
+      [
+       "base"
+      ]
+     ],
+     [
+      "Panels",
+      "body",
+      [
+       "tri",
+       "toe"
+      ]
+     ],
+     [
+      "Band",
+      "c2",
+      [
+       "band"
+      ]
+     ],
+     [
+      "Thin line",
+      "c3",
+      [
+       "line"
+      ]
+     ],
+     [
+      "Outer roll",
+      "away",
+      [
+       "roll"
+      ]
+     ]
+    ]
+   }
+  ]
+ },
+ "crossbands": {
+  "name": "Cross bands",
+  "styles": [
+   "tstyle"
+  ],
+  "pads": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ],
+   [
+    "roll",
+    "Outer roll",
+    "body"
+   ],
+   [
+    "band1",
+    "Upper band",
+    "c2"
+   ],
+   [
+    "mid",
+    "Middle band",
+    "away"
+   ],
+   [
+    "band2",
+    "Lower band",
+    "c3"
+   ],
+   [
+    "diag",
+    "Diagonals",
+    "body"
+   ]
+  ],
+  "blocker": [
+   [
+    "base",
+    "Base colour",
+    "away"
+   ],
+   [
+    "diag",
+    "Diagonal half",
+    "body"
+   ],
+   [
+    "band1",
+    "Corner",
+    "c2"
+   ]
+  ],
+  "glove": [
+   [
+    "base",
+    "Wrist cover",
+    "away"
+   ],
+   [
+    "body",
+    "Body",
+    "body"
+   ],
+   [
+    "band1",
+    "Wrist stripe",
+    "c2"
+   ]
+  ],
+  "looks": [
+   {
+    "name": "Three colours",
+    "groups": [
+     [
+      "Base colour",
+      "away",
+      [
+       "base"
+      ]
+     ],
+     [
+      "Main colour",
+      "body",
+      [
+       "diag",
+       "body"
+      ]
+     ],
+     [
+      "Upper band",
+      "c2",
+      [
+       "band1"
+      ]
+     ],
+     [
+      "Middle band",
+      "away",
+      [
+       "mid"
+      ]
+     ],
+     [
+      "Lower band",
+      "c3",
+      [
+       "band2"
+      ]
+     ],
+     [
+      "Outer roll",
+      "body",
+      [
+       "roll"
       ]
      ]
     ]

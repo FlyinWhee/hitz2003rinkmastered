@@ -215,7 +215,8 @@ static void skip_intro(void)
     }
 }
 void sub_00176AD0_enter(void) { skip_intro(); fe_trace("pop-up"); }
-void sub_00135D40_enter(void) { fe_trace("screen"); }   /* the next full screen (mainmenu.fng, ...) */
+void hitz_teams_boot(void);
+void sub_00135D40_enter(void) { hitz_teams_boot(); fe_trace("screen"); }   /* the next full screen (mainmenu.fng, ...) */
 extern void hitz_fe_screen(const char *name);         /* backend_d3d11.c */
 static void fe_trace(const char *what)
 {
@@ -297,6 +298,35 @@ void sub_002B2454(void)   /* XInputGetCapabilities(handle, caps) */
     if (hitz_pads_is_handle(PADS_ARG(1))) { pads_ret(hitz_pads_get_caps(PADS_ARG(1), PADS_ARG(2)), 2); return; }
     sub_002B2454_gen();
 }
+/* Franchise (hitz_teams.c): the tour's opponents by their 2003 slots, not by a search for their
+ * nicknames (thiscall, one argument: the nickname); the globe's constructor: the testing switch
+ * RECOMP_FRANCHISE_ROUNDS. */
+extern void sub_001A7990_gen(void);
+int hitz_teams_franchise_slot(const char *name);
+void hitz_teams_globe(void);
+void sub_001A7990(void)
+{
+    uint32_t name = PADS_ARG(1);
+    char buf[32];
+    int i, slot;
+    if (name >= 0x10000u && name < 0x4000000u) {
+        for (i = 0; i < 31; i++) {
+            buf[i] = *(volatile char *)((uintptr_t)g_xbox_mem_offset + name + (uint32_t)i);
+            if (!buf[i]) break;
+        }
+        buf[i] = 0;
+        slot = hitz_teams_franchise_slot(buf);
+        if (slot >= 0) { pads_ret((uint32_t)slot, 1); return; }
+    }
+    sub_001A7990_gen();
+}
+void sub_000F39F0_enter(void) { hitz_teams_globe(); }
+/* a match loads its stadium (sub_0003F680: pack, rink, crowd) and its rink size (sub_000581B0): the
+ * mod's extra NHL teams' stadiums as NHL arenas, or junior rinks in franchise (hitz_teams.c) */
+void hitz_teams_stadium(void);
+void sub_0003F680_enter(void) { hitz_teams_stadium(); }
+void sub_000581B0_enter(void) { hitz_teams_stadium(); }
+
 extern void sub_002B2631_gen(void);
 void hitz_autosave_pump(void);
 void sub_002B2631(void)   /* XInputGetState(handle, state) */
@@ -455,7 +485,7 @@ static void hitz_group_done(void)
 
 /* The name and number on a player's back (hitz_backs.c): the number (0x149A40) and the name (0x149B30)
  * pick each glyph's place, 0x149950 stamps it; the mod's backs.ini moves them per team. The model draws
- * (0x1CD90, 0x1C480) for the arm-number test (RECOMP_ARM_NUMBERS) and RECOMP_BACKS_TRACE. */
+ * (0x1CD90, 0x1C480) for the sleeve-number test (RECOMP_ARM_NUMBERS) and RECOMP_BACKS_TRACE. */
 #ifdef _WIN32
 void hitz_backs_number(uint32_t self, uint32_t esp);
 void hitz_backs_name(uint32_t self, uint32_t esp);

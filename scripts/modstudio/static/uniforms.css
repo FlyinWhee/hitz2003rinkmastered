@@ -347,3 +347,5 @@ main.ue-full { padding: 0 !important; }
 .ue-knob .dot { fill: var(--ue-acc); stroke: #111; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .ue-knob .hit { fill: transparent; }
 .ue-knob:hover .dot { fill: #fff; }
+.ue-fan { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.ue-fan img { width: min(100%, 1024px); image-rendering: pixelated; border-radius: 6px; box-shadow: 0 10px 40px #000a; }

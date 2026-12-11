@@ -44,6 +44,8 @@
   th { position:sticky; top:var(--hdr, 46px); background:var(--panel); color:var(--dim); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.4px; }
   td input { width:100%; min-width:40px; padding:3px 5px; }
   td input.num { width:56px; }
+  td.starters { white-space:nowrap; }
+  td.starters select { font-size:12px; max-width:132px; margin-right:3px; padding:2px; }
   tr.changed td { background:var(--chg); }
   .muted { color:var(--dim); }
   .status { color:var(--dim); font-size:13px; }
@@ -120,6 +122,16 @@ function nhlRow(p) {
   const edge = !g && n.edge ? ` · EDGE: top speed ${pc(n.edge.speed)} pct, bursts ${pc(n.edge.bursts)}, shot speed ${pc(n.edge.shot)}` : '';
   return `<tr class="nhl"><td></td><td colspan="16">${Object.entries(n.seasons || {}).map(([s, l]) => ln(s, l)).join(' &nbsp;|&nbsp; ')}${edge} · age ${n.age} · <b>${n.rank || ''}</b></td></tr>`;
 }
+// a team's starters (lines.db): three skaters and a goalie from the players the game dresses (its goalies,
+// its first 9 skaters); empty = the game picks (best overall)
+function starters(t) {
+  if (!t.line || !t.roster.length) return '';
+  const ps = t.roster.map(id => state.data.players.find(p => p.id === id)).filter(Boolean);
+  const gs = ps.filter(p => p.position === 0), ss = ps.filter(p => p.position !== 0).slice(0, 9);
+  const pos = ['G', 'C', 'W', 'D'];
+  return t.line.map((v, k) => `<select data-t="${t.index}" data-line="${k}" title="${k < 3 ? 'starting skater ' + (k + 1) : 'starting goalie'}">
+    <option value="">(game picks)</option>${(k < 3 ? ss : gs).map(p => `<option value="${p.id}"${p.id === v ? ' selected' : ''}>${pos[p.position]} ${p.last} ${ovr(p)}</option>`).join('')}</select>`).join('');
+}
 function teamName(t) { return t.abbr ? `${t.abbr} — ${t.city} ${t.name}` : `#${t.index}`; }
 function teamOf(id) { return state.data.teams.find(t => t.roster.includes(id)); }
 
@@ -143,6 +155,11 @@ async function loadData() {
   state.mod = $('#mod').value;
   state.data = await api('/api/data' + (state.mod ? '?mod=' + encodeURIComponent(state.mod) : ''));
   state.orig = JSON.parse(JSON.stringify(state.data));
+  // starters the server re-picked (the line listed players no longer on the team): unsaved until Save
+  const stale = state.data.stale_lines || {};
+  Object.entries(stale).forEach(([i, line]) => { state.orig.teams[+i].line = line; });
+  delete state.data.stale_lines; delete state.orig.stale_lines;
+  state.staleN = Object.keys(stale).length;
   state.art = null;
   render(); mark();
 }
@@ -161,11 +178,17 @@ function renderTeams() {
   const rows = state.data.teams.filter(t => t.abbr).map(t => {
     const o = state.orig.teams[t.index], ch = JSON.stringify(t) !== JSON.stringify(o);
     const cell = k => `<td><input data-t="${t.index}" data-k="${k}" value="${(t[k]||'').replace(/"/g,'&quot;')}"></td>`;
-    return `<tr class="${ch?'changed':''}"><td class="muted">${t.index}</td>${cell('abbr')}${cell('city')}${cell('name')}${cell('full')}${cell('arena')}${cell('location')}<td><span class="pill">${t.roster.length} players</span></td><td>${teamOvr(t)}</td></tr>`;
+    return `<tr class="${ch?'changed':''}"><td class="muted">${t.index}</td>${cell('abbr')}${cell('city')}${cell('name')}${cell('full')}${cell('arena')}${cell('location')}<td><span class="pill">${t.roster.length} players</span></td><td>${teamOvr(t)}</td><td class="starters">${starters(t)}</td></tr>`;
   }).join('');
-  $('#view').innerHTML = `<div class="bar muted">Team names show in menus and the HUD. Abbreviations are 3 letters.</div>
-    <table><thead><tr><th>#</th><th>Abbr</th><th>City</th><th>Name</th><th>Full name</th><th>Arena</th><th>Location</th><th>Roster</th><th title="average of the lineup's overalls">OVR</th></tr></thead><tbody>${rows}</tbody></table>`;
+  const note = state.staleN ? ` <b>${state.staleN} team${state.staleN === 1 ? '' : 's'} listed starters no longer on the team; new ones are picked (best C, W, D, G): Save to keep them.</b>` : '';
+  $('#view').innerHTML = `<div class="bar muted">Team names show in menus and the HUD. Abbreviations are 3 letters. Starters: the three skaters and the goalie on the ice at the opening face-off (the team's star players), changeable on Choose Players.${note}</div>
+    <table><thead><tr><th>#</th><th>Abbr</th><th>City</th><th>Name</th><th>Full name</th><th>Arena</th><th>Location</th><th>Roster</th><th title="average of the lineup's overalls">OVR</th><th>Starters</th></tr></thead><tbody>${rows}</tbody></table>`;
   $('#view').querySelectorAll('input').forEach(i => i.oninput = () => { state.data.teams[+i.dataset.t][i.dataset.k] = i.value; i.closest('tr').classList.add('changed'); mark(); });
+  $('#view').querySelectorAll('select[data-line]').forEach(s => s.onchange = () => {
+    const t = state.data.teams[+s.dataset.t], k = +s.dataset.line, v = s.value === '' ? null : +s.value;
+    const line = (t.line || [null, null, null, null]).slice();
+    const j = line.indexOf(v); if (v !== null && j >= 0 && j !== k) line[j] = line[k];   // picked from another slot: swap
+    line[k] = v; t.line = line; renderTeams(); mark(); });
 }
 
 function renderPlayers() {
@@ -287,7 +310,7 @@ async function renderLogos() {
   $('#view').innerHTML = `<div class="card"><b>Team logos</b> — each NHL team's current logo from NHL.com (or your own PNG / SVG with a transparent background),
       drawn in the game's style at the game's sizes: the spinning 3D logo (a new model cut to the logo's shape), the menu tiles, the records and schedule
       art, centre ice and the logo on the ice. Pennants: teams whose look changed since 2002 get new plain ones; the others keep the game's hand-made ones (switch per team). Restart the game to see changes.
-      <div class="bar" style="margin-top:8px"><button class="primary" id="lall">Build all 30</button><button id="lrm">Remove (the game's logos)</button><span class="status" id="lst"></span></div></div>
+      <div class="bar" style="margin-top:8px"><button class="primary" id="lall">Build all 32</button><button id="lrm">Remove (the game's logos)</button><span class="status" id="lst"></span></div></div>
     <div class="grid">${tiles}</div><input type="file" id="lfile" accept=".png,.svg,image/png,image/svg+xml" style="display:none">`;
   const run = async (msg, fn) => { $('#lst').textContent = msg; document.querySelectorAll('#view button').forEach(b => b.disabled = true);
     try { const r = await fn(); state.logoV = Date.now(); await renderLogos();

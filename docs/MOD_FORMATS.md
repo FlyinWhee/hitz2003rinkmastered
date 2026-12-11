@@ -37,6 +37,17 @@ replaced (the Studio asks first).
   listed (322 on the NHL teams) are players cut from players.db. Ratings by position in those
   lineups: r78 is defence (Lidstrom 96, Pronger 98, Mario 37); r63 looks like power (Chara 95),
   0 for some stars (unset).
+- **lines.db**: 4 u16 player ids per team slot (880 bytes): the three starting skaters and the goalie,
+  also shown as the team's "STAR PLAYERS". Read at load by `sub_00192850` (table at `[0x4B4F98]`);
+  `sub_00192720` fills a 0xFFFF entry (skaters: the best by overall of the first 9 skaters; goalie:
+  the first). At match setup `sub_00191FA0` finds each id on the dressed roster (`sub_0019A1E0`: the
+  goalies, then the first 9 skaters in roster order); an id not there falls back to the first free
+  skater in roster order, and the goalie to the better of the first two (`sub_0019A180`). Choose
+  Players (`chooseplayers.fng`) shows and edits that line. The game's NHL lines are hand-picked,
+  mostly C, W, D, G. An import that changes a roster leaves the old ids stale, so it starts whoever
+  is listed first: the Studio writes a line per team (`hitzdata.line_fill`: best C, W, D, G by
+  overall, on import; `hitzdata.fix_lines` re-picks stale entries on load, save and the logo build;
+  the Teams tab's Starters column).
 - **The overall** (byte 59) is not in the file: `0x1958E0` computes it at load as a weighted mean,
   skaters speed 4, passing 2, shooting 2, checking 2, toughness 1; goalies 3, 3, 3, 3, 1 (weights at
   `0x300358` / `0x30036C`). Defence (r78) and r63 do not count. The game shows ratings as about
@@ -90,9 +101,53 @@ Choose Teams' list is built by `sub_000DBD90`: teams 0..35, then the unlocked on
     nhl=50,54
     order=0,2,3,...      (by city: ... Seattle 54, St. Louis 25, ... Vegas 50, Washington 29, Winnipeg 1)
 
-and the game lays the NHL teams out together in that order (`hitz_teams.c`). Exhibition only so
-far: seasons, playoffs and franchise still use their 30 slots; the stadium list names the arena by
-the game's built-in city text ("MONTE CARLO"); the jerseys stay the fictional team's.
+    arena50=VEGAS        (the stadium list's name for the team's arena: its city, in capitals)
+    arena54=SEATTLE
+
+and the game lays the NHL teams out together in that order (`hitz_teams.c`). The stadium list
+(exhibition's arena select) names arenas from a table in the code, by stadium number (`0x30AC30`,
+88 pointers: a team's home arena has its slot's number, "MONTE CARLO" at 50); the game points the
+extra teams' entries at the mod's `arena<slot>` names (kept in free guest memory, `0x601800`).
+
+Each stadium number also picks its arena pack (`0x30A7C8`, `Stadium/<name>.xtp`), rink model
+(`0x30A650`), rink size (`0x30ADB8`), crowd (`0x30AF30`) and the stadium list's preview and icon
+(`0x30AAB8`, `0x30A940`). The NHL stadiums use `rink`, `rink_lrg.txt`, `defcrowd`; 48-55 are junior rinks
+(`jnr_rink`, `rink_jnr.txt`, `jnr_crd`: smaller, no team crowd) for the franchise tour. An NHL arena pack
+differs from another only in its centre ice (`ice_center1..4`) and ice logo (`logo_spot`); the rest is
+shared arena dressing that the junior packs lack. So the Studio's logo build writes
+`Stadium/<abbr>.xtp` into the mod for each extra team (`logos.arena_pack`: a copy of an NHL team's pack,
+`NHL_ARENA`, its five own textures' last block changed so their renderer keys are new, and the team's
+centre ice and logo written for those keys; the junior pack keeps the fictional team's), and mod.ini
+names it (`pack50=vgk`; `nhl.sync_teams` writes mod.ini [teams] and the franchise twins on the Teams
+save and again after the logo build). The renderer finds ice draws by the original pixels' hashes
+(`hitz_ice_textures.h`), which those new copies don't match, so a mod picture named
+`<key>_<team>_ice<n>.png` marks its texture as ice too (`PackFile.ice`, backend_d3d11.c): the ice
+shading, scratches and reflections reach the extra teams' centre ice. When that file is in the mod the game points the stadium's six entries at the
+NHL ones at each match load outside franchise, and back at the junior ones in franchise
+(`hitz_teams_stadium`; the game's mode at `[0x4911D4]+0x1C`, 1 = franchise).
+Exhibition only so far: seasons and playoffs still use their 30 slots.
+
+### Franchise
+
+Franchise is a world tour of eight rounds, five cities each: four stops, then a boss once they are
+beaten. Rounds 1-2 are the fictional North American teams (round 1 Silicons 54, Hazard 53, Seagulls
+55, Kahunas 51, boss Gladiators 46; round 2 High Rollers 50, Brawlers 48, Lobsters 49, Piranha 52, boss
+Blizzard 41), rounds 3-8 four of a fixed five NHL teams each and a world-league boss. A new franchise
+team draws its opponents once (`sub_001A6470`), each found by nickname (46 strings at `0x2CFF70`)
+among the teams' names (`sub_001A7990`, first match by slot). A mod's renames broke that (Jets, Ducks,
+Mammoth: no THRASHERS, MIGHTY DUCKS, COYOTES); the game now answers each nickname with its 2003 slot
+(`hitz_teams.c`). The fictional teams exist twice: 48-55 weak (the tour) and 102-109 strong (unlocked
+for exhibition by beating the weak ones). A slot of 48-55 that a mod made an NHL team plays its twin
+(slot + 54) on the tour; the Studio gives the twin the weak roster the slot had (`nhl.franchise_twins`,
+on save; the players are still in the mod's players.db), and the unlocks asking for a franchise win
+over the slot (table `0x3065E8`, 151 records of `0x6C`, type 3, team at +7) ask for one over the twin.
+So exhibition's unlockable High Rollers and Silicons are the weak ones in such a mod. The globe's
+markers and city names are its own (`0x2F5508`, `FE/location.cty`), not the teams'.
+
+Testing: `RECOMP_FRANCHISE_ROUNDS=<1..7>` marks the current franchise team's first n rounds won when
+the globe opens (the team's story record at `[0x4B4FE4] + 0x1F4 + team * 0xB0`: per round `0x14`
+bytes, +5..+9 each city's state, `0x80` beaten); `RECOMP_FRANCHISE_BOOST=1` also sets its level 16 and
+points 9999. The autosave keeps it. The rewards a real win gives are skipped.
 
 ## Team logos (what `logos.py` replaces)
 
@@ -110,8 +165,25 @@ Each NHL slot's logo appears as these textures (names per slot in `logos.SLOT_AR
 | division pennant | `b_<abbr><div>.tga` (`at ce ne nw pa se`) | 128x128 DXT3 | `Fe/asynch.cmn`; the season awards screen (`B_%s%s`, with the trophies). Each team's is hand-made (shapes, wordmarks); `logos.py` redraws them plain (its own cloth, the logo, the division in the team's colour) only for teams whose look changed since 2002 (`PENNANT_NEW`, per-team switch in `studio/logos/pennants.json`) |
 
 Not replaced: the throwback-jersey cards (`jersey_<city>_<year>`, 256x128: rewards in the
-unlockables table, "1945 MONTREAL JERSEY"), and the crowd's clothing (`Stadium/FanTex/<abbr>_a|h`:
-fans in the team's home / away jersey, for the jersey generator).
+unlockables table, "1945 MONTREAL JERSEY").
+
+The crowd's clothing is `Stadium/FanTex/<art>_<h|a>.xbt` (one 256x128 DXT3 picture each, the 30 NHL
+teams of 2003 only: the extra teams' arts `jmc` / `jhk` have none): a jersey drawn for the fan's body at
+x 0..114 (a sleeve along the top, x 3..76, y 0..25, its cuff at the right; the body under it, the crest
+at about 71, 66; skin in the collar's V), then the fan's jeans, hands and face, each team its own. The
+uniform build paints them from each team's template (`jerseys.paint_fan()`: the cloth of the game's own
+white fans, `fan_base()`, in the template's colours with its hem and sleeve stripes, crest, collar and
+shoulder zone; the rest of the picture kept) and writes them with the uniforms
+(`textures/uniforms/<key>_<ABBR>_fan_<h|a>.png`); a team that keeps the game's jerseys gets its two fan
+pictures swapped, as its jerseys are (dark at home). The game opens the file by the team's
+abbreviation in teams.db, lower case (`stadium\fantex\<abbr>_<h|a>.xbt`, `sub_00052A90`), so a team
+whose abbreviation changed (WPG, CBJ, LAK, NJD, UTA, SJS, TBL) gets its 2003 file copied under the new
+name into the mod's `Stadium/FanTex/` (the same pixels, so the same keys and the picture written for
+them), and a team the game has none for (VGK, SEA) gets Anaheim's with its last block changed, keys of
+its own (`jerseys.fan_file`). Either way the texture inside is renamed `<abbr>_<h|a>.tga`, with the
+header's name hash after the name (`sub_001DE170`: -1, then h*33 + each byte): the crowd finds its
+shirts by that name (`sub_00044B10` on the name `sub_00052A90` builds), and a file still holding
+`ana_h.tga` loads but no fan wears it (`jerseys.fan_renamed`).
 
 ## 3D logo models (`logo3d.py`)
 
@@ -273,6 +345,16 @@ whose level-0 XXH3 has a picture in the mod's `textures/uniforms/` gets it, stor
 digits' and letters' entries hold a glyph table before their `gmIX` chunk (256 / 1088 bytes), and
 some entries' LZSS streams end short of the stated size (past the texture).
 
+Twins: 647 of the bundle's 2842 textures are byte-identical to another (200 groups: Vegas' and
+Seattle's helmets, a team's home and away letters, CHI's and TB's home letters, one helmet on 64
+teams), so a picture keyed by their bytes reaches every twin and the last one loaded shows on all of
+them (2026-12-08: Vegas in Seattle's navy helmet, Buffalo's home names in its away letters). The
+Studio salts the twins it paints (`jerseys.salt_list`: the NHL teams' uniform parts and goalie gear,
+102): one byte of level 0 XORed with the entry's rank in its group + 1 (the low byte of the last pixel
+for 1555 / 8888, the last byte for DXT), keyed so, and listed in `textures/uniforms/salt.txt`
+(`<entry hash, 8 hex> <n>`); the exe writes each listed entry so changed (stored unpacked) into the
+patched bundle, so its bytes, and its keys, are its own.
+
 The glyph table (`FONT` chunk; `jerseys.font_table`): u16 first character, count, height, 0, then per
 glyph four floats u0 v0 u1 v1 and u16 width, advance. Digits: '0'..'9', all 99 px high, 47..68 wide,
 in a different order on every team's texture; letters: from `'` (39), 52 entries of which `'`, `-`
@@ -347,7 +429,7 @@ floats normalised by the texture's size at `[font]` +0x18 / +0x1C, u16 width, u1
 height at +0xC), so the game centres and spaces them itself. The game's own glyphs (no font file)
 keep the game's boxes: enlarging them would only upscale them.
 
-### Arm numbers
+### Sleeve numbers
 
 The skater (`player.pck` "player", `playerx.pck` "player15" / "player33") has two more parts,
 `NUMBER_10` and `NUMBER_01`: on each upper arm two quads side by side (the tens, the ones), about 6 cm
@@ -360,14 +442,14 @@ The back has no room for arm art (the model uses 94% of it), but it is a linear 
 texture coordinates in texels (the model file stores them so; the vertex buffer holds them in texels,
 the 0..1 file values x 256), and the game's stamp (`sub_00022CD0`) counts rows from the start of its
 memory, mirroring x across its width. So rows added below it change nothing of the back. A team with
-arm numbers (Numbers tab, "Arm numbers") gets a back 256x290 (and then every back the mod writes
+sleeve numbers (Numbers tab, "Sleeve numbers") gets a back 256x290 (and then every back the mod writes
 does, both sides of every team: a player's back is made once, `sub_00149E60` via TexMgr
 `sub_00044E30` at his team back's size, and refreshed from whichever team's back he wears with
 `sub_000448F0`, a D3D rect copy at the size of the back he has, which fails outright when that rect is
 taller than the team's back: he kept a stale back, another side's or another team's, with the new
 number stamped over it, 2026-12-06. `hitz_backs.c` `backs_refit` copies again at the smaller height
 when the two differ, from the `sub_00149A40` enter (the team back: loader + slot x 0xF0 + 0x94, +0x14),
-for teams outside the mod; a back too short gets no arm number) (the bundle patch takes a 1555 picture
+for teams outside the mod; a back too short gets no sleeve number) (the bundle patch takes a 1555 picture
 up to 64 rows taller than the game's and grows the chunk: its size at +4, its height; the word after
 the format tag is the row pitch - 1, unchanged). Each player's copy of it (made by `sub_00044E30` /
 refreshed by `sub_000448F0` from `sub_00149E60`) carries his arm window: cols 1..38, rows 257..288,
@@ -375,7 +457,7 @@ refreshed by `sub_000448F0` from `sub_00149E60`) carries his arm window: cols 1.
 the back's number alike, measured on the meshes) that is the two quads' 12 x 10 cm.
 
 When the game stamps a player's number (`sub_00149A40`, its third argument the back), `hitz_backs.c`
-stamps his arm number into the window with the same stamp (a glyph record of its own: u0 v0 u1 v1 of
+stamps his sleeve number into the window with the same stamp (a glyph record of its own: u0 v0 u1 v1 of
 the digits texture, the width), digit by digit from the arm digits the Studio draws into the team's
 digits texture below its glyph boxes (digit d at x = 38 d + 1, y = 200, `arm_h` tall, `arm_w` wide).
 Seen from outside, the arm reads a (0 at the tens' outer edge .. 38 at the ones') by b (0 at the top ..
@@ -423,24 +505,27 @@ colour]], blocker, glove}` (the gloves' lists optional), its masks `patterns/<pa
 (base); `classic` (the T-Style's usual: `roll` the outer roll and side, `knee` the outer knee rolls,
 `centre` the middle one, and on the gloves `band` and `trim`, a band across the blocker's board and
 round the catcher's cuff with a thin trim on both edges: both glove textures run along the arm, the cuff
-end at the left, so the band is a column, blocker x 47..58, catcher x 11..24); `chevron` (a swept
-chevron growing out of the outer roll, a long arm from the roll's top to a point near the pad's inner
-edge below the knee and a shorter one back down to the roll at the boot: `roll`; `chevron` its body;
-`edge` the outer stripe along its arms, running on across the roll; `line` a stripe inside it and two
-arrow outlines nested in the body); `panels` (a pad of zones, each its own colour, so one drawing gives many real sets'
+end at the left, so the band is a column, blocker x 47..58, catcher x 11..24); `chevron` (redrawn
+2026-12-08 from renders and game photos of one maker's set: `main` an arrowhead on the outer side, from
+the pad's top outer corner in to a point mid-face above the knee and back out to the roll above the
+boot; `upper` all of the pad above a diagonal from the inner edge at the point's height to the roll at
+the boot, round the arrowhead; `line` a thin swoosh beside the arrowhead, thickest at the point; `lower`
+a triangle in the inner bottom corner; the base a diagonal band between them. Looks: "Main colour and
+a line" (base + upper, main + lower, line) and "Coloured upper panel"; the board and the catcher's cuff
+carry the same drawing); `panels` (a pad of zones, each its own colour, so one drawing gives many real sets'
 looks: `col` a column down the outer side ending in a point below the knee; `stripe` a wide stripe
 beside it that bends into a diagonal band out to the roll; `line` piping along the stripe; `band` the
 diagonal band under it; `face` the lower face; `stripe2` a short stripe into the boot's outer block; the
 base is the inner upper panel); `bolt` (`outer` a dark panel down
 the outer side, from a point high on the roll, spreading across the lower face to the toe; `bolt` beside
-it, its edge against the base a zigzag down the face; on the catcher both sit on the wrist cover); `slash` (a pad cut on one long diagonal: `wedge` all that lies outside / below a line from the roll's top across the face to the inner edge below the knee; in it `stripe`, a long stripe from high on the roll to the toe, and `dart`, a narrow dart beside it; `outer` the roll outside the stripe; in the inner panel, the base, `arrow`, an arrow outline, and `corner`, the corner it cuts off); on the catcher `slash` sits on the wrist cover, and `body` is the back of the hand (the upper half beyond the cuff). `chevron`,
-`panels`, `bolt` and `slash` are drawn by
+it, its edge against the base a zigzag down the face; on the catcher both sit on the wrist cover); `slash` (a pad cut on one long diagonal: `wedge` all that lies outside / below a line from the roll's top across the face to the inner edge below the knee; in it `stripe`, a long stripe from high on the roll to the toe, and `dart`, a narrow dart beside it; `outer` the roll outside the stripe; in the inner panel, the base, `arrow`, an arrow outline, and `corner`, the corner it cuts off); `diagonals` (Baseline only: diagonal bands running from the roll down toward the inner edge: `tri` a triangle in the inner top corner, `line` a thin line beside it, `band` a band from the roll at the knee to the toe's inner corner, `toe` the face below it, `roll` the outer roll; the blocker's board and the catcher's wrist cover carry the same drawing the same way round); `crossbands` (T-Style only: `roll`; `band1` and `band2` straight across the face, the first and the third knee roll (the Classic set's `knee`, one colour each), `mid` the roll between them, its own colour (the base's by default); `diag` two triangles below them; on the catcher `body` is all of the glove beyond the cuff); on the catcher `slash` sits on the wrist cover, and `body` is the back of the hand (the upper half beyond the cuff). `chevron`,
+`panels`, `bolt`, `slash`, `diagonals` and `crossbands` are drawn by
 rule, each traced from a photo of a real set (`data/goalie/modern/paint_regions.py`, run by hand: the
 pads on a unit pad, the gloves their own drawings: on the model the board's texture y grows toward its
 outer edge, the left of a photo from the front; the catcher's upper half, y 0..61, is the back of the
 hand, the lower the palm side, the cuff x 0..44 on both. `panels` on the catcher: on the wrist
 cover `col` at the cuff's end, then `stripe`, `band` and the piping, their ends cut to a point toward the
-hand; the body `face`). A pattern may name the `styles` that offer it (`classic`: the T-Style only) and its `looks`: ways to colour the whole set with a few colours, as real sets do (`pattern_looks()`: each look a list of groups `[label, default colour, regions]`, a region a layer name, meaning every piece's, or `item:layer`; a pattern without any gets one group per layer name). The Goalies tab's Colours select picks a look, whose groups are its colour rows (a row sets all its regions on the pads, the blocker and the catcher; choosing a look writes its defaults onto them), or Every region; saved as `goalie_look` (the look's number or `custom`); only the regions' colours reach the build. The pieces a pattern does not name (the helmet; the blocker and the catcher
+hand; the body `face`). What the goalie model shows of each texture (measured: every texel's triangle against the piece's front direction, `goalie_figure()`): the pads' front is x 27..150 (flat on in rows ~26..215), x 12..27 the inner side wall, which a stance turns to the front, x 154..186 the outer side; the blocker's front is x 25..123, y 2..61, with a bevel round it (x 20..125, y 0..66). A drawing must fill the front and carry its colours across the pad's inner side wall and the board's bevel, or a strip of the base colour shows at the edge (`diagonals` and `crossbands` do: `wide()`, `SIDE0`, `board()`; the older patterns stop at x 43 on the pad and x 40 on the board). The helmet has its own designs, chosen apart from the pads' style (`goalie_masks()`: `data/goalie/modern/masks/masks.json`, masks `masks/<design>/mask_<primary|secondary>.png` over the shell's `base`, drawn by `paint_masks.py`: `plain`, `rays` (stripes fanning out from the face opening), `sweep` (bands swept back from the opening), `crown` (a jagged crown and chin), `arcs` (a wide band over the crown from the brow to the back with a thinner line each side, an arc a side from behind the ear to the chin close under the opening, the jaw and chin under a gap; its `secondary` thin stripes along their edges, its `extra` (a helmet-only layer, `mask_extra.png`, unpainted until given a colour) one more line a side over the crown: five bands), `bolts` (the shell coloured but for a band round the opening, edged with a few large lightning teeth)). The texture is not an even unwrap (a line straight on the picture bends on the helmet), so `rays` and `arcs` are drawn on the model: `paint_masks.surface()` gives each texel's place on it (up, forward, lateral, from `Equipg.pck`; the generator needs the game's files, the Studio only its masks); `sweep`, `crown` and `bolts` are still drawn on the picture, and a logo (`mask_stamp()`, `MASK_LOGO`: on the forehead or on both side panels; the team's logo or one of its pictures, optionally outlined in the helmet's `outline` colour). The logo's size and place: `goalie_mask_size` (times the usual box), `goalie_mask_dx`, `goalie_mask_dy` (texels: across, the side logos mirrored so both move toward the back of the shell, and down); it is kept off the back plate. Saved as `goalie_mask`, `goalie_mask_logo` (`top` / `sides`), `goalie_mask_img`, `goalie_mask_outline`, and those three when off the usual. The helmet's texture (256x128): x 0..180 the shell unwrapped round the opening (the half disc x 52..130, y 60..100), the crown at the top, the chin at the bottom; x 182..256 the back plate. A pattern may name the `styles` that offer it (`classic`: the T-Style only) and its `looks`: ways to colour the whole set with a few colours, as real sets do (`pattern_looks()`: each look a list of groups `[label, default colour, regions]`, a region a layer name, meaning every piece's, or `item:layer`; a pattern without any gets one group per layer name). The Goalies tab's Colours select picks a look, whose groups are its colour rows (a row sets all its regions on the pads, the blocker and the catcher; choosing a look writes its defaults onto them), or Every region; saved as `goalie_look` (the look's number or `custom`); only the regions' colours reach the build. The pieces a pattern does not name (the helmet; the blocker and the catcher
 of `plain`; `MODERN_ITEMS`) have the layers `base`, `primary`, `secondary` (`MODERN_LAYERS`, masks
 `<style>/<item>_<layer>.png`), the helmet a `cage` too; the stick (`stick`, the shaft, and `stickblade`,
 the paddle above and the blade below, whose colours it takes: `COLS_OF`) has `base` and `tape`, the

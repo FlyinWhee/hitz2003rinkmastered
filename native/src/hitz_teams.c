@@ -14,7 +14,27 @@
  * +0x168 holds team numbers, +0x568 their count: 0..35, the 30 NHL teams and 6 national teams, then
  * whatever is unlocked). After it, the NHL teams -- 0..29 and the mod's extra ones -- are laid out
  * together where the league starts, in the mod's order (the game's lists them by slot, which was
- * alphabetical by city in 2003; Winnipeg and Utah took Atlanta's and Phoenix's slots). */
+ * alphabetical by city in 2003; Winnipeg and Utah took Atlanta's and Phoenix's slots).
+ *
+ * The stadium list (exhibition's arena select) names each arena from a table in the game's data, by
+ * stadium number (0x30AC30: 88 pointers; a team's home arena has its slot's number: "MONTE CARLO" at
+ * 50). The mod names its extra teams' arenas:
+ *
+ *     arena50=VEGAS         (capitals, up to 31 letters; written by the Studio from the team's city)
+ *
+ * and the table's entries are pointed at those (kept in free guest memory).
+ *
+ * Each stadium number also picks its arena pack (0x30A7C8: Stadium/<name>.xtp), rink model (0x30A650),
+ * rink size (0x30ADB8), crowd (0x30AF30) and the stadium list's preview and icon (0x30AAB8, 0x30A940).
+ * The fictional North American teams' stadiums (48-55) are junior rinks, small, for the franchise
+ * tour's first rounds (jnr_rink, rink_jnr.txt, jnr_crd). A mod gives an extra NHL team an NHL arena:
+ *
+ *     pack50=vgk            (Stadium/vgk.xtp in the mod: an NHL team's pack with the team's centre ice
+ *                            and ice logo, built by the Studio's logos)
+ *
+ * and, when the file is there, every match outside franchise mode uses the NHL rink, rink size, crowd,
+ * preview and icon at that stadium with that pack; franchise keeps the junior rink as designed
+ * (hitz_teams_stadium, at each match load: the game's mode at [0x4911D4]+0x1C, 1 = franchise). */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -33,9 +53,21 @@ extern ptrdiff_t g_xbox_mem_offset;
 #define LAST_NHL  29u
 #define MAX_EXTRA 8
 #define MAX_NHL   (30 + MAX_EXTRA)
+#define ARENA_NAMES_VA 0x30AC30u    /* char *name[88], by stadium number */
+#define ARENA_COUNT    88u
+#define ARENA_TEXT_VA  0x601800u    /* free guest memory (docs/SIX_PLAYER.md map): MAX_EXTRA names of 32 bytes */
+#define ARENA_TEXT_LEN 32u
+#define PACK_TEXT_VA   0x601900u    /* free guest memory: MAX_EXTRA pack names of 32 bytes */
+#define GAME_VA        0x4911D4u    /* the game: +0x1C its mode (1 franchise, 2 season, 4 tourney) */
+#define MODE_FRANCHISE 1u
+#define STAD_TABLES    6
+/* by stadium number: pack, rink model, rink size, crowd, stadium list preview, icon */
+static const uint32_t k_stad[STAD_TABLES] = {0x30A7C8u, 0x30A650u, 0x30ADB8u, 0x30AF30u, 0x30AAB8u, 0x30A940u};
 
 static int s_loaded, s_n, s_norder;
 static uint32_t s_extra[MAX_EXTRA], s_order[MAX_NHL];
+static int s_has_pack[MAX_EXTRA], s_stad_junior = -1;
+static uint32_t s_junior[MAX_EXTRA][STAD_TABLES], s_full[MAX_EXTRA][STAD_TABLES];
 
 static int is_nhl(uint32_t t)
 {
@@ -83,6 +115,43 @@ static void load(void)
         for (j = 0; j < s_norder; j++) if (s_order[j] == tmp[i]) dup = 1;
         if (!dup && is_nhl(tmp[i])) s_order[s_norder++] = tmp[i];
     }
+    for (i = 0; i < s_n; i++) {                     /* the extra teams' arena names */
+        WCHAR key[16];
+        char name[ARENA_TEXT_LEN];
+        uint32_t va = ARENA_TEXT_VA + ARENA_TEXT_LEN * (uint32_t)i;
+        int k, len;
+        if (s_extra[i] >= ARENA_COUNT) continue;
+        swprintf_s(key, 16, L"arena%u", s_extra[i]);
+        GetPrivateProfileStringW(L"teams", key, L"", buf, 512, ini);
+        len = WideCharToMultiByte(1252, 0, buf, -1, name, (int)ARENA_TEXT_LEN, NULL, NULL);
+        if (len <= 1) continue;                     /* none (or too long): the game's own */
+        for (k = 0; k < len; k++) *(volatile uint8_t *)((uintptr_t)g_xbox_mem_offset + va + (uint32_t)k) = (uint8_t)name[k];
+        G32(ARENA_NAMES_VA + 4u * s_extra[i]) = va;
+        fprintf(stderr, "[TEAMS] arena %u: %s\n", s_extra[i], name);
+    }
+    for (i = 0; i < s_n; i++) {                     /* the extra teams' NHL arena packs */
+        WCHAR key[16], file[MAX_PATH];
+        char name[ARENA_TEXT_LEN];
+        uint32_t va = PACK_TEXT_VA + ARENA_TEXT_LEN * (uint32_t)i, slot = s_extra[i];
+        int k, t, len;
+        if (slot >= ARENA_COUNT) continue;
+        swprintf_s(key, 16, L"pack%u", slot);
+        GetPrivateProfileStringW(L"teams", key, L"", buf, 512, ini);
+        len = WideCharToMultiByte(1252, 0, buf, -1, name, (int)ARENA_TEXT_LEN, NULL, NULL);
+        if (len <= 1) continue;
+        swprintf_s(file, MAX_PATH, L"%s\\Stadium\\%s.xtp", dir, buf);
+        if (GetFileAttributesW(file) == INVALID_FILE_ATTRIBUTES) {   /* not built yet: the junior arena */
+            fprintf(stderr, "[TEAMS] stadium %u: no Stadium\\%s.xtp in the mod; its junior arena stays\n", slot, name);
+            continue;
+        }
+        for (k = 0; k < len; k++) *(volatile uint8_t *)((uintptr_t)g_xbox_mem_offset + va + (uint32_t)k) = (uint8_t)name[k];
+        for (t = 0; t < STAD_TABLES; t++) {
+            s_junior[i][t] = G32(k_stad[t] + 4u * slot);
+            s_full[i][t] = t == 0 ? va : G32(k_stad[t]);   /* stadium 0's: the NHL rink's */
+        }
+        s_has_pack[i] = 1;
+        fprintf(stderr, "[TEAMS] stadium %u: NHL arena with Stadium\\%s.xtp outside franchise\n", slot, name);
+    }
     if (s_n || s_norder) {
         fprintf(stderr, "[TEAMS] mod.ini: %d extra NHL team(s):", s_n);
         for (i = 0; i < s_n; i++) fprintf(stderr, " %u", s_extra[i]);
@@ -91,6 +160,25 @@ static void load(void)
 #else
     s_loaded = 1;
 #endif
+}
+
+/* at each match load (the stadium loader sub_0003F680, the rink size sub_000581B0) and at start-up:
+ * the extra teams' stadiums as junior rinks in franchise mode, NHL arenas otherwise */
+void hitz_teams_stadium(void)
+{
+    uint32_t game;
+    int i, t, junior;
+    load();
+    game = G32(GAME_VA);
+    junior = game && G32(game + 0x1Cu) == MODE_FRANCHISE;
+    if (junior == s_stad_junior) return;
+    s_stad_junior = junior;
+    for (i = 0; i < s_n; i++) {
+        if (!s_has_pack[i]) continue;
+        for (t = 0; t < STAD_TABLES; t++)
+            G32(k_stad[t] + 4u * s_extra[i]) = junior ? s_junior[i][t] : s_full[i][t];
+        fprintf(stderr, "[TEAMS] stadium %u: %s\n", s_extra[i], junior ? "junior rink (franchise)" : "NHL arena");
+    }
 }
 
 int hitz_teams_extra(const uint32_t **out)
@@ -126,4 +214,105 @@ void hitz_teams_list_built(uint32_t self)
     if (!placed || k > LIST_MAX) return;
     for (i = 0; i < k; i++) G32(self + LIST_OFF + 4u * (uint32_t)i) = out[i];
     G32(self + COUNT_OFF) = (uint32_t)k;
+}
+
+/* ---------------------------------------------------------------- franchise (the world tour)
+ * A new franchise team gets its eight rounds of opponents once (sub_001A6470): each is found by its
+ * nickname ("SILICONS", "THRASHERS", ...: 46 strings at 0x2CFF70) among the teams' names, the first
+ * match in slot order (sub_001A7990; 0xFF when there is none, and the globe then reads a missing
+ * team). A mod's renames break that (Jets, Ducks, Mammoth: no THRASHERS, MIGHTY DUCKS, COYOTES), so
+ * each nickname is answered with the slot it had in 2003.
+ *
+ * The fictional North American teams exist twice: 48-55 weak, the tour's first two rounds, and
+ * 102-109 strong, the ones unlocked for exhibition by beating the weak ones. A mod that makes one of
+ * 48-55 an NHL team (Vegas 50, Seattle 54) plays its twin (slot + 54) on the tour instead (the Studio
+ * gives the twin the weak roster: nhl.franchise_twins), and the unlocks that ask for a win over the
+ * slot (table 0x3065E8: 151 records of 0x6C; +0 type, 3 = "beat <team> by 2 goals in franchise mode",
+ * +7 the team) ask for one over the twin. */
+static const struct { const char *name; uint8_t slot; } k_tour[] = {
+    {"LUMBERJACKS", 40}, {"WOLVES", 47}, {"THUNDER", 42}, {"VIKINGS", 44}, {"BARONS", 45}, {"HERONS", 43},
+    {"BLIZZARD", 41}, {"PIRANHA", 52}, {"LOBSTERS", 49}, {"BRAWLERS", 48}, {"HIGH ROLLERS", 50},
+    {"GLADIATORS", 46}, {"KAHUNAS", 51}, {"SEAGULL", 55}, {"HAZARD", 53}, {"SILICONS", 54},
+    {"AVALANCHE", 7}, {"SHARKS", 24}, {"MAPLE LEAFS", 27}, {"RED WINGS", 10}, {"FLYERS", 21}, {"BRUINS", 2},
+    {"DEVILS", 17}, {"SENATORS", 20}, {"CANUCKS", 28}, {"BLUES", 25}, {"BLACKHAWKS", 6}, {"KINGS", 13},
+    {"OILERS", 11}, {"HURRICANES", 5}, {"STARS", 9}, {"ISLANDERS", 18}, {"CANADIENS", 15}, {"COYOTES", 22},
+    {"RANGERS", 19}, {"FLAMES", 4}, {"CAPITALS", 29}, {"SABRES", 3}, {"PENGUINS", 23}, {"LIGHTNING", 26},
+    {"MIGHTY DUCKS", 0}, {"WILD", 14}, {"PREDATORS", 16}, {"BLUE JACKETS", 8}, {"PANTHERS", 12},
+    {"THRASHERS", 1},
+};
+#define TWIN_FIRST 48u
+#define TWIN_LAST  55u
+#define TWIN_STEP  54u
+#define UNLOCKS_VA    0x3065E8u
+#define UNLOCK_COUNT  151u
+#define UNLOCK_SIZE   0x6Cu
+
+static uint32_t tour_slot(uint32_t t)
+{
+    int j;
+    if (t >= TWIN_FIRST && t <= TWIN_LAST)
+        for (j = 0; j < s_n; j++) if (s_extra[j] == t) return t + TWIN_STEP;
+    return t;
+}
+
+/* the slot a tour nickname stands for, or -1 (not one of the tour's) */
+int hitz_teams_franchise_slot(const char *name)
+{
+    size_t i;
+    load();
+    for (i = 0; i < sizeof k_tour / sizeof k_tour[0]; i++)
+        if (!strcmp(name, k_tour[i].name)) return (int)tour_slot(k_tour[i].slot);
+    return -1;
+}
+
+/* once, when the first screen opens: the unlocks that ask for a win over a slot that plays its twin */
+void hitz_teams_boot(void)
+{
+    static int done;
+    uint32_t i;
+    if (done) return;
+    done = 1;
+    load();
+    hitz_teams_stadium();
+    for (i = 0; i < UNLOCK_COUNT; i++) {
+        uint32_t rec = UNLOCKS_VA + i * UNLOCK_SIZE;
+        volatile uint8_t *team = (volatile uint8_t *)((uintptr_t)g_xbox_mem_offset + rec + 7u);
+        if (G32(rec) == 3u && tour_slot(*team) != *team) {
+            fprintf(stderr, "[TEAMS] unlock %u: a franchise win over %u -> %u\n", i, (unsigned)*team, tour_slot(*team));
+            *team = (uint8_t)tour_slot(*team);
+        }
+    }
+}
+
+/* RECOMP_FRANCHISE_ROUNDS=<n> (testing): when the franchise globe opens, the current team's first n
+ * rounds (1..7) count as won, every city of them (the team's story record, 0xB0 bytes at
+ * [0x4B4FE4] + 0x1F4 + team * 0xB0, team = [0x44D8A8] - the first franchise team [[0x4B4FEC]+0x1C]:
+ * 8 rounds of 0x14 bytes, +5..+9 each city's state, 0x80 = beaten, the low bits its tasks).
+ * RECOMP_FRANCHISE_BOOST=1 with it: the team's level (+0xA6) 16, its points (+0xA8) 9999. */
+void hitz_teams_globe(void)
+{
+    static int rounds = -1, boost;
+    uint32_t story, mgr, team, rec, r, c;
+    if (rounds < 0) {
+        const char *e = getenv("RECOMP_FRANCHISE_ROUNDS");
+        rounds = e ? atoi(e) : 0;
+        if (rounds < 0) rounds = 0;
+        if (rounds > 7) rounds = 7;
+        e = getenv("RECOMP_FRANCHISE_BOOST");
+        boost = e && atoi(e) != 0;
+    }
+    if (!rounds) return;
+    story = G32(0x4B4FE4u); mgr = G32(0x4B4FECu);
+    if (!story || !mgr) return;
+    team = G32(0x44D8A8u) - G32(mgr + 0x1Cu);
+    if (team > 4u) return;
+    rec = story + 0x1F4u + team * 0xB0u;
+    for (r = 0; r < (uint32_t)rounds; r++)
+        for (c = 5; c <= 9; c++)
+            *(volatile uint8_t *)((uintptr_t)g_xbox_mem_offset + rec + r * 0x14u + c) |= 0x8Fu;
+    if (boost) {
+        *(volatile uint16_t *)((uintptr_t)g_xbox_mem_offset + rec + 0xA6u) = 16;
+        *(volatile uint16_t *)((uintptr_t)g_xbox_mem_offset + rec + 0xA8u) = 9999;
+    }
+    fprintf(stderr, "[TEAMS] franchise team %u: %d round(s) marked won%s\n", team, rounds, boost ? ", boosted" : "");
 }

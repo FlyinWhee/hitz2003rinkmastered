@@ -69,7 +69,8 @@ def _bundle():
 
 
 def texture(name):
-    """(picture RGBA array, renderer keys) of one of the game's uniform textures, or None"""
+    """(picture RGBA array, renderer keys) of one of the game's uniform textures, or None. A twin the
+    Studio paints (salt_list) is keyed as the game will hold it: with its one salted byte"""
     import gc_textures
     import img_chunks
     import lzss
@@ -84,8 +85,89 @@ def texture(name):
         b, c2 = gc_textures._rebase(d, c)
         a = texcodec.xb_decode(b, c2)
         if a is not None:
+            x = salt_list().get(_hash(name))
+            if x:
+                b = _salted(b, c2, x)
             return np.ascontiguousarray(a), gc_textures.xbox_keys(b, c2)
     return None
+
+
+# Twins: bundle entries whose textures are byte-identical (Vegas' and Seattle's helmets, a team's home
+# and away letters) share their renderer keys, so the last picture loaded for those bytes shows on all
+# of them. Each twin the Studio paints is salted: one byte of its level 0 XORed with its rank in its
+# group + 1 (the low byte of the last pixel for 1555 / 8888, the last byte for DXT), both here (its keys)
+# and by the game, which writes it so into its jersey bundle from textures/uniforms/salt.txt
+# (hitz_jersey_patch.c).
+_TWINS = None
+_SALTS = None
+SALT_FMTS = {'1555': 2, '8888': 4, 'DXT1': 1, 'DXT3': 1, 'DXT5': 1}
+
+
+def _level0(b, c):
+    import gc_textures
+    st = c['hdr_end'] + 4
+    n = gc_textures.level0_size(c['fmt'], c['w'], c['h'])
+    return st, n if n and st + n <= len(b) else 0
+
+
+def _salted(b, c, x):
+    st, n = _level0(b, c)
+    if not n or c['fmt'] not in SALT_FMTS:
+        return b
+    b = bytearray(b)
+    b[st + n - SALT_FMTS[c['fmt']]] ^= x
+    return bytes(b)
+
+
+def twins():
+    """{entry hash: (its salt, its chunk's name)} for every entry of the bundle sharing its texture
+    bytes with another; cached in CACHE/twins.json (the scan reads the whole bundle)"""
+    global _TWINS
+    if _TWINS is None:
+        f = os.path.join(CACHE, 'twins.json')
+        if os.path.exists(f):
+            _TWINS = {int(h): tuple(v) for h, v in json.load(open(f)).items()}
+            return _TWINS
+        import collections
+        import img_chunks
+        import lzss
+        import xxhash
+        buf, ents = _bundle()
+        groups, names = collections.defaultdict(list), {}
+        for h, (o, u, p) in ents.items():
+            d = lzss.decompress(buf[o:o + p], u) if p else buf[o:o + u]
+            for c in img_chunks.chunks(d):
+                st, n = _level0(d, c)
+                if n and c['fmt'] in SALT_FMTS:
+                    groups[(c['fmt'], xxhash.xxh3_64(d[st:st + n]).intdigest())].append(h)
+                    names[h] = c['name'].lower()
+                break
+        _TWINS = {h: (r + 1, names[h]) for g in groups.values() if len(g) > 1 for r, h in enumerate(sorted(g))}
+        os.makedirs(CACHE, exist_ok=True)
+        json.dump({str(h): v for h, v in _TWINS.items()}, open(f, 'w'))
+    return _TWINS
+
+
+def _nhl_arts():
+    import nhl
+    return {logos.SLOT_ART[s][0] for s in nhl.SLOT_OF.values()}
+
+
+GEAR_RE = r'([a-z]+)_g(2?)(mask|pads|blocker|glove|stick|stickblade)\.tga'
+
+
+def salt_list():
+    """{entry hash: salt} of the twins among the textures the Studio paints for the NHL teams (their
+    uniform parts, by name; their goalies' gear, by chunk name), every team built or not, so the list
+    is the same whichever team a build covers"""
+    global _SALTS
+    if _SALTS is None:
+        import re
+        tw, arts = twins(), _nhl_arts()
+        names = {_hash(part % (art, sd)) for art in arts for sd in 'ha' for part in PARTS}
+        gear = {h for h, (_, nm) in tw.items() if (lambda m: m and m.group(1) in arts)(re.fullmatch(GEAR_RE, nm))}
+        _SALTS = {h: tw[h][0] for h in names | gear if h in tw}
+    return _SALTS
 
 
 SHEET_TEAMS = sorted(set(a for a, _ in logos.SLOT_ART.values()) | {'can', 'cze', 'fin', 'rus', 'swe', 'usa'})
@@ -1441,7 +1523,7 @@ def glyph_ini(t, art, sd, mod=None):
 
 def glyph_texture(t, art, sd, part, mod=None, arm=True):
     """the finished digits ('09') or letters ('AZ') texture of a template: drawn from its font, or the
-    game's glyphs recoloured (RGBA uint8), or None; the digits carry the arm cells (arm numbers on)"""
+    game's glyphs recoloured (RGBA uint8), or None; the digits carry the arm cells (sleeve numbers on)"""
     t = _full(t)
     if part == '09' and arm and t['anum_on']:
         g = glyph_texture(t, art, sd, part, mod, arm=False)
@@ -1626,13 +1708,13 @@ def back_with_name(mod, art, sd, t, back, name=SAMPLE_NAME, number=SAMPLE_NUMBER
 
 
 def arms_with_number(mod, art, sd, t, number=SAMPLE_NUMBER):
-    """what a template's arms show for a number (RGBA, ARM_H x ARM_A), or None (no arm numbers)"""
+    """what a template's arms show for a number (RGBA, ARM_H x ARM_A), or None (no sleeve numbers)"""
     arm = arm_digits(t, art, sd, mod)
     return arm_picture(arm, t, number) if arm else None
 
 
 def backs_ini(t, art=None, sd=None, mod=None):
-    """a template's moves as backs.ini lines (only those off the game's), and its arm numbers"""
+    """a template's moves as backs.ini lines (only those off the game's), and its sleeve numbers"""
     t = _full(t)
     mv = {k: int(t[k]) for k in BACK_KEYS}
     if art:                                             # a slanted glyph leans right of its step: back by half
@@ -1651,14 +1733,14 @@ def backs_ini(t, art=None, sd=None, mod=None):
 # ------------------------------------------------------------------ numbers on the arms
 # The skater models carry two quads on each upper arm, side by side: NUMBER_10 (the tens) and NUMBER_01
 # (the ones), about 6 cm wide and 10 cm tall each, sharing their middle edge (and its vertices: each arm
-# shows one stretch of texture). The game never draws them (no texture). The mod's arm numbers
+# shows one stretch of texture). The game never draws them (no texture). The mod's sleeve numbers
 # (hitz_backs.c) draw them from the player's own back, made ARM_ROWS rows taller: the back is a linear
 # texture (texture coordinates in texels, no mipmaps) and the game's stamp counts rows from the start of
 # its memory, so the rows below it change nothing of the back. Rows 257..288, cols 1..38 hold the arm
 # window (38 x 32 texels; row 256, row 289 and col 0, col 39 stay clear so nothing bleeds in), at the
 # jersey's own resolution (~3.2 texels a cm on the sleeve and the back's number alike, measured on the
 # meshes 2026-12-06): 12 x 10 cm. When the game stamps a player's number on his back, the hook stamps his
-# arm number into the window with the game's own stamp, digit by digit, from the arm digits the Studio
+# sleeve number into the window with the game's own stamp, digit by digit, from the arm digits the Studio
 # draws into the digits texture below its glyph boxes (digit d at x = 38 d + 1, y = ARM_Y, arm_h tall,
 # its own width). Seen from outside, the arm reads a (0 at the tens' outer edge .. 38 at the ones') by b
 # (0 at the top .. 32): the digits centred, (38 - total) / 2 + arm_x from the tens' edge, total = the
@@ -2020,7 +2102,11 @@ def team_state(mod, ab):
                 goalie=st.get('goalie', goalie_default(ab)),
                 goalie_cols=goalie_raw(st.get('goalie_cols')), goalie_style=st.get('goalie_style', 'baseline'),
                 goalie_pattern=st.get('goalie_pattern', ''), goalie_wear=st.get('goalie_wear', 1.0),
-                goalie_look=st.get('goalie_look', ''),
+                goalie_look=st.get('goalie_look', ''), goalie_mask=st.get('goalie_mask', ''),
+                goalie_mask_logo=st.get('goalie_mask_logo', ''), goalie_mask_img=st.get('goalie_mask_img', ''),
+                goalie_mask_outline=bool(st.get('goalie_mask_outline')),
+                goalie_mask_size=st.get('goalie_mask_size', 1.0), goalie_mask_dx=st.get('goalie_mask_dx', 0),
+                goalie_mask_dy=st.get('goalie_mask_dy', 0),
                 home=dict(DEFAULTS, **dict(tp['home'], **migrate(st.get('home', {})))),
                 away=dict(DEFAULTS, **dict(tp['away'], **migrate(st.get('away', {})))))
 
@@ -2039,6 +2125,12 @@ def save_state(mod, ab, state):
         allst[ab]['goalie_pattern'] = state['goalie_pattern']
     if state.get('goalie_look') not in (None, ''):          # the look's number, or 'custom': every region
         allst[ab]['goalie_look'] = state['goalie_look']
+    for k in ('goalie_mask', 'goalie_mask_logo', 'goalie_mask_img', 'goalie_mask_outline'):   # the helmet's own design, its logo
+        if state.get(k):
+            allst[ab][k] = state[k]
+    for k, d in (('goalie_mask_size', 1.0), ('goalie_mask_dx', 0), ('goalie_mask_dy', 0)):   # the logo's size and place, off the usual
+        if state.get(k) not in (None, '', d):
+            allst[ab][k] = float(state[k])
     if state.get('goalie_wear') is not None:
         allst[ab]['goalie_wear'] = float(state['goalie_wear'])
     with open(f, 'w') as fh:
@@ -2233,7 +2325,7 @@ def gear_index():
         import texcodec
         buf, ents = _bundle()
         _GEAR = {}
-        for o, u, p in ents.values():
+        for h, (o, u, p) in ents.items():
             d = lzss.decompress(buf[o:o + p], u) if p else buf[o:o + u]
             for c in img_chunks.chunks(d):
                 m = re.fullmatch(r'([a-z]+)_g(2?)(%s)\.tga' % '|'.join(GEAR_ITEMS), c['name'].lower())
@@ -2241,8 +2333,10 @@ def gear_index():
                     b, c2 = gc_textures._rebase(d, c)
                     a = texcodec.xb_decode(b, c2)
                     if a is not None:
-                        _GEAR.setdefault(m.group(1) + m.group(2), {})[m.group(3)] = (
-                            np.ascontiguousarray(a), gc_textures.xbox_keys(b, c2))
+                        gear = m.group(1) + m.group(2)
+                        if salt_list().get(h):              # a twin the Studio paints: keyed salted
+                            b = _salted(b, c2, salt_list()[h])
+                        _GEAR.setdefault(gear, {})[m.group(3)] = (np.ascontiguousarray(a), gc_textures.xbox_keys(b, c2))
     return _GEAR
 
 
@@ -2282,7 +2376,7 @@ def goalie_kit(kit):
 # shading: colour x (texel / the layer's white).
 MODERN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'goalie', 'modern')
 _STYLES = None
-LAYER_NAMES = dict(base='Base colour', primary='Primary stripes', secondary='Secondary stripes', cage='Cage', tape='Blade tape')
+LAYER_NAMES = dict(base='Base colour', primary='Primary stripes', secondary='Secondary stripes', extra='Extra bands', cage='Cage', tape='Blade tape')
 
 
 def goalie_styles():
@@ -2361,7 +2455,7 @@ def pattern_looks(style):
     return out
 
 
-MODERN_ITEMS = {'pads': 'Pads', 'blocker': 'Blocker', 'glove': 'Catcher', 'mask': 'Helmet', 'stick': 'Stick'}
+MODERN_ITEMS = {'pads': 'Pads', 'blocker': 'Blocker', 'glove': 'Catcher', 'mask': 'Mask', 'stick': 'Stick'}
 # textures that take another item's colours: the stick's blade and paddle (the shaft is 'stick')
 COLS_OF = {'stickblade': 'stick'}
 # the blade's tape on the stickblade texture (x0, y0, x1, y1): the blade is its lower half (the tape
@@ -2374,13 +2468,14 @@ MODERN_LAYERS = ('base', 'primary', 'secondary')
 CAGE_TEXEL, CAGE_R = (218.3, 70.5), 2.5
 # art the auto base layer leaves alone (x0, y0, x1, y1): the blocker's glove inside, its fingers
 BASE_KEEP = {'blocker': [(70, 68, 128, 108)]}
-ITEM_LAYERS = {it: MODERN_LAYERS + (('cage',) if it == 'mask' else ()) for it in ('pads', 'blocker', 'glove', 'mask')}
+ITEM_LAYERS = {it: MODERN_LAYERS + (('extra', 'cage') if it == 'mask' else ()) for it in ('pads', 'blocker', 'glove', 'mask')}
 ITEM_LAYERS['stick'] = ITEM_LAYERS['stickblade'] = ('base', 'tape')
 # a layer's colour: a team colour of the home uniform (body c2 c3 c4), 'away' (the away uniform's body:
 # usually the white), or a '#hex'
 MODERN_DEFAULT = {it: dict(base='body' if it == 'mask' else 'away', primary='c2' if it == 'mask' else 'body',
                            secondary='c3' if it == 'mask' else 'c2') for it in MODERN_ITEMS}
 MODERN_DEFAULT['mask']['cage'] = '#C8CCD0'
+MODERN_DEFAULT['mask']['extra'] = ''                     # a helmet design's extra bands: unpainted (the shell shows) until given a colour
 MODERN_DEFAULT['stick'] = dict(base='body', tape='#EEEEEE')
 _MODERN = {}
 
@@ -2419,7 +2514,7 @@ def goalie_style(st):
 
 def modern_cols(st):
     """{item: {layer: hex}} of a team's modern kit"""
-    return {it: {ly: modern_colour(st, v) for ly, v in c.items()} for it, c in goalie_cols(st.get('goalie_cols'), goalie_style(st)).items()}
+    return {it: {ly: modern_colour(st, v) if v else '' for ly, v in c.items()} for it, c in goalie_cols(st.get('goalie_cols'), goalie_style(st)).items()}
 
 
 def _modern_art(style):
@@ -2512,15 +2607,79 @@ def _modern_art(style):
     return kit
 
 
-def modern_kit(cols, style='baseline', wear=1.0):
+# the helmet's logo: where (centre x, y, the box it fits), measured on the model's texture: the forehead between
+# the vents, or both side panels
+MASK_LOGO = {'top': [(91, 34, 30, 26)], 'sides': [(24, 65, 34, 30), (158, 65, 34, 30)]}
+_MASKS = None
+
+
+def goalie_masks():
+    """{design: {name, layers: {layer: mask float 0..1}}}: the helmet's own designs, chosen apart from the
+    pads' style (MODERN_DIR/masks/masks.json, their masks masks/<design>/mask_<primary|secondary|extra>.png,
+    drawn by paint_masks.py); 'plain' has none"""
+    global _MASKS
+    if _MASKS is None:
+        d = os.path.join(MODERN_DIR, 'masks')
+        _MASKS = json.load(open(os.path.join(d, 'masks.json'), encoding='utf-8'))
+        for k, v in _MASKS.items():
+            v['layers'] = {}
+            for ly in ('primary', 'secondary', 'extra'):
+                f = os.path.join(d, k, 'mask_%s.png' % ly)
+                if os.path.exists(f):
+                    v['layers'][ly] = np.asarray(Image.open(f).convert('L')).astype(np.float32) / 255
+    return _MASKS
+
+
+def mask_stamp(a, logo, at, outline=None, size=1.0, dx=0, dy=0):
+    """the helmet's picture (RGBA uint8) with a logo on it: at MASK_LOGO[at], flat on the texture as the
+    jersey's crest; `outline` (a hex): a line of that colour round it, ~1.5 texels (drawn at 4x); size: times
+    the usual box; dx, dy: texels across (the forehead's: to the right; the sides': each away from the
+    opening, toward the back of the shell) and down"""
+    im = Image.fromarray(a).convert('RGBA')
+    k, o = 4, 6
+    size = min(max(float(size or 1), 0.3), 3.0)
+    for cx, cy, w, h in MASK_LOGO.get(at, ()):
+        cx, cy = cx + float(dx or 0) * (-1 if at == 'sides' and cx < 91 else 1), cy + float(dy or 0)
+        lg = logos._fit(logo.convert('RGBA'), max(4, int(w * k * size)), max(4, int(h * k * size)))
+        tile = Image.new('RGBA', (lg.width + 4 * o, lg.height + 4 * o))
+        if outline:
+            al = Image.new('L', tile.size, 0)
+            al.paste(lg.getchannel('A'), (2 * o, 2 * o))
+            al = al.filter(ImageFilter.MaxFilter(2 * o + 1)).filter(ImageFilter.GaussianBlur(1))
+            tile = Image.merge('RGBA', [Image.new('L', tile.size, int(c * 255 + 0.5)) for c in rgb(outline)] + [al])
+        tile.alpha_composite(lg, (2 * o, 2 * o))
+        tile = tile.resize((max(1, tile.width // k), max(1, tile.height // k)), Image.LANCZOS)
+        x0, y0 = int(round(cx - tile.width / 2)), int(round(cy - tile.height / 2))
+        box = (max(0, -x0), max(0, -y0), min(tile.width, 181 - x0), min(tile.height, im.height - y0))   # on the shell only: not the back plate
+        if box[2] > box[0] and box[3] > box[1]:
+            im.alpha_composite(tile.crop(box), (x0 + box[0], y0 + box[1]))
+    return np.asarray(im).copy()
+
+
+def mask_opts(mod, ab, st, cols):
+    """a team state's helmet for modern_kit: {design, at, logo (a picture), outline (a hex), size, dx, dy}; cols: its
+    kit's hex colours"""
+    at = st.get('goalie_mask_logo') or ''
+    m = (cols or {}).get('mask') or {}
+    return dict(design=st.get('goalie_mask') or '', at=at,
+                logo=picture(mod, ab, st.get('goalie_mask_img') or '', _is_dark(m.get('base') or '#FFFFFF')) if at in MASK_LOGO and mod and ab else None,
+                outline=(m.get('outline') or '#FFFFFF') if st.get('goalie_mask_outline') else None,
+                size=st.get('goalie_mask_size') or 1.0, dx=st.get('goalie_mask_dx') or 0, dy=st.get('goalie_mask_dy') or 0)
+
+
+def modern_kit(cols, style='baseline', wear=1.0, mask=None):
     """{item: RGBA uint8}: a style in these colours ({item: {layer: hex}}), painted as the jersey is
     (Paint): the layers' flat colours times the art's broad shading (its folds: blurred), its fine detail
     (seams, grain, any texture drawn into the art) added back at the same strength on every colour, so it
     reads as well on navy as on white (a plain multiply fades it with the colour)"""
     out = {}
     wear = min(max(float(wear), 0.0), 1.0)                  # the Scuffs slider: 0 the clean twin, 1 as painted
+    mask = mask or {}
     for it, (a, lays, clean) in _modern_art(style).items():
         a = a.copy()
+        if it == 'mask' and goalie_masks().get(mask.get('design'), {}).get('layers'):   # the helmet's design: over its shell
+            own, lays = goalie_masks()[mask['design']]['layers'], dict(lays)
+            lays = {k: v for kk in lays for k, v in ([(kk, lays[kk])] + (list(own.items()) if kk == 'base' else []))}
         if wear < 1:
             a[..., :3] = ((clean + (a[..., :3].astype(np.float32) / 255 - clean) * wear) * 255 + 0.5).astype(np.uint8)
         todo = [(m, (cols.get(COLS_OF.get(it, it)) or {}).get(ly)) for ly, m in lays.items()]
@@ -2540,6 +2699,8 @@ def modern_kit(cols, style='baseline', wear=1.0):
             painted = np.clip(c * np.clip(folds, 0, 1.1)[..., None] + detail[..., None], 0, 1)
             f = f * (1 - cover[..., None]) + painted * cover[..., None]
             a[..., :3] = (f * 255 + 0.5).astype(np.uint8)
+        if it == 'mask' and mask.get('logo') is not None:
+            a = mask_stamp(a, mask['logo'], mask.get('at'), mask.get('outline'), mask.get('size', 1.0), mask.get('dx', 0), mask.get('dy', 0))
         out[it] = a
     return out
 
@@ -2555,7 +2716,7 @@ def gear_keys():
     """{set: {item: [renderer keys]}}, cached in CACHE/goalie_keys.json (the scan takes a while)"""
     global _GEAR_KEYS
     if _GEAR_KEYS is None:
-        f = os.path.join(CACHE, 'goalie_keys.json')
+        f = os.path.join(CACHE, 'goalie_keys2.json')       # 2: twins salted
         if os.path.exists(f):
             _GEAR_KEYS = json.load(open(f))
         else:
@@ -2571,10 +2732,10 @@ def goalie_default(ab):
     return 'white' if ab in logos.PENNANT_NEW else 'original'
 
 
-def goalie_strip(kit, ab=None, cols=None, style='baseline', wear=1.0):
+def goalie_strip(kit, ab=None, cols=None, style='baseline', wear=1.0, mask=None):
     """a kit's pieces side by side (pads, mask, blocker, glove, stick, blade) as a picture; 'original':
     the team's own first goalie's; 'modern': in these colours ({part: hex}, else its defaults' white)"""
-    pics = goalie_pics(kit, ab, cols, style, wear)
+    pics = goalie_pics(kit, ab, cols, style, wear, mask)
     order = ('pads', 'mask', 'blocker', 'glove', 'stick', 'stickblade')
     out = Image.new('RGBA', (sum(pics[i].shape[1] for i in order) + 6 * (len(order) - 1), 256))
     x = 0
@@ -2584,11 +2745,11 @@ def goalie_strip(kit, ab=None, cols=None, style='baseline', wear=1.0):
     return out
 
 
-def goalie_pics(kit, ab=None, cols=None, style='baseline', wear=1.0):
+def goalie_pics(kit, ab=None, cols=None, style='baseline', wear=1.0, mask=None):
     """{item: RGBA uint8} of a kit (as goalie_strip; 'modern': {item: {layer: hex}} in a style)"""
     import nhl
     if kit == 'modern':
-        pics = modern_kit(cols or {it: dict(base='#F4F4F4') for it in MODERN_ITEMS}, style, wear)
+        pics = modern_kit(cols or {it: dict(base='#F4F4F4') for it in MODERN_ITEMS}, style, wear, mask)
     elif kit == 'original':
         art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
         f = os.path.join(CACHE, 'goalie_orig_%s_%%s.png' % art)
@@ -2610,6 +2771,188 @@ def gear_arts(art):
     return [n for n in (art, art + '2') if n in g]
 
 
+# ------------------------------------------------------------------ the crowd's jerseys
+# The fans in the stands wear Stadium/FanTex/<art>_<h|a>.xbt (one 256x128 DXT3 picture each, the 30 NHL
+# teams only): x 0..114 a jersey drawn for the fan's body (a sleeve along the top, x 3..76, y 0..25, its
+# cuff at the right; under it the body, x 0..114, its front from x 28; the crest at
+# about 71, 65; the neck's skin in the collar's V), then his jeans, hands and face (each team its own).
+# A template's fan: the same cloth (the white of the game's own white fans, their folds) in the
+# template's colours, its hem and sleeve stripes, crest and collar, drawn bolder than the uniform's
+# as the game's own are; everything else of the picture as the game has it.
+FAN_W, FAN_H, FAN_X1 = 256, 128, 115
+FAN_SLEEVE = (3, 0, 77, 25)                     # the sleeve strip: shoulder at its left, cuff at its right
+FAN_FRONT_X0, FAN_HEM_Y, FAN_YOKE_Y = 0, 127.0, 41.0
+FAN_CREST = (71.0, 66.0, 0.30)                  # centre x, y; texels per sheet pixel of crest_w
+FAN_HEM_K, FAN_SLEEVE_K = 0.5, 0.57             # texels per sheet pixel: the hem stripes (bold, as the game's), the sleeve's length
+_FAN = _FANS = None
+FAN_DONOR = 'ana'                              # the crowd picture a team the game has none for starts from
+
+
+def fan_textures():
+    """{'<art>_<h|a>': (RGBA array, renderer keys)} of the game's fan pictures"""
+    import gc_textures
+    import img_chunks
+    import texcodec
+    global _FANS
+    if _FANS is not None:
+        return _FANS
+    out = {}
+    d = os.path.join(logos.XBOX, 'Stadium', 'FanTex')
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if f.lower().endswith('.xbt'):
+            buf = open(os.path.join(d, f), 'rb').read()
+            c = next(iter(img_chunks.chunks(buf)), None)
+            a = texcodec.xb_decode(buf, c) if c else None
+            if a is not None and a.shape[:2] == (FAN_H, FAN_W):
+                out[f[:-4].lower()] = (np.ascontiguousarray(a), gc_textures.xbox_keys(buf, c))
+    _FANS = out
+    return out
+
+
+def fan_file(abbr, art, sd, slot):
+    """a team's crowd picture: (the file the mod needs, or None; its bytes; the renderer keys its picture
+    goes by; the game's picture it starts from). The game opens stadium/fantex/<abbr>_<h|a>.xbt by the
+    team's abbreviation in teams.db, lower case (sub_00052A90), so a team whose abbreviation changed
+    (Winnipeg WPG, not ATL) needs its 2003 picture under the new name: a copy (same keys, so the picture
+    written for the 2003 one is the one shown). A team the game has none for (Vegas, Seattle) gets
+    FAN_DONOR's, its first level's last block changed so that its keys are its own. Either way the
+    texture inside is renamed to <abbr>_<h|a>.tga: the crowd finds its shirts by that name's hash
+    (sub_00044B10), so a copy still named ana_h.tga loads but no fan wears it."""
+    import gc_textures
+    import img_chunks
+    fans = fan_textures()
+    d = os.path.join(logos.XBOX, 'Stadium', 'FanTex')
+    want, own = '%s_%s' % (abbr.lower(), sd), '%s_%s' % (art, sd)
+    if own in fans:
+        if want == own:
+            return None, None, fans[own][1], fans[own][0]
+        return want + '.xbt', fan_renamed(open(os.path.join(d, own + '.xbt'), 'rb').read(), want), fans[own][1], fans[own][0]
+    buf = bytearray(open(os.path.join(d, '%s_%s.xbt' % (FAN_DONOR, sd)), 'rb').read())
+    c = next(iter(img_chunks.chunks(bytes(buf))))
+    buf[c['hdr_end'] + 4 + gc_textures.level0_size(c['fmt'], c['w'], c['h']) - 1] ^= (0x40 | slot) & 0xFF
+    b = fan_renamed(bytes(buf), want)
+    return want + '.xbt', b, gc_textures.xbox_keys(b, next(iter(img_chunks.chunks(b)))), fans['%s_%s' % (FAN_DONOR, sd)][0]
+
+
+def name_hash(name):
+    """the game's hash of a texture name (sub_001DE170): -1, then h * 33 + each byte; a chunk's header
+    keeps it after the name"""
+    h = 0xFFFFFFFF
+    for ch in name.encode('latin-1'):
+        h = (h * 33 + ch) & 0xFFFFFFFF
+    return h
+
+
+def fan_renamed(b, stem):
+    """a crowd file (one little-endian gmIX chunk) whose texture is named <stem>.tga, with the header's
+    size, name length and name hash to match; the pixels (so the renderer keys) are unchanged"""
+    import struct
+    size, nlen = struct.unpack_from('<II', b, 4)
+    name = (stem + '.tga').encode('latin-1') + b'\0'
+    q = 12 + nlen                                       # the name hash, then the picture's header and pixels
+    return (b[:4] + struct.pack('<II', size + len(name) - nlen, len(name)) + name
+            + struct.pack('<I', name_hash(stem + '.tga')) + b[q + 4:])
+
+
+def _abbrs(mod):
+    """{slot: the team's abbreviation} in the mod's teams.db"""
+    import hitzdata
+    return {i: t['abbr'] for i, t in enumerate(hitzdata.decode(hitzdata.read_files(mod))['teams'])}
+
+
+def fan_picture(mod, ab, side, t=None):
+    """the fan picture (RGBA uint8) a team's side gets in the mod: painted from the template `t`, or
+    (None: the team keeps the game's jerseys) the game's other side's, as its jerseys are swapped"""
+    import nhl
+    slot = nhl.SLOT_OF[ab]
+    art, sd = logos.SLOT_ART[slot][0], 'h' if side == 'home' else 'a'
+    fans = fan_textures()
+    if t is None:
+        other = '%s_%s' % (art, 'a' if sd == 'h' else 'h')
+        return fans[other][0] if other in fans else fan_file(ab, art, sd, slot)[3]
+    return paint_fan(t, fan_file(ab, art, sd, slot)[3], picture(mod, ab, _full(t)['crest_img'], _is_dark(_full(t)['body'])))
+
+
+def fan_base():
+    """(cloth: float, 1 = flat white; jersey: bool; rest: RGB uint8, the picture round the jersey; collar:
+    bool, the jersey's edge along the neck) from all the game's fans: the jersey is what is not skin in
+    most of them, its cloth the median of their white jerseys"""
+    global _FAN
+    if _FAN is None:
+        st = np.stack([a for a, _ in fan_textures().values()])[..., :3].astype(np.float32)
+        skin = np.abs(st - np.array([189, 132, 109], np.float32)).max(-1) < 40
+        jersey = skin.mean(0) < 0.5
+        jersey[:, FAN_X1:] = False
+        lum, sat = st.mean(-1), st.max(-1) - st.min(-1)
+        white = (sat < 28) & (lum > 120)
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            med = np.nanmedian(np.where(white, lum, np.nan), 0)
+        med[white.sum(0) < 4] = np.nan
+        for _ in range(64):                                 # the gaps (crests, hems): from round them
+            hole = np.isnan(med)
+            if not hole.any():
+                break
+            ok, z = (~hole).astype(np.float32), np.nan_to_num(med)
+            num = sum(np.roll(z, sh, (0, 1)) for sh in ((0, 1), (0, -1), (1, 0), (-1, 0)))
+            den = sum(np.roll(ok, sh, (0, 1)) for sh in ((0, 1), (0, -1), (1, 0), (-1, 0)))
+            f = hole & (den > 0)
+            med[f] = num[f] / den[f]
+        cloth = med / max(np.percentile(med[jersey], 90), 1.0)
+        neck = ~jersey
+        neck[:, :50] = neck[:, 96:] = False
+        neck[:25] = neck[52:] = False
+        collar = _dil(neck, 2) & jersey
+        _FAN = (cloth.astype(np.float32), jersey, np.median(st, 0).astype(np.uint8), collar)
+    return _FAN
+
+
+def paint_fan(t, own, logo=None):
+    """a fan picture (RGBA uint8) for a template: `own` the game's picture for that team and side (its
+    jeans, hands and face are kept)"""
+    t = _full(t)
+    cloth, jersey, rest, collar = fan_base()
+    k = 4
+    c = np.empty((FAN_H * k, FAN_W * k, 3), np.float32)
+    c[:] = rgb(t['body'])
+    yy, xx = np.mgrid[0:FAN_H * k, 0:FAN_W * k].astype(np.float32)
+    x, y = (xx + 0.5) / k, (yy + 0.5) / k
+    sx0, sy0, sx1, sy1 = FAN_SLEEVE
+    strip = (y < sy1)
+    front = ~strip & (x >= FAN_FRONT_X0)
+    arm = ~strip & (x < FAN_FRONT_X0)
+    if t['zone_on'] and t['zone_col']:                      # the shoulders, and the arms when the zone runs down them
+        c[front & (y < FAN_YOKE_Y)] = rgb(t['zone_col'])
+        if float(t['zone_arm']) > 0.5 * SHOULDER_X:
+            c[arm | strip] = rgb(t['zone_col'])
+    hem_l, sleeve_l = stripe_lists(t)
+    for a, b, col, _ in hem_bands(t, hem_l):                # up from the hem
+        if col:
+            c[front & (y >= FAN_HEM_Y - (512 - a) * FAN_HEM_K) & (y < FAN_HEM_Y - (512 - b) * FAN_HEM_K)] = rgb(col)
+    top = max(min(float(t['sleeve_top']), SHOULDER_X), t['sleeve_x'])
+    for a, b, col in _stack(t, sleeve_l, t['sleeve_x'], t['sleeve_scale'], top):   # in from the cuff
+        if col:
+            c[strip & (x <= sx1 - a * FAN_SLEEVE_K) & (x > sx1 - b * FAN_SLEEVE_K)] = rgb(col)
+    img = Image.fromarray((c * 255 + 0.5).astype(np.uint8)).resize((FAN_W, FAN_H), Image.BOX)
+    f = np.asarray(img, np.float32) / 255
+    f[collar] = rgb(t['collar'] or t['c2'])
+    if logo is not None and t['crest_on']:
+        cx, cy, ck = FAN_CREST
+        w = max(8.0, float(t['crest_w']) * ck)
+        lg = logos._fit(logo.convert('RGBA'), int(w * k), int(w * 1.15 * k))
+        lg = lg.resize((max(1, lg.width // k), max(1, lg.height // k)), Image.LANCZOS)
+        im = Image.fromarray((f * 255 + 0.5).astype(np.uint8)).convert('RGBA')
+        im.alpha_composite(lg, (int(round(cx - lg.width / 2)), int(round(cy - lg.height / 2))))
+        f = np.asarray(im, np.float32)[..., :3] / 255
+    f = np.clip(f * np.clip(cloth, 0, 1.12)[..., None], 0, 1)
+    out = own.copy()
+    out[:, :FAN_X1, :3] = rest[:, :FAN_X1]
+    out[..., :3][jersey] = (f[jersey] * 255 + 0.5).astype(np.uint8)
+    out[..., 3] = 255
+    return out
+
+
 def build(mod, teams=None, log=print):
     """the NHL teams' uniforms into the mod (textures/uniforms/): each team's template, or the game's
     own with home and away swapped (dark at home)"""
@@ -2620,20 +2963,34 @@ def build(mod, teams=None, log=print):
     for f in os.listdir(dest):
         if f.endswith('.png') and f.split('_')[1] in abs_:
             os.remove(os.path.join(dest, f))
+    with open(os.path.join(dest, 'salt.txt'), 'w', newline='\n') as fh:   # the twins the game salts (texture)
+        fh.write(''.join('%08X %d\n' % (h, x) for h, x in sorted(salt_list().items())))
     n = 0
     ini = _backs_ini_read(dest)                # the name and number moves (hitz_jersey_patch.c)
-    # every back as tall if any team has arm numbers: a player's back is made once and refreshed from
+    # every back as tall if any team has sleeve numbers: a player's back is made once and refreshed from
     # whichever team's he wears (sub_000448F0) at the size of the one he has (hitz_backs.c backs_refit
     # copes with a mismatch, but a back too short has no arm window)
     tall = any(st_['mode'] == 'template' and any(_full(st_[k])['anum_on'] for k in ('home', 'away'))
                for st_ in (team_state(mod, a_) for a_ in nhl.SLOT_OF))
+    fans = fan_textures()
+    abbrs = _abbrs(mod)
+    fan_dir = os.path.join(logos._root(mod), 'Stadium', 'FanTex')     # the crowd files the game asks for by abbreviation
+    fan_made = set()
     for ab in abs_:
         art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
+        ff = {sd: fan_file(abbrs[nhl.SLOT_OF[ab]], art, sd, nhl.SLOT_OF[ab]) for sd in 'ha'}
+        for sd, (fname, data, _, _) in ff.items():
+            if fname:
+                os.makedirs(fan_dir, exist_ok=True)
+                with open(os.path.join(fan_dir, fname), 'wb') as fh:
+                    fh.write(data)
+                fan_made.add(fname.lower())
         for sd in 'ha':
             ini.pop('%s_%s' % (art, sd), None)
         st = team_state(mod, ab)
         if st['goalie'] in GOALIE_KITS or st['goalie'] == 'modern':   # both goalies in a plain kit (a set
-            kit = modern_kit(modern_cols(st), goalie_style(st), st.get('goalie_wear', 1.0)) if st['goalie'] == 'modern' else goalie_kit(st['goalie'])
+            kit = (modern_kit(modern_cols(st), goalie_style(st), st.get('goalie_wear', 1.0), mask_opts(mod, ab, st, modern_cols(st)))
+                   if st['goalie'] == 'modern' else goalie_kit(st['goalie']))
             # (one sharing a texture with them -- some classic ones do -- changes with it)
             for g in gear_arts(art):
                 for it, ks in gear_keys()[g].items():
@@ -2656,6 +3013,10 @@ def build(mod, teams=None, log=print):
                     _write(dest, tex[h][1], ph, '%s_%s' % (ab, h))
                     _write(dest, tex[a][1], pa, '%s_%s' % (ab, a))
                     n += 2
+            if art + '_h' in fans and art + '_a' in fans:       # the crowd with them (none of its own: the donor's as it is)
+                _write(dest, fans[art + '_h'][1], fans[art + '_a'][0], '%s_fan_h' % ab)
+                _write(dest, fans[art + '_a'][1], fans[art + '_h'][0], '%s_fan_a' % ab)
+                n += 2
             continue
         for sd, key in (('h', 'home'), ('a', 'away')):
             t = st[key]
@@ -2663,7 +3024,7 @@ def build(mod, teams=None, log=print):
             sheet, back = render(mod, ab, t)
             if nm in tex:
                 _write(dest, tex[nm][1], sheet, '%s_%s' % (ab, nm)); n += 1
-            if nm + 'BAK' in tex:                 # (arm numbers: rows below it, hitz_backs.c)
+            if nm + 'BAK' in tex:                 # (sleeve numbers: rows below it, hitz_backs.c)
                 _write(dest, tex[nm + 'BAK'][1], arm_rows(sheet, back) if tall else back,
                        '%s_%sBAK' % (ab, nm)); n += 1
             hel = paint_helmet(t)
@@ -2674,9 +3035,17 @@ def build(mod, teams=None, log=print):
                     g = glyph_texture(t, art, sd, part, mod)
                     _write(dest, tex[nm + part][1], g if g is not None else tex[nm + part][0],
                            '%s_%s%s' % (ab, nm, part)); n += 1
+            _, _, fkeys, fown = ff[sd]                # the crowd's jersey
+            _write(dest, fkeys, paint_fan(t, fown, picture(mod, ab, t['crest_img'], _is_dark(t['body']))), '%s_fan_%s' % (ab, sd)); n += 1
             lines = backs_ini(t, art, sd, mod)
             if lines:
                 ini[nm] = lines
+    if not teams and os.path.isdir(fan_dir):    # every team built: crowd files no team asks for any more
+        for f in os.listdir(fan_dir):
+            if f.lower().endswith('.xbt') and f.lower() not in fan_made:
+                os.remove(os.path.join(fan_dir, f))
+    if fan_made:
+        log("%d crowd file(s) under the teams' abbreviations in %s" % (len(fan_made), fan_dir))
     _backs_ini_write(dest, ini)
     k = keep_lib_fonts(mod)
     if k:
@@ -2746,6 +3115,7 @@ def editor_meta(mod):
     kits = [['original', 'Original (2003)']] + [[k, v[0]] for k, v in GOALIE_KITS.items()]
     return dict(teams=out, styles=styles, defaults=DEFAULTS, shoulder_x=SHOULDER_X, goalie_kits=kits,
                 goalie_items=[[k, v] for k, v in MODERN_ITEMS.items()],
+                goalie_masks=[[k, v['name'], list(v['layers'])] for k, v in goalie_masks().items()],   # [design, name, its layers]
                 # [style, name, [[pattern, name, {item: [[layer, label, default, has]]}, its looks]], its usual pattern]
                 goalie_styles=[[k, v['name'], [[pk, pv['name'], style_layers(k + '/' + pk), pattern_looks(k + '/' + pk)]
                                                for pk, pv in v['patterns'].items()], style_of(k)[1]]

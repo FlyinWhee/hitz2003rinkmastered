@@ -15,7 +15,15 @@
  * 0x20, then count x (u32 hash, offset, unpacked size, packed size: 0 = stored), then the entries
  * (LZSS, scripts/mods/lzss.py). An entry holds one 'gmIX' texture chunk (the digits' and letters' after a
  * glyph table): u32 size, u32 name length, name,
- * u32 crc, w, h, 4-byte format tag (reversed: "1555" is stored "5551"), 4 bytes, then level 0. */
+ * u32 crc, w, h, 4-byte format tag (reversed: "1555" is stored "5551"), 4 bytes, then level 0.
+ *
+ * Twins: many entries hold byte-identical textures (Vegas' and Seattle's helmets, a team's home and
+ * away name letters), so a picture keyed by those bytes reaches every twin and the last one loaded
+ * wins. The Studio lists the twins it paints in textures/uniforms/salt.txt ("<entry hash, 8 hex> <n>"
+ * per line) and keys their pictures as if one byte of level 0 were XORed with n: the low byte of the
+ * last pixel (1555, 8888) or the last byte (DXT: the last block's last index row). Each listed entry
+ * is written here with that byte changed, so its bytes, and so its keys, are its own
+ * (jerseys.py salt_list). */
 #ifdef _WIN32
 #define COBJMACROS
 #include <windows.h>
@@ -26,9 +34,10 @@
 #include <string.h>
 #include "texture_memory_hash.h"
 
-#define JERSEYS_VERSION 5   /* 3: the digits' and letters' chunk follows their glyph table; 4: taller backs; 5: their outer chunk grows too */
+#define JERSEYS_VERSION 6   /* 3: the digits' and letters' chunk follows their glyph table; 4: taller backs; 5: their outer chunk grows too; 6: twins salted */
 
 typedef struct { uint64_t key; wchar_t path[MAX_PATH]; } Pic;
+typedef struct { uint32_t hash; uint8_t x; } Salt;
 
 static uint8_t *jp_read(const wchar_t *path, size_t *n)
 {
@@ -124,6 +133,41 @@ static int jp_hex16(const wchar_t *s, uint64_t *v)
     return s[16] == L'_';
 }
 
+/* textures/uniforms/salt.txt: the twins to salt (see the top); its bytes join the fingerprint */
+static int jp_salts(const wchar_t *mod_dir, Salt **out, uint64_t *fp)
+{
+    wchar_t path[MAX_PATH];
+    size_t n = 0, i = 0;
+    uint8_t *t;
+    int cnt = 0, cap = 0;
+    *out = NULL;
+    swprintf_s(path, MAX_PATH, L"%s\\textures\\uniforms\\salt.txt", mod_dir);
+    t = jp_read(path, &n);
+    if (!t) return 0;
+    *fp += XXH3_64bits(t, n);
+    while (i < n) {
+        unsigned long h, x;
+        char line[64];
+        size_t k = 0;
+        while (i < n && t[i] != '\n' && k < sizeof line - 1) line[k++] = (char)t[i++];
+        while (i < n && t[i] != '\n') i++;
+        i++;
+        line[k] = 0;
+        if (sscanf(line, "%lx %lu", &h, &x) == 2 && x > 0 && x < 256) {
+            if (cnt == cap) {
+                Salt *g;
+                cap = cap ? cap * 2 : 64;
+                g = (Salt *)realloc(*out, cap * sizeof **out);
+                if (!g) break;
+                *out = g;
+            }
+            (*out)[cnt].hash = (uint32_t)h; (*out)[cnt].x = (uint8_t)x; cnt++;
+        }
+    }
+    free(t);
+    return cnt;
+}
+
 static void jp_remove(const wchar_t *dst, const wchar_t *stamp)
 {
     if (GetFileAttributesW(dst) != INVALID_FILE_ATTRIBUTES) {
@@ -141,7 +185,8 @@ int hitz_jerseys_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const
     WIN32_FIND_DATAW fd;
     HANDLE fh;
     Pic *pics = NULL;
-    int npic = 0, cap = 0, i, patched = 0;
+    Salt *salts = NULL;
+    int npic = 0, cap = 0, i, patched = 0, nsalt = 0, salted = 0;
     uint64_t list = 0;
     uint8_t *in = NULL, *old, *out = NULL;
     size_t n = 0, hn = 0, on = 0, ocap;
@@ -172,17 +217,18 @@ int hitz_jerseys_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const
         FindClose(fh);
     }
     if (!npic) { free(pics); jp_remove(dst, stamp_path); return 1; }
+    nsalt = jp_salts(mod_dir, &salts, &list);
 
     swprintf_s(src, MAX_PATH, L"%s\\Jerseys\\JerseysComp.cmn", mod_dir);
     if (GetFileAttributesW(src) == INVALID_FILE_ATTRIBUTES) swprintf_s(src, MAX_PATH, L"%s\\Jerseys\\JerseysComp.cmn", game_dir);
-    if (!GetFileAttributesExW(src, GetFileExInfoStandard, &fa)) { free(pics); return 0; }
+    if (!GetFileAttributesExW(src, GetFileExInfoStandard, &fa)) { free(pics); free(salts); return 0; }
     snprintf(want, sizeof want, "hitz-jerseys %d\n%S\n%lu %lu %lu %lu\n%d %016llX\n", JERSEYS_VERSION, src,
              fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime,
              npic, (unsigned long long)list);
     old = jp_read(stamp_path, &hn);
     if (old && hn < sizeof have) { memcpy(have, old, hn); have[hn] = 0; } else have[0] = 0;
     free(old);
-    if (!strcmp(want, have) && GetFileAttributesW(dst) != INVALID_FILE_ATTRIBUTES) { free(pics); return 1; }
+    if (!strcmp(want, have) && GetFileAttributesW(dst) != INVALID_FILE_ATTRIBUTES) { free(pics); free(salts); return 1; }
     DeleteFileW(stamp_path);
     DeleteFileW(dst);
 
@@ -213,8 +259,11 @@ int hitz_jerseys_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const
             blen = pk ? pk : un;
             if ((size_t)off + blen > n) goto fail_fac;
             body = in + off;
-            /* a texture this mod redraws? (only the CPU-read ones: 1555 / 8888) */
-            if (fac && un >= 64 && un < (64u << 20)) {
+            int si, salt_done = 0;
+            { uint32_t eh; memcpy(&eh, in + 0x20 + 16ull * i, 4);
+              for (si = 0; si < nsalt; si++) if (salts[si].hash == eh) break; }
+            /* a texture this mod redraws (only the CPU-read ones: 1555 / 8888), or a twin to salt? */
+            if ((fac || si < nsalt) && un >= 64 && un < (64u << 20)) {
                 size_t got = 0;
                 raw = (uint8_t *)calloc(1, un);
                 if (raw) got = pk ? jp_unlzss(body, pk, raw, un) : (memcpy(raw, body, un), un);
@@ -227,7 +276,17 @@ int hitz_jerseys_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const
                         const uint8_t *q = raw + at + 12 + nl, *tag = q + 12;
                         int bpp = !memcmp(tag, "5551", 4) ? 2 : !memcmp(tag, "8888", 4) ? 4 : 0;
                         memcpy(&w, q + 4, 4); memcpy(&h, q + 8, 4);
-                        if (bpp && w && h && w <= 4096 && h <= 4096 && (size_t)(q + 20 - raw) + (size_t)w * h * bpp <= got) {
+                        if (si < nsalt && w && h && w <= 4096 && h <= 4096) {      /* a twin: one byte of its own */
+                            size_t lv = bpp ? (size_t)w * h * bpp : !memcmp(tag, "1TXD", 4) ? (size_t)w * h / 2
+                                      : (!memcmp(tag, "3TXD", 4) || !memcmp(tag, "5TXD", 4)) ? (size_t)w * h : 0;
+                            size_t l0 = (size_t)(q + 20 - raw);
+                            if (lv && l0 + lv <= got) {
+                                raw[l0 + (bpp ? lv - (size_t)bpp : lv - 1)] ^= salts[si].x;
+                                salt_done = 1;
+                                salted++;
+                            }
+                        }
+                        if (fac && bpp && w && h && w <= 4096 && h <= 4096 && (size_t)(q + 20 - raw) + (size_t)w * h * bpp <= got) {
                             uint8_t *lvl = (uint8_t *)q + 20;
                             uint64_t key = XXH3_64bits(lvl, (size_t)w * h * bpp);
                             int k;
@@ -236,7 +295,7 @@ int hitz_jerseys_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const
                                 UINT pw = 0, ph = 0;
                                 uint8_t *px = jp_png(fac, pics[k].path, &pw, &ph);
                                 if (px && pw == w && ph > h && ph <= h + 64 && bpp == 2) {
-                                    /* a taller back: the same picture with rows below it (the arm numbers'
+                                    /* a taller back: the same picture with rows below it (the sleeve numbers'
                                      * window, hitz_backs.c); the chunk grows (its size, its height) */
                                     size_t lv0 = (size_t)(lvl - raw), old = (size_t)w * h * bpp, nw = (size_t)w * ph * bpp;
                                     size_t tail = got > lv0 + old ? got - lv0 - old : 0;
@@ -277,6 +336,7 @@ int hitz_jerseys_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const
                     }
                 }
             }
+            if (salt_done && !newb && raw) { newb = raw; newlen = un; raw = NULL; }   /* stored, even with no picture */
             free(raw);
             if (on + (newb ? newlen : blen) + 32 > ocap) {
                 uint8_t *g;
@@ -302,8 +362,8 @@ fail_fac:
         if (SUCCEEDED(co)) CoUninitialize();
     }
     free(in); in = NULL;
-    if (!patched) {   /* nothing of the mod's is CPU-read: the renderer's mod textures cover it */
-        free(out); free(pics);
+    if (!patched && !salted) {   /* nothing of the mod's is CPU-read or salted: the renderer's mod textures cover it */
+        free(out); free(pics); free(salts);
         jp_remove(dst, stamp_path);
         return 1;
     }
@@ -311,15 +371,16 @@ fail_fac:
     CreateDirectoryW(dir, NULL);
     if (!jp_write(tmp, out, on) || !MoveFileExW(tmp, dst, MOVEFILE_REPLACE_EXISTING) || !jp_write(stamp_path, want, strlen(want))) {
         DeleteFileW(tmp); DeleteFileW(dst); DeleteFileW(stamp_path);
-        free(out); free(pics);
+        free(out); free(pics); free(salts);
         return 0;
     }
-    fprintf(stderr, "[PATCH] jerseys: %d texture(s) from the mod written into %S (%lu ms)\n", patched, dst, GetTickCount() - t0);
-    free(out); free(pics);
+    fprintf(stderr, "[PATCH] jerseys: %d texture(s) from the mod, %d of %d twin(s) salted, written into %S (%lu ms)\n",
+            patched, salted, nsalt, dst, GetTickCount() - t0);
+    free(out); free(pics); free(salts);
     return 1;
 fail:
     fprintf(stderr, "[PATCH] jerseys: could not build %S; the game's own backs\n", dst);
-    free(in); free(out); free(pics);
+    free(in); free(out); free(pics); free(salts);
     DeleteFileW(tmp);
     return 0;
 }

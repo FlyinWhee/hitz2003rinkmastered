@@ -46,17 +46,28 @@ Next, in order:
    new season, franchise). Next idea: DELETE SEASON + NEW SEASON greyed when the slots are full. The edition's name lives in native/src/hitz_brand.h
    (a rename is planned).
 
+Toward 1.0 (user, 2026-12-11): fewer new features; experience polish and the important ones.
+Planned, in the user's order:
+1. Widescreen front-end menus (the screens outside a match): investigate and plan first.
+2. An installer: a Windows app that takes the user's own ISO and prepares a ready-to-play game.
+3. Linux / SteamOS made easy: an "add to Steam" option, and mods that are simple to install there
+   (Flatpak sandboxing, where the mods folder lives).
+4. Mod Studio refactor: a team-centred layout (the Uniforms tab's shell for everything), then a roster
+   import a modder can tune (presets, EA NHL comparison, review with per-player locks).
+
 Open issues:
 - Native controllers (2026-12-01) replace the USB bring-up that made boot input unreliable;
   scripted runs 6/6; the user confirmed hot-plug with a real pad (off at boot, on, off again).
   Untested: several real pads at once, rumble.
 - Saves: franchise autosave untested in a real franchise (docs/SAVES.md).
 - 4 separate pads as separate players; a real scratched-ice texture.
-- Mod Studio (2026-12-02, user's priorities): 1 NHL roster + portrait import DONE (Studio Import tab);
-  4) logos DONE (Logos tab, logos.py / logo3d.py: every NHL team's current logo in the game's style,
-  new 3D logo models, centre ice; seen in game); 3) 32 teams DONE for exhibition (Vegas in slot 50,
-  Seattle in 54 -- the fictional teams first built as Las Vegas / Seattle; mod.ini [teams], hitz_teams.c;
-  list by city; a match played in Vegas' arena). Still 30 teams: season, playoffs, franchise; arena
-  name "MONTE CARLO" in stadium select. Next: the leftover logo art (pennants, photo cards, crowd signs),
-  5) jersey generator, 2) face picker (heads/faces keyed by the player name), then name calls
-  (speech) / AI voices and arenas. The user wants a cohesive look: no HD art until all of it is.
+- Mod Studio: DONE and seen in game: NHL roster + portrait import, logos (3D logos, centre ice,
+  pennants), uniforms (templates, TTF numbers and names, sleeve numbers, crowd shirts), the modern
+  goalie kit (pad sets and mask designs: good enough for 1.0, no more sets for now), .hitzmod packages.
+  32 teams (Vegas slot 50, Seattle 54) in exhibition with full NHL arenas, arena names and crowds;
+  franchise keeps its tour (the fictional twins in slots 104 / 108 stand in; docs/MOD_FORMATS.md
+  "Franchise"), built but not yet played by the user. Starting lines (lines.db) written by the Studio.
+  Twin textures in the jersey bundle salted (textures/uniforms/salt.txt). Still 30 teams: season,
+  playoffs. Not started: match-by-name, photo cards and crowd signs, face picker, name calls, the
+  non-NHL teams. Unknown: whether the game shows a goalie's catching hand (the data is imported).
+  The user wants a cohesive look: no HD art until all of it is.

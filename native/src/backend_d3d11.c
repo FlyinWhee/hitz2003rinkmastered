@@ -274,8 +274,8 @@ static int msaa_effective(void)
     return cache[want];
 }
 
-#define SET_ITEMS 24
-enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_TRIVIA, IT_CLOSE, IT_QUIT };
+#define SET_ITEMS 25
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_TRIVIA, IT_SLEEVE, IT_CLOSE, IT_QUIT };
 
 static int cfg_path(char *out, size_t n)
 {
@@ -495,7 +495,7 @@ static void settings_load(void)
 }
 
 static const char *const SET_LABEL[SET_ITEMS] = {
-    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Ambient occlusion", "Bloom", "Arena haze", "Ice sheen", "Ice scratches", "Reflections", "Hi-res textures", "Fast boot screens", "HUD at the edges", "Skip trivia", "Close menu", "Quit game" };
+    "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Ambient occlusion", "Bloom", "Arena haze", "Ice sheen", "Ice scratches", "Reflections", "Hi-res textures", "Fast boot screens", "HUD at the edges", "Skip trivia", "Sleeve numbers", "Close menu", "Quit game" };
 static const char *const SET_RES[6] = {
     "Match display", "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440",
     "4x  2560x1920", "5x  3200x2400" };
@@ -522,7 +522,7 @@ static int set_count(int i)
     case IT_ANISO: case IT_WIDE: return 5;
     case IT_FPS: return 6;
     case IT_AA: return 4;
-    case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_PAA: case IT_COLOR: case IT_ICE: case IT_HUD: case IT_TRIVIA: return 2;
+    case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_PAA: case IT_COLOR: case IT_ICE: case IT_HUD: case IT_TRIVIA: case IT_SLEEVE: return 2;
     case IT_INTRO: return 3;
     case IT_SHARP: return 4;
     case IT_SSAO: return 3;
@@ -552,6 +552,7 @@ static int set_get(int i)
     case IT_INTRO: { int v = cfg_get_s("startup", "fast_intro", 1); return v < 0 ? 0 : v > 2 ? 2 : v; }
     case IT_STRETCH: return s_stretch ? 1 : 0;
     case IT_HUD: return s_hud_edges;
+    case IT_SLEEVE: return cfg_get("sleeve_numbers", 1) ? 1 : 0;
     case IT_TRIVIA: return cfg_get_s("saves", "skip_trivia", 0) ? 1 : 0;
     case IT_VSYNC: return g.vsync ? 1 : 0;
     case IT_HIRES: return s_hires ? 1 : 0;
@@ -584,7 +585,7 @@ static const char *set_text(int i)
     case IT_FPS: return SET_FPS[v];
     case IT_AA: return SET_AA[v];
     case IT_ANISO: return SET_ANISO[v];
-    case IT_FS: case IT_VSYNC: case IT_HUD: case IT_TRIVIA: return SET_OFFON[v];
+    case IT_FS: case IT_VSYNC: case IT_HUD: case IT_TRIVIA: case IT_SLEEVE: return SET_OFFON[v];
     case IT_INTRO: return v == 2 ? "Skip to the intro movie (next launch)" : v ? "Fast (next launch)" : "Off (next launch)";
     case IT_HIRES: return !pack_installed() ? "Not installed" : s_scale_f < 2.0f ? "Needs 2x or higher" : SET_OFFON[v];
     }
@@ -629,6 +630,10 @@ static void set_put(int i, int v)
         break;
     case IT_VSYNC: g.vsync = v; cfg_put("vsync", v); break;
     case IT_HUD: s_hud_edges = v; cfg_put("hud_edges", v); break;
+    case IT_SLEEVE: {
+        extern void hitz_backs_set_sleeves(int on);          /* hitz_backs.c */
+        cfg_put("sleeve_numbers", v); hitz_backs_set_sleeves(v); break;
+    }
     case IT_INTRO: cfg_put_s("startup", "fast_intro", v); break;
     case IT_TRIVIA: {
         extern void hitz_autosave_set_skip_trivia(int on);   /* hitz_autosave.c */
@@ -731,8 +736,16 @@ static const char *mod_help(int k)
 }
 static void mod_save_and_restart(void);
 static const int GM_TOP[] = { IT_PRESET, IT_FS, IT_ADV, IT_CTRL, IT_MOD, IT_QUIT };
-static const int GM_ADV[] = { IT_RES, IT_WIDE, IT_HUD, IT_FS, IT_STRETCH, IT_FPS, IT_VSYNC, IT_AA, IT_ANISO, IT_PAA,
-                              IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_INTRO, IT_TRIVIA };
+/* CUSTOMIZE...: one page in sections; an IT_HDR_* row is a section's title (never selected) */
+#define IT_HDR_DISPLAY 110
+#define IT_HDR_IMAGE 111
+#define IT_HDR_ARENA 112
+#define IT_HDR_GAME 113
+#define IT_IS_HDR(it) ((it) >= IT_HDR_DISPLAY && (it) <= IT_HDR_GAME)
+static const int GM_ADV[] = { IT_HDR_DISPLAY, IT_FS, IT_RES, IT_WIDE, IT_HUD, IT_STRETCH, IT_FPS, IT_VSYNC,
+                              IT_HDR_IMAGE, IT_AA, IT_PAA, IT_ANISO, IT_SHARP, IT_COLOR,
+                              IT_HDR_ARENA, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR,
+                              IT_HDR_GAME, IT_SLEEVE, IT_INTRO, IT_TRIVIA };
 static int s_gm_page;                        /* 0 top, 1 advanced, 2 controls (its own screen), 3 mods */
 #define MODS_ROWS 20                         /* the mods page: NONE and up to 19 mods */
 #define GM_ITEMS (s_gm_page == 1 ? GM_ADV : GM_TOP)
@@ -747,7 +760,7 @@ static const struct { int it, orig, enh; } PRESETS[] = {
     { IT_RES, 1, 2 }, { IT_WIDE, 0, 1 }, { IT_STRETCH, 0, 0 }, { IT_FPS, 1, 1 }, { IT_AA, 0, 1 },
     { IT_ANISO, 0, 1 }, { IT_PAA, 0, 1 }, { IT_SHARP, 0, 1 }, { IT_COLOR, 0, 0 }, { IT_SSAO, 0, 1 },
     { IT_BLOOM, 0, 0 }, { IT_HAZE, 0, 1 }, { IT_SHEEN, 0, 1 }, { IT_SCRATCH, 0, 1 }, { IT_RBLUR, 0, 2 },
-    { IT_ICE, 0, 0 }, { IT_HIRES, 0, 0 }, { IT_INTRO, 0, 2 }, { IT_HUD, 0, 1 },
+    { IT_ICE, 0, 0 }, { IT_HIRES, 0, 0 }, { IT_INTRO, 0, 2 }, { IT_HUD, 0, 1 }, { IT_SLEEVE, 0, 1 },
 };
 #define PRESET_N ((int)(sizeof PRESETS / sizeof PRESETS[0]))
 static int set_get(int i);
@@ -783,6 +796,7 @@ static const char *gm_label(int it)
     case IT_COLOR: return "COLOR:";           case IT_INTRO: return "FAST BOOT:";
     case IT_HUD: return "HUD AT EDGES:";
     case IT_TRIVIA: return "SKIP TRIVIA:";
+    case IT_SLEEVE: return "SLEEVE NUMBERS:";
     case IT_SSAO: return "AMBIENT OCCLUSION:";
     case IT_BLOOM: return "BLOOM:";
     case IT_HAZE: return "ARENA HAZE:";
@@ -791,6 +805,10 @@ static const char *gm_label(int it)
     case IT_RBLUR: return "REFLECTIONS:";
     case IT_QUIT: return "EXIT GAME";
     case IT_PRESET: return "PRESENTATION:";
+    case IT_HDR_DISPLAY: return "DISPLAY";
+    case IT_HDR_IMAGE: return "IMAGE QUALITY";
+    case IT_HDR_ARENA: return "ARENA AND ICE";
+    case IT_HDR_GAME: return "GAME";
     case IT_ADV: return "CUSTOMIZE...";
     case IT_CTRL: return "CONTROLLERS...";
     case IT_MOD: return "MODS...";
@@ -815,6 +833,7 @@ static const char *gm_help(int it)
     case IT_INTRO: return "SKIP GOES STRAIGHT TO THE INTRO MOVIE. NEXT LAUNCH";
     case IT_HUD: return "SCORES AND BOOST METERS OUT BY THE SCREEN EDGES";
     case IT_TRIVIA: return "NO TRIVIA QUESTION AFTER A MATCH (THE GAME STILL SAVES)";
+    case IT_SLEEVE: return "NUMBERS ON THE SLEEVES, FOR THE MOD TEAMS THAT HAVE THEM";
     case IT_SSAO: return "SOFT CONTACT SHADING ON THE ICE, BOARDS AND CROWD";
     case IT_BLOOM: return "A SOFT GLOW ON THE GOAL LIGHT AND ARENA LIGHTS";
     case IT_HAZE: return "A FAINT HAZE OVER THE FAR STANDS AND RAFTERS";
@@ -841,7 +860,7 @@ static const char *gm_help(int it)
 static void gm_value(int it, char *out, size_t n)
 {
     int v = set_get(it);
-    if (it == IT_QUIT || it == IT_CLEAR || it == IT_ADV || it == IT_CTRL || it == IT_MOD) { out[0] = 0; return; }
+    if (it == IT_QUIT || it == IT_CLEAR || it == IT_ADV || it == IT_CTRL || it == IT_MOD || IT_IS_HDR(it)) { out[0] = 0; return; }
     if (it == IT_PRESET) { int p = preset_get(); snprintf(out, n, "%s", p == 0 ? "ORIGINAL" : p == 1 ? "ENHANCED" : "CUSTOM"); return; }
     switch (it) {
     case IT_RES:
@@ -892,7 +911,7 @@ static int gm_draw(void)
         int n = s_mod_n + 1 < MODS_ROWS ? s_mod_n + 1 : MODS_ROWS;
         for (i = 0; i < n; i++) {
             snprintf(names[i], sizeof names[i], "%s%s", mod_title(i), i == s_mod_cur ? "  (IN PLAY)" : "");
-            rows[i].label = names[i]; rows[i].value = ""; rows[i].arrows = 0; rows[i].disabled = 0;
+            rows[i].label = names[i]; rows[i].value = ""; rows[i].arrows = 0; rows[i].disabled = 0; rows[i].header = 0;
         }
         sc.title = hitz_caps(HITZ_OPTIONS_NAME); sc.tag = "MODS"; sc.rows = rows; sc.count = n; sc.sel = s_mod_pick;
         sc.help = mod_help(s_mod_pick);
@@ -904,6 +923,7 @@ static int gm_draw(void)
         rows[i].value = vals[i];
         rows[i].arrows = GM_ITEMS[i] != IT_QUIT && GM_ITEMS[i] != IT_CLEAR && GM_ITEMS[i] != IT_ADV && GM_ITEMS[i] != IT_CTRL && GM_ITEMS[i] != IT_MOD;
         rows[i].disabled = 0;
+        rows[i].header = IT_IS_HDR(GM_ITEMS[i]);
     }
     sc.title = hitz_caps(HITZ_OPTIONS_NAME); sc.tag = s_gm_page == 1 ? "CUSTOMIZE" : NULL; sc.rows = rows; sc.count = GM_COUNT; sc.sel = s_set_sel;
     sc.help = gm_help(GM_ITEMS[s_set_sel]);
@@ -1136,9 +1156,12 @@ static int set_key(WPARAM w, LPARAM l, int down)
     }
     if (w == VK_ESCAPE || w == VK_F1) { if (!repeat) { s_gm_page = 0; quit_close(); } return 1; }
     if (s_set_style == 1) {                       /* the in-game screen: its own list of settings */
-        if (w == VK_UP || w == VK_DOWN) s_set_sel = (s_set_sel + (w == VK_UP ? GM_COUNT - 1 : 1)) % GM_COUNT;
+        if (w == VK_UP || w == VK_DOWN) {
+            do s_set_sel = (s_set_sel + (w == VK_UP ? GM_COUNT - 1 : 1)) % GM_COUNT;
+            while (IT_IS_HDR(GM_ITEMS[s_set_sel]));          /* titles are passed over */
+        }
         else if (GM_ITEMS[s_set_sel] == IT_ADV) {
-            if ((w == VK_RETURN || w == VK_SPACE || w == VK_RIGHT) && !repeat) { s_gm_page = 1; s_set_sel = 0; }
+            if ((w == VK_RETURN || w == VK_SPACE || w == VK_RIGHT) && !repeat) { s_gm_page = 1; s_set_sel = 1; }             /* the first row under the first title */
             else return 1;
         }
         else if (GM_ITEMS[s_set_sel] == IT_CTRL) {
@@ -2615,7 +2638,8 @@ static int td_match(const char *list, uint32_t off)
  * folder RECOMP_TEXPACK, or %LOCALAPPDATA%\NHLHitz2003\texture_pack, are used in place of the decoded texture.
  * The replacement may be any size; the game's texture coordinates are scaled by the original size, so
  * a 4x image simply samples sharper. Pack textures always get a mip chain. */
-typedef struct { uint64_t hash; uint8_t cat; char path[MAX_PATH]; } PackFile;   /* cat: 0 rink, 1 logos, 2 jerseys, 3 glow, 4 other */
+typedef struct { uint64_t hash; uint8_t cat, ice; char path[MAX_PATH]; } PackFile;   /* cat: 0 rink, 1 logos, 2 jerseys, 3 glow, 4 other, 5 mod;
+                                                                                   ice: a mod's centre ice (<key>_<team>_ice<n>) */
 static PackFile *s_pack;
 static int s_npack, s_pack_init, s_nmodtex;
 
@@ -2709,6 +2733,11 @@ static void pack_scan(const char *dir, int depth, int cat)
             if (!s_pack) { s_npack = 0; break; }
             s_pack[s_npack].hash = v;
             s_pack[s_npack].cat = (uint8_t)cat;
+            {   /* the Studio names a team's centre ice <key>_<team>_ice1..4: an extra team's arena pack has its
+                 * own copies of those textures (logos.arena_pack), whose pixels the ice list doesn't know */
+                const char *u = strrchr(fd.cFileName, '_');
+                s_pack[s_npack].ice = cat == 5 && u && !_strnicmp(u, "_ice", 4) && isdigit((unsigned char)u[4]) && u[5] == '.';
+            }
             snprintf(s_pack[s_npack].path, MAX_PATH, "%s", full);
             s_npack++;
         }
@@ -3438,6 +3467,7 @@ static TexEntry *get_texture(const Nv2aTexture *t)
     e->pack_wait = (!pg && pi >= 0 && s_pack_async) ? pi + 1 : 0;
     e->hash = h;
     e->mat = ph ? (uint8_t)ice_texture_kind(ph) : 0;
+    if (!e->mat && pi >= 0 && s_pack[pi].ice) e->mat = 1;        /* a mod's centre ice on a new texture */
     e->blank = ph && hitz_glyphs_is_blank(ph);
     e->marker = ph && hitz_glyphs_is_clear(ph);
     e->sample = span ? sample_span((const uint8_t *)xbox_GetMemoryOffset() + t->offset, span) : 0;

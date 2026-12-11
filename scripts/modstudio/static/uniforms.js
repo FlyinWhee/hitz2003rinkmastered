@@ -26,7 +26,7 @@ const ANUM_LOOK = [['', 'drawn at the jersey\'s own resolution: the arm patch is
 // the Numbers tab's Placement panel: every place in one spot (px; the back's 256, the arm patch's 38 x 32)
 const PLACE_BACKNUM = [['Number', 'on the back', [['num_y', 'Up / down', -60, 60, 1], ['num_x', 'Left / right', -40, 40, 1], ['num_gap', 'Digit gap', 0, 24, 1]]]];
 const PLACE_NAME = [['Name', 'on the back', [['name_y', 'Up / down', -100, 40, 1], ['name_x', 'Left / right', -40, 40, 1], ['name_gap', 'Letter spacing', 0, 8, 1]]]];
-const PLACE_ARMS = [['Arm numbers', 'on both arms', [['anum_y', 'Up / down', -3, 3, 1], ['anum_x', 'Along the arm', -4, 4, 1], ['anum_gap', 'Digit gap', 0, 6, 1]]]];
+const PLACE_ARMS = [['Sleeve numbers', 'on both sleeves', [['anum_y', 'Up / down', -3, 3, 1], ['anum_x', 'Along the arm', -4, 4, 1], ['anum_gap', 'Digit gap', 0, 6, 1]]]];
 // a font file's settings (jerseys.draw_glyphs); the game's own glyphs keep theirs
 // where the game stamps them on the back (jerseys.back_layout), moved per team: px on the 256 back, y up
 const NUMS_ON = 'hitz.uniforms.names', SAMPLE = 'hitz.uniforms.sample';
@@ -48,6 +48,9 @@ const HEM_PLACE = [['', '', [['hem_scale', 'Size', 0.4, 2.5, 0.05]]]];
 const SLEEVE_PLACE = [['', 'or drag the CUFF line on the sheet', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05],
     ['sleeve_top', 'Block top', 40, 128, 1, 'block']]],
   ['Slant', 'row: back 208, outside 250, front 283, underarm 308', [['sleeve_tilt', 'Tilt (0: none)', -60, 60, 1], ['sleeve_hi', 'Highest at', 188, 346, 1]]]];
+// the helmet logo's sliders: [state key, label, min, max, the usual, tip]
+const MASK_PLACE = [['goalie_mask_size', 'Logo size', 40, 220, 100, 'percent of the usual size'], ['goalie_mask_dx', 'Across', -24, 24, 0, 'forehead: to the right; sides: toward the back of the mask'],
+  ['goalie_mask_dy', 'Up / down', -24, 24, 0, 'down the mask']];
 const CREST_PLACE = [['Crest', 'drag it, or scroll over it to resize', [['crest_x', 'Across', 180, 332, 1], ['crest_y', 'Up / down', 300, 470, 1], ['crest_w', 'Size', 40, 190, 1]]],
   ['Shoulder patches', 'one each shoulder, top toward the neck', [['shoulder_x', 'Across', 112, 184, 1], ['shoulder_y', 'Up / down', 236, 292, 1], ['shoulder_w', 'Size', 14, 60, 1]]]];
 // the shoulder zone (jerseys.ZONE_DEFAULTS): its shape, then where its edges run
@@ -134,7 +137,7 @@ class Editor {
         </div>
         <div class="ue-canvas-wrap"></div>
         <div class="ue-viewbar">
-          <div class="ue-seg" data-g="view"><button data-v="both" title="the player model and the sheet side by side">3D + sheet</button><button data-v="edit">Sheet</button><button data-v="3d">3D</button><button data-v="compare" title="the game's own sheet against the template">Compare</button></div>
+          <div class="ue-seg" data-g="view"><button data-v="both" title="the player model and the sheet side by side">3D + sheet</button><button data-v="edit">Sheet</button><button data-v="3d">3D</button><button data-v="compare" title="the game's own sheet against the template">Compare</button><button data-v="fan" title="the crowd's jersey: the picture the fans in the stands wear">Fans</button></div>
           <label class="ue-toggle" title="outline the sheet's regions"><input type="checkbox" class="ue-reg"> Regions</label>
           <label class="ue-toggle" title="a player's name and number on the back, as the game prints them in a match (the name and number: Numbers tab)"><input type="checkbox" class="ue-names"${this.names ? ' checked' : ''}> Name &amp; number</label>
         </div></section>
@@ -272,15 +275,17 @@ class Editor {
     const origUrl = (side, part = '') => `/api/uniform/original.png?abbr=${this.team}&side=${side}${part ? '&part=' + part : ''}`;
     if (this.viewer) { this.viewer.dispose(); this.viewer = null; }
     this.img = null; this.svg = null; this.canvas = null;
-    const v = this.view, with3d = v === 'both' || v === '3d', withSheet = v !== '3d';
+    const v = this.view, with3d = v === 'both' || v === '3d', withSheet = v !== '3d' && v !== 'fan';
     const model = `<div class="ue-3d"><div class="ue-3d-views">${['front', 'back', 'left', 'three'].map(k => `<button data-cam="${k}">${{ front: 'Front', back: 'Back', left: 'Side', three: '¾' }[k]}</button>`).join('')}<button data-names class="${this.names ? 'on' : ''}" title="the name and number on the back, as the game prints them in a match (the name and number shown: Numbers tab, Preview)">Name &amp; number</button></div>
       <div class="ue-3d-hint">Drag to turn · scroll to zoom · right-drag to move</div></div>`;
     let sheet = '';
     if (withSheet && tmpl) sheet = `<div class="ue-canvas"><img class="sheet" alt="">${v === 'compare' ? `<img class="orig" src="${origUrl(gameSide)}">` : ''}
       <svg viewBox="0 0 ${SW} ${SH}"></svg></div>`;
     if (withSheet && !tmpl) sheet = `<div class="ue-keepsheet"><img src="${origUrl(gameSide)}" alt=""><img src="${origUrl(gameSide, 'BAK')}" alt=""></div>`;
+    if (v === 'fan') sheet = `<div class="ue-fan"><img alt=""><p class="ue-note"></p></div>`;
     W.innerHTML = `<div class="ue-stagebox v-${v}">${with3d ? model : ''}${sheet}</div>
       <div class="ue-under"><div class="ue-hint">${!tmpl ? "The game's own uniform, as worn " + (this.side === 'home' ? 'at home' : 'away') + ' after the swap'
+        : v === 'fan' ? 'The picture the fans in the stands wear (256 x 128, as the game draws it): the jersey, then the fan’s jeans, hands and face'
         : v === 'compare' ? "Drag the divider: left the game's own, right the template"
         : this.goalieView && v !== 'sheet' ? 'The goalie as a match shows him, in his kit and the template’s jersey'
         : v === '3d' ? 'The template on the game\u2019s skater · switch to 3D + sheet to drag the stripes and crest'
@@ -313,9 +318,25 @@ class Editor {
         const nb = box.querySelector('[data-names]');
         if (nb) nb.onclick = () => this.setNames(!this.names);
         if (tmpl && TAB_FOCUS[this.tab] && !this.goalieView) vw.focus(TAB_FOCUS[this.tab]);
+        else if (this.tab === 'numbers' && !this.goalieView) vw.view('back');
       }).catch(e => { box.innerHTML = '<p class="ue-note" style="padding:16px">The 3D view could not start: ' + h(e.message) + '</p>'; });
     }
     if (tmpl) { this.preview(); this.overlay(); this.compareClip(); }
+    this.fan();
+  }
+
+  // the Fans view: the crowd's picture for this side (a template's is painted from it; else the game's, swapped)
+  async fan() {
+    const box = this.root.querySelector('.ue-fan');
+    if (!box) return;
+    const n = this._fanN = (this._fanN || 0) + 1;
+    const r = await fetch('/api/uniform/fan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mod: this.mod, abbr: this.team, side: this.side, t: this.st.mode === 'template' ? this.t() : null }) });
+    if (n !== this._fanN || !box.isConnected) return;
+    const img = box.querySelector('img'), note = box.querySelector('p');
+    if (!r.ok) { img.style.display = 'none'; note.textContent = 'The game has no fan picture for this team (only its 30 teams of 2003 have one).'; return; }
+    if (this._fanUrl) URL.revokeObjectURL(this._fanUrl);
+    img.style.display = ''; note.textContent = ''; img.src = this._fanUrl = URL.createObjectURL(await r.blob());
   }
 
   pt(e) {
@@ -484,6 +505,7 @@ class Editor {
       if (this.pending) { this.pending = false; this.preview(); }
     }
     this.compareClip();
+    this.fan();
     this.numbers();
   }
 
@@ -495,7 +517,7 @@ class Editor {
     const t = this.t();
     return `<div class="ue-zfields"><label>Numbers</label>${this.fpick('num', t.num_font || '')}
         <label>Name</label>${this.fpick('name', t.name_font || '')}
-        <label>Arms</label>${this.fpick('arm', t.anum_font || '')}</div>
+        <label>Sleeves</label>${this.fpick('arm', t.anum_font || '')}</div>
       <p class="ue-note">A font is drawn into the team's glyph boxes (the game sets their size on the back), in the colours below. Your own fonts: .ttf or .otf.</p>
       <label class="ue-btn ghost ue-fontadd" style="display:inline-block">Add a font file…<input type="file" accept=".ttf,.otf" hidden></label>`;
   }
@@ -535,7 +557,7 @@ class Editor {
   // the mod's own); arrows and Enter pick, Esc closes
   fontBrowse(which) {
     const t = this.t(), cur = which === 'num' ? (t.num_font || '') : which === 'arm' ? (t.anum_font || '') : (t.name_font || '');
-    const what = { num: 'Numbers', name: 'Name', arm: 'Arm numbers' }[which];
+    const what = { num: 'Numbers', name: 'Name', arm: 'Sleeve numbers' }[which];
     const smp = this.fsample(which), own = this.fownChoices(which);
     const groups = [['', 'The game', own.map(([v, l, k]) => ({ id: v, label: l, own: k }))],
       ['b', 'Bundled (free fonts, OFL)', this.ttfs.filter(f => (f.group || (f.id[0] === 'm' ? 'm' : 'b')) === 'b')],
@@ -624,11 +646,11 @@ class Editor {
     return `<div class="ue-place-top">
         <div class="ue-sample"><input id="ue-sname" class="ue-in" maxlength="16" value="${h(this.sample.name)}" spellcheck="false" title="the name shown" aria-label="Sample name">
           <input id="ue-snum" class="ue-in" type="number" min="0" max="99" value="${this.sample.number}" title="the number shown" aria-label="Sample number"></div>
-        <div class="ue-seg ue-look"><button data-look="back" title="the 3D view to the back">Back</button><button data-look="arm" title="the 3D view to an arm (again: the other arm)">Arms ⇄</button></div>
-        <button class="ue-btn ghost ue-numcopy" title="this side's numbers, name and arm numbers (fonts, sizes, weights, outlines, places) to the other side; colours too where they are automatic or follow a team colour (they then take the other side's own); picked colours are left as the other side has them. Nothing else changes.">Copy to ${this.side === 'home' ? 'away' : 'home'}</button></div>
+        <div class="ue-seg ue-look"><button data-look="back" title="the 3D view to the back">Back</button><button data-look="arm" title="the 3D view to a sleeve (again: the other one)">Sleeves ⇄</button></div>
+        <button class="ue-btn ghost ue-numcopy" title="this side's numbers, name and sleeve numbers (fonts, sizes, weights, outlines, places) to the other side; colours too where they are automatic or follow a team colour (they then take the other side's own); picked colours are left as the other side has them. Nothing else changes.">Copy to ${this.side === 'home' ? 'away' : 'home'}</button></div>
       <p class="ue-note">On the model in the 3D view (Name &amp; number on). px: the back is 256 across; an arm patch 38 x 32.</p>
       ${this.sliders(PLACE_BACKNUM)}${this.sliders(PLACE_NAME)}
-      ${t.anum_on ? this.sliders(PLACE_ARMS) : '<div class="ue-group"><h4>Arm numbers <small>off: switch them on at the left</small></h4></div>'}`;
+      ${t.anum_on ? this.sliders(PLACE_ARMS) : '<div class="ue-group"><h4>Sleeve numbers <small>off: switch them on at the left</small></h4></div>'}`;
   }
 
   lookAt(where) {                                      // turn the 3D view to the back or an arm, names on
@@ -724,7 +746,7 @@ class Editor {
     if (tab === 'numbers') body = cols(sec('font', 'Fonts', this.fontPicker())
       + sec('number', 'Number', `<p class="ue-note">Automatic colours follow the jersey; ∅ leaves an outline out.</p>${colours(NUMROLES)}${this.sliders(NUM_PLACE)}`)
       + sec('name', 'Name', `<p class="ue-note">The letters of the name above the number. The game draws A-Z only: an apostrophe or a hyphen leaves a gap.</p>${colours(NAMEROLES)}${this.sliders(NAME_PLACE)}`)
-      + sec('arms', 'Arm numbers', `<p class="ue-note">The number on both upper arms, from the model's own arm patches (the game left them blank).</p>${colours(ANUMROLES)}${this.sliders(ANUM_LOOK)}`)
+      + sec('arms', 'Sleeve numbers', `<p class="ue-note">The number on both sleeves (the upper arms), from the model's own arm patches (the game left them blank).</p>${colours(ANUMROLES)}${this.sliders(ANUM_LOOK)}`)
       + sec('numprev', 'Flat preview', `<div class="ue-numbers"><img alt=""></div><p class="ue-note">The back as the game builds it in a match, then the digits and letters.</p>`),
       sec('place', 'Placement', this.placement())).replace('<div class="ue-cols">', '<div class="ue-cols ue-stickyr">');
     if (tab === 'goalie') body = this.goalieBody(sec, cols);
@@ -809,7 +831,19 @@ class Editor {
       ${modern ? '' : `<div class="ue-gkits">${this.meta.goalie_kits.map(([k, n]) => `<button class="ue-gkit${k === cur ? ' on' : ''}" data-kit="${k}"><b>${h(n)}</b><small>${k === 'original' ? "The team's 2003 art" : "The game's plain set"}</small></button>`).join('')}</div>`}`);
     if (!modern) return kit;
     const item = it => { const [, n] = this.meta.goalie_items.find(x => x[0] === it);
-      return sec('g_' + it, h(n), `<div class="ue-colors">${this.gLayers()[it].map(([ly]) => this.colorRow(['g:' + it + ':' + ly])).join('')}</div>`); };
+      const mk = this.goalieMask(), at = this.st.goalie_mask_logo || '', o = (v, l, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`;
+      const pics = cur => o('', 'Team logo (by shell colour)', cur) + (this.nhl.length ? `<optgroup label="NHL versions">${this.nhl.map(p => o(h(p.name), h(p.label), cur)).join('')}</optgroup>` : '')
+        + (this.art.length ? `<optgroup label="Team pictures">${this.art.map(p => o(h(p.name), h(p.name.replace(/\.(png|svg)$/i, '')), cur)).join('')}</optgroup>` : '');
+      const top = it !== 'mask' ? '' : `<div class="ue-gtop"><label class="ue-gstyle">Design <select data-gmask>${this.meta.goalie_masks.map(([k, nm]) => o(k, h(nm), mk[0])).join('')}</select></label>
+        <label class="ue-gstyle">Logo <select data-gmlogo>${o('', 'None', at)}${o('top', 'Forehead', at)}${o('sides', 'Both sides', at)}</select></label></div>
+        ${at ? `<div class="ue-gtop"><label class="ue-gstyle">Picture <select data-gmimg>${pics(this.st.goalie_mask_img || '')}</select></label>
+        <label class="ue-gstyle"><input type="checkbox" data-gmout${this.st.goalie_mask_outline ? ' checked' : ''}> Outline</label></div>
+        ${MASK_PLACE.map(([key, label, lo, hi, def, tip]) => { const v = Math.round((this.st[key] ?? (key === 'goalie_mask_size' ? 1 : 0)) * (key === 'goalie_mask_size' ? 100 : 1));
+          return `<div class="ue-slider" title="${tip}"><label>${label}</label><input type="range" data-gmp="${key}" min="${lo}" max="${hi}" step="1" value="${v}">
+            <input type="number" data-gmp="${key}" min="${lo}" max="${hi}" step="1" value="${v}"><button class="ue-iconbtn rs" data-gmp-reset="${key}" title="the usual (${def})">↺</button></div>`; }).join('')}` : ''}`;
+      const rows = this.gLayers()[it].map(x => x[0]).filter(ly => it !== 'mask' || !['primary', 'secondary', 'extra'].includes(ly) || mk[2].includes(ly))   // the helmet: its design's stripes only
+        .concat(it === 'mask' && at && this.st.goalie_mask_outline ? ['outline'] : []);
+      return sec('g_' + it, h(n), `${top}<div class="ue-colors">${rows.map(ly => this.colorRow(['g:' + it + ':' + ly])).join('')}</div>`); };
     if (grouped) return cols(kit + sec('g_set', 'Pads, blocker and catcher', `<div class="ue-colors">${looks[look][1].map((g, i) => this.colorRow(['g:@:' + i])).join('')}</div>`), item('mask') + item('stick'));
     return cols(kit + item('pads') + item('glove'), item('blocker') + item('mask') + item('stick'));
   }
@@ -820,6 +854,8 @@ class Editor {
   goaliePat() { const [, , P, usual] = this.goalieDef(); return P.find(p => p[0] === this.st.goalie_pattern) || P.find(p => p[0] === usual) || P[0]; }
   goaliePattern() { return this.goaliePat()[0]; }
   gLayers() { return this.goaliePat()[2]; }
+  // the helmet's own design [key, name, its layers], chosen apart from the pads' style
+  goalieMask() { const M = this.meta.goalie_masks; return M.find(m => m[0] === this.st.goalie_mask) || M[0]; }
   // the look in use (a few colours for the whole set: groups [label, default, [[item, layer]]]); -1: every region on its own
   goalieLook() { const L = this.goaliePat()[3] || [], v = this.st.goalie_look; return v === 'custom' || !L.length ? -1 : L[+v] ? +v : 0; }
   gGroup(k) { return (this.goaliePat()[3][this.goalieLook()] || [, []])[1][+k.split(':')[2]]; }
@@ -840,9 +876,9 @@ class Editor {
 
   // a goalie row: the colour row of the other tabs (a team colour it follows, its own, or automatic)
   goalieRow(k) {
-    const [, it, ly] = k.split(':'), v = this.gGet(k), [, label, d, has] = it === '@' ? [, h(this.gGroup(k)[0]), this.gGroup(k)[1], true] : this.gLayers()[it].find(x => x[0] === ly), auto = !v, u = v || d;
-    const fol = GOALIE_ROLES.find(([r]) => r === u), shown = this.modernHex(u);
-    const dname = (GOALIE_ROLES.find(([r]) => r === d) || [, d])[1];
+    const [, it, ly] = k.split(':'), v = this.gGet(k), [, label, d, has0] = it === '@' ? [, h(this.gGroup(k)[0]), this.gGroup(k)[1], true] : ly === 'outline' ? [, 'Logo outline', 'away', true] : this.gLayers()[it].find(x => x[0] === ly), has = has0 || (it === 'mask' && this.goalieMask()[2].includes(ly)), auto = !v, u = v || d;
+    const fol = GOALIE_ROLES.find(([r]) => r === u), shown = this.modernHex(u || this.gGet(`g:${it}:base`) || this.gDefault(it, 'base'));   // no default: unpainted, the base shows
+    const dname = (GOALIE_ROLES.find(([r]) => r === d) || [, d || 'not painted'])[1];
     return `<div class="ue-color${auto ? ' auto' : ''}${fol ? ' follows' : ''}${has ? '' : ' ue-goff'}${this.active === k ? ' active' : ''}" data-k="${k}"${has ? '' : ' title="this style has no such stripes"'}>
       <span class="sw" style="background:${shown}"><input type="color" value="${shown}" title="pick a colour"></span>
       <label>${label}${has ? '' : ' <small style="color:var(--ue-faint)">none in this style</small>'}${auto && has ? ` <small style="color:var(--ue-faint)">auto</small>` : ''}${fol ? ` <small class="ue-follow">= ${fol[1]}</small>` : ''}</label>
@@ -870,8 +906,9 @@ class Editor {
     let u = `/api/uniform/goalie.png?kit=${k}&abbr=${this.team}`;
     if (k === 'modern') {
       const hex = {};
-      for (const [it, lays] of Object.entries(this.gLayers())) { hex[it] = {}; for (const [ly, , d] of lays) hex[it][ly] = this.modernHex(this.gGet(`g:${it}:${ly}`) || d); }
-      u += `&style=${this.goalieStyle()}/${this.goaliePattern()}&wear=${this.st.goalie_wear ?? 1}&cols=${encodeURIComponent(JSON.stringify(hex))}`;
+      for (const [it, lays] of Object.entries(this.gLayers())) { hex[it] = {}; for (const [ly, , d] of lays) { const c = this.gGet(`g:${it}:${ly}`) || d; hex[it][ly] = c ? this.modernHex(c) : ''; } }
+      if (hex.mask) hex.mask.outline = this.modernHex(this.gGet('g:mask:outline') || 'away');
+      u += `&style=${this.goalieStyle()}/${this.goaliePattern()}&wear=${this.st.goalie_wear ?? 1}&mod=${encodeURIComponent(this.mod)}&mask=${this.goalieMask()[0]}&logo=${this.st.goalie_mask_logo || ''}&limg=${encodeURIComponent(this.st.goalie_mask_img || '')}&lout=${this.st.goalie_mask_outline ? 1 : 0}&lsz=${this.st.goalie_mask_size ?? 1}&ldx=${this.st.goalie_mask_dx || 0}&ldy=${this.st.goalie_mask_dy || 0}&cols=${encodeURIComponent(JSON.stringify(hex))}`;
     }
     return u;
   }
@@ -889,6 +926,19 @@ class Editor {
     if (sty) sty.onchange = () => { this.st.goalie_style = sty.value; this.st.goalie_pattern = ''; this.st.goalie_look = ''; redraw(); };
     const pat = B.querySelector('[data-gpattern]');
     if (pat) pat.onchange = () => { this.st.goalie_pattern = pat.value; this.st.goalie_look = ''; redraw(); };
+    for (const [sel, key, val] of [['[data-gmask]', 'goalie_mask', e => e.value], ['[data-gmlogo]', 'goalie_mask_logo', e => e.value],
+      ['[data-gmimg]', 'goalie_mask_img', e => e.value], ['[data-gmout]', 'goalie_mask_outline', e => e.checked]]) {    // the helmet's design and its logo
+      const e = B.querySelector(sel);
+      if (e) e.onchange = () => { this.st[key] = val(e); redraw(); };
+    }
+    for (const [key, , lo, hi, def] of MASK_PLACE) {        // the helmet logo's size and place: dragging: the view; let go: the rest
+      const es = [...B.querySelectorAll(`[data-gmp="${key}"]`)], k = key === 'goalie_mask_size' ? 100 : 1, put = (v, done) => {
+        v = Math.min(hi, Math.max(lo, +v || 0)); this.st[key] = v / k; es.forEach(x => { x.value = v; });
+        clearTimeout(this._gp); this._gp = setTimeout(() => this.refreshGear(), done ? 0 : 120); this.footer(); };
+      es.forEach(x => { x.oninput = () => put(x.value); x.onchange = () => put(x.value, true); });
+      const rz = B.querySelector(`[data-gmp-reset="${key}"]`);
+      if (rz) rz.onclick = () => put(def, true);
+    }
     const lk = B.querySelector('[data-glook]');             // a look: its colours onto the regions; every region: as they are
     if (lk) lk.onchange = () => { this.st.goalie_look = lk.value; if (lk.value !== 'custom') this.gLook(+lk.value); redraw(); };
     const wr = [...B.querySelectorAll('[data-gwear]')], setWear = (v, done) => {       // dragging: the view; let go: the rest
@@ -909,7 +959,7 @@ class Editor {
     if (k === 'numbers' && !NUMROLES.concat(NAMEROLES).some(r => r[0] === this.active)) this.active = 'num_fill';
     this.inspector();
     if ((k === 'goalie') !== !!this.goalieView) { this.goalieView = k === 'goalie'; this.stage(); return; }   // his tab: the goalie
-    if (this.viewer) this.viewer.focus(TAB_FOCUS[k] || null);
+    if (this.viewer) { if (k === 'numbers') this.viewer.view('back'); else this.viewer.focus(TAB_FOCUS[k] || null); }   // each tab's own camera
   }
 
   // the crest's picture and the shoulder patches' (the team's logo or one of its own pictures), and
@@ -1281,7 +1331,7 @@ class Editor {
     setTimeout(() => this.footer(), 2500);
   }
 
-  // the numbers, name and arm numbers to the other side, nothing else: a fixed (hex) colour stays the
+  // the numbers, name and sleeve numbers to the other side, nothing else: a fixed (hex) colour stays the
   // other side's; automatic ones and team roles go across (they resolve to that side's own colours)
   copyNumbers() {
     const other = this.side === 'home' ? 'away' : 'home', t = this.t(), o = this.st[other];

@@ -18,6 +18,7 @@ import concurrent.futures
 import io
 import json
 import os
+import re
 import struct
 import time
 import unicodedata
@@ -638,6 +639,8 @@ def import_current(mod, log=print, balance=1.0):
         t = teams[slot]
         moved = ab in ('WPG', 'UTA') or ab in EXTRA_SLOTS        # a different team in this slot now
         t['roster'] = [e['id'] for e in lineups.get(ab, [])]
+        t['line'] = hitzdata.line_fill(t, {p['id']: p for p in players})     # starters: best C, W, D, G
+        t['roster'] = hitzdata.roster_led(t)
         tm = t['name'][-1] if t['name'][-1:] in ('\xae', '\x99') else '\xae'   # the slot's (R) / TM mark
         place, common = names.get(ab, ('', ''))
         if ab in EXTRA_SLOTS:
@@ -825,10 +828,46 @@ def nhl_slots(teams):
     return list(range(len(SLOTS))) + [s for ab, s in EXTRA_SLOTS.items() if s < len(teams) and teams[s].get('abbr') == ab]
 
 
+def franchise_twins(files):
+    """the data files with the franchise twins of the extra NHL teams made ready: the fictional North
+    American teams exist twice, slots 48-55 weak (the franchise tour's first rounds) and 102-109 strong
+    (unlocked for exhibition); with an NHL team in one of 48-55 the tour plays its twin (slot + 54,
+    hitz_teams.c), which takes the weak roster the slot had in the game (its players are still in the
+    mod's players.db: an import adds players, it replaces none). Returns (files, the twins changed)"""
+    d = hitzdata.decode(files)
+    base = hitzdata.decode(hitzdata.read_files(None))
+    have = {p['id'] for p in d['players']}
+    todo = []
+    for s in nhl_slots(d['teams']):
+        if 48 <= s <= 55 and s + 54 < len(d['teams']):
+            want = base['teams'][s]['roster']
+            if d['teams'][s + 54]['roster'] != want and all(i in have for i in want):
+                todo.append(dict(index=s + 54, roster=list(want)))
+    return (hitzdata.encode(files, dict(teams=todo)) if todo else files), [t['index'] for t in todo]
+
+
+def sync_teams(mod):
+    """the team set-up the game reads besides the data the user edits: the franchise twins' rosters and
+    mod.ini [teams] (extra slots, order, arena names, arena packs). Run by the logos build too (it makes
+    the arena packs), so a Teams save with nothing changed is never needed. Returns the twins changed"""
+    files = hitzdata.read_files(mod)
+    files, twins = franchise_twins(files)
+    d = hitzdata.decode(files)
+    lines = hitzdata.fix_lines(d)                          # starters no longer on their team
+    if lines:
+        files = hitzdata.encode(files, {'teams': d['teams']})
+    if twins or lines:
+        hitzdata.save(mod, files)
+    write_mod_ini(mod, hitzdata.decode(files)['teams'])
+    return twins
+
+
 def write_mod_ini(mod, teams):
     """mod.ini [teams]: the extra NHL slots, and the NHL teams' order for Choose Teams (by city, as the
-    game's own list was in 2003) -- read by the game (hitz_teams.c)"""
+    game's own list was in 2003), and each extra team's arena name for the stadium list (its city, in
+    capitals) -- read by the game (hitz_teams.c)"""
     import configparser
+    import logos
     path = os.path.join(hitzdata.MODS, mod, 'mod.ini')
     cp = configparser.ConfigParser(interpolation=None)      # [mod] is free text (modpkg.py)
     cp.optionxform = str
@@ -840,6 +879,14 @@ def write_mod_ini(mod, teams):
         cp.add_section('teams')
     cp.set('teams', 'nhl', ','.join(str(s) for s in extra))
     cp.set('teams', 'order', ','.join(str(s) for s in order))
+    for k in [k for k in cp.options('teams') if k.startswith('arena') or k.startswith('pack')]:
+        cp.remove_option('teams', k)
+    for s in extra:                                        # the stadium list's name for each extra team's arena
+        city = re.sub(r"[^A-Z0-9 .'-]", '', teams[s].get('city', '').upper())[:31].strip()
+        if city:
+            cp.set('teams', 'arena%d' % s, city)
+        if s in logos.NHL_ARENA:                           # its NHL arena (built with the logos)
+            cp.set('teams', 'pack%d' % s, logos.arena_pack_name(s))
     with open(path, 'w', encoding='utf-8') as fh:
         cp.write(fh, space_around_delimiters=False)
     return order

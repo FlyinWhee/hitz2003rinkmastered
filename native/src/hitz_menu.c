@@ -503,6 +503,15 @@ void hm_draw(uint32_t *px, int cw, int ch, const HmScreen *sc)
             const HmRow *r = &sc->rows[first + i];
             int sel = first + i == sc->sel, a = r->disabled ? 110 : 255, lr = 255, lg = sel ? 240 : 255, lb = sel ? 0 : 255;
             float y = y0 + i * row_h, x;
+            if (r->header) {                                                     /* a section's title, with a rule either side */
+                float hs = s * 0.78f, hw = text_width(F_BOLD, r->label, hs) / 2 + 10, half = (lx1 - lx0) / 2 - 26;
+                text(&c, F_BOLD, r->label, 0, y, hs, 1, 150, 190, 255, 255);
+                if (half > hw + 8) {
+                    box(&c, -half, y - 1, -hw, y + 1, 1, 150, 190, 255, 110, 150, 190, 255, 0);
+                    box(&c, hw, y - 1, half, y + 1, 1, 150, 190, 255, 110, 150, 190, 255, 0);
+                }
+                continue;
+            }
             if (!r->value || !r->value[0]) {
                 text(&c, F_BOLD, r->label, 0, y, s, 1, lr, lg, lb, a);
                 continue;

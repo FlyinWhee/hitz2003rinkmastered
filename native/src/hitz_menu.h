@@ -8,6 +8,7 @@ typedef struct {
     const char *value;      /* "16:9" */
     int arrows;             /* left/right changes it */
     int disabled;           /* shown dimmed, skipped */
+    int header;             /* a section's title: small, pale, never highlighted */
 } HmRow;
 
 typedef struct {

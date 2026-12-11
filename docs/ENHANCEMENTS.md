@@ -1,4 +1,4 @@
-<!-- docs-reviewed-at: 4c0aa12 (see scripts/docs_check.py --mark) -->
+<!-- docs-reviewed-at: cad1f28 (see scripts/docs_check.py --mark) -->
 # Enhancements on this fork
 
 Everything on branch `enhancements/widescreen` after upstream commit `9e8968b`: what each
@@ -47,7 +47,7 @@ away.
 | Menu patches (built by the game at start-up) | — | `hitz_fe_patch.c`, `kernel_path.c` (`s_patch_dir`) | `RECOMP_NO_PATCHES=1` |
 | A mod's uniform backs, digits and name letters in matches (the game builds each player's back on the CPU from them, so they are written into its jersey bundle at start-up; docs/MOD_FORMATS.md "Uniforms") | the mod's `textures/uniforms/` | `hitz_jersey_patch.c`, `kernel_path.c` | `RECOMP_NO_PATCHES=1` |
 | A mod's name and number places on each team's back, and font-drawn glyphs in boxes of their own: taller, bolder letters, condensed for long names (the Studio's Numbers tab, Placement; docs/MOD_FORMATS.md "Names and numbers on the back") | the mod's `textures/uniforms/backs.ini` | `hitz_backs.c`, entry hooks `sub_00149A40_enter` / `sub_00149B30_enter` / `sub_00149950_enter` in `recomp_manual.c` | no `backs.ini` |
-| Numbers on the arms, per team (the Studio's Numbers tab, "Arm numbers"; docs/MOD_FORMATS.md "Arm numbers"): the skater's unused arm quads, drawn from rows added below each player's back, at the jersey's own resolution | `arm=1` in the mod's `backs.ini`, the team's back 256x290 | `hitz_backs.c` (the stamp from `sub_00149A40_enter`; the arm materials and texture coordinates from `sub_0001CD90_enter` / `sub_0001C480_enter`), `hitz_jersey_patch.c` (taller backs) | the team's arm numbers off |
+| Numbers on the arms, per team (the Studio's Numbers tab, "Sleeve numbers"; docs/MOD_FORMATS.md "Sleeve numbers"): the skater's unused arm quads, drawn from rows added below each player's back, at the jersey's own resolution | SLEEVE NUMBERS / `[display] sleeve_numbers` 0/1 (default 1; off in the Original presentation; live, `hitz_backs_set_sleeves`); `arm=1` in the mod's `backs.ini`, the team's back 256x290 | `hitz_backs.c` (the stamp from `sub_00149A40_enter`; the arm materials and texture coordinates from `sub_0001CD90_enter` / `sub_0001C480_enter`), `hitz_jersey_patch.c` (taller backs) | the team's sleeve numbers off |
 | Mods (overlay folder, per-mod saves) | `[mods] active=<name>` | `kernel_path.c` (`mod_init`) | active= (empty) |
 | Choosing the mod in game: REIGNITED OPTIONS > MODS..., a page of its own (the installed mods by title, NONE (ORIGINAL) first, the one in play marked; the help line shows the highlighted one's author, version and description). A on another asks "restart now?": YES saves it and restarts the game, NO goes back to the page | `[mods] active=` | `backend_d3d11.c` (`IT_MOD`, page 3, `mods_refresh`, `mod_help`, `mods_back`, `mod_save_and_restart`, `restart_game`), `hitz_mods.c` (`hitz_mods_list`) | NONE (ORIGINAL) |
 | Mod packages (`.hitzmod`, a zip of the mod folder) dropped into `mods\` are unpacked at start-up when new or changed; a folder made in the Studio (no `.package` stamp) is never replaced | `mods\*.hitzmod` | `hitz_mods.c` (`hitz_mods_unpack`: zip + inflate), `kernel_path.c` (`mod_init`); the Studio's `modpkg.py` | delete the package |
@@ -65,9 +65,11 @@ away.
 REIGNITED OPTIONS (formerly RECOMP SETTINGS; "Reignited Edition" is the branding for everything the recomp adds) has two pages. The top one: PRESENTATION (ORIGINAL / ENHANCED, CUSTOM when the
 customize rows match neither), FULLSCREEN, CUSTOMIZE..., CONTROLLERS..., EXIT GAME (resetting progress is
 Options > RESET PROGRESS in the game's own menu now). CUSTOMIZE... (B goes
-back up): RENDER SCALE, WIDESCREEN, FULLSCREEN, STRETCH IMAGE, FRAME RATE, VSYNC, ANTI-ALIASING,
-TEXTURE FILTER, SMOOTH EDGES, SHARPENING, COLOR, AMBIENT OCCLUSION, BLOOM, ARENA HAZE, ICE SHEEN,
-ICE SCRATCHES, REFLECTIONS, FAST BOOT, SKIP TRIVIA. The lists are `GM_TOP` / `GM_ADV` in `backend_d3d11.c`;
+back up) is one scrolling page in four sections, each under a title row the highlight passes over
+(`IT_HDR_*`, `HmRow.header`): DISPLAY (FULLSCREEN, RENDER SCALE, WIDESCREEN, HUD AT EDGES, STRETCH IMAGE,
+FRAME RATE, VSYNC), IMAGE QUALITY (ANTI-ALIASING, SMOOTH EDGES, TEXTURE FILTER, SHARPENING, COLOR),
+ARENA AND ICE (AMBIENT OCCLUSION, BLOOM, ARENA HAZE, ICE SHEEN, ICE SCRATCHES, REFLECTIONS) and GAME
+(SLEEVE NUMBERS, FAST BOOT, SKIP TRIVIA). The lists are `GM_TOP` / `GM_ADV` in `backend_d3d11.c`;
 labels and help lines are `gm_label` / `gm_help`. The presets are the `PRESETS` table (Original: 1x,
 4:3, every enhancement off, fast boot off; Enhanced: the user's picks). Fullscreen and vsync are
 not part of a preset. The F1 screen keeps the flat list of every setting.
@@ -84,7 +86,10 @@ not part of a preset. The F1 screen keeps the flat list of every setting.
 | `sub_000FCA40_enter` | options screens' message handler (vtable `0x2C5544` slot 2) | FEHash("RECOMP RESET") from Options > RESET PROGRESS opens "reset progress?" |
 | `sub_0011D070_enter` | trivia screen update (this = the screen) | answers the "save your settings?" prompt with a silent save (or skips trivia): `hitz_autosave_trivia` |
 | `sub_000DBD90` (wrapper of `_gen`) | Choose Teams builds its team list (this = the screen; +0x168 team numbers, +0x568 count) | the mod's extra NHL teams go in with the league, in the mod's order: `hitz_teams_list_built` (mod.ini `[teams]`, docs/MOD_FORMATS.md) |
-| `sub_00135D40_enter` | next full FE screen | `[FE] screen <name>` trace |
+| `sub_00135D40_enter` | next full FE screen | `[FE] screen <name>` trace; the first time, `hitz_teams_boot` (franchise unlocks onto the twins, docs/MOD_FORMATS.md "Franchise") |
+| `sub_001A7990` (wrapper of `_gen`) | franchise: a tour opponent's slot by its nickname (thiscall, one argument) | answered with the 2003 slot (`hitz_teams_franchise_slot`), so a mod's renames cannot break the tour |
+| `sub_0003F680_enter`, `sub_000581B0_enter` | a match loads its stadium (pack, rink model, crowd) and its rink size | the mod's extra NHL teams' stadiums as NHL arenas, or junior rinks in franchise (`hitz_teams_stadium`, docs/MOD_FORMATS.md "More NHL teams") |
+| `sub_000F39F0_enter` | the franchise globe's constructor | `RECOMP_FRANCHISE_ROUNDS` testing switch (`hitz_teams_globe`) |
 | `sub_00176AD0_enter` | FE pop-up package | `[FE] pop-up <name>` trace (save prompts are found this way) |
 
 Guest addresses worth knowing: `0x359720` projection copy and `0x359760` view copy (row-major,

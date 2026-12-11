@@ -58,6 +58,7 @@ at the end ("Keeping the docs current").
 | `[controls] vibration1`..`vibration8` | 1 (default) / 0: the rumble the game asks for is dropped for that pad (the controls screen's VIBRATION) |
 | `[controls] pad1`..`pad8` | remapped buttons per pad: eight digits, digit i = the button the game sees for physical button i (0 A, 1 B, 2 X, 3 Y, 4 Black/LB, 5 White/RB, 6 LT, 7 RT); default `01234567`. Applied only while a match is played (the match update ran in the last 100 ms), never in menus or the pause menu (`hitz_pads.c` `controls_apply`) |
 | `[display] hud_edges` | 1 (default) HUD at the screen edges in wide matches / 0 HUD in the 4:3 middle (`RECOMP_WS_TRACE` logs the `[WS] hud cluster` decisions) |
+| `[display] sleeve_numbers` | 1 (default) the mod teams' sleeve numbers shown / 0 hidden (SLEEVE NUMBERS in CUSTOMIZE...; the Original presentation sets 0) |
 | `[saves] skip_trivia` | 0 (default) / 1: no trivia question after a match (the settings are still saved then; SKIP TRIVIA) |
 | `[teams] nhl` (a mod's `mod.ini`, not settings.ini) | team slots beyond 0-29 that hold NHL teams (the NHL import: `50,54` for Vegas, Seattle); Choose Teams lists them with the league (`hitz_teams.c`) |
 | `[teams] order` (a mod's `mod.ini`) | the NHL teams' order in Choose Teams (the import writes them by city) |
@@ -111,7 +112,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_NO_PATCHES=1` | ignore the `patches\` layer (original menus) |
 | `RECOMP_MOD=<name>` | activate a mod for this run (overrides `[mods] active`) |
 | `RECOMP_MOD_LOG=1/2` | log keyed textures (hits, or hits and misses) — for mapping mod textures |
-| `RECOMP_BACKS_TRACE=1` | logs the back stamping (`[BACKS]`: each slot's numbers / letters record and the team found, each glyph moved, each arm number) and the skater's materials and arm vertices (`hitz_backs.c`) |
+| `RECOMP_BACKS_TRACE=1` | logs the back stamping (`[BACKS]`: each slot's numbers / letters record and the team found, each glyph moved, each sleeve number) and the skater's materials and arm vertices (`hitz_backs.c`) |
 | `RECOMP_RESTART_OF=<pid>` | set by the game when it restarts itself (MODS..., RESET PROGRESS): the new run waits for that process to exit before touching its patch files; not for manual use |
 | `RECOMP_SSAO_CTL=<file>` | live tuning, re-read every 60 flips: `<dbg> <radius> <strength> <fade> <players> <haze> <bloom> <sheen> <height> <spx> <spy> <shin> <scratch cell> <scratch str>` |
 | `RECOMP_SSAO_DEBUG=<n>` | show the AO buffer / debug views instead of the picture |
@@ -120,6 +121,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_ICE_DEBUG=1/2/3` | old enhanced ice: paint normal / view angle / position |
 | `RECOMP_ICE_LOG=1` | old enhanced ice: periodic log |
 | `RECOMP_ICE_SCALE`, `RECOMP_ICE_STRENGTH` | old enhanced ice tuning |
+| `RECOMP_FRANCHISE_ROUNDS=<1..7>` | franchise testing: the current team's first n rounds count as won when the globe opens (`RECOMP_FRANCHISE_BOOST=1`: level 16, 9999 points); docs/MOD_FORMATS.md "Franchise" |
 | `RECOMP_HEXDUMP=<va>[*]:<n>,...` | every 2 s, print guest bytes that changed (`*` follows a pointer first); research tool in `hitz_pads.c` |
 | `RECOMP_P8_TRACE=1` | 6-player research: log each human-to-position assignment and the team's controller bindings (`hitz_pads.c`) |
 | `RECOMP_DEBUG_HIDE=<file>` | live draw hiding (re-read file of draw keys) — find which draw is what |

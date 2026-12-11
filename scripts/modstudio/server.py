@@ -28,6 +28,14 @@ import modpkg  # noqa: E402
 
 _MODEL = None                      # the skater model as JSON, read once
 _GMODEL = None                     # the goalie's
+
+
+def _gmask(q, cols):
+    """the helmet of a goalie picture's query (mask: its design; logo: top / sides; limg: the picture; lout: 1 = outlined; lsz, ldx, ldy: its size and place)"""
+    st = dict(goalie_mask=q.get('mask', ''), goalie_mask_logo=q.get('logo', ''), goalie_mask_img=q.get('limg', ''),
+              goalie_mask_outline=q.get('lout') == '1', goalie_mask_size=float(q.get('lsz') or 1),
+              goalie_mask_dx=float(q.get('ldx') or 0), goalie_mask_dy=float(q.get('ldy') or 0))
+    return jerseys.mask_opts(q.get('mod'), q.get('abbr'), st, cols)
 SETTINGS = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'NHLHitz2003', 'settings.ini')
 
 
@@ -164,13 +172,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, _GMODEL)
             elif u.path == '/api/uniform/goalie_item.png':   # one piece of a goalie kit (the 3D preview)
                 cols = json.loads(q['cols']) if q.get('cols') else None    # the modern kit: {item: {layer: hex}}
-                pics = jerseys.goalie_pics(q['kit'], q.get('abbr'), cols, q.get('style', 'baseline'), float(q.get('wear', 1)))
+                pics = jerseys.goalie_pics(q['kit'], q.get('abbr'), cols, q.get('style', 'baseline'), float(q.get('wear', 1)), _gmask(q, cols))
                 from PIL import Image as _Im
                 b = io.BytesIO(); _Im.fromarray(pics[q['item']]).save(b, 'PNG')
                 self._send(200, b.getvalue(), 'image/png')
             elif u.path == '/api/uniform/goalie.png':    # a goalie kit's pieces in a row
                 cols = json.loads(q['cols']) if q.get('cols') else None    # the modern kit: {item: {layer: hex}}
-                b = io.BytesIO(); jerseys.goalie_strip(q['kit'], q.get('abbr'), cols, q.get('style', 'baseline'), float(q.get('wear', 1))).save(b, 'PNG')
+                b = io.BytesIO(); jerseys.goalie_strip(q['kit'], q.get('abbr'), cols, q.get('style', 'baseline'), float(q.get('wear', 1)), _gmask(q, cols)).save(b, 'PNG')
                 self._send(200, b.getvalue(), 'image/png')
             elif u.path == '/api/uniform/original.png':
                 im = jerseys.original(q['abbr'], q.get('side', 'h'), q.get('part', ''))
@@ -204,6 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = hitzdata.decode(hitzdata.read_files(safe_mod(mod) if mod else None))
                 if mod:
                     nhl.attach_notes(safe_mod(mod), data['players'])
+                    data['stale_lines'] = hitzdata.fix_lines(data)    # proposed: the page offers them as unsaved
                 self._send(200, data)
             else:
                 self._send(404, {'error': 'not found'})
@@ -228,6 +237,10 @@ class Handler(BaseHTTPRequestHandler):
                 mod = safe_mod(body['mod'])
                 data = body.get('data', {})
                 files = hitzdata.encode(hitzdata.read_files(mod), data)
+                d = hitzdata.decode(files)
+                if hitzdata.fix_lines(d):                   # starters a roster edit took off their team
+                    files = hitzdata.encode(files, {'teams': d['teams']})
+                files, _ = nhl.franchise_twins(files)       # the tour's stand-ins for the extra NHL teams
                 hitzdata.save(mod, files)
                 nhl.write_mod_ini(mod, hitzdata.decode(files)['teams'])   # extra NHL slots, team order
                 # portraits: headshots of imported players (fetched once, cached), then the mod's bundle
@@ -259,6 +272,7 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/logos/build':
                 lines = []
                 r = logos.build(safe_mod(body['mod']), body.get('slots'), log=lines.append)
+                nhl.sync_teams(safe_mod(body['mod']))      # pack/arena lines and twins for the arenas just built
                 self._send(200, dict(r, log=lines))
             elif u.path == '/api/logos/custom':          # the user's own logo for one team
                 mod, slot = safe_mod(body['mod']), int(body['slot'])
@@ -298,7 +312,7 @@ class Handler(BaseHTTPRequestHandler):
                     body['abbr'], 'h' if body.get('side', 'home') == 'home' else 'a', 'HE')
                 if hel is not None:
                     out.paste(hel.convert('RGB'), (520, 264))
-                if body.get('names'):                    # the arm numbers (RGBA; the viewer keys out the rest)
+                if body.get('names'):                    # the sleeve numbers (RGBA; the viewer keys out the rest)
                     arm = jerseys.arms_with_number(safe_mod(body['mod']), logos.SLOT_ART[_nhl.SLOT_OF[body['abbr']]][0],
                                                    'h' if body.get('side', 'home') == 'home' else 'a', body['t'],
                                                    body['names'].get('number', jerseys.SAMPLE_NUMBER))
@@ -307,6 +321,14 @@ class Handler(BaseHTTPRequestHandler):
                         out.paste(_Im.new('RGBA', (jerseys.ARM_A, jerseys.ARM_H), (0, 0, 0, 0)), (656, 264))
                         out.paste(_Im.fromarray(arm), (656, 264))
                 b = _io.BytesIO(); out.save(b, 'PNG'); self._send(200, b.getvalue(), 'image/png')
+            elif u.path == '/api/uniform/fan':          # the crowd's jersey for a template (t: none = the game's, swapped)
+                import io as _io
+                from PIL import Image as _Im
+                a = jerseys.fan_picture(safe_mod(body['mod']), body['abbr'], body.get('side', 'home'), body.get('t'))
+                if a is None:
+                    self._send(404, {'error': 'no fan picture'})
+                else:
+                    b = _io.BytesIO(); _Im.fromarray(a).convert('RGB').save(b, 'PNG'); self._send(200, b.getvalue(), 'image/png')
             elif u.path == '/api/uniform/numbers':      # the digits in the template's number colours
                 png = jerseys.numbers_preview(safe_mod(body['mod']), body['abbr'], body.get('side', 'home'), body['t'],
                                               body.get('name', jerseys.SAMPLE_NAME), body.get('number', jerseys.SAMPLE_NUMBER))
