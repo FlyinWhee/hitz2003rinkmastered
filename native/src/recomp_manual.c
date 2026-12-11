@@ -236,6 +236,8 @@ static void fe_trace(const char *what)
          * (Options > Controllers arrives as a pop-up package), by file name */
         const char *base = strrchr(buf, '\\');
         extern void hitz_autosave_screen(const char *name);   /* hitz_autosave.c */
+        extern void hitz_ws_menu_screen(const char *name);    /* backend_d3d11.c: wide menus */
+        hitz_ws_menu_screen(base ? base + 1 : buf);
         hitz_fe_screen(base ? base + 1 : buf);
         hitz_autosave_screen(base ? base + 1 : buf);
     }

@@ -417,6 +417,60 @@ static int ws_wide_frame(void) { return s_ws_cam_seen && g.flips - s_ws_cam_flip
 /* recomp_manual.c, sub_00037210_enter: is the picture being drawn wide right now (cull wide)? */
 int hitz_widescreen_frame_wide(void) { return s_wsx_applied > 1.0f && ws_wide_frame(); }
 
+/* Wide menus. A menu frame is normally one 4:3 picture, pillarboxed. On the main menu (see
+ * hitz_ws_menu_screen() for the other screens) the shared backdrop (bg.fng) is laid out for the wide screen instead: the black
+ * base fills the width, the swoop (BACKGROUND.tga: the arc down the left edge and its glow along the
+ * bottom) is drawn in two strips (the arc at its size pinned to the left edge, the glow's tail spread
+ * to the right edge), draws parked outside the 4:3 picture stay out of sight, and every flat draw
+ * moves to its own side's edge:
+ * centred in the right half of the 4:3 picture (the slider, its movie, the menu list) right, in the
+ * left half (the title, the button prompts) left. 3D models (the main menu's helmet) stay in the
+ * middle, between the two, scaled up (ws_menu_model). [display] wide_menus=0 turns it off. */
+#define WS_FE_SWOOP 1                 /* BACKGROUND.tga */
+#define WS_FE_BLACK 2                 /* polygon_black.tga: the base and the game's black panels */
+#define WS_FE_SLIDER 3                /* D_Slider.tga: the frame on the backdrop's right (its movie inside) */
+#define WS_SWOOP_CUT 300.0f           /* where the swoop's arc ends and its glow's tail starts (640 wide) */
+#define WS_MENU_MID 320.0f            /* a draw centred at or past this belongs to the right */
+static int s_ws_menu;                 /* 1: the main menu's wide layout; 2: the backdrop only */
+static uint32_t s_ws_swoop_flip;      /* the last frame the swoop was drawn on */
+static int s_ws_pass;                 /* 1..3 while the swoop is drawn in strips (left, middle, right) */
+static int ws_fe_kind(uint64_t ph)
+{
+    if (ph == 0x6AEEF91CCCD8583Bull) return WS_FE_SWOOP;
+    if (ph == 0x83B4D963B3793FD1ull) return WS_FE_BLACK;
+    if (ph == 0xB37CE437692B5BACull) return WS_FE_SLIDER;
+    return 0;
+}
+static int ws_menu_on(void)
+{
+    static int on = -1;
+    if (on < 0) on = cfg_get("wide_menus", 1) != 0;
+    if (!on || !s_ws_menu || s_wsx_applied <= 1.0f || ws_wide_frame()) return 0;
+    return s_ws_menu == 1 || g.flips - s_ws_swoop_flip <= 1u;
+}
+/* recomp_manual.c, at every menu package the game loads (full screens and the ones it loads over them,
+ * like Choose Teams over the main menu). The main menu has its wide layout; every other screen gets the
+ * backdrop only: while the swoop is on screen it is drawn wide and the screen's own
+ * content stays centred, as made for 4:3 (tables, team pickers). The help pages (H_*, AAA_*) open over a
+ * screen and leave its mode alone. */
+void hitz_ws_menu_screen(const char *name)
+{
+    if (!_strnicmp(name, "H_", 2) || !_strnicmp(name, "AAA_", 4)) return;
+    s_ws_menu = !_stricmp(name, "mainmenu.fng") ? 1 : 2;
+}
+/* the clip-space x range [a, b] a swoop strip is cut to, and the squeeze and shift it is drawn with:
+ * strip 1 the arc, at its size, pinned to the left edge; strip 2 the glow's tail (it tapers all the way
+ * to the corner, never flat, so no column of it can be stretched alone) spread evenly to the right edge */
+static void ws_swoop_pass(int pass, float *sq, float *off, float *a, float *b)
+{
+    float s = 1.0f / s_wsx_applied, cl = -1.0f + WS_SWOOP_CUT / 320.0f * s;
+    if (pass == 1) { *sq = s; *off = -(1.0f - s); *a = -1.0f; *b = cl; }
+    else {
+        float x0 = WS_SWOOP_CUT / 320.0f - 1.0f;
+        *sq = (1.0f - cl) / (1.0f - x0); *off = 1.0f - *sq; *a = cl; *b = 1.0f;
+    }
+}
+
 #ifdef NHL_RELEASE
 #define DEFAULT_FRAME_RATE 60
 #define DEFAULT_HIRES 0
@@ -1880,12 +1934,14 @@ typedef struct {
     float    surf_w, surf_h, zscale, aref;     /* aref 0..255 */
     uint32_t atest, afunc, textured, pad0;
     float    inv_w, inv_h, pad1, pad2;         /* 1/texture size: UVs arrive in texels */
+    float    wsy_s, wsy_o, wspad0, wspad1;     /* wide menus: a model's y scale and offset (0: none) */
 } DrawConsts;
 
 static const char k_hlsl[] =
     "cbuffer C : register(b0) { float2 surf; float zscale; float aref;\n"
     "                           uint atest; uint afunc; uint textured; uint pad0;\n"
-    "                           float2 isz; float2 pad1; };\n"
+    "                           float2 isz; float2 pad1;\n"
+    "                           float2 wsy; float2 wspad; };   // wsy: menu models' y scale, offset\n"
     "Texture2D tex0 : register(t0);\n"
     "SamplerState smp0 : register(s0);\n"
     "struct VI { float3 p : POSITION; float rhw : RHW; float4 c : COLOR;\n"
@@ -1895,7 +1951,7 @@ static const char k_hlsl[] =
     "  VO o;\n"
     "  float w = (i.rhw > 1e-12) ? 1.0 / i.rhw : 1.0;\n"
     "  float cx = (i.p.x / surf.x * 2.0 - 1.0) * (pad1.x != 0.0 ? pad1.x : 1.0) + pad1.y;\n"
-    "  float cy = 1.0 - i.p.y / surf.y * 2.0;\n"
+    "  float cy = (1.0 - i.p.y / surf.y * 2.0) * (wsy.x != 0.0 ? wsy.x : 1.0) + wsy.y;\n"
     "  float cz = saturate(i.p.z * zscale);\n"
     "  o.pos = float4(cx * w, cy * w, cz * w, w);\n"
     "  o.c = i.c; o.uv = i.uv;\n"
@@ -2504,6 +2560,7 @@ typedef struct {
     int pack_wait;                   /* 1 + pack image index still decoding for this content, else 0 */
     uint8_t blank;                   /* a texture the recomp shows as plain black (the loading card) */
     uint8_t marker;                  /* the old controls screen's bracket: drawn = that screen is up */
+    uint8_t fe;                      /* a menu backdrop piece (WS_FE_*): wide menus place it themselves */
 } TexEntry;
 
 static TexEntry s_tex[MAX_TEX];
@@ -3470,6 +3527,7 @@ static TexEntry *get_texture(const Nv2aTexture *t)
     if (!e->mat && pi >= 0 && s_pack[pi].ice) e->mat = 1;        /* a mod's centre ice on a new texture */
     e->blank = ph && hitz_glyphs_is_blank(ph);
     e->marker = ph && hitz_glyphs_is_clear(ph);
+    e->fe = ws_fe_kind(ph);
     e->sample = span ? sample_span((const uint8_t *)xbox_GetMemoryOffset() + t->offset, span) : 0;
     e->full_us = t0;
     e->hash_flip = g.flips;
@@ -3993,14 +4051,121 @@ static void ws_hud_frame_end(void)
                     s_hud_grp[i].x1, s_hud_grp[i].y1, s_hud_side[i]);
 }
 
+static int tex_fe(const Nv2aTexture *t);
+
+/* the x range a flat 2D draw covers on the 640-wide picture (0: not flat 2D, e.g. a 3D model) */
+static int ws_draw_x(const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *lo, float *hi)
+{
+    *lo = 1e30f; *hi = -1e30f;
+    if (gpu) {
+        const Nv2aGpuVs *gv = x->gpu;
+        const float *k = (const float *)(gv->block + GVS_OFF_CONST);
+        const uint32_t *ad = (const uint32_t *)(gv->block + GVS_OFF_ATTR);
+        const uint32_t *ix = (const uint32_t *)(gv->block + GVS_OFF_IDX);
+        uint32_t i, n, sz;
+        if (!gv->fixed_function) return 0;
+        if (fabsf(k[12]) > 1e-6f || fabsf(k[13]) > 1e-6f || fabsf(k[14]) > 1e-6f || fabsf(k[15]) < 1e-12f) return 0;
+        if (ad[3] || (ad[2] & 255u) != 2u || (ad[2] >> 8) < 2u) return 0;
+        float o[6] = { 1e30f, -1e30f, 1e30f, -1e30f, 1e30f, -1e30f };   /* object-space x, y, z range */
+        sz = ad[2] >> 8; n = gv->nidx < 4096u ? gv->nidx : 4096u;
+        for (i = 0; i < n; i++) {
+            uint64_t a = (uint64_t)ad[0] + (uint64_t)ix[i] * ad[1];
+            float p[4] = { 0, 0, 0, 1 }, sx;
+            int c;
+            if (a + sz * 4u > gv->block_bytes) break;
+            memcpy(p, gv->block + a, sz * 4u);
+            sx = (k[0] * p[0] + k[1] * p[1] + k[2] * p[2] + k[3] * p[3]) / k[15] + k[74 * 4];
+            if (sx < *lo) *lo = sx; if (sx > *hi) *hi = sx;
+            for (c = 0; c < 3; c++) { if (p[c] < o[2 * c]) o[2 * c] = p[c]; if (p[c] > o[2 * c + 1]) o[2 * c + 1] = p[c]; }
+        }
+        /* depth in the object itself: a part of a 3D model (the menu's trophy, table, globe), drawn
+           ortho like the 2D but kept whole and in the middle, never split by its parts' centres */
+        if (sz >= 3u && *lo <= *hi) {
+            float dx = o[1] - o[0], dy = o[3] - o[2], dz = o[5] - o[4];
+            float m = fabsf(k[0]) + fabsf(k[1]) + fabsf(k[4]) + fabsf(k[5]);
+            if (dz > 0.01f * (dx > dy ? dx : dy)) return 0;
+            /* turned: the object's z moves it on screen (a thin model part edge-on, the clipboard's
+               sheet); flat menu art is only ever scaled and moved */
+            if (fabsf(k[2]) + fabsf(k[6]) > 1e-3f * m || fabsf(k[1]) + fabsf(k[4]) > 1e-3f * m) return 0;
+        }
+    } else {
+        uint32_t i;
+        float zlo = 1e30f, zhi = -1e30f;
+        for (i = 0; i < b->count; i++) {
+            if (fabsf(b->vertices[i].rhw - 1.0f) > 1e-4f) return 0;
+            if (b->vertices[i].x < *lo) *lo = b->vertices[i].x;
+            if (b->vertices[i].x > *hi) *hi = b->vertices[i].x;
+            if (b->vertices[i].z < zlo) zlo = b->vertices[i].z;
+            if (b->vertices[i].z > zhi) zhi = b->vertices[i].z;
+        }
+        if (b->count && zhi - zlo > 1e-5f * (fabsf(zhi) > 1.0f ? fabsf(zhi) : 1.0f)) return 0;   /* a model part */
+    }
+    return *lo <= *hi;
+}
+
+/* The main menu's 3D model (globe, Cup, table, trophy, cone, clipboard): every part of it, scaled
+ * about the models' common spot on the 4:3 menu (WS_MODEL_X/Y, 640x480 units) and moved to a spot
+ * of the wide screen. RECOMP_MENU_MODEL=scale,x,y tries other places (x, y: fractions of the
+ * screen; 1,0,0: the 4:3 place). */
+#define WS_MODEL_X 195.0f
+#define WS_MODEL_Y 200.0f
+static float s_ws_ysc, s_ws_yoff;
+static float ws_menu_model(float sq, float *off)
+{
+    static int init;
+    static float S = 1.25f, tx = 0.40f, ty = 0.45f;
+    float c0 = WS_MODEL_X / 320.0f - 1.0f, cy0 = 1.0f - WS_MODEL_Y / 240.0f;
+    if (!init) {
+        const char *e = getenv("RECOMP_MENU_MODEL");
+        init = 1;
+        if (e && *e) sscanf(e, "%f,%f,%f", &S, &tx, &ty);
+    }
+    if (S <= 0.0f) return sq;
+    *off = (tx * 2.0f - 1.0f) - c0 * S * sq;
+    s_ws_ysc = S; s_ws_yoff = (1.0f - ty * 2.0f) - cy0 * S;
+    if (S == 1.0f && tx == 0.0f && ty == 0.0f) { *off = 0.0f; s_ws_ysc = 0.0f; s_ws_yoff = 0.0f; return sq; }
+    return S * sq;
+}
+
+/* a menu draw on a wide-menu screen: its squeeze, and its shift in *off (see ws_menu_on) */
+static float ws_menu_place(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *off)
+{
+    float sq = 1.0f / s_wsx_applied, lo, hi, a, bb;
+    const Nv2aTexture *t = (x && x->tex_valid[0]) ? &x->tex[0] : b->texture;
+    int fe = tex_fe(t);
+    if (s_ws_pass) { ws_swoop_pass(s_ws_pass, &sq, off, &a, &bb); return sq; }
+    if (s_ws_menu == 2) {                                       /* the backdrop only: content stays centred */
+        if (!ws_draw_x(b, x, gpu, &lo, &hi)) return sq;
+        if (lo <= 1.0f && hi >= (float)r->w - 1.0f) return 1.0f;
+        if (hi <= 0.0f || lo >= (float)r->w) *off = lo >= (float)r->w ? 4.0f : -4.0f;
+        else if (fe == WS_FE_SLIDER || (t && t->width == 256 && t->height == 512 && t->color == 0x25))
+            *off = 1.0f - sq;                                   /* the backdrop's slider and movie: right edge */
+        return sq;
+    }
+    if (s_ws_trace_flip && g.flips == s_ws_trace_flip) {
+        int ok2 = ws_draw_x(b, x, gpu, &lo, &hi);
+        fprintf(stderr, "[WSM] gpu %d ff %d n %u tex %ux%u fe %d flat %d x %.1f..%.1f\n", gpu,
+                gpu && x && x->gpu ? x->gpu->fixed_function : -1, gpu && x && x->gpu ? x->gpu->nidx : b->count,
+                t ? t->width : 0, t ? t->height : 0, fe, ok2, lo, hi);
+    }
+    if (!ws_draw_x(b, x, gpu, &lo, &hi)) return ws_menu_model(sq, off);   /* 3D: the menu's model */
+    if (lo <= 1.0f && hi >= (float)r->w - 1.0f && fe != WS_FE_SWOOP) return 1.0f;   /* full width: fills */
+    if (hi <= 0.0f || lo >= (float)r->w) { *off = lo >= (float)r->w ? 4.0f : -4.0f; return sq; }   /* parked off the
+                                                                  4:3 picture: kept off the wide screen too */
+    *off = (lo + hi) * 0.5f >= WS_MENU_MID ? 1.0f - sq : -(1.0f - sq);   /* to its own edge */
+    return sq;
+}
+
 static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *off)
 {
     float lo = 1e30f, hi = -1e30f, ylo = 1e30f, yhi = -1e30f, sq;
     int textured, rt_src;
     *off = 0.0f;
+    s_ws_ysc = 0.0f; s_ws_yoff = 0.0f;
     if (s_wsx_applied <= 1.0f || rt_phys_w(r->w, r->h) == (UINT)((float)r->w * s_scale_f + 0.5f)) return 1.0f;
     sq = 1.0f / s_wsx_applied;
     if (!ws_wide_frame()) {   /* a menu frame: no widened camera, the whole picture is 4:3 */
+        if (ws_menu_on()) return ws_menu_place(r, b, x, gpu, off);
         if (s_ws_trace_flip && g.flips == s_ws_trace_flip) fprintf(stderr, "[WS] menu frame: all squeezed\n");
         return sq;
     }
@@ -4051,6 +4216,16 @@ static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBat
 }
 
 /* The material tag of a texture already in the cache (0: unknown or not ice). */
+static int tex_fe(const Nv2aTexture *t)
+{
+    int i;
+    if (!t) return 0;
+    for (i = 0; i < s_ntex; i++)
+        if (s_tex[i].off == t->offset && s_tex[i].color == t->color && s_tex[i].w == t->width
+            && s_tex[i].h == t->height && s_tex[i].pitch == t->pitch) return s_tex[i].fe;
+    return 0;
+}
+
 static int tex_mat(const Nv2aTexture *t)
 {
     int i;
@@ -5095,6 +5270,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     dc.atest = rs->alpha_test_enable ? 1 : 0;
     dc.afunc = rs->alpha_func & 7u;
     dc.pad1 = ws_squeeze(r, b, x ? x : nv2a_pbx_current(), gpu, &dc.pad2);   /* widescreen: 2D stays 4:3 (pad2: HUD at the edges) */
+    dc.wsy_s = s_ws_ysc; dc.wsy_o = s_ws_yoff;
     {   /* Enhanced ice: constants for ice_post in the combiner pixel shader (cbuffer ICE, b3).
          * Ice is drawn by the fixed-function path; the rink's transform comes from the GPU draws
          * (constants 0-3 and 74) and is reused for the few ice pieces the CPU path transforms. */
@@ -5242,6 +5418,23 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
         bind_depth(g.ctx, get_depth(rs, usez), s_ao_mark && !rs->stencil_enable ? (UINT)s_ao_mark : rs->stencil_ref & 0xFF);
     }
     bind_raster(g.ctx, get_raster(rs, gpu));
+    if (s_ws_pass) {                       /* a swoop strip (wide menus): cut to its part of the screen */
+        static ID3D11RasterizerState *sc[2];
+        ID3D11RasterizerState *cur = get_raster(rs, gpu);
+        D3D11_RASTERIZER_DESC rd;
+        D3D11_RECT rc;
+        float sq_, off_, a, bb, pw = (float)rt_phys_w(r->w, r->h);
+        int k = gpu ? 1 : 0;
+        if (!sc[k] && cur) {
+            ID3D11RasterizerState_GetDesc(cur, &rd);
+            rd.ScissorEnable = TRUE;
+            if (FAILED(ID3D11Device_CreateRasterizerState(g.dev, &rd, &sc[k]))) sc[k] = NULL;
+        }
+        ws_swoop_pass(s_ws_pass, &sq_, &off_, &a, &bb);
+        rc.left = (LONG)((a + 1.0f) * 0.5f * pw + 0.5f); rc.right = (LONG)((bb + 1.0f) * 0.5f * pw + 0.5f);
+        rc.top = 0; rc.bottom = (LONG)rt_phys_h(r->h);
+        if (sc[k]) { bind_raster(g.ctx, sc[k]); ID3D11DeviceContext_RSSetScissorRects(g.ctx, 1, &rc); }
+    }
     vp.TopLeftX = vp.TopLeftY = 0.0f;
     vp.Width = (float)rt_phys_w(r->w, r->h); vp.Height = (float)rt_phys_h(r->h);
     vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
@@ -6111,7 +6304,7 @@ static int present_aspect(RenderTarget *r)
     vp.Width = (float)vw; vp.Height = (float)vh;
     vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
     bind_viewports(g.ctx, 1, &vp);
-    if (s_wsx_applied > 1.0f && !ws_wide_frame()) {
+    if (s_wsx_applied > 1.0f && !ws_wide_frame() && !ws_menu_on()) {
         /* Widescreen menu frame: the game drew a 4:3 picture in the middle of the wide surface
          * and does not clear it, so the sides may still hold an older wide frame (the pause
          * menu showed the previous gameplay image there). Present only the middle 4:3. */
@@ -7149,6 +7342,17 @@ static void be_flip(void)
 static void be_draw(const Nv2aSurface *s, const Nv2aBatch *b)
 {
     uint64_t t0 = qpc_us();
+    if (s_ws_menu && b) {                  /* wide menus: the swoop is drawn in strips */
+        const Nv2aBatchExt *x0 = nv2a_pbx_current();
+        const Nv2aTexture *t = (x0 && x0->tex_valid[0]) ? &x0->tex[0] : b->texture;
+        if (tex_fe(t) == WS_FE_SWOOP) s_ws_swoop_flip = g.flips;
+        if (ws_menu_on() && tex_fe(t) == WS_FE_SWOOP) {
+            for (s_ws_pass = 1; s_ws_pass <= 2; s_ws_pass++) be_draw_impl(s, b);
+            s_ws_pass = 0;
+            s_draw_us += qpc_us() - t0;
+            return;
+        }
+    }
     be_draw_impl(s, b);
     s_draw_us += qpc_us() - t0;
     {   /* RECOMP_D3D11_SNAP=<fromflip>,<toflip>,<step>[,<rtva hex>[,<first>]]: diagnostic. On dump flips in [fromflip,toflip)
