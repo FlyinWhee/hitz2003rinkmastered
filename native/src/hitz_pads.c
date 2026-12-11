@@ -407,6 +407,21 @@ static void controls_apply(int p, uint8_t *s)
 }
 
 static uint8_t s_peek[HITZ_PADS_MAX][22];   /* hitz_pads_peek */
+
+/* The title screen ("PRESS START", title.fng) takes any face button too, as games do now: A, B, X or Y
+ * press Start there (the face buttons themselves are hidden from it). Back stays the recomp menu's.
+ * title.fng is a pop-up over bg.fng and mainmenu.fng, which load 13 frames after it, so it counts as up
+ * until Start goes through (then 0.4 s more, for the game to take it). A face button counts only once it
+ * has been up on the title: the press that skipped the intro movie is often still held when it shows. */
+static volatile int s_title;
+static ULONGLONG s_title_end;
+static uint8_t s_title_armed[HITZ_PADS_MAX];
+void hitz_pads_title(int on)
+{
+    if (on) { s_title_end = 0; memset(s_title_armed, 0, sizeof s_title_armed); }
+    s_title = on;
+}
+
 uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)
 {
     uint8_t *s = GUEST(state_va), rep[20];
@@ -425,6 +440,16 @@ uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)
     if (p < HITZ_PADS_MAX) {
         memcpy(s_peek[p], s, 22);      /* the pad as pressed (the controls screen reads this) */
         controls_apply(p, s);          /* the game gets the remapped buttons, during play only */
+        if (s_title) {                 /* the title screen: A/B/X/Y are Start (wButtons 0x10) */
+            int face = s[6] > 0x40 || s[7] > 0x40 || s[8] > 0x40 || s[9] > 0x40;
+            if (s_title_end && GetTickCount64() > s_title_end) s_title = 0;
+            else {
+                if (!face) s_title_armed[p] = 1;
+                else if (s_title_armed[p]) s[4] |= 0x10;
+                memset(s + 6, 0, 4);
+                if ((s[4] & 0x10) && !s_title_end) s_title_end = GetTickCount64() + 400;
+            }
+        }
         if (s_screen_input) {          /* the controls screen owns the pad: the game sees B at most */
             uint8_t b = s_screen_input == 1 ? s[7] : 0;
             memset(s + 4, 0, 18);

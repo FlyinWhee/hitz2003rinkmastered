@@ -44,5 +44,7 @@ int      hitz_pads_present(int p);
 /* The controls screen owns the pads while it is up: 0 the game reads them as usual, 1 it sees only B
  * (to go back with its own transition), 2 it sees nothing (waiting for a new button, the help panel). */
 void     hitz_pads_screen_input(int mode);
+/* 1 while the title screen (title.fng) is up: A/B/X/Y press Start there (recomp_manual.c fe_trace) */
+void     hitz_pads_title(int on);
 
 #endif

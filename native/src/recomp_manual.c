@@ -240,6 +240,17 @@ static void fe_trace(const char *what)
         hitz_ws_menu_screen(base ? base + 1 : buf);
         hitz_fe_screen(base ? base + 1 : buf);
         hitz_autosave_screen(base ? base + 1 : buf);
+        {   /* back on the menus: the match (and the ref) is gone */
+            extern void hitz_ref_match_over(void);
+            extern void hitz_pads_title(int on);
+            const char *s = base ? base + 1 : buf;
+            /* "PRESS START": face buttons count (hitz_pads.c) until Start goes through; bg.fng and
+             * mainmenu.fng load under the title, so they do not end it, anything else does */
+            if (!_stricmp(s, "title.fng")) hitz_pads_title(1);
+            else if (_stricmp(s, "bg.fng") && _stricmp(s, "mainmenu.fng")) hitz_pads_title(0);
+            if (!_stricmp(s, "bg.fng") || !_stricmp(s, "mainmenu.fng"))
+                hitz_ref_match_over();
+        }
     }
 }
 #else
@@ -346,13 +357,50 @@ void sub_000D6530(void)
     sub_000D6530_gen();
     if (how) hitz_franchise_nav_after(self, how);
 }
-/* Ref trace (2026-12-11, the ref who slides away at faceoffs in some sessions): the ref's puck drop is
- * move 0xB (animation ref400; move 0xC ref401; the move table at 0x2EB2D0, 10 dwords a move, the first
- * an index into the animation names at 0x2EAC60). sub_00064DC0 (thiscall: move, flag, arg) starts a
- * move on a player-type object. The object that plays a drop is taken for the ref (g_hitz_ref_obj); his
- * moves are logged as [REF], and backend_d3d11.c logs his state fields as they change. */
+/* The ref who slides away at faceoffs (fixed 2026-12-11). The ref is a player-type object: new(0x34A0)
+ * (sub_001DC0F0, one call site 0x5ADD2) then his constructor sub_00071480, which calls the shared base
+ * constructor sub_00064820. That base leaves +0x3410..+0x342B unset, and +0x341C..+0x3424 is a vector
+ * the ref's behaviour (sub_00064F80) adds to his velocity. The game relied on that memory being clean;
+ * with mods shifting the heap, the ref sometimes landed on another object's old data (seen: -1.9e9 there),
+ * the velocity clamped to his top speed and he slid off the ice at the drop for the whole session
+ * (ref at 0x019Cxxxx in every bad session). Clear exactly that unset span after his constructor runs.
+ * Not the whole object: zeroing all 0x34A0 bytes first put goalie gear on skaters (the object is not plain
+ * fresh memory to the game). RECOMP_REF_ZERO=0 turns it off (to reproduce the bug). */
+extern void sub_00071480_gen(void);
+void sub_00071480(void)
+{
+    static int on = -1;
+    uint32_t self = g_ecx;
+    if (on < 0) { const char *e = getenv("RECOMP_REF_ZERO"); on = !e || atoi(e) != 0; }
+    g_ecx = self;
+    sub_00071480_gen();
+    if (on && self >= 0x10000u && self < 0x4000000u - 0x34A0u) {
+        volatile uint32_t *v = (volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + self + 0x3410);
+        int k, dirty = 0;
+        for (k = 0; k < 7; k++) { dirty |= v[k] != 0; v[k] = 0; }   /* +0x3410..+0x342B */
+        if (dirty) fprintf(stderr, "[REF] object %08X came from used memory: his unset fields cleared\n", (unsigned)self);
+    }
+}
+
+/* Ref trace: sub_00064DC0 (thiscall: move, flag, arg) starts a move on a player-type object; the ref's
+ * puck drop is move 0xB (animation ref400) then 0xC (ref401) (move table 0x2EB2D0, 10 dwords a move, the
+ * first an index into the animation names at 0x2EAC60). The object that plays a drop is taken for the ref
+ * (g_hitz_ref_obj); his moves are logged as [REF], and backend_d3d11.c logs his state as it changes and
+ * keeps his skeleton for the F12 bug capture. RECOMP_REF_WATCH_OFF=<offset> traps a field of his from
+ * the drop (xbox_WatchArmVA: names the code that writes it). */
 volatile uint32_t g_hitz_ref_obj;
+volatile int g_hitz_ref_follow;   /* flips left to log the ref's motion after a drop (RECOMP_REF_FOLLOW=1) */
 extern volatile unsigned g_hitz_match_ticks;
+void xbox_WatchArmVA(uint32_t va, unsigned reports);   /* xbox_memory_layout.c */
+void xbox_WatchLift(void);
+/* fe_trace, back on the menus: the ref object is freed, so forget it and lift any trap on it (a page
+ * left read-only broke the main menu's arc texture). */
+void hitz_ref_match_over(void)
+{
+    if (!g_hitz_ref_obj) return;
+    g_hitz_ref_obj = 0;
+    xbox_WatchLift();
+}
 extern void sub_00064DC0_gen(void);
 void sub_00064DC0(void)
 {
@@ -362,11 +410,16 @@ void sub_00064DC0(void)
         fprintf(stderr, "[REF] the ref is object %08X\n", (unsigned)self);
     }
     if (self && self == g_hitz_ref_obj)
-        fprintf(stderr, "[REF] tick %u: move %X (flag %u, %u), state %u\n", (unsigned)g_hitz_match_ticks,
+        fprintf(stderr, "[REF] tick %u: move %X (flag %u, %u), velocity offset %08X\n", (unsigned)g_hitz_match_ticks,
                 (unsigned)move, (unsigned)(PADS_ARG(2) & 0xFF), (unsigned)PADS_ARG(3),
-                (unsigned)*(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + self + 0x3468));
+                (unsigned)*(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + self + 0x341C));
     g_ecx = self;
     sub_00064DC0_gen();
+    if (self && self == g_hitz_ref_obj && move == 0xC) {
+        const char *wo = getenv("RECOMP_REF_WATCH_OFF"), *fo = getenv("RECOMP_REF_FOLLOW");
+        if (fo && atoi(fo)) g_hitz_ref_follow = 45;
+        if (wo) xbox_WatchArmVA(self + (uint32_t)strtoul(wo, NULL, 0), 6);
+    }
 }
 /* a match loads its stadium (sub_0003F680: pack, rink, crowd) and its rink size (sub_000581B0): the
  * mod's extra NHL teams' stadiums as NHL arenas, or junior rinks in franchise (hitz_teams.c) */

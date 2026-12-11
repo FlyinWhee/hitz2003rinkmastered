@@ -5036,6 +5036,39 @@ static void bugcap_frame(RenderTarget *best)
                         (unsigned)now[1], (unsigned)now[2]);
                 memcpy(last, now, sizeof now);
             }
+            {   /* for 45 flips after the drop starts (recomp_manual.c sets g_hitz_ref_follow at move C): his
+                 * position and his two newest animation slots (+0x70 playing, +0x74 the one before), which
+                 * hold the animation clock; a bad drop freezes his pose while he slides off */
+                extern volatile int g_hitz_ref_follow;
+                if (g_hitz_ref_follow > 0) {
+                    int k;
+                    g_hitz_ref_follow--;
+                    fprintf(stderr, "[REF] f%u pos %.3f %.3f %.3f  3360 %08X %08X |", (unsigned)g.flips,
+                            *(const volatile float *)(m + o + 0x14), *(const volatile float *)(m + o + 0x18),
+                            *(const volatile float *)(m + o + 0x1C), *(const volatile uint32_t *)(m + o + 0x3360),
+                            *(const volatile uint32_t *)(m + o + 0x3364));
+                    {   /* his position = base point ([ctrl +0x150] +0x30) + root bone offset (pose buffer ctrl
+                         * +0x1290, bone 1 of the current half +0x22E4), ctrl = obj +0x60 (sub_00089530) */
+                        uint32_t c = o + 0x60, nb = *(const volatile uint32_t *)(m + c + 0x150);
+                        uint32_t half = *(const volatile uint32_t *)(m + c + 0x22E4);
+                        uint32_t rb = c + 0x1290 + ((half * 0x21u + 1u) << 6);
+                        if (nb >= 0x10000u && nb < 0x4000000u && half < 2)
+                            fprintf(stderr, " base %.3f %.3f %.3f root %.3f %.3f %.3f |",
+                                    *(const volatile float *)(m + nb + 0x30), *(const volatile float *)(m + nb + 0x34),
+                                    *(const volatile float *)(m + nb + 0x38), *(const volatile float *)(m + rb),
+                                    *(const volatile float *)(m + rb + 4), *(const volatile float *)(m + rb + 8));
+                    }
+                    for (k = 0; k < 2; k++) {
+                        uint32_t s = *(const volatile uint32_t *)(m + o + 0x70 + 4 * k), i;
+                        if (s < 0x10000u || s >= 0x4000000u - 0x40u) { fprintf(stderr, " -"); continue; }
+                        fprintf(stderr, " %08X:%02X", (unsigned)*(const volatile uint32_t *)(m + s + 8),
+                                (unsigned)m[s]);
+                        for (i = 0x0C; i <= 0x30; i += 4) fprintf(stderr, " %g", (double)*(const volatile float *)(m + s + i));
+                        fprintf(stderr, " |");
+                    }
+                    fprintf(stderr, "\n");
+                }
+            }
         }
         d = s_refcap_count && s_refcap[(s_refcap_head + REFCAP_N - 1) % REFCAP_N].flip == g.flips;
         if (d != drawn) {

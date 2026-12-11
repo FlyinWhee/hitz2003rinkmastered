@@ -462,8 +462,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
             strcat(lp, "\\NHLHitz2003");
             CreateDirectoryA(lp, NULL);
             strcat(lp, "\\last_run.log");
-            {   /* emptied, then both streams append (each write lands at the end, so they interleave) */
-                FILE *t = fopen(lp, "w");
+            {   /* the previous session's log is kept as last_run.prev.log (a relaunch used to wipe
+                 * the evidence of a bug); then emptied, and both streams append (each write lands
+                 * at the end, so they interleave) */
+                char prev[MAX_PATH];
+                FILE *t;
+                strcpy(prev, lp);
+                strcpy(prev + strlen(prev) - 4, ".prev.log");
+                MoveFileExA(lp, prev, MOVEFILE_REPLACE_EXISTING);
+                t = fopen(lp, "w");
                 if (t) fclose(t);
                 freopen(lp, "a", stdout);
                 freopen(lp, "a", stderr);

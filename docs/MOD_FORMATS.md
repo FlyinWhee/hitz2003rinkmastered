@@ -38,7 +38,7 @@ replaced (the Studio asks first).
   35 on no roster (`TEAMLESS_MAX`); rosters and lines list ids and portraits go by name, so the records
   can move. The mod's game save (`hitz20-03.db`) does not move with them: after a save that dropped
   players, the old save made Choose Teams stall about 17 s (user, 2026-12-11); clearing the mod's save
-  (`runtime\SaveData\mods\<mod>\UDATA`) fixed it. Not handled yet in the Studio or the game.
+  (`runtime\SaveData\mods\<mod>\UDATA`) fixed it. A stale save also put goalies in skater slots: after a roster import (2026-12-11 16:56) the Flyers and Senators started two goalies as forwards although lines.db was right; moving the save aside fixed it. Not handled yet in the Studio or the game.
 - **teams.db**: 216-byte records in slot order (0-29 the NHL, then international, all-stars,
   fictional, legends, mini games, bonus). Text fields to offset 192; then 196 founding year - 1900,
   197.. Stanley Cups and other counts, 200-203 small values (style / division / conference?).

@@ -2059,14 +2059,16 @@ static int watch_is_code(uint32_t va)
     return va >= g_xbox_code_lo && va < g_xbox_code_hi;
 }
 
-static void watch_report(void)
+static unsigned g_watch_left;   /* xbox_WatchArmVA: reports left before the trap is lifted (0: no cap) */
+
+static int watch_report(void)
 {
     const uint8_t *mem = (const uint8_t *)g_memory_offset;
     uint32_t now = *(const uint32_t *)(mem + g_watch_va);
     uint32_t esp = g_esp, i, shown = 0;
 
     if (now == g_watch_last)
-        return;
+        return 0;
     fprintf(stderr, "[WATCH] [%08X] %08X -> %08X  (esp=%08X)\n",
             g_watch_va, g_watch_last, now, esp);
     g_watch_last = now;
@@ -2101,6 +2103,7 @@ static void watch_report(void)
         }
     }
     fflush(stderr);
+    return 1;
 }
 
 static LONG CALLBACK watch_veh(PEXCEPTION_POINTERS ep)
@@ -2114,7 +2117,12 @@ static LONG CALLBACK watch_veh(PEXCEPTION_POINTERS ep)
 
     if (code == EXCEPTION_SINGLE_STEP && s_watch_stepping) {
         s_watch_stepping = 0;
-        watch_report();
+        if (watch_report() && g_watch_left && --g_watch_left == 0) {
+            fprintf(stderr, "  WATCH: report cap reached; trap lifted\n");
+            g_watch_page = NULL;            /* the page stays writable */
+            ep->ContextRecord->EFlags &= ~0x100u;
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
         VirtualProtect(g_watch_page, 4096, PAGE_READONLY, &old);
         ep->ContextRecord->EFlags &= ~0x100u;
         return EXCEPTION_CONTINUE_EXECUTION;
@@ -2444,6 +2452,33 @@ static int watch_arm(uint32_t va)
                     "(current %08X)\n", g_watch_va, g_watch_last);
     fflush(stderr);
     return 1;
+}
+
+/* PROJECT OVERRIDE (NHL Hitz 2003): arm the write trap from game code on a heap address known only
+ * at run time (the ref trace, recomp_manual.c), for at most `reports` changes. Once per run. */
+void xbox_WatchArmVA(uint32_t va, unsigned reports)
+{
+    if (g_watch_page || g_memory_base == NULL)
+        return;
+    g_watch_left = reports;
+    watch_arm(va);
+}
+
+/* Lift a trap armed by xbox_WatchArmVA (the match is over: the ref's memory is freed and reused).
+ * A page left read-only breaks host writes that don't fault into the handler (ReadFile into it
+ * fails), which showed as a garbage menu texture. */
+void xbox_WatchLift(void)
+{
+#if defined(_WIN32)
+    DWORD old;
+    void *page = g_watch_page;
+    if (!page || !g_watch_left)
+        return;                          /* not armed, or an env-var trap (RECOMP_WATCH): left alone */
+    g_watch_page = NULL;
+    VirtualProtect(page, 4096, PAGE_READWRITE, &old);
+    fprintf(stderr, "  WATCH: trap lifted (end of match)\n");
+    fflush(stderr);
+#endif
 }
 
 /* Print the RECOMP_PEEK globals. Shared, because the two moments worth
