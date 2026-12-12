@@ -5,7 +5,7 @@ import { state, api, h, clone, logoUrl, teamOvr, nhlAbbr, teamDirty, dataDirty, 
   withTeam, markSaved, revertData, loadData, playersOf } from './core.js';
 import * as tabs from './teamtabs.js';
 
-const TABS = [['overview', 'Overview'], ['players', 'Players'], ['logo', 'Logo', true], ['uniforms', 'Uniforms', true]];   // true: NHL teams only
+const TABS = [['overview', 'Overview'], ['players', 'Players'], ['logo', 'Logo', true], ['uniforms', 'Uniforms', true], ['commentator', 'Commentator']];   // true: NHL teams only
 let root = null, cur = null, busy = false;
 const q = s => root.querySelector(s);
 
@@ -126,6 +126,13 @@ async function showTab() {
     const ed = await m.mount(body, { api, mod: state.mod, uni: state.uni, changed: () => marks() }, ab);
     cur = { destroy: () => ed.destroy(), team: j => ed.load(nhlAbbr(j)), refresh: () => ed.refresh() };
     rail();                                                // the uniform modes are known now
+    return;
+  }
+  if (state.tab === 'commentator') {                       // the announcer's calls of the team and its players
+    const m = await import('./commentator.js');
+    if (q('.tm-body') !== body || state.tab !== 'commentator') return;
+    const tab = m.teamTab(body, ctx);
+    cur = { refresh: tab.refresh, destroy: tab.destroy };
     return;
   }
   const tab = tabs[state.tab](body, ctx);

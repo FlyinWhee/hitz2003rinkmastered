@@ -1,0 +1,9836 @@
+{
+ "season": "2026-27",
+ "source": "NHL pronunciation guide (UPI phonetic style)",
+ "players": [
+  {
+   "last": "Aamodt",
+   "first": "Wyatt",
+   "last_say": "AH-muht",
+   "first_say": "WIGH-uht"
+  },
+  {
+   "last": "Abruzzese",
+   "first": "Nick",
+   "last_say": "a-bruh-ZEE-zee",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Acciari",
+   "first": "Noel",
+   "last_say": "a-CHAHR-ee",
+   "first_say": "NOHL"
+  },
+  {
+   "last": "Addison",
+   "first": "Calen",
+   "last_say": "A-dih-suhn",
+   "first_say": "KAY-lehn"
+  },
+  {
+   "last": "Agozzino",
+   "first": "Andrew",
+   "last_say": "a-guh-ZEEN-oh",
+   "first_say": "AN-droo"
+  },
+  {
+   "last": "Ahcan",
+   "first": "Jack",
+   "last_say": "ah-SHAWN",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Aho",
+   "first": "Sebastian",
+   "last_say": "AH-hoh",
+   "first_say": "seh-BAS-t-'yehn"
+  },
+  {
+   "last": "Aitcheson",
+   "first": "Kashawn",
+   "last_say": "KAY-shawn",
+   "first_say": "AY-chuh-suhn"
+  },
+  {
+   "last": "Akey",
+   "first": "Beau",
+   "last_say": "AY-kee",
+   "first_say": "BOH"
+  },
+  {
+   "last": "Akhtyamov",
+   "first": "Artur",
+   "last_say": "ahk-tee-A-mahv",
+   "first_say": "AR-tuhr"
+  },
+  {
+   "last": "Alexandrov",
+   "first": "Nikita",
+   "last_say": "a-lehx-AN-drahv",
+   "first_say": "nih-KEE-tuh"
+  },
+  {
+   "last": "Allan",
+   "first": "Nolan",
+   "last_say": "AL-luhn",
+   "first_say": "NOH-luhn"
+  },
+  {
+   "last": "Allard",
+   "first": "Owen",
+   "last_say": "a-LAHRD",
+   "first_say": "OH-ehn"
+  },
+  {
+   "last": "Allard",
+   "first": "Tristan",
+   "last_say": "a-LAHRD",
+   "first_say": "TRIHS-tuhn"
+  },
+  {
+   "last": "Allen",
+   "first": "Cameron",
+   "last_say": "AL-luhn",
+   "first_say": "KAM-ruhn"
+  },
+  {
+   "last": "Allen",
+   "first": "Jake",
+   "last_say": "AL-luhn",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Alnefelt",
+   "first": "Hugo",
+   "last_say": "AHL-nuh-fehlt",
+   "first_say": "HEW-goh"
+  },
+  {
+   "last": "Alriksson",
+   "first": "Vilmer",
+   "last_say": "AHL-rihk-suhn",
+   "first_say": "VIHL-muhr"
+  },
+  {
+   "last": "Alscher",
+   "first": "Marek",
+   "last_say": "AL-shuhr",
+   "first_say": "MEHR-ehk"
+  },
+  {
+   "last": "Amadio",
+   "first": "Mike",
+   "last_say": "a-MA-dee-oh",
+   "first_say": "MIGHK"
+  },
+  {
+   "last": "Aman",
+   "first": "Nils",
+   "last_say": "AH-muhn",
+   "first_say": "NIHLZ"
+  },
+  {
+   "last": "Andersen",
+   "first": "Frederik",
+   "last_say": "AN-duhr-suhn",
+   "first_say": "FREHD-rihk"
+  },
+  {
+   "last": "Anderson",
+   "first": "Joey",
+   "last_say": "AN-duhr-suhn",
+   "first_say": "JOH-ee"
+  },
+  {
+   "last": "Anderson",
+   "first": "Josh",
+   "last_say": "AN-duhr-suhn",
+   "first_say": "JAWSH"
+  },
+  {
+   "last": "Anderson",
+   "first": "Michael",
+   "last_say": "AN-duhr-suhn",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Anderson-Dolan",
+   "first": "Jaret",
+   "last_say": "AN-duhr-suhn-DOH-luhn",
+   "first_say": "JAIR-iht"
+  },
+  {
+   "last": "Andersson",
+   "first": "Rasmus",
+   "last_say": "AN-duhr-suhn",
+   "first_say": "RAZ-muhs"
+  },
+  {
+   "last": "Andonovski",
+   "first": "Matthew",
+   "last_say": "an-duh-NAHV-skee",
+   "first_say": "MA-th-'yew"
+  },
+  {
+   "last": "Andrae",
+   "first": "Emil",
+   "last_say": "AWN-dray",
+   "first_say": "EH-mihl"
+  },
+  {
+   "last": "Anhorn",
+   "first": "Dylan",
+   "last_say": "AN-hohrn",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Annunen",
+   "first": "Justus",
+   "last_say": "AN-uh-nehn",
+   "first_say": "YOOS-tuhs"
+  },
+  {
+   "last": "Appleton",
+   "first": "Mason",
+   "last_say": "A-puhl-tuhn",
+   "first_say": "MAY-suhn"
+  },
+  {
+   "last": "Arcuri",
+   "first": "Francesco",
+   "last_say": "ar-KUHR-ee",
+   "first_say": "fran-CHEHS-koh"
+  },
+  {
+   "last": "Armia",
+   "first": "Joel",
+   "last_say": "ahr-MEE-uh",
+   "first_say": "JOHL"
+  },
+  {
+   "last": "Arvidsson",
+   "first": "Viktor",
+   "last_say": "AHR-vihd-suhn",
+   "first_say": "VIHK-tuhr"
+  },
+  {
+   "last": "Askarov",
+   "first": "Yaroslav",
+   "last_say": "ASK-ahr-ahv",
+   "first_say": "YAHR-oh-slav"
+  },
+  {
+   "last": "Aspinall",
+   "first": "Nathan",
+   "last_say": "AS-pihn-ahl",
+   "first_say": "NAY-thuhn"
+  },
+  {
+   "last": "Aspirot",
+   "first": "Jonathan",
+   "last_say": "AS-pihr-oh",
+   "first_say": "JAWN-ah-thuhn"
+  },
+  {
+   "last": "Aston-Reese",
+   "first": "Zach",
+   "last_say": "A-stuhn-REES",
+   "first_say": "ZAK"
+  },
+  {
+   "last": "Athanasiou",
+   "first": "Andreas",
+   "last_say": "ath-ah-nah-SEE-yew",
+   "first_say": "ahn-DRAY-uhs"
+  },
+  {
+   "last": "Attard",
+   "first": "Ronnie",
+   "last_say": "AT-uhrd",
+   "first_say": "RAWN-ee"
+  },
+  {
+   "last": "Augustine",
+   "first": "Trey",
+   "last_say": "AW-guhs-teen",
+   "first_say": "TRAY"
+  },
+  {
+   "last": "Avon",
+   "first": "Jon-Randall",
+   "last_say": "AY-vahn",
+   "first_say": "JAWN-RAN-duhl"
+  },
+  {
+   "last": "Back",
+   "first": "Oskar",
+   "last_say": "BAK",
+   "first_say": "AWS-kuhr"
+  },
+  {
+   "last": "Backlund",
+   "first": "Mikael",
+   "last_say": "BAK-luhnd",
+   "first_say": "mih-KIGH-ehl"
+  },
+  {
+   "last": "Badinka",
+   "first": "Dominik",
+   "last_say": "ba-DIHNK-uh",
+   "first_say": "DAHM-ihn-ihk"
+  },
+  {
+   "last": "Bahl",
+   "first": "Kevin",
+   "last_say": "BAHL",
+   "first_say": "KEH-vihn"
+  },
+  {
+   "last": "Bains",
+   "first": "Arshdeep",
+   "last_say": "BAYNZ",
+   "first_say": "ARSH-deep"
+  },
+  {
+   "last": "Bakke Olsen",
+   "first": "Eskild",
+   "last_say": "BA-kee OHL-sehn",
+   "first_say": "ESS-kihld"
+  },
+  {
+   "last": "Balinskis",
+   "first": "Uvis",
+   "last_say": "bal-IHNS-kihs",
+   "first_say": "OO-vihs"
+  },
+  {
+   "last": "Bankier",
+   "first": "Caedan",
+   "last_say": "BANK-yuhr",
+   "first_say": "KAY-duhn"
+  },
+  {
+   "last": "Barbashev",
+   "first": "Ivan",
+   "last_say": "BAHR-buh-shawv",
+   "first_say": "IGH-vuhn"
+  },
+  {
+   "last": "Barkey",
+   "first": "Denver",
+   "last_say": "BAR-kee",
+   "first_say": "DEHN-vuhr"
+  },
+  {
+   "last": "Barkov",
+   "first": "Aleksander",
+   "last_say": "BAR-kawv",
+   "first_say": "al-ehx-AN-duhr"
+  },
+  {
+   "last": "Barlow",
+   "first": "Colby",
+   "last_say": "BAR-loh",
+   "first_say": "KOHL-bee"
+  },
+  {
+   "last": "Barre-Boulet",
+   "first": "Alex",
+   "last_say": "bah-RAY boo-LAY",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Barron",
+   "first": "Justin",
+   "last_say": "BAIR-uhn",
+   "first_say": "JUHS-tihn"
+  },
+  {
+   "last": "Barron",
+   "first": "Morgan",
+   "last_say": "BAIR-uhn",
+   "first_say": "MOHR-guhn"
+  },
+  {
+   "last": "Barzal",
+   "first": "Mathew",
+   "last_say": "bahr-ZAHL",
+   "first_say": "MA-th-'yew"
+  },
+  {
+   "last": "Basha",
+   "first": "Andrew",
+   "last_say": "BA-shuh",
+   "first_say": "AN-droo"
+  },
+  {
+   "last": "Bastian",
+   "first": "Nathan",
+   "last_say": "BAS-t-'yehn",
+   "first_say": "NAY-thuhn"
+  },
+  {
+   "last": "Batherson",
+   "first": "Drake",
+   "last_say": "BATH-uhr-suhn",
+   "first_say": "DRAYK"
+  },
+  {
+   "last": "Battaglia",
+   "first": "Jacob",
+   "last_say": "buh-TAG-lee-uh",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Bauer",
+   "first": "Tyrel",
+   "last_say": "BOW-uhr",
+   "first_say": "TIGH-rehl"
+  },
+  {
+   "last": "Bayreuther",
+   "first": "Gavin",
+   "last_say": "BAY-roo-thuhr",
+   "first_say": "GA-vihn"
+  },
+  {
+   "last": "Bean",
+   "first": "Jake",
+   "last_say": "BEEN",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Bear",
+   "first": "Carter",
+   "last_say": "BAIR",
+   "first_say": "KAR-tuhr"
+  },
+  {
+   "last": "Bear",
+   "first": "Ethan",
+   "last_say": "BAIR",
+   "first_say": "EE-thuhn"
+  },
+  {
+   "last": "Beaudoin",
+   "first": "Cole",
+   "last_say": "BOH-dwan",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Beauvillier",
+   "first": "Anthony",
+   "last_say": "boh-VIHL-yay",
+   "first_say": "AN-thuh-nee"
+  },
+  {
+   "last": "Becher",
+   "first": "Ondrej",
+   "last_say": "BEHK-uhr",
+   "first_say": "AWN-dray"
+  },
+  {
+   "last": "Beck",
+   "first": "Owen",
+   "last_say": "BEHK",
+   "first_say": "OH-ehn"
+  },
+  {
+   "last": "Beckman",
+   "first": "Adam",
+   "last_say": "BEHK-muhn",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Beckman",
+   "first": "Lucas",
+   "last_say": "BEHK-muhn",
+   "first_say": "LOO-kuhs"
+  },
+  {
+   "last": "Bedard",
+   "first": "Connor",
+   "last_say": "beh-DAHRD",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Beecher",
+   "first": "John",
+   "last_say": "BEECH-uhr",
+   "first_say": "JAWN"
+  },
+  {
+   "last": "Behrens",
+   "first": "Sean",
+   "last_say": "BAIR-ehnz",
+   "first_say": "SHAWN"
+  },
+  {
+   "last": "Bell",
+   "first": "Parker",
+   "last_say": "BEHL",
+   "first_say": "PAR-kuhr"
+  },
+  {
+   "last": "Belliveau",
+   "first": "Isaac",
+   "last_say": "BEHL-ih-voh",
+   "first_say": "IGH-zihk"
+  },
+  {
+   "last": "Belpedio",
+   "first": "Louis",
+   "last_say": "BEHL-pee-dee-oh",
+   "first_say": "LOO-ee"
+  },
+  {
+   "last": "Belzile",
+   "first": "Alex",
+   "last_say": "behl-ZEEL",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Beniers",
+   "first": "Matty",
+   "last_say": "behn-EERZ",
+   "first_say": "MAT-ee"
+  },
+  {
+   "last": "Benn",
+   "first": "Jamie",
+   "last_say": "BEHN",
+   "first_say": "JAY-mee"
+  },
+  {
+   "last": "Bennett",
+   "first": "Sam",
+   "last_say": "BEH-neht",
+   "first_say": "SAM"
+  },
+  {
+   "last": "Benning",
+   "first": "Matt",
+   "last_say": "BEHN-ihng",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Benning",
+   "first": "Michael",
+   "last_say": "BEHN-ihng",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Benoit",
+   "first": "Simon",
+   "last_say": "BEHN-wah",
+   "first_say": "SIGH-muhn"
+  },
+  {
+   "last": "Benson",
+   "first": "Zach",
+   "last_say": "BEHN-suhn",
+   "first_say": "ZAK"
+  },
+  {
+   "last": "Berard",
+   "first": "Brett",
+   "last_say": "Buhr-ARD",
+   "first_say": "BREHT"
+  },
+  {
+   "last": "Berezhnoy",
+   "first": "Stanislav",
+   "last_say": "BAIR-ehzh-noy",
+   "first_say": "STAN-ih-slahv"
+  },
+  {
+   "last": "Berggren",
+   "first": "Jonatan",
+   "last_say": "BAIR-grehn",
+   "first_say": "YOH-nah-tehn"
+  },
+  {
+   "last": "Berglund",
+   "first": "Jack",
+   "last_say": "BUHRG-luhnd",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Bernard-Docker",
+   "first": "Jacob",
+   "last_say": "buhr-NAHRD-DAWK-uhr",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Berni",
+   "first": "Tim",
+   "last_say": "BUHR-nee",
+   "first_say": "TIHM"
+  },
+  {
+   "last": "Bernier",
+   "first": "Alexis",
+   "last_say": "BUHRN-yay",
+   "first_say": "a-LEHX-ee"
+  },
+  {
+   "last": "Bertucci",
+   "first": "Tristan",
+   "last_say": "buhr-TOO-chee",
+   "first_say": "TRIHS-tan"
+  },
+  {
+   "last": "Bertuzzi",
+   "first": "Tyler",
+   "last_say": "buhr-TOO-zee",
+   "first_say": "TIGH-luhr"
+  },
+  {
+   "last": "Bezeau",
+   "first": "Riley",
+   "last_say": "BEE-zoh",
+   "first_say": "RIGH-lee"
+  },
+  {
+   "last": "Biakabutuka",
+   "first": "Jeremie",
+   "last_say": "bee-ak-a-buh-TOO-kuh",
+   "first_say": "JAIR-eh-mee"
+  },
+  {
+   "last": "Biasca",
+   "first": "Attilio",
+   "last_say": "bee-AS-kuh",
+   "first_say": "a-TIHL-ee-oh"
+  },
+  {
+   "last": "Biber",
+   "first": "Gregor",
+   "last_say": "BEE-behr",
+   "first_say": "GRAY-gohr"
+  },
+  {
+   "last": "Bichsel",
+   "first": "Lian",
+   "last_say": "bih-SHEHL",
+   "first_say": "LEE-an"
+  },
+  {
+   "last": "Binnington",
+   "first": "Jordan",
+   "last_say": "BIHN-ihng-tuhn",
+   "first_say": "JOHR-duhn"
+  },
+  {
+   "last": "Bjarnason",
+   "first": "Carson",
+   "last_say": "B-'YARN-uh-suhn",
+   "first_say": "KAR-suhn"
+  },
+  {
+   "last": "Bjorck",
+   "first": "Viggo",
+   "last_say": "B'YOHRK",
+   "first_say": "VEE-goh"
+  },
+  {
+   "last": "Bjorkstrand",
+   "first": "Oliver",
+   "last_say": "bih-YOHRK-strand",
+   "first_say": "AW-lih-vuhr"
+  },
+  {
+   "last": "Bjornfot",
+   "first": "Tobias",
+   "last_say": "B'YOHRN-faht",
+   "first_say": "toe-BEE-uhs"
+  },
+  {
+   "last": "Bjugstad",
+   "first": "Nick",
+   "last_say": "B'YOOG-stad",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Black",
+   "first": "Cooper",
+   "last_say": "BLAK",
+   "first_say": "KOO-puhr"
+  },
+  {
+   "last": "Blackwell",
+   "first": "Colin",
+   "last_say": "BLAK-wehl",
+   "first_say": "KAW-lihn"
+  },
+  {
+   "last": "Blackwood",
+   "first": "Mackenzie",
+   "last_say": "BLAK-wuhd",
+   "first_say": "muh-KEHN-zee"
+  },
+  {
+   "last": "Blais",
+   "first": "Sammy",
+   "last_say": "BLAY",
+   "first_say": "SAM-ee"
+  },
+  {
+   "last": "Blake",
+   "first": "Jackson",
+   "last_say": "BLAYK",
+   "first_say": "JAK-suhn"
+  },
+  {
+   "last": "Blankenburg",
+   "first": "Nick",
+   "last_say": "BLANK-ehn-buhrg",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Blidh",
+   "first": "Anton",
+   "last_say": "BLIHD",
+   "first_say": "AN-tawn"
+  },
+  {
+   "last": "Blomqvist",
+   "first": "Joel",
+   "last_say": "BLOHM-qvihst",
+   "first_say": "JOHL"
+  },
+  {
+   "last": "Blueger",
+   "first": "Teddy",
+   "last_say": "BLEW-guhr",
+   "first_say": "TEH-dee"
+  },
+  {
+   "last": "Bobrovsky",
+   "first": "Sergei",
+   "last_say": "bawb-RAWF-skee",
+   "first_say": "SAIR-gay"
+  },
+  {
+   "last": "Boeser",
+   "first": "Brock",
+   "last_say": "BEH-suhr",
+   "first_say": "BRAWK"
+  },
+  {
+   "last": "Bogosian",
+   "first": "Zach",
+   "last_say": "buh-GOH-zhuhn",
+   "first_say": "ZAK"
+  },
+  {
+   "last": "Boikov",
+   "first": "Sergei",
+   "last_say": "BOY-kahv",
+   "first_say": "SAIR-gay"
+  },
+  {
+   "last": "Boisvert",
+   "first": "Sacha",
+   "last_say": "bwah-VEHR",
+   "first_say": "SA-shuh"
+  },
+  {
+   "last": "Bolduc",
+   "first": "Samuel",
+   "last_say": "bohl-DOOK",
+   "first_say": "SAM-yew-ehl"
+  },
+  {
+   "last": "Bolduc",
+   "first": "Zachary",
+   "last_say": "bohl-DOOK",
+   "first_say": "ZA-kah-ree"
+  },
+  {
+   "last": "Boldy",
+   "first": "Matt",
+   "last_say": "BOHL-dee",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Bonk",
+   "first": "Oliver",
+   "last_say": "BAHNK",
+   "first_say": "AW-lih-vuhr"
+  },
+  {
+   "last": "Booth",
+   "first": "Angus",
+   "last_say": "BOOTH",
+   "first_say": "ANG-guhs"
+  },
+  {
+   "last": "Boqvist",
+   "first": "Jesper",
+   "last_say": "BOH-kvihst",
+   "first_say": "YEHS-puhr"
+  },
+  {
+   "last": "Borgen",
+   "first": "William",
+   "last_say": "BOHR-guhn",
+   "first_say": "WIHL-yuhm"
+  },
+  {
+   "last": "Borgesi",
+   "first": "Vinny",
+   "last_say": "bohr-GAYZ-ee",
+   "first_say": "VIHN-ee"
+  },
+  {
+   "last": "Borikov",
+   "first": "Yegor",
+   "last_say": "BOHR-ih-kahv",
+   "first_say": "YEH-gohr"
+  },
+  {
+   "last": "Bouchard",
+   "first": "Evan",
+   "last_say": "BOO-shard",
+   "first_say": "EH-vuhn"
+  },
+  {
+   "last": "Boucher",
+   "first": "Dillon",
+   "last_say": "BOO-shay",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Boucher",
+   "first": "Tyler",
+   "last_say": "BOO-shay",
+   "first_say": "TIGH-luhr"
+  },
+  {
+   "last": "Bourgault",
+   "first": "Xavier",
+   "last_say": "boor-GOH",
+   "first_say": "ZAV-ee-ay"
+  },
+  {
+   "last": "Bourque",
+   "first": "Mavrik",
+   "last_say": "BOHRK",
+   "first_say": "GAY-bree-uhl"
+  },
+  {
+   "last": "Bowman",
+   "first": "Braeden",
+   "last_say": "BOH-muhn",
+   "first_say": "BRAY-duhn"
+  },
+  {
+   "last": "Bradley",
+   "first": "Chase",
+   "last_say": "BRAD-lee",
+   "first_say": "CHAYS"
+  },
+  {
+   "last": "Brandsegg-Nygard",
+   "first": "Michael",
+   "last_say": "BRANS-egg",
+   "first_say": "",
+   "incomplete": true
+  },
+  {
+   "last": "Bratt",
+   "first": "Jesper",
+   "last_say": "BRAHT",
+   "first_say": "YEHS-puhr"
+  },
+  {
+   "last": "Brazeau",
+   "first": "Justin",
+   "last_say": "BRAZ-oh",
+   "first_say": "JUHS-tihn"
+  },
+  {
+   "last": "Brind'Amour",
+   "first": "Skyler",
+   "last_say": "BRIHND-uh-mohr",
+   "first_say": "SKIGH-luhr"
+  },
+  {
+   "last": "Brindley",
+   "first": "Gavin",
+   "last_say": "BRIHND-lee",
+   "first_say": "GA-vihn"
+  },
+  {
+   "last": "Brink",
+   "first": "Bobby",
+   "last_say": "BRIHNK",
+   "first_say": "BAW-bee"
+  },
+  {
+   "last": "Brisebois",
+   "first": "Guillaume",
+   "last_say": "BREEZ-b-'wah",
+   "first_say": "GEE-OHM"
+  },
+  {
+   "last": "Brisson",
+   "first": "Brendan",
+   "last_say": "brih-SAHN",
+   "first_say": "BREHN-duhn"
+  },
+  {
+   "last": "Broberg",
+   "first": "Philip",
+   "last_say": "BROH-buhrg",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Brodin",
+   "first": "Jonas",
+   "last_say": "broh-DEEN",
+   "first_say": "JOH-nuhs"
+  },
+  {
+   "last": "Brodzinski",
+   "first": "Jonny",
+   "last_say": "brawd-ZIHN-skee",
+   "first_say": "JAWN-ee"
+  },
+  {
+   "last": "Brossoit",
+   "first": "Laurent",
+   "last_say": "brah-SWAH",
+   "first_say": "lohr-AHNT"
+  },
+  {
+   "last": "Brown",
+   "first": "Connor",
+   "last_say": "BROWN",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Brown",
+   "first": "Garrett",
+   "last_say": "BROWN",
+   "first_say": "GAIR-iht"
+  },
+  {
+   "last": "Brown",
+   "first": "Josh",
+   "last_say": "BROWN",
+   "first_say": "JAWSH"
+  },
+  {
+   "last": "Broz",
+   "first": "Tristan",
+   "last_say": "BROHZ",
+   "first_say": "TRIHS-tan"
+  },
+  {
+   "last": "Brunet",
+   "first": "Frederic",
+   "last_say": "broo-NAY",
+   "first_say": "FREHD-rihk"
+  },
+  {
+   "last": "Brunicke",
+   "first": "Harrison",
+   "last_say": "BROON-ihk",
+   "first_say": "HAIR-ih-suhn"
+  },
+  {
+   "last": "Bryson",
+   "first": "Jacob",
+   "last_say": "BRIGH-suhn",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Brzustewicz",
+   "first": "Henry",
+   "last_say": "broo-STEHV-itch",
+   "first_say": "HEHN-ree"
+  },
+  {
+   "last": "Brzustewicz",
+   "first": "Hunter",
+   "last_say": "broo-STEHV-itch",
+   "first_say": "HUHN-tuhr"
+  },
+  {
+   "last": "Buchinger",
+   "first": "Michael",
+   "last_say": "BUHSH-ihn-juhr",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Buchnevich",
+   "first": "Pavel",
+   "last_say": "buhtch-NAY-vihch",
+   "first_say": "PAH-vehl"
+  },
+  {
+   "last": "Buckberger",
+   "first": "Boston",
+   "last_say": "BUHK-buhr-guhr",
+   "first_say": "BAH-stuhn"
+  },
+  {
+   "last": "Buhr",
+   "first": "Brandon",
+   "last_say": "B'YUHR",
+   "first_say": "BRAN-duhn"
+  },
+  {
+   "last": "Buium",
+   "first": "Shai",
+   "last_say": "BOO-ee-yuhm",
+   "first_say": "SHY"
+  },
+  {
+   "last": "Buium",
+   "first": "Zeev",
+   "last_say": "BOO-ee-yuhm",
+   "first_say": "ZEEV"
+  },
+  {
+   "last": "Bump",
+   "first": "Alex",
+   "last_say": "BUHMP",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Bunting",
+   "first": "Michael",
+   "last_say": "BUHN-tihng",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Burakovsky",
+   "first": "Andre",
+   "last_say": "bur-a-KAWV-skee",
+   "first_say": "AWN-dray"
+  },
+  {
+   "last": "Burns",
+   "first": "Brent",
+   "last_say": "BURNZ",
+   "first_say": "BREHNT"
+  },
+  {
+   "last": "Burns",
+   "first": "Quinton",
+   "last_say": "BURNZ",
+   "first_say": "QUIHN-tuhn"
+  },
+  {
+   "last": "Burroughs",
+   "first": "Kyle",
+   "last_say": "BUR-ohz",
+   "first_say": "KIGHL"
+  },
+  {
+   "last": "Bussi",
+   "first": "Brandon",
+   "last_say": "BUHS-ee",
+   "first_say": "BRAN-duhn"
+  },
+  {
+   "last": "But",
+   "first": "Daniil",
+   "last_say": "BOOT",
+   "first_say": "da-NIHL"
+  },
+  {
+   "last": "Buteyets",
+   "first": "Vyacheslav",
+   "last_say": "boot-YEHTS",
+   "first_say": "vee-ACH-eh-slahv"
+  },
+  {
+   "last": "Butler",
+   "first": "Cameron",
+   "last_say": "BUHT-luhr",
+   "first_say": "KAM-ruhn"
+  },
+  {
+   "last": "Byfield",
+   "first": "Quinton",
+   "last_say": "BY-feeld",
+   "first_say": "QUIHN-tuhn"
+  },
+  {
+   "last": "Byram",
+   "first": "Bowen",
+   "last_say": "BIGH-ruhm",
+   "first_say": "BOH-ehn"
+  },
+  {
+   "last": "Bystedt",
+   "first": "Filip",
+   "last_say": "BOO-steht",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Cagnoni",
+   "first": "Luca",
+   "last_say": "kan-YOHN-ee",
+   "first_say": "LOO-kuh"
+  },
+  {
+   "last": "Callahan",
+   "first": "Michael",
+   "last_say": "KAL-uh-han",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Calvert",
+   "first": "Atley",
+   "last_say": "KAL-vuhrt",
+   "first_say": "AT-lee"
+  },
+  {
+   "last": "Capobianco",
+   "first": "Kyle",
+   "last_say": "ka-poh-bee-AHN-koh",
+   "first_say": "KIGHL"
+  },
+  {
+   "last": "Carbonneau",
+   "first": "Justin",
+   "last_say": "KAR-buh-noh",
+   "first_say": "JUHS-tihn"
+  },
+  {
+   "last": "Carcone",
+   "first": "Michael",
+   "last_say": "kahr-KOH-nay",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Cardwell",
+   "first": "Ethan",
+   "last_say": "KAHRD-wehl",
+   "first_say": "EE-thuhn"
+  },
+  {
+   "last": "Carfagna",
+   "first": "Damien",
+   "last_say": "kar-FAHN-yuh",
+   "first_say": "DAY-mee-uhn"
+  },
+  {
+   "last": "Carlile",
+   "first": "Declan",
+   "last_say": "KAHR-lighl",
+   "first_say": "DEHK-lun"
+  },
+  {
+   "last": "Carlo",
+   "first": "Brandon",
+   "last_say": "KAHR-loh",
+   "first_say": "BRAN-duhn"
+  },
+  {
+   "last": "Carlson",
+   "first": "John",
+   "last_say": "KAHRL-suhn",
+   "first_say": "JAWN"
+  },
+  {
+   "last": "Carlsson",
+   "first": "Leo",
+   "last_say": "KAHRL-suhn",
+   "first_say": "LEE-oh"
+  },
+  {
+   "last": "Carrick",
+   "first": "Sam",
+   "last_say": "KAIR-ihk",
+   "first_say": "SAM"
+  },
+  {
+   "last": "Carrier",
+   "first": "Alexandre",
+   "last_say": "KAIR-ee-ay",
+   "first_say": "al-ehx-AHN-druh"
+  },
+  {
+   "last": "Carrier",
+   "first": "William",
+   "last_say": "KAIR-ee-ay",
+   "first_say": "WIHL-yuhm"
+  },
+  {
+   "last": "Casey",
+   "first": "Seamus",
+   "last_say": "KAY-see",
+   "first_say": "SHAY-muhs"
+  },
+  {
+   "last": "Castagna",
+   "first": "Jonathan",
+   "last_say": "kuh-STAN-yuh",
+   "first_say": "JAWN-ah-thuhn"
+  },
+  {
+   "last": "Cataford",
+   "first": "Mathieu",
+   "last_say": "KAT-a-fuhrd",
+   "first_say": "MA-th-'yew"
+  },
+  {
+   "last": "Cates",
+   "first": "Noah",
+   "last_say": "KAYTS",
+   "first_say": "NOH-uh"
+  },
+  {
+   "last": "Catton",
+   "first": "Berkly",
+   "last_say": "KAT-uhn",
+   "first_say": "BUHRK-lee"
+  },
+  {
+   "last": "Caufield",
+   "first": "Cole",
+   "last_say": "KAW-feeld",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Caulfield",
+   "first": "Judd",
+   "last_say": "KAHWL-feeld",
+   "first_say": "JUHD"
+  },
+  {
+   "last": "Cavallin",
+   "first": "Luke",
+   "last_say": "KAV-uh-lihn",
+   "first_say": "LEWK"
+  },
+  {
+   "last": "Ceci",
+   "first": "Cody",
+   "last_say": "SEE-SEE",
+   "first_say": "KOH-dee"
+  },
+  {
+   "last": "Celebrini",
+   "first": "Macklin",
+   "last_say": "seh-leh-BREE-nee",
+   "first_say": "MAK-lihn"
+  },
+  {
+   "last": "Cernak",
+   "first": "Erik",
+   "last_say": "CHAIR-nak",
+   "first_say": "AIR-ihk"
+  },
+  {
+   "last": "Cerrato",
+   "first": "Charlie",
+   "last_say": "suh-RA-toh",
+   "first_say": "CHAR-lee"
+  },
+  {
+   "last": "Ceulemans",
+   "first": "Corson",
+   "last_say": "KOO-luh-mihns",
+   "first_say": "KOHR-suhn"
+  },
+  {
+   "last": "Chabot",
+   "first": "Thomas",
+   "last_say": "shuh-BAWT",
+   "first_say": "TAW-muhs"
+  },
+  {
+   "last": "Chadwick",
+   "first": "Noah",
+   "last_say": "CHAD-wihk",
+   "first_say": "NOH-uh"
+  },
+  {
+   "last": "Chaffee",
+   "first": "Mitchell",
+   "last_say": "CHAY-fee",
+   "first_say": "MIH-chuhl"
+  },
+  {
+   "last": "Chatfield",
+   "first": "Jalen",
+   "last_say": "CHAT-feeld",
+   "first_say": "JAY-lehn"
+  },
+  {
+   "last": "Chernyshov",
+   "first": "Igor",
+   "last_say": "CHAIR-nih-shahv",
+   "first_say": "EE-gohr"
+  },
+  {
+   "last": "Chesley",
+   "first": "Ryan",
+   "last_say": "CHEHZ-lee",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Chiarot",
+   "first": "Ben",
+   "last_say": "shair-AWT",
+   "first_say": "BEHN"
+  },
+  {
+   "last": "Chiarot",
+   "first": "Gabe",
+   "last_say": "shair-AWT",
+   "first_say": "GAYB"
+  },
+  {
+   "last": "Chibrikov",
+   "first": "Nikita",
+   "last_say": "CHEEB-rih-kahv",
+   "first_say": "nih-KEE-tuh"
+  },
+  {
+   "last": "Chinakhov",
+   "first": "Yegor",
+   "last_say": "CHEE-nah-kahv",
+   "first_say": "YEH-gohr"
+  },
+  {
+   "last": "Chisholm",
+   "first": "Declan",
+   "last_say": "CHIHZ-uhm",
+   "first_say": "DEHK-luhn"
+  },
+  {
+   "last": "Chmelar",
+   "first": "Jaroslav",
+   "last_say": "hih-MEHL-ehsh",
+   "first_say": "YAH-roh-slahv"
+  },
+  {
+   "last": "Cholowski",
+   "first": "Dennis",
+   "last_say": "chuh-LOW-skee",
+   "first_say": "DEH-nihs"
+  },
+  {
+   "last": "Christiansen",
+   "first": "Jacob",
+   "last_say": "KRIHS-t-'yehn-suhn",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Chromiak",
+   "first": "Martin",
+   "last_say": "KROH-mee-ak",
+   "first_say": "MAHR-tihn"
+  },
+  {
+   "last": "Chychrun",
+   "first": "Jakob",
+   "last_say": "CHIHK-ruhn",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Chytil",
+   "first": "Filip",
+   "last_say": "HEE-tuhl",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Cibulka",
+   "first": "Tomas",
+   "last_say": "sih-BUHL-kuh",
+   "first_say": "TOH-mahs"
+  },
+  {
+   "last": "Ciernik",
+   "first": "Alex",
+   "last_say": "CHAIR-nihk",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Cihar",
+   "first": "Vojtech",
+   "last_say": "CHEE-hahz",
+   "first_say": "VOY-tehk"
+  },
+  {
+   "last": "Cirelli",
+   "first": "Anthony",
+   "last_say": "suh-REH-lee",
+   "first_say": "AN-thuh-nee"
+  },
+  {
+   "last": "Cizikas",
+   "first": "Casey",
+   "last_say": "sih-ZEE-kuhs",
+   "first_say": "KAY-see"
+  },
+  {
+   "last": "Clara",
+   "first": "Damian",
+   "last_say": "CLAIR-a",
+   "first_say": "DAY-mee-ehn"
+  },
+  {
+   "last": "Clarke",
+   "first": "Brandt",
+   "last_say": "KLAHRK",
+   "first_say": "BRANT"
+  },
+  {
+   "last": "Clattenburg",
+   "first": "Connor",
+   "last_say": "KLAT-ehn-buhrgh",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Clayton",
+   "first": "Cole",
+   "last_say": "KLAY-tuhn",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Clifton",
+   "first": "Connor",
+   "last_say": "KLIHF-tuhn",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Coghlan",
+   "first": "Dylan",
+   "last_say": "KAWG-luhn",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Colangelo",
+   "first": "Sam",
+   "last_say": "kuh-LANJ-eh-loh",
+   "first_say": "SAM"
+  },
+  {
+   "last": "Cole",
+   "first": "Ian",
+   "last_say": "KOHL",
+   "first_say": "EE-uhn"
+  },
+  {
+   "last": "Coleman",
+   "first": "Blake",
+   "last_say": "KOHL-man",
+   "first_say": "BLAYK"
+  },
+  {
+   "last": "Colton",
+   "first": "Ross",
+   "last_say": "KOHL-tuhn",
+   "first_say": "RAWS"
+  },
+  {
+   "last": "Commesso",
+   "first": "Drew",
+   "last_say": "koh-MEH-soh",
+   "first_say": "DROO"
+  },
+  {
+   "last": "Compher",
+   "first": "J.T.",
+   "last_say": "KAHM-fuhr",
+   "first_say": "JAY-TEE"
+  },
+  {
+   "last": "Comrie",
+   "first": "Eric",
+   "last_say": "KAWM-ree",
+   "first_say": "AIR-ihk"
+  },
+  {
+   "last": "Condotta",
+   "first": "Lucas",
+   "last_say": "kuhn-DAH-tah",
+   "first_say": "LOO-kuhs"
+  },
+  {
+   "last": "Connelly",
+   "first": "Trevor",
+   "last_say": "KAH-nuh-lee",
+   "first_say": "TREH-vuhr"
+  },
+  {
+   "last": "Connor",
+   "first": "Kyle",
+   "last_say": "KAW-nuhr",
+   "first_say": "KIGHL"
+  },
+  {
+   "last": "Connors",
+   "first": "Kenny",
+   "last_say": "KAW-nuhrz",
+   "first_say": "KEHN-ee"
+  },
+  {
+   "last": "Cooley",
+   "first": "Devin",
+   "last_say": "KOO-lee",
+   "first_say": "DEH-vihn"
+  },
+  {
+   "last": "Cooley",
+   "first": "Logan",
+   "last_say": "KOO-lee",
+   "first_say": "LOH-guhn"
+  },
+  {
+   "last": "Cootes",
+   "first": "Braeden",
+   "last_say": "KOOTZ",
+   "first_say": "BRAY-dehn"
+  },
+  {
+   "last": "Copley",
+   "first": "Pheonix",
+   "last_say": "KAWP-lee",
+   "first_say": "FEE-nihks"
+  },
+  {
+   "last": "Copp",
+   "first": "Andrew",
+   "last_say": "KAWP",
+   "first_say": "AN-droo"
+  },
+  {
+   "last": "Cormier",
+   "first": "Lukas",
+   "last_say": "KOHR-mee-ay",
+   "first_say": "EH-vuhn"
+  },
+  {
+   "last": "Coronato",
+   "first": "Matthew",
+   "last_say": "kohr-uh-NAH-toh",
+   "first_say": "MA-th'yew"
+  },
+  {
+   "last": "Cossa",
+   "first": "Sebastian",
+   "last_say": "KOH-sah",
+   "first_say": "seh-BAS-t'yehn"
+  },
+  {
+   "last": "Cotter",
+   "first": "Paul",
+   "last_say": "KAH-tuhr",
+   "first_say": "PAWL"
+  },
+  {
+   "last": "Cousins",
+   "first": "Nick",
+   "last_say": "KUH-zihnz",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Couture",
+   "first": "Logan",
+   "last_say": "koh-CH'YOOR",
+   "first_say": "LOH-guhn"
+  },
+  {
+   "last": "Couturier",
+   "first": "Sean",
+   "last_say": "koo-TOO-ree-ay",
+   "first_say": "SHAWN"
+  },
+  {
+   "last": "Cowan",
+   "first": "Easton",
+   "last_say": "KOW-uhn",
+   "first_say": "EE-stuhn"
+  },
+  {
+   "last": "Coyle",
+   "first": "Charlie",
+   "last_say": "KOYL",
+   "first_say": "CHAHR-lee"
+  },
+  {
+   "last": "Cozens",
+   "first": "Dylan",
+   "last_say": "KUH-zihnz",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Cranley",
+   "first": "Will",
+   "last_say": "KRAN-lee",
+   "first_say": "WIHL"
+  },
+  {
+   "last": "Crevier",
+   "first": "Louis",
+   "last_say": "KREHV-ee-ay",
+   "first_say": "LOO-ee"
+  },
+  {
+   "last": "Cristall",
+   "first": "Andrew",
+   "last_say": "KRIHS-tuhl",
+   "first_say": "AN-droo"
+  },
+  {
+   "last": "Crookshank",
+   "first": "Angus",
+   "last_say": "KRUHK-shank",
+   "first_say": "AN-guhs"
+  },
+  {
+   "last": "Crosby",
+   "first": "Sidney",
+   "last_say": "KRAWZ-bee",
+   "first_say": "SIHD-nee"
+  },
+  {
+   "last": "Crotty",
+   "first": "Cameron",
+   "last_say": "KRAH-tee",
+   "first_say": "KAM-ruhn"
+  },
+  {
+   "last": "Crouse",
+   "first": "Lawson",
+   "last_say": "KROWS",
+   "first_say": "LAW-suhn"
+  },
+  {
+   "last": "Crozier",
+   "first": "Max",
+   "last_say": "KROH-zhuhr",
+   "first_say": "MAX"
+  },
+  {
+   "last": "Cuylle",
+   "first": "William",
+   "last_say": "KOO-lee",
+   "first_say": "WIHL-yuhm"
+  },
+  {
+   "last": "Czata",
+   "first": "Ethan",
+   "last_say": "ZAH-tuh",
+   "first_say": "EE-thuhn"
+  },
+  {
+   "last": "D'Astous",
+   "first": "Charles-Edouard",
+   "last_say": "D'AS-too",
+   "first_say": "sharl-ehd-wahrd"
+  },
+  {
+   "last": "Daccord",
+   "first": "Joey",
+   "last_say": "da-KOHRD",
+   "first_say": "JOH-ee"
+  },
+  {
+   "last": "Dach",
+   "first": "Colton",
+   "last_say": "DAHK",
+   "first_say": "KOHL-tuhn"
+  },
+  {
+   "last": "Dach",
+   "first": "Kirby",
+   "last_say": "DAHK",
+   "first_say": "KUHR-bee"
+  },
+  {
+   "last": "Dadonov",
+   "first": "Evgenii",
+   "last_say": "DA-duh-nahv",
+   "first_say": "ehv-GEH-nee"
+  },
+  {
+   "last": "Dahlin",
+   "first": "Rasmus",
+   "last_say": "dah-LEEN",
+   "first_say": "RAZ-muhs"
+  },
+  {
+   "last": "D'Aigle",
+   "first": "Gabriel",
+   "last_say": "DEHG",
+   "first_say": "GAY-bree-uhl"
+  },
+  {
+   "last": "Danault",
+   "first": "Phillip",
+   "last_say": "duh-NOH",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Danford",
+   "first": "Ben",
+   "last_say": "DAN-fohrd",
+   "first_say": "BEHN"
+  },
+  {
+   "last": "Danforth",
+   "first": "Justin",
+   "last_say": "DAN-fohrth",
+   "first_say": "JUHS-tihn"
+  },
+  {
+   "last": "Danielson",
+   "first": "Nate",
+   "last_say": "DAN-y'uhl-suhn",
+   "first_say": "NAYT"
+  },
+  {
+   "last": "Daoust",
+   "first": "Philippe",
+   "last_say": "da-OO",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Davidson",
+   "first": "Jared",
+   "last_say": "DAY-vihd-suhn",
+   "first_say": "JAIR-uhd"
+  },
+  {
+   "last": "Davies",
+   "first": "Jeremy",
+   "last_say": "DAY-veez",
+   "first_say": "JAIR-eh-mee"
+  },
+  {
+   "last": "Daws",
+   "first": "Nico",
+   "last_say": "DAWS",
+   "first_say": "NEE-koh"
+  },
+  {
+   "last": "Day",
+   "first": "Nathaniel",
+   "last_say": "DAY",
+   "first_say": "nuh-THA-n'yehl"
+  },
+  {
+   "last": "Dean",
+   "first": "Zach",
+   "last_say": "DEEN",
+   "first_say": "ZAK"
+  },
+  {
+   "last": "DeAngelo",
+   "first": "Tony",
+   "last_say": "dee-AN-gehl-oh",
+   "first_say": "TOH-nee"
+  },
+  {
+   "last": "DeBrincat",
+   "first": "Alex",
+   "last_say": "deh-BRIHN-kiht",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "DeBrusk",
+   "first": "Jake",
+   "last_say": "duh-BRUHSK",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Del Bel Belluz",
+   "first": "Luca",
+   "last_say": "dehl-behl-buh-LOOZ",
+   "first_say": "LOO-kuh"
+  },
+  {
+   "last": "Del Gaizo",
+   "first": "Marc",
+   "last_say": "DEHL GIGH-zoh",
+   "first_say": "MAHRK"
+  },
+  {
+   "last": "Del Mastro",
+   "first": "Ethan",
+   "last_say": "dehl MAS-troh",
+   "first_say": "EE-thuhn"
+  },
+  {
+   "last": "Dellandrea",
+   "first": "Ty",
+   "last_say": "dehl-AN-dree-a",
+   "first_say": "TIGH"
+  },
+  {
+   "last": "Demek",
+   "first": "Jakub",
+   "last_say": "DEHM-ehk",
+   "first_say": "YA-kuhb"
+  },
+  {
+   "last": "DeMelo",
+   "first": "Dylan",
+   "last_say": "dih-MEH-loh",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Demidov",
+   "first": "Ivan",
+   "last_say": "DEH-mih-dahv",
+   "first_say": "IGH-vuhn"
+  },
+  {
+   "last": "Demko",
+   "first": "Thatcher",
+   "last_say": "DEHM-koh",
+   "first_say": "THA-chuhr"
+  },
+  {
+   "last": "Der-Arguchintsev",
+   "first": "Semyon",
+   "last_say": "duhr-ahr-g'yew-CHIHNT-sehv",
+   "first_say": "SEHM-yawn"
+  },
+  {
+   "last": "Desharnais",
+   "first": "Vincent",
+   "last_say": "day-hahr-NAY",
+   "first_say": "VIHN-sehnt"
+  },
+  {
+   "last": "DeSimone",
+   "first": "Nick",
+   "last_say": "dee-sih-MOHN",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Deslauriers",
+   "first": "Nicolas",
+   "last_say": "duh-LOHR-ree-ay",
+   "first_say": "NIH-koh-las"
+  },
+  {
+   "last": "DeSmith",
+   "first": "Casey",
+   "last_say": "duh-SMIHTH",
+   "first_say": "KAY-see"
+  },
+  {
+   "last": "Desnoyers",
+   "first": "Caleb",
+   "last_say": "DAY-N'WIGH-ay",
+   "first_say": "KAY-lehb"
+  },
+  {
+   "last": "Devine",
+   "first": "Jack",
+   "last_say": "dih-VIGN",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Dewar",
+   "first": "Connor",
+   "last_say": "DOO-uhr",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Dexheimer",
+   "first": "Ben",
+   "last_say": "DEHX-high-muhr",
+   "first_say": "BEHN"
+  },
+  {
+   "last": "Dickinson",
+   "first": "Jason",
+   "last_say": "DIH-kihn-suhn",
+   "first_say": "JAY-suhn"
+  },
+  {
+   "last": "Dickinson",
+   "first": "Sam",
+   "last_say": "DIH-kihn-suhn",
+   "first_say": "SAM"
+  },
+  {
+   "last": "Dillon",
+   "first": "Brenden",
+   "last_say": "DIHL-uhn",
+   "first_say": "BREHN-duhn"
+  },
+  {
+   "last": "DiMarsico",
+   "first": "Matt",
+   "last_say": "dih-MAR-sih-koh",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Dineen",
+   "first": "Cam",
+   "last_say": "dih-NEEN",
+   "first_say": "KAM"
+  },
+  {
+   "last": "Diotte",
+   "first": "Mikael",
+   "last_say": "DEE-AHT",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Dipietro",
+   "first": "Michael",
+   "last_say": "dee-pee-EHT-roh",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Divincentiis",
+   "first": "Domenic",
+   "last_say": "dee-vihn-CHEHNT-ihs",
+   "first_say": "DAHM-ihn-ihk"
+  },
+  {
+   "last": "Doan",
+   "first": "Josh",
+   "last_say": "DOHN",
+   "first_say": "JAWSH"
+  },
+  {
+   "last": "Dobes",
+   "first": "Jakub",
+   "last_say": "DOH-behsh",
+   "first_say": "YA-kuhb"
+  },
+  {
+   "last": "Dobson",
+   "first": "Noah",
+   "last_say": "DAHB-suhn",
+   "first_say": "NOH-uh"
+  },
+  {
+   "last": "Domi",
+   "first": "Max",
+   "last_say": "DOH-mee",
+   "first_say": "MAX"
+  },
+  {
+   "last": "Donato",
+   "first": "Ryan",
+   "last_say": "duh-NAT-oh",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Donovan",
+   "first": "Jorian",
+   "last_say": "DAHN-ah-vuhn",
+   "first_say": "JOHR-ee-uhn"
+  },
+  {
+   "last": "Dorofeyev",
+   "first": "Pavel",
+   "last_say": "dohr-oh-FEE-ehv",
+   "first_say": "PAH-vehl"
+  },
+  {
+   "last": "Dorrington",
+   "first": "Jackson",
+   "last_say": "DOHR-ihng-tuhn",
+   "first_say": "JAK-suhn"
+  },
+  {
+   "last": "Dostal",
+   "first": "Lukas",
+   "last_say": "dohs-TAL",
+   "first_say": "LOO-kuhs"
+  },
+  {
+   "last": "Doughty",
+   "first": "Drew",
+   "last_say": "DOW-tee",
+   "first_say": "DROO"
+  },
+  {
+   "last": "Douglas",
+   "first": "Curtis",
+   "last_say": "DUHG-luhs",
+   "first_say": "KUHR-tihs"
+  },
+  {
+   "last": "Dowd",
+   "first": "Nic",
+   "last_say": "DOWD",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Dower Nilsson",
+   "first": "Noah",
+   "last_say": "DOH-vuhr NIHL-suhn",
+   "first_say": "NOH-uh"
+  },
+  {
+   "last": "Dowling",
+   "first": "Justin",
+   "last_say": "DOW-lihng",
+   "first_say": "JUHS-tihn"
+  },
+  {
+   "last": "Dragicevic",
+   "first": "Lukas",
+   "last_say": "dray-gih-SEHV-ihk",
+   "first_say": "LOO-kuhs"
+  },
+  {
+   "last": "Draisaitl",
+   "first": "Leon",
+   "last_say": "DRIGH-zigh-tuhl",
+   "first_say": "LEE-awn"
+  },
+  {
+   "last": "Dries",
+   "first": "Sheldon",
+   "last_say": "DRIGHZ",
+   "first_say": "SHEHL-duhn"
+  },
+  {
+   "last": "Drouin",
+   "first": "Jonathan",
+   "last_say": "droo-EHN",
+   "first_say": "JAWN-ah-thuhn"
+  },
+  {
+   "last": "Drury",
+   "first": "Jack",
+   "last_say": "DRUHR-ee",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Drysdale",
+   "first": "Jamie",
+   "last_say": "DRIGHS-dayl",
+   "first_say": "JAY-mee"
+  },
+  {
+   "last": "Dube",
+   "first": "Dillon",
+   "last_say": "doo-BAY",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Dubois",
+   "first": "Pierre-Luc",
+   "last_say": "doo-BWAH",
+   "first_say": "PEE-air-LEWK"
+  },
+  {
+   "last": "Duchene",
+   "first": "Matt",
+   "last_say": "doo-SHAYN",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Duclair",
+   "first": "Anthony",
+   "last_say": "doo-KLAIR",
+   "first_say": "AN-thuh-nee"
+  },
+  {
+   "last": "Duda",
+   "first": "Artem",
+   "last_say": "DOO-duh",
+   "first_say": "AR-tehm"
+  },
+  {
+   "last": "Duehr",
+   "first": "Walker",
+   "last_say": "DOO-uhr",
+   "first_say": "WAW-kuhr"
+  },
+  {
+   "last": "Duhaime",
+   "first": "Brandon",
+   "last_say": "doo-HAYM",
+   "first_say": "BRAN-duhn"
+  },
+  {
+   "last": "Duke",
+   "first": "Dylan",
+   "last_say": "DOOK",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Dumais",
+   "first": "Jordan",
+   "last_say": "DOO-may",
+   "first_say": "JOHR-duhn"
+  },
+  {
+   "last": "Dumoulin",
+   "first": "Brian",
+   "last_say": "DOO-moo-lihn",
+   "first_say": "BRIGH-uhn"
+  },
+  {
+   "last": "Dunn",
+   "first": "Vince",
+   "last_say": "DUHN",
+   "first_say": "VIHNS"
+  },
+  {
+   "last": "Dunne",
+   "first": "Joshua",
+   "last_say": "DUHN",
+   "first_say": "JAW-shoo-wah"
+  },
+  {
+   "last": "Duran",
+   "first": "Riley",
+   "last_say": "duh-RAN",
+   "first_say": "RIGH-lee"
+  },
+  {
+   "last": "Durzi",
+   "first": "Sean",
+   "last_say": "DUHR-zee",
+   "first_say": "SHAWN"
+  },
+  {
+   "last": "Dvorak",
+   "first": "Christian",
+   "last_say": "d-'VOHR-ak",
+   "first_say": "KRIHS-t-'yehn"
+  },
+  {
+   "last": "Dvorak",
+   "first": "Jakub",
+   "last_say": "d-'VOHR-ak",
+   "first_say": "YA-kuhb"
+  },
+  {
+   "last": "Dvorsky",
+   "first": "Dalibor",
+   "last_say": "d-'VOHR-skee",
+   "first_say": "DAL-ih-bohr"
+  },
+  {
+   "last": "Eberle",
+   "first": "Jordan",
+   "last_say": "EH-buhr-lee",
+   "first_say": "JOHR-duhn"
+  },
+  {
+   "last": "Edmundson",
+   "first": "Joel",
+   "last_say": "EHD-muhnd-suhn",
+   "first_say": "JOHL"
+  },
+  {
+   "last": "Edstrom",
+   "first": "Adam",
+   "last_say": "EHD-struhm",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Edstrom",
+   "first": "David",
+   "last_say": "EHD-struhm",
+   "first_say": "DAY-vihd"
+  },
+  {
+   "last": "Edvinsson",
+   "first": "Simon",
+   "last_say": "EHD-vihn-suhn",
+   "first_say": "SIGH-muhn"
+  },
+  {
+   "last": "Edward",
+   "first": "Jackson",
+   "last_say": "EHD-wuhrd",
+   "first_say": "JAK-suhn"
+  },
+  {
+   "last": "Edwards",
+   "first": "Ethan",
+   "last_say": "EDH-wuhrdz",
+   "first_say": "EE-thuhn"
+  },
+  {
+   "last": "Eernisse",
+   "first": "Josh",
+   "last_say": "UHR-nih-see",
+   "first_say": "JAWSH"
+  },
+  {
+   "last": "Ehlers",
+   "first": "Nikolaj",
+   "last_say": "EE-luhrs",
+   "first_say": "NIH-koh-ligh"
+  },
+  {
+   "last": "Eichel",
+   "first": "Jack",
+   "last_say": "IGH-kuhl",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Eiserman",
+   "first": "Cole",
+   "last_say": "IGH-zuhr-muhn",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Ekblad",
+   "first": "Aaron",
+   "last_say": "EHK-blad",
+   "first_say": "AIR-uhn"
+  },
+  {
+   "last": "Ekholm",
+   "first": "Mattias",
+   "last_say": "EHK-hohlm",
+   "first_say": "ma-TEE-uhs"
+  },
+  {
+   "last": "Eklund",
+   "first": "Victor",
+   "last_say": "EHK-luhnd",
+   "first_say": "VIHK-tuhr"
+  },
+  {
+   "last": "Eklund",
+   "first": "William",
+   "last_say": "EHK-luhnd",
+   "first_say": "WIHL-yuhm"
+  },
+  {
+   "last": "Ekman-Larsson",
+   "first": "Oliver",
+   "last_say": "EHK-man-LAHR-suhn",
+   "first_say": "AW-lih-vuhr"
+  },
+  {
+   "last": "Eliasson",
+   "first": "Gabriel",
+   "last_say": "eh-LIGH-uh-suhn",
+   "first_say": "GAY-bree-uhl"
+  },
+  {
+   "last": "Elick",
+   "first": "Charlie",
+   "last_say": "EH-lihk",
+   "first_say": "CHAR-lee"
+  },
+  {
+   "last": "Eller",
+   "first": "Lars",
+   "last_say": "EHL-uhr",
+   "first_say": "LARZ"
+  },
+  {
+   "last": "Ellinas",
+   "first": "Lucas",
+   "last_say": "EHL-ihn-uhs",
+   "first_say": "LOO-kuhs"
+  },
+  {
+   "last": "Ellis",
+   "first": "Colten",
+   "last_say": "EHL-ihs",
+   "first_say": "KOHL-tuhn"
+  },
+  {
+   "last": "Ellis",
+   "first": "Ryan",
+   "last_say": "EHL-ihs",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Emberson",
+   "first": "Ty",
+   "last_say": "EHM-buhr-suhn",
+   "first_say": "TIGH"
+  },
+  {
+   "last": "Englund",
+   "first": "Andreas",
+   "last_say": "EHNG-luhnd",
+   "first_say": "an-DRAY-uhs"
+  },
+  {
+   "last": "Engstrom",
+   "first": "Adam",
+   "last_say": "EHNG-struhm",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Engvall",
+   "first": "Pierre",
+   "last_say": "EHNG-vahl",
+   "first_say": "pee-AIHR"
+  },
+  {
+   "last": "Entwistle",
+   "first": "Mackenzie",
+   "last_say": "EHNT-wihs-uhl",
+   "first_say": "muh-KEHN-zee"
+  },
+  {
+   "last": "Eriksson Ek",
+   "first": "Joel",
+   "last_say": "AIR-ihk-suhn EHK",
+   "first_say": "JOHL"
+  },
+  {
+   "last": "Ersson",
+   "first": "Samuel",
+   "last_say": "EHR-suhn",
+   "first_say": "SAM-yew-ehl"
+  },
+  {
+   "last": "Ertel",
+   "first": "Justin",
+   "last_say": "UHR-tuhl",
+   "first_say": "JUHS-tihn"
+  },
+  {
+   "last": "Evangelista",
+   "first": "Luke",
+   "last_say": "eh-van-jeh-LEE-stah",
+   "first_say": "LEWK"
+  },
+  {
+   "last": "Evans",
+   "first": "Jake",
+   "last_say": "EH-vuhnz",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Evans",
+   "first": "Ryker",
+   "last_say": "EH-vuhnz",
+   "first_say": "RIGH-kuhr"
+  },
+  {
+   "last": "Evers",
+   "first": "Ryden",
+   "last_say": "EH-vuhrz",
+   "first_say": "RIGH-dehn"
+  },
+  {
+   "last": "Eyssimont",
+   "first": "Michael",
+   "last_say": "AY-see-mawnt",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Fabbro",
+   "first": "Dante",
+   "last_say": "FAB-roh",
+   "first_say": "DAHN-tay"
+  },
+  {
+   "last": "Faber",
+   "first": "Brock",
+   "last_say": "FAY-buhr",
+   "first_say": "BRAWK"
+  },
+  {
+   "last": "Faksa",
+   "first": "Radek",
+   "last_say": "FAK-suh",
+   "first_say": "RA-dehk"
+  },
+  {
+   "last": "Fantilli",
+   "first": "Adam",
+   "last_say": "fan-TIHL-ee",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Farabee",
+   "first": "Joel",
+   "last_say": "FAIR-uh-bee",
+   "first_say": "JOHL"
+  },
+  {
+   "last": "Farrell",
+   "first": "Sean",
+   "last_say": "FAIR-uhl",
+   "first_say": "SHAWN"
+  },
+  {
+   "last": "Faulk",
+   "first": "Justin",
+   "last_say": "FAWLK",
+   "first_say": "JUHS-tihn"
+  },
+  {
+   "last": "Fehervary",
+   "first": "Martin",
+   "last_say": "FAY-uhr-vahr-ee",
+   "first_say": "MAHR-tihn"
+  },
+  {
+   "last": "Felcman",
+   "first": "Jiri",
+   "last_say": "FEHLTS-man",
+   "first_say": "YIH-ree"
+  },
+  {
+   "last": "Felhaber",
+   "first": "Tye",
+   "last_say": "FEHL-hay-buhr",
+   "first_say": "TIGH"
+  },
+  {
+   "last": "Fensore",
+   "first": "Domenick",
+   "last_say": "fehn-SOHR-ee",
+   "first_say": "DAHM-ihn-ihk"
+  },
+  {
+   "last": "Fernstrom",
+   "first": "Melvin",
+   "last_say": "FUHRN-struhm",
+   "first_say": "MEHL-vihn"
+  },
+  {
+   "last": "Ferraro",
+   "first": "Mario",
+   "last_say": "fuh-RAHR-oh",
+   "first_say": "MAHR-ee-oh"
+  },
+  {
+   "last": "Fiala",
+   "first": "Kevin",
+   "last_say": "fee-A-lah",
+   "first_say": "KEH-vihn"
+  },
+  {
+   "last": "Fiddler-Schultz",
+   "first": "Riley",
+   "last_say": "FIHD-luhr SHUHLTZ",
+   "first_say": "RIGH-lee"
+  },
+  {
+   "last": "Filmon",
+   "first": "Josh",
+   "last_say": "FIHL-muhn",
+   "first_say": "JAWSH"
+  },
+  {
+   "last": "Fink",
+   "first": "Aiden",
+   "last_say": "FINK",
+   "first_say": "AY-duhn"
+  },
+  {
+   "last": "Finley",
+   "first": "Jack",
+   "last_say": "FIHN-lee",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Finley",
+   "first": "Quinn",
+   "last_say": "FIHN-lee",
+   "first_say": "KWIHN"
+  },
+  {
+   "last": "Finnie",
+   "first": "Emmitt",
+   "last_say": "FIHN-ee",
+   "first_say": "EHM-iht"
+  },
+  {
+   "last": "Firkus",
+   "first": "Jagger",
+   "last_say": "FUHR-kuhs",
+   "first_say": "JAG-uhr"
+  },
+  {
+   "last": "Fischer",
+   "first": "Lukas",
+   "last_say": "FIHSH-uhr",
+   "first_say": "LOO-kuhs"
+  },
+  {
+   "last": "Fitzgerald",
+   "first": "Casey",
+   "last_say": "fihtz-JAIR-uhld",
+   "first_say": "KAY-see"
+  },
+  {
+   "last": "Fitzgerald",
+   "first": "Christian",
+   "last_say": "fihtz-JAIR-uhld",
+   "first_say": "KRIHS-t-'yehn"
+  },
+  {
+   "last": "Fix-Wolansky",
+   "first": "Trey",
+   "last_say": "fix-woh-LAN-skee",
+   "first_say": "TRAY"
+  },
+  {
+   "last": "Fleming",
+   "first": "Joe",
+   "last_say": "FLEHM-ihng",
+   "first_say": "JOH"
+  },
+  {
+   "last": "Fleury",
+   "first": "Cale",
+   "last_say": "FLUH-ree",
+   "first_say": "KAYL"
+  },
+  {
+   "last": "Fleury",
+   "first": "Haydn",
+   "last_say": "FLUH-ree",
+   "first_say": "HAY-duhn"
+  },
+  {
+   "last": "Flinton",
+   "first": "Robert",
+   "last_say": "FLIHN-tuhn",
+   "first_say": "RAH-buhrt"
+  },
+  {
+   "last": "Foegele",
+   "first": "Warren",
+   "last_say": "FOH-gehl",
+   "first_say": "WAHR-ihn"
+  },
+  {
+   "last": "Foerster",
+   "first": "Tyson",
+   "last_say": "FOHR-stuhr",
+   "first_say": "TIGH-suhn"
+  },
+  {
+   "last": "Foligno",
+   "first": "Marcus",
+   "last_say": "foh-LEE-noh",
+   "first_say": "MAHR-kuhs"
+  },
+  {
+   "last": "Foligno",
+   "first": "Nick",
+   "last_say": "foh-LEE-noh",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Foote",
+   "first": "Nolan",
+   "last_say": "FUHT",
+   "first_say": "NOH-luhn"
+  },
+  {
+   "last": "Ford",
+   "first": "Parker",
+   "last_say": "FOHRD",
+   "first_say": "PAHR-kuhr"
+  },
+  {
+   "last": "Formenton",
+   "first": "Alex",
+   "last_say": "FOHR-mehn-tuhn",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Forsberg",
+   "first": "Anton",
+   "last_say": "FOHRZ-buhrg",
+   "first_say": "AN-tawn"
+  },
+  {
+   "last": "Forsberg",
+   "first": "Filip",
+   "last_say": "FOHRZ-buhrg",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Forsling",
+   "first": "Gustav",
+   "last_say": "FOHRZ-lihng",
+   "first_say": "GOO-stahv"
+  },
+  {
+   "last": "Fortescue",
+   "first": "Drew",
+   "last_say": "FOHR-tehs-k'yew",
+   "first_say": "DROO"
+  },
+  {
+   "last": "Foudy",
+   "first": "Liam",
+   "last_say": "FOO-dee",
+   "first_say": "LEE-uhm"
+  },
+  {
+   "last": "Fowler",
+   "first": "Cam",
+   "last_say": "FOW-luhr",
+   "first_say": "KAM"
+  },
+  {
+   "last": "Fowler",
+   "first": "Jacob",
+   "last_say": "FOW-luhr",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Fox",
+   "first": "Adam",
+   "last_say": "FAWX",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Frank",
+   "first": "Ethen",
+   "last_say": "FRANK",
+   "first_say": "EE-thuhn"
+  },
+  {
+   "last": "Fransen",
+   "first": "Noel",
+   "last_say": "FRAN-suhn",
+   "first_say": "NOHL"
+  },
+  {
+   "last": "Frederic",
+   "first": "Trent",
+   "last_say": "FREHD-rihk",
+   "first_say": "TREHNT"
+  },
+  {
+   "last": "Freij",
+   "first": "Alfons",
+   "last_say": "FRAY",
+   "first_say": "AL-fahns"
+  },
+  {
+   "last": "Frondell",
+   "first": "Anton",
+   "last_say": "frahn-DEHL",
+   "first_say": "AN-tahn"
+  },
+  {
+   "last": "Frost",
+   "first": "Morgan",
+   "last_say": "FRAWST",
+   "first_say": "MOHR-guhn"
+  },
+  {
+   "last": "Fuder",
+   "first": "Jaxon",
+   "last_say": "F'YOO-duhr",
+   "first_say": "JAK-suhn"
+  },
+  {
+   "last": "Funk",
+   "first": "Zac",
+   "last_say": "FUHNK",
+   "first_say": "ZAK"
+  },
+  {
+   "last": "Furlong",
+   "first": "Jake",
+   "last_say": "FUR-lawng",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Gadjovich",
+   "first": "Jonah",
+   "last_say": "GAD-JOH-vihk",
+   "first_say": "JOH-nuh"
+  },
+  {
+   "last": "Gagne",
+   "first": "Alex",
+   "last_say": "GAG-nee",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Gajan",
+   "first": "Adam",
+   "last_say": "GIGH-yahn",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Gallagher",
+   "first": "Brendan",
+   "last_say": "GAL-lah-guhr",
+   "first_say": "BREHN-duhn"
+  },
+  {
+   "last": "Galvas",
+   "first": "Tomas",
+   "last_say": "GAL-vuhs",
+   "first_say": "TOH-mahs"
+  },
+  {
+   "last": "Gambrell",
+   "first": "Dylan",
+   "last_say": "gam-BREHL",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Garand",
+   "first": "Dylan",
+   "last_say": "gar-AND",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Gardner",
+   "first": "Evan",
+   "last_say": "GARHRD-nuhr",
+   "first_say": "EH-vuhn"
+  },
+  {
+   "last": "Garland",
+   "first": "Conor",
+   "last_say": "GAHR-luhnd",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Gasseau",
+   "first": "Andre",
+   "last_say": "GAS-oh",
+   "first_say": "AWN-dray"
+  },
+  {
+   "last": "Gastrin",
+   "first": "Milton",
+   "last_say": "gas-TREEN",
+   "first_say": "MIHL-tuhn"
+  },
+  {
+   "last": "Gatcomb",
+   "first": "Marc",
+   "last_say": "GAT-kohm",
+   "first_say": "MAHRK"
+  },
+  {
+   "last": "Gaucher",
+   "first": "Jacob",
+   "last_say": "GOH-shay",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Gaucher",
+   "first": "Nathan",
+   "last_say": "GOH-shay",
+   "first_say": "NAY-thuhn"
+  },
+  {
+   "last": "Gaudet",
+   "first": "Marc-Andre",
+   "last_say": "gah-DEHT",
+   "first_say": "MAHRK-AWN-dray"
+  },
+  {
+   "last": "Gaudette",
+   "first": "Adam",
+   "last_say": "gah-DEHT",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Gaudreau",
+   "first": "Frederick",
+   "last_say": "goo-DROH",
+   "first_say": "FREHD-rihk"
+  },
+  {
+   "last": "Gaunce",
+   "first": "Brendan",
+   "last_say": "GAWNS",
+   "first_say": "BREHN-duhn"
+  },
+  {
+   "last": "Gauthier",
+   "first": "Cutter",
+   "last_say": "GOH-t-'yay",
+   "first_say": "KUHT-uhr"
+  },
+  {
+   "last": "Gauthier",
+   "first": "Ethan",
+   "last_say": "GOH-t-'yay",
+   "first_say": "EE-thuhn"
+  },
+  {
+   "last": "Gauthier",
+   "first": "Taylor",
+   "last_say": "GOH-t-'yay",
+   "first_say": "TAY-luhr"
+  },
+  {
+   "last": "Gavrikov",
+   "first": "Vladislav",
+   "last_say": "GAV-rih-kahv",
+   "first_say": "VLA-dih-slahv"
+  },
+  {
+   "last": "Gawdin",
+   "first": "Glenn",
+   "last_say": "GAW-dihn",
+   "first_say": "GLEHN"
+  },
+  {
+   "last": "Gay",
+   "first": "Cooper",
+   "last_say": "KOO-puhr",
+   "first_say": "GAY"
+  },
+  {
+   "last": "Geekie",
+   "first": "Conor",
+   "last_say": "GHEE-kee",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Geekie",
+   "first": "Morgan",
+   "last_say": "GHEE-kee",
+   "first_say": "MOHR-guhn"
+  },
+  {
+   "last": "Geertsen",
+   "first": "Mason",
+   "last_say": "GEERT-suhn",
+   "first_say": "MAY-suhn"
+  },
+  {
+   "last": "Genborg",
+   "first": "Eddie",
+   "last_say": "GEHN-bohrg",
+   "first_say": "EHD-ee"
+  },
+  {
+   "last": "George",
+   "first": "Carter",
+   "last_say": "JOHRJ",
+   "first_say": "KAR-tuhr"
+  },
+  {
+   "last": "George",
+   "first": "Isaiah",
+   "last_say": "JOHRJ",
+   "first_say": "igh-ZAY-ah"
+  },
+  {
+   "last": "Georgiev",
+   "first": "Alexandar",
+   "last_say": "ghee-OHR-ghee-ehv",
+   "first_say": "al-ehx-AN-duhr"
+  },
+  {
+   "last": "Gerasimyuk",
+   "first": "Kirill",
+   "last_say": "gair-uh-SIHM-yuhk",
+   "first_say": "kih-RIHL"
+  },
+  {
+   "last": "Gibson",
+   "first": "Andrew",
+   "last_say": "GIHB-suhn",
+   "first_say": "AN-droo"
+  },
+  {
+   "last": "Gibson",
+   "first": "John",
+   "last_say": "GIHB-suhn",
+   "first_say": "JAWN"
+  },
+  {
+   "last": "Gibson",
+   "first": "Mitchell",
+   "last_say": "GIHB-suhn",
+   "first_say": "MIH-chuhl"
+  },
+  {
+   "last": "Gilbert",
+   "first": "Dennis",
+   "last_say": "GIHL-buhrt",
+   "first_say": "DEH-nihs"
+  },
+  {
+   "last": "Giles",
+   "first": "Patrick",
+   "last_say": "JIGHLZ",
+   "first_say": "PA-trihk"
+  },
+  {
+   "last": "Gill",
+   "first": "Dyllan",
+   "last_say": "GIHL",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Gill",
+   "first": "Spencer",
+   "last_say": "GIHL",
+   "first_say": "SPEHN-suhr"
+  },
+  {
+   "last": "Ginning",
+   "first": "Adam",
+   "last_say": "GIHN-ihng",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Girard",
+   "first": "Samuel",
+   "last_say": "zhih-RAHRD",
+   "first_say": "SAM-yew-ehl"
+  },
+  {
+   "last": "Girgensons",
+   "first": "Zemgus",
+   "last_say": "GEER-gehn-suhnz",
+   "first_say": "ZEHM-guhz"
+  },
+  {
+   "last": "Giroux",
+   "first": "Claude",
+   "last_say": "zhih-ROO",
+   "first_say": "KLOHD"
+  },
+  {
+   "last": "Glass",
+   "first": "Cody",
+   "last_say": "GLAS",
+   "first_say": "KOH-dee"
+  },
+  {
+   "last": "Gojsic",
+   "first": "Hiroki",
+   "last_say": "GOY-sihk",
+   "first_say": "hihr-OH-kee"
+  },
+  {
+   "last": "Goldsmith",
+   "first": "Terrell",
+   "last_say": "GOHLD-smihth",
+   "first_say": "tuh-REHL"
+  },
+  {
+   "last": "Goncalves",
+   "first": "Gage",
+   "last_say": "gahn-SAHL-vehs",
+   "first_say": "GAYJ"
+  },
+  {
+   "last": "Goodrow",
+   "first": "Barclay",
+   "last_say": "GUHD-roh",
+   "first_say": "BAHR-klee"
+  },
+  {
+   "last": "Gostisbehere",
+   "first": "Shayne",
+   "last_say": "GAWS-tihs-bair",
+   "first_say": "SHAYN"
+  },
+  {
+   "last": "Gourde",
+   "first": "Yanni",
+   "last_say": "GOHRD",
+   "first_say": "YAH-nee"
+  },
+  {
+   "last": "Goyette",
+   "first": "David",
+   "last_say": "goi-EHT",
+   "first_say": "DAY-vihd"
+  },
+  {
+   "last": "Graf",
+   "first": "Collin",
+   "last_say": "GRAF",
+   "first_say": "KAW-lihn"
+  },
+  {
+   "last": "Granlund",
+   "first": "Mikael",
+   "last_say": "GRAN-lund",
+   "first_say": "mih-KIGH-ehl"
+  },
+  {
+   "last": "Grans",
+   "first": "Helge",
+   "last_say": "GRAHNS",
+   "first_say": "HEHL-geh"
+  },
+  {
+   "last": "Graves",
+   "first": "Ryan",
+   "last_say": "GRAYVZ",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Greaves",
+   "first": "Jet",
+   "last_say": "GREEVZ",
+   "first_say": "JEHT"
+  },
+  {
+   "last": "Grebenkin",
+   "first": "Nikita",
+   "last_say": "greh-BEHN-kihn",
+   "first_say": "nih-KEE-tuh"
+  },
+  {
+   "last": "Greene",
+   "first": "Ryan",
+   "last_say": "GREEN",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Greentree",
+   "first": "Liam",
+   "last_say": "GREEN-TREE",
+   "first_say": "LEE-uhm"
+  },
+  {
+   "last": "Greenway",
+   "first": "Jordan",
+   "last_say": "GREEN-way",
+   "first_say": "JOHR-duhn"
+  },
+  {
+   "last": "Greer",
+   "first": "A.J.",
+   "last_say": "GREER",
+   "first_say": "AY-JAY"
+  },
+  {
+   "last": "Gregor",
+   "first": "Noah",
+   "last_say": "GREH-gohr",
+   "first_say": "NOH-uh"
+  },
+  {
+   "last": "Greig",
+   "first": "Ridly",
+   "last_say": "GREEG",
+   "first_say": "RIHD-lee"
+  },
+  {
+   "last": "Gridin",
+   "first": "Matvei",
+   "last_say": "grih-DEEN",
+   "first_say": "MAT-vay"
+  },
+  {
+   "last": "Gritsyuk",
+   "first": "Arseny",
+   "last_say": "GRIHTS-yuhk",
+   "first_say": "ar-SEHN-ee"
+  },
+  {
+   "last": "Groshev",
+   "first": "Maxim",
+   "last_say": "GROH-shehv",
+   "first_say": "max-EEM"
+  },
+  {
+   "last": "Gross",
+   "first": "Tyson",
+   "last_say": "GROHS",
+   "first_say": "TIGH-suhn"
+  },
+  {
+   "last": "Groulx",
+   "first": "Benoit-Olivier",
+   "last_say": "GROO",
+   "first_say": "BEHN-wah",
+   "incomplete": true
+  },
+  {
+   "last": "Grubauer",
+   "first": "Philipp",
+   "last_say": "GROO-bow-uhr",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Grundstrom",
+   "first": "Carl",
+   "last_say": "GRUHND-struhm",
+   "first_say": "KAHRL"
+  },
+  {
+   "last": "Grzelcyk",
+   "first": "Matt",
+   "last_say": "GRIHZ-lihk",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Gucciardi",
+   "first": "David",
+   "last_say": "goo-chee-AHR-dee",
+   "first_say": "DAY-vihd"
+  },
+  {
+   "last": "Gudas",
+   "first": "Radko",
+   "last_say": "GOO-duhs",
+   "first_say": "RAHD-koh"
+  },
+  {
+   "last": "Gudbranson",
+   "first": "Erik",
+   "last_say": "guhd-BRAN-suhn",
+   "first_say": "AIR-ihk"
+  },
+  {
+   "last": "Guenette",
+   "first": "Max",
+   "last_say": "gehn-EHT",
+   "first_say": "MAX"
+  },
+  {
+   "last": "Guenther",
+   "first": "Dylan",
+   "last_say": "GUHN-thuhr",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Guentzel",
+   "first": "Jake",
+   "last_say": "GEHNT-zuhl",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Guhle",
+   "first": "Kaiden",
+   "last_say": "GOO-lee",
+   "first_say": "KAY-dehn"
+  },
+  {
+   "last": "Gustafson",
+   "first": "Jordan",
+   "last_say": "GUHS-tahf-suhn",
+   "first_say": "JOHR-duhn"
+  },
+  {
+   "last": "Gustafsson",
+   "first": "David",
+   "last_say": "GUHS-tahf-suhn",
+   "first_say": "DAY-vihd"
+  },
+  {
+   "last": "Gustafsson",
+   "first": "Erik",
+   "last_say": "GUHS-tahf-suhn",
+   "first_say": "AIR-ihk"
+  },
+  {
+   "last": "Gustafsson",
+   "first": "Malte",
+   "last_say": "GUHS-tahf-suhn",
+   "first_say": "MAHL-tay"
+  },
+  {
+   "last": "Gustafsson",
+   "first": "Viggo",
+   "last_say": "GUHS-tahf-suhn",
+   "first_say": "VEE-goh"
+  },
+  {
+   "last": "Gustafsson-Nyberg",
+   "first": "Viking",
+   "last_say": "GUHS-tahf-suhn NIGH-buhrg",
+   "first_say": "VIGH-KIHNG"
+  },
+  {
+   "last": "Gustavsson",
+   "first": "Filip",
+   "last_say": "GUHS-tahv-suhn",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Guttman",
+   "first": "Cole",
+   "last_say": "GUHT-muhn",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Gylander",
+   "first": "Carter",
+   "last_say": "GIGH-lan-duhr",
+   "first_say": "KAR-tuhr"
+  },
+  {
+   "last": "Hagel",
+   "first": "Brandon",
+   "last_say": "HAY-guhl",
+   "first_say": "BRAN-duhn"
+  },
+  {
+   "last": "Hagens",
+   "first": "James",
+   "last_say": "HAY-gihns",
+   "first_say": "JAYMZ"
+  },
+  {
+   "last": "Hague",
+   "first": "Nicolas",
+   "last_say": "HAYG",
+   "first_say": "NIH-koh-las"
+  },
+  {
+   "last": "Haight",
+   "first": "Hunter",
+   "last_say": "HAYT",
+   "first_say": "HUHN-tuhr"
+  },
+  {
+   "last": "Hajek",
+   "first": "Libor",
+   "last_say": "HIGH-yehk",
+   "first_say": "LEE-bohr"
+  },
+  {
+   "last": "Hakansson",
+   "first": "William",
+   "last_say": "HAH-kuhn-suhn",
+   "first_say": "WIHL-yuhm"
+  },
+  {
+   "last": "Hall",
+   "first": "Taylor",
+   "last_say": "HAWL",
+   "first_say": "TAY-luhr"
+  },
+  {
+   "last": "Hallander",
+   "first": "Filip",
+   "last_say": "HAHL-ahn-duhr",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Halliday",
+   "first": "Stephen",
+   "last_say": "HAL-ih-day",
+   "first_say": "STEE-vehn"
+  },
+  {
+   "last": "Hallum",
+   "first": "Jackson",
+   "last_say": "HAL-uhm",
+   "first_say": "JAK-suhn"
+  },
+  {
+   "last": "Halonen",
+   "first": "Brian",
+   "last_say": "HAL-uh-nehn",
+   "first_say": "BRIGH-uhn"
+  },
+  {
+   "last": "Halttunen",
+   "first": "Kasper",
+   "last_say": "HAHL-tuh-nuhn",
+   "first_say": "KAS-puhr"
+  },
+  {
+   "last": "Halverson",
+   "first": "Brandon",
+   "last_say": "HAL-vuhr-suhn",
+   "first_say": "BRAN-duhn"
+  },
+  {
+   "last": "Hamara",
+   "first": "Tomas",
+   "last_say": "HA-mahr-ah",
+   "first_say": "TAH-muhs"
+  },
+  {
+   "last": "Hamblin",
+   "first": "James",
+   "last_say": "HAM-blihn",
+   "first_say": "JAYMZ"
+  },
+  {
+   "last": "Hameenaho",
+   "first": "Lenni",
+   "last_say": "ham-een-AH-hoh",
+   "first_say": "LEHN-ee"
+  },
+  {
+   "last": "Hamilton",
+   "first": "Dougie",
+   "last_say": "HAM-ihl-tuhn",
+   "first_say": "DUH-gee"
+  },
+  {
+   "last": "Hammell",
+   "first": "Kaden",
+   "last_say": "HAM-uhl",
+   "first_say": "KAY-dehn"
+  },
+  {
+   "last": "Hanifin",
+   "first": "Noah",
+   "last_say": "HAN-ih-fihn",
+   "first_say": "NOH-uh"
+  },
+  {
+   "last": "Hanley",
+   "first": "Joel",
+   "last_say": "HAN-lee",
+   "first_say": "JOHL"
+  },
+  {
+   "last": "Hanzel",
+   "first": "Jeremy",
+   "last_say": "HAN-zuhl",
+   "first_say": "JAIR-eh-mee"
+  },
+  {
+   "last": "Harding",
+   "first": "Finn",
+   "last_say": "HAHR-dihng",
+   "first_say": "FIHN"
+  },
+  {
+   "last": "Harding",
+   "first": "Taige",
+   "last_say": "HAHR-dihng",
+   "first_say": "TAYJ"
+  },
+  {
+   "last": "Harkins",
+   "first": "Jansen",
+   "last_say": "HAHR-kihnz",
+   "first_say": "YAN-suhn"
+  },
+  {
+   "last": "Harley",
+   "first": "Thomas",
+   "last_say": "HAHR-lee",
+   "first_say": "TAW-muhs"
+  },
+  {
+   "last": "Harris",
+   "first": "Jordan",
+   "last_say": "HAIR-ihs",
+   "first_say": "JOHR-duhn"
+  },
+  {
+   "last": "Hart",
+   "first": "Carter",
+   "last_say": "HART",
+   "first_say": "KAR-tuhr"
+  },
+  {
+   "last": "Hartman",
+   "first": "Ryan",
+   "last_say": "HAHRT-muhn",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Hathaway",
+   "first": "Garnet",
+   "last_say": "HATH-uh-way",
+   "first_say": "GAHR-neht"
+  },
+  {
+   "last": "Haula",
+   "first": "Erik",
+   "last_say": "HOW-la",
+   "first_say": "AIR-ihk"
+  },
+  {
+   "last": "Havelid",
+   "first": "Mattias",
+   "last_say": "HAV-eh-lihd",
+   "first_say": "ma-TEE-uhs"
+  },
+  {
+   "last": "Hayden",
+   "first": "John",
+   "last_say": "HAY-duhn",
+   "first_say": "JAWN"
+  },
+  {
+   "last": "Hayes",
+   "first": "Avery",
+   "last_say": "HAYZ",
+   "first_say": "AY-v-'ree"
+  },
+  {
+   "last": "Hayes",
+   "first": "Gavin",
+   "last_say": "HAYZ",
+   "first_say": "GA-vihn"
+  },
+  {
+   "last": "Haymes",
+   "first": "Luke",
+   "last_say": "HAYMZ",
+   "first_say": "LEWK"
+  },
+  {
+   "last": "Hayton",
+   "first": "Barrett",
+   "last_say": "HAY-tuhn",
+   "first_say": "BAIR-eht"
+  },
+  {
+   "last": "He",
+   "first": "Kevin",
+   "last_say": "HEE",
+   "first_say": "KEH-vihn"
+  },
+  {
+   "last": "Hebig",
+   "first": "Cameron",
+   "last_say": "HEE-bihg",
+   "first_say": "KAM-ruhn"
+  },
+  {
+   "last": "Hedman",
+   "first": "Victor",
+   "last_say": "HEHD-muhn",
+   "first_say": "VIHK-tuhr"
+  },
+  {
+   "last": "Heidt",
+   "first": "Riley",
+   "last_say": "HIGHT",
+   "first_say": "RIGH-lee"
+  },
+  {
+   "last": "Heimosalmi",
+   "first": "Aleksi",
+   "last_say": "HAY-moh-SAL-mee",
+   "first_say": "a-LEHX-ee"
+  },
+  {
+   "last": "Heineman",
+   "first": "Emil",
+   "last_say": "HIGH-neh-mehn",
+   "first_say": "EH-mihl"
+  },
+  {
+   "last": "Heinen",
+   "first": "Danton",
+   "last_say": "HIGH-nehn",
+   "first_say": "DAN-tuhn"
+  },
+  {
+   "last": "Heinola",
+   "first": "Ville",
+   "last_say": "HAY-noh-lah",
+   "first_say": "VIHL-ee"
+  },
+  {
+   "last": "Heiskanen",
+   "first": "Miro",
+   "last_say": "HAYS-kuh-nehn",
+   "first_say": "MEE-roh"
+  },
+  {
+   "last": "Helenius",
+   "first": "Konsta",
+   "last_say": "heh-LEHN-ee-uhs",
+   "first_say": "KAWN-stuh"
+  },
+  {
+   "last": "Helenius",
+   "first": "Samuel",
+   "last_say": "heh-LEHN-ee-uhs",
+   "first_say": "SAM-yew-ehl"
+  },
+  {
+   "last": "Hellebuyck",
+   "first": "Connor",
+   "last_say": "HEHL-eh-buhk",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Helleson",
+   "first": "Drew",
+   "last_say": "HEHL-eh-suhn",
+   "first_say": "DROO"
+  },
+  {
+   "last": "Hemmerling",
+   "first": "Ben",
+   "last_say": "HEH-muhr-lihng",
+   "first_say": "BEHN"
+  },
+  {
+   "last": "Hemming",
+   "first": "Emil",
+   "last_say": "HEH-mihng",
+   "first_say": "eh-MIHL"
+  },
+  {
+   "last": "Henriksson",
+   "first": "Karl",
+   "last_say": "HEHN-rihk-suhn",
+   "first_say": "KAHRL"
+  },
+  {
+   "last": "Hermansson",
+   "first": "Elton",
+   "last_say": "HUHR-muhn-suhn",
+   "first_say": "EHL-tuhn"
+  },
+  {
+   "last": "Hertl",
+   "first": "Tomas",
+   "last_say": "HUHR-tuhl",
+   "first_say": "toh-MAHSH"
+  },
+  {
+   "last": "Hicketts",
+   "first": "Joe",
+   "last_say": "HIH-kehts",
+   "first_say": "JOH"
+  },
+  {
+   "last": "Hildeby",
+   "first": "Dennis",
+   "last_say": "HIHL-deh-bee",
+   "first_say": "DEH-nihs"
+  },
+  {
+   "last": "Hill",
+   "first": "Adin",
+   "last_say": "HIHL",
+   "first_say": "AY-dihn"
+  },
+  {
+   "last": "Hinds",
+   "first": "Tyson",
+   "last_say": "HIGHNDZ",
+   "first_say": "TIGH-suhn"
+  },
+  {
+   "last": "Hinostroza",
+   "first": "Vinnie",
+   "last_say": "hihn-oh-STROH-za",
+   "first_say": "VIH-nee"
+  },
+  {
+   "last": "Hintz",
+   "first": "Roope",
+   "last_say": "HIHNTZ",
+   "first_say": "ROO-peh"
+  },
+  {
+   "last": "Hirvonen",
+   "first": "Roni",
+   "last_say": "HIHR-voh-nehn",
+   "first_say": "RAH-nee"
+  },
+  {
+   "last": "Hischier",
+   "first": "Nico",
+   "last_say": "HEE-shuhr",
+   "first_say": "NEE-koh"
+  },
+  {
+   "last": "Hlavaj",
+   "first": "Samuel",
+   "last_say": "LA-VIGH",
+   "first_say": "SAM-yew-ehl"
+  },
+  {
+   "last": "Hodgson",
+   "first": "Hayden",
+   "last_say": "HODJ-suhn",
+   "first_say": "HAY-dehn"
+  },
+  {
+   "last": "Hofer",
+   "first": "Joel",
+   "last_say": "HOH-fuhr",
+   "first_say": "JOHL"
+  },
+  {
+   "last": "Hoglander",
+   "first": "Nils",
+   "last_say": "HOHG-lan-duhr",
+   "first_say": "NIHLZ"
+  },
+  {
+   "last": "Holinka",
+   "first": "Miroslav",
+   "last_say": "hoh-LIHNK-uh",
+   "first_say": "MEE-roh-slahv"
+  },
+  {
+   "last": "Holl",
+   "first": "Justin",
+   "last_say": "HOHL",
+   "first_say": "JUHS-tihn"
+  },
+  {
+   "last": "Holloway",
+   "first": "Dylan",
+   "last_say": "HAH-loh-way",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Holmberg",
+   "first": "Pontus",
+   "last_say": "HOHLM-buhrg",
+   "first_say": "PAWN-tuhs"
+  },
+  {
+   "last": "Holmstrom",
+   "first": "Simon",
+   "last_say": "HOHLM-struhm",
+   "first_say": "SIGH-muhn"
+  },
+  {
+   "last": "Holtz",
+   "first": "Alexander",
+   "last_say": "HOHLTZ",
+   "first_say": "al-ehx-AN-duhr"
+  },
+  {
+   "last": "Honzek",
+   "first": "Samuel",
+   "last_say": "HAHN-zehk",
+   "first_say": "SAM-yew-ehl"
+  },
+  {
+   "last": "Horvat",
+   "first": "Bo",
+   "last_say": "HOHR-vat",
+   "first_say": "BOH"
+  },
+  {
+   "last": "Hovorka",
+   "first": "Mikulas",
+   "last_say": "H-'VOHR-kuh",
+   "first_say": "MIH-koo-lash"
+  },
+  {
+   "last": "Howard",
+   "first": "Isaac",
+   "last_say": "HOW-uhrd",
+   "first_say": "IGH-zihk"
+  },
+  {
+   "last": "Howden",
+   "first": "Brett",
+   "last_say": "HOW-dehn",
+   "first_say": "BREHT"
+  },
+  {
+   "last": "Howe",
+   "first": "Tanner",
+   "last_say": "HOW",
+   "first_say": "TAN-uhr"
+  },
+  {
+   "last": "Hrabal",
+   "first": "Michael",
+   "last_say": "h'ruh-BAL",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Hronek",
+   "first": "Filip",
+   "last_say": "H-'ROH-nehk",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Hryckowian",
+   "first": "Dylan",
+   "last_say": "rihts-KOH-vee-ihn",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Hryckowian",
+   "first": "Justin",
+   "last_say": "rihts-KOH-vee-ihn",
+   "first_say": "JUHS-tihn"
+  },
+  {
+   "last": "Huberdeau",
+   "first": "Jonathan",
+   "last_say": "HOO-buhr-doh",
+   "first_say": "JAWN-ah-thuhn"
+  },
+  {
+   "last": "Hughes",
+   "first": "Cameron",
+   "last_say": "HEWZ",
+   "first_say": "KAM-ruhn"
+  },
+  {
+   "last": "Hughes",
+   "first": "Jack",
+   "last_say": "HEWZ",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Hughes",
+   "first": "Luke",
+   "last_say": "HEWZ",
+   "first_say": "LEWK"
+  },
+  {
+   "last": "Hughes",
+   "first": "Quinn",
+   "last_say": "HEWZ",
+   "first_say": "QUIHN"
+  },
+  {
+   "last": "Hughes",
+   "first": "T.J.",
+   "last_say": "HEWZ",
+   "first_say": "TEE-JAY"
+  },
+  {
+   "last": "Hundley",
+   "first": "Hayes",
+   "last_say": "HUHND-lee",
+   "first_say": "HAYZ"
+  },
+  {
+   "last": "Hunt",
+   "first": "Daemon",
+   "last_say": "HUHNT",
+   "first_say": "DAY-muhn"
+  },
+  {
+   "last": "Hunt",
+   "first": "Dryden",
+   "last_say": "HUHNT",
+   "first_say": "DRY-dehn"
+  },
+  {
+   "last": "Huntington",
+   "first": "Jimmy",
+   "last_say": "HUHNT-ihng-tuhn",
+   "first_say": "JIHM-ee"
+  },
+  {
+   "last": "Hurtig",
+   "first": "Axel",
+   "last_say": "HUHR-tihg",
+   "first_say": "AX-uhl"
+  },
+  {
+   "last": "Husso",
+   "first": "Ville",
+   "last_say": "HOO-soh",
+   "first_say": "VIHL-ee"
+  },
+  {
+   "last": "Hutson",
+   "first": "Cole",
+   "last_say": "HUHT-suhn",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Hutson",
+   "first": "Lane",
+   "last_say": "HUHT-suhn",
+   "first_say": "LAYN"
+  },
+  {
+   "last": "Hutson",
+   "first": "Quinn",
+   "last_say": "HUHT-suhn",
+   "first_say": "KWIHN"
+  },
+  {
+   "last": "Hyman",
+   "first": "Zach",
+   "last_say": "HIGH-muhn",
+   "first_say": "ZAK"
+  },
+  {
+   "last": "Hyry",
+   "first": "Arttu",
+   "last_say": "HOO-roo",
+   "first_say": "AR-too"
+  },
+  {
+   "last": "Iafallo",
+   "first": "Alex",
+   "last_say": "igh-a-FA-loh",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Iginla",
+   "first": "Tij",
+   "last_say": "ih-GIHN-luh",
+   "first_say": "TEEJ"
+  },
+  {
+   "last": "Ilyin",
+   "first": "Mikhail",
+   "last_say": "ih-LEE-ihn",
+   "first_say": "mih-KIGH-ehl"
+  },
+  {
+   "last": "Imama",
+   "first": "Bokondji",
+   "last_say": "ih-MAH-mah",
+   "first_say": "boh-KAWN-gee"
+  },
+  {
+   "last": "Ingram",
+   "first": "Connor",
+   "last_say": "IHN-gruhm",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Iorio",
+   "first": "Vincent",
+   "last_say": "igh-OH-ree-oh",
+   "first_say": "VIHN-sehnt"
+  },
+  {
+   "last": "Iskhakov",
+   "first": "Ruslan",
+   "last_say": "ihs-HAH-kahv",
+   "first_say": "ROOS-lahn"
+  },
+  {
+   "last": "Ivan",
+   "first": "Ivan",
+   "last_say": "IGH-vuhn",
+   "first_say": "IGH-vuhn"
+  },
+  {
+   "last": "Jaaska",
+   "first": "Juha",
+   "last_say": "YAH-ska",
+   "first_say": "YOO-ha"
+  },
+  {
+   "last": "James",
+   "first": "Dominic",
+   "last_say": "JAYMZ",
+   "first_say": "DAHM-ihn-ihk"
+  },
+  {
+   "last": "James",
+   "first": "Dylan",
+   "last_say": "JAYMZ",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Jamsen",
+   "first": "Aatu",
+   "last_say": "YAHM-sehn",
+   "first_say": "AH-too"
+  },
+  {
+   "last": "Jankowski",
+   "first": "Mark",
+   "last_say": "jan-KOW-skee",
+   "first_say": "MAHRK"
+  },
+  {
+   "last": "Janmark",
+   "first": "Mattias",
+   "last_say": "YAN-mahrk",
+   "first_say": "ma-TEE-uhs"
+  },
+  {
+   "last": "Jansson",
+   "first": "Ludvig",
+   "last_say": "YAN-suhn",
+   "first_say": "LOOD-vihg"
+  },
+  {
+   "last": "Jarnkrok",
+   "first": "Calle",
+   "last_say": "YARN-krohk",
+   "first_say": "KAL-ee"
+  },
+  {
+   "last": "Jarry",
+   "first": "Tristan",
+   "last_say": "JAIR-ee",
+   "first_say": "TRIHS-tan"
+  },
+  {
+   "last": "Jarvis",
+   "first": "Seth",
+   "last_say": "JAR-vihs",
+   "first_say": "SEHTH"
+  },
+  {
+   "last": "Jeannot",
+   "first": "Tanner",
+   "last_say": "jan-OH",
+   "first_say": "TA-nuhr"
+  },
+  {
+   "last": "Jecho",
+   "first": "Adam",
+   "last_say": "YAY-koh",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Jefferies",
+   "first": "Alex",
+   "last_say": "JEHF-rees",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Jenik",
+   "first": "Jan",
+   "last_say": "yehn-EEK",
+   "first_say": "YAN"
+  },
+  {
+   "last": "Jenner",
+   "first": "Boone",
+   "last_say": "JEH-nuhr",
+   "first_say": "BOON"
+  },
+  {
+   "last": "Jensen",
+   "first": "Nick",
+   "last_say": "JEHN-suhn",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Jiricek",
+   "first": "Adam",
+   "last_say": "YIHR-ih-chehk",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Jiricek",
+   "first": "David",
+   "last_say": "YIHR-ih-chehk",
+   "first_say": "DAY-vihd"
+  },
+  {
+   "last": "Johansson",
+   "first": "Albert",
+   "last_say": "yoh-HAHN-suhn",
+   "first_say": "AL-buhrt"
+  },
+  {
+   "last": "Johansson",
+   "first": "Anton",
+   "last_say": "yoh-HAHN-suhn",
+   "first_say": "AN-tahn"
+  },
+  {
+   "last": "Johansson",
+   "first": "Jonas",
+   "last_say": "yoh-HAHN-suhn",
+   "first_say": "YOH-nuhs"
+  },
+  {
+   "last": "Johansson",
+   "first": "Loke",
+   "last_say": "yoh-HAHN-suhn",
+   "first_say": "LOO-kay"
+  },
+  {
+   "last": "Johansson",
+   "first": "Marcus",
+   "last_say": "yoh-HAHN-suhn",
+   "first_say": "MAHR-kuhs"
+  },
+  {
+   "last": "Johnson",
+   "first": "Kent",
+   "last_say": "JAWN-suhn",
+   "first_say": "KEHNT"
+  },
+  {
+   "last": "Johnson",
+   "first": "Ryan",
+   "last_say": "JAWN-suhn",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Johnston",
+   "first": "Ross",
+   "last_say": "JAWN-stuhn",
+   "first_say": "RAWS"
+  },
+  {
+   "last": "Johnston",
+   "first": "Wyatt",
+   "last_say": "JAWN-stuhn",
+   "first_say": "WIGH-uht"
+  },
+  {
+   "last": "Jokiharju",
+   "first": "Henri",
+   "last_say": "yoh-kee-HAHR-yoo",
+   "first_say": "HEHN-ree"
+  },
+  {
+   "last": "Jones",
+   "first": "Ben",
+   "last_say": "JOHNZ",
+   "first_say": "BEHN"
+  },
+  {
+   "last": "Jones",
+   "first": "Caleb",
+   "last_say": "JOHNZ",
+   "first_say": "KAY-lehb"
+  },
+  {
+   "last": "Jones",
+   "first": "Max",
+   "last_say": "JOHNZ",
+   "first_say": "MAX"
+  },
+  {
+   "last": "Jones",
+   "first": "Seth",
+   "last_say": "JOHNZ",
+   "first_say": "SEHTH"
+  },
+  {
+   "last": "Jones",
+   "first": "Zachary",
+   "last_say": "JOHNZ",
+   "first_say": "ZA-kah-ree"
+  },
+  {
+   "last": "Jonsson",
+   "first": "Samuel",
+   "last_say": "YAHN-suhn",
+   "first_say": "SAM-yew-ehl"
+  },
+  {
+   "last": "Joseph",
+   "first": "Mathieu",
+   "last_say": "JOH-sehf",
+   "first_say": "MA-th-'yew"
+  },
+  {
+   "last": "Joseph",
+   "first": "Pierre-Olivier",
+   "last_say": "JOH-sehf",
+   "first_say": "pee-AIR oh-LIHV-ee-ay"
+  },
+  {
+   "last": "Joshua",
+   "first": "Dakota",
+   "last_say": "JAWSH-oo-ah",
+   "first_say": "duh-KOE-tah"
+  },
+  {
+   "last": "Joshua",
+   "first": "Jagger",
+   "last_say": "JAWSH-oo-ah",
+   "first_say": "JAG-uhr"
+  },
+  {
+   "last": "Josi",
+   "first": "Roman",
+   "last_say": "YOH-see",
+   "first_say": "ROH-man"
+  },
+  {
+   "last": "Jugnauth",
+   "first": "Tyson",
+   "last_say": "JUHG-nawth",
+   "first_say": "TIGH-suhn"
+  },
+  {
+   "last": "Julien",
+   "first": "Jacob",
+   "last_say": "JOOL-ee-uhn",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Juulsen",
+   "first": "Noah",
+   "last_say": "JOOL-suhn",
+   "first_say": "NOH-uh"
+  },
+  {
+   "last": "Kadri",
+   "first": "Nazem",
+   "last_say": "KAH-dree",
+   "first_say": "NA-zehm"
+  },
+  {
+   "last": "Kahkonen",
+   "first": "Kaapo",
+   "last_say": "kah-KOH-nihn",
+   "first_say": "KAH-poh"
+  },
+  {
+   "last": "Kaiser",
+   "first": "Wyatt",
+   "last_say": "KIGH-zuhr",
+   "first_say": "WIGH-uht"
+  },
+  {
+   "last": "Kakko",
+   "first": "Kaapo",
+   "last_say": "KAH-koh",
+   "first_say": "KAH-poh"
+  },
+  {
+   "last": "Kaliyev",
+   "first": "Arthur",
+   "last_say": "KAL-ee-ehv",
+   "first_say": "AR-thuhr"
+  },
+  {
+   "last": "Kane",
+   "first": "Evander",
+   "last_say": "KAYN",
+   "first_say": "eh-VAN-duhr"
+  },
+  {
+   "last": "Kane",
+   "first": "Patrick",
+   "last_say": "KAYN",
+   "first_say": "PA-trihk"
+  },
+  {
+   "last": "Kantserov",
+   "first": "Roman",
+   "last_say": "KANT-suhr-ahv",
+   "first_say": "ROH-muhn"
+  },
+  {
+   "last": "Kapanen",
+   "first": "Kasperi",
+   "last_say": "KA-puh-nihn",
+   "first_say": "kas-PAIR-ee"
+  },
+  {
+   "last": "Kapanen",
+   "first": "Oliver",
+   "last_say": "KA-puh-nihn",
+   "first_say": "AW-lih-vuhr"
+  },
+  {
+   "last": "Kaplan",
+   "first": "Devin",
+   "last_say": "KAP-luhn",
+   "first_say": "DEHV-ihn"
+  },
+  {
+   "last": "Kaprizov",
+   "first": "Kirill",
+   "last_say": "ka-PREE-zahv",
+   "first_say": "kih-RIHL"
+  },
+  {
+   "last": "Karlsson",
+   "first": "Erik",
+   "last_say": "KAHRL-suhn",
+   "first_say": "AIR-ihk"
+  },
+  {
+   "last": "Karlsson",
+   "first": "Linus",
+   "last_say": "KAHRL-suhn",
+   "first_say": "LEE-nuhs"
+  },
+  {
+   "last": "Karlsson",
+   "first": "William",
+   "last_say": "KAHRL-suhn",
+   "first_say": "WIHL-yuhm"
+  },
+  {
+   "last": "Kartye",
+   "first": "Tye",
+   "last_say": "KAHR-t-'yay",
+   "first_say": "TIGH"
+  },
+  {
+   "last": "Kaskimaki",
+   "first": "Aleksanteri",
+   "last_say": "kas-kih-MA-kee",
+   "first_say": "al-ehk-san-TAIR-ee"
+  },
+  {
+   "last": "Kasper",
+   "first": "Marco",
+   "last_say": "KAS-puhr",
+   "first_say": "MAHR-koh"
+  },
+  {
+   "last": "Kastelic",
+   "first": "Mark",
+   "last_say": "KAS-tehl-ihk",
+   "first_say": "MAHRK"
+  },
+  {
+   "last": "Keller",
+   "first": "Clayton",
+   "last_say": "KEH-luhr",
+   "first_say": "KLAY-tuhn"
+  },
+  {
+   "last": "Kelly",
+   "first": "Parker",
+   "last_say": "KEHL-ee",
+   "first_say": "PAHR-kuhr"
+  },
+  {
+   "last": "Kemell",
+   "first": "Joakim",
+   "last_say": "KEHM-ehl",
+   "first_say": "YOH-a-kihm"
+  },
+  {
+   "last": "Kemp",
+   "first": "Philip",
+   "last_say": "KEHMP",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Kempe",
+   "first": "Adrian",
+   "last_say": "KEHM-peh",
+   "first_say": "AY-dree-uhn"
+  },
+  {
+   "last": "Kerfoot",
+   "first": "Alexander",
+   "last_say": "KUHR-fuht",
+   "first_say": "al-ehx-AN-duhr"
+  },
+  {
+   "last": "Kerins",
+   "first": "Rory",
+   "last_say": "KAIRNZ",
+   "first_say": "ROHR-ee"
+  },
+  {
+   "last": "Keskinen",
+   "first": "Oiva",
+   "last_say": "KEHS-kih-nehn",
+   "first_say": "OY-vuh"
+  },
+  {
+   "last": "Kessel",
+   "first": "Matthew",
+   "last_say": "KEH-suhl",
+   "first_say": "MA-thew"
+  },
+  {
+   "last": "Kesselring",
+   "first": "Michael",
+   "last_say": "KEH-suhl-rihng",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Kettles",
+   "first": "Peyton",
+   "last_say": "KEH-tuhlz",
+   "first_say": "PAY-tuhn"
+  },
+  {
+   "last": "Keyser",
+   "first": "Kyle",
+   "last_say": "KIGH-zuhr",
+   "first_say": "KIGHL"
+  },
+  {
+   "last": "Khazheyev",
+   "first": "Ruslan",
+   "last_say": "KAZ-ay-ehv",
+   "first_say": "ROOZ-lan"
+  },
+  {
+   "last": "Khusnutdinov",
+   "first": "Marat",
+   "last_say": "hoos-noot-DEEN-ahv",
+   "first_say": "ma-RAHT"
+  },
+  {
+   "last": "Kiersted",
+   "first": "Matt",
+   "last_say": "KEER-stehd",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Kiiskinen",
+   "first": "Jesse",
+   "last_say": "KIHS-kih-nehn",
+   "first_say": "YEHS-ee"
+  },
+  {
+   "last": "Killorn",
+   "first": "Alex",
+   "last_say": "kih-LOHRN",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Kindel",
+   "first": "Benjamin",
+   "last_say": "KIHN-duhl",
+   "first_say": "BEHN-juh-mihn"
+  },
+  {
+   "last": "Kirkland",
+   "first": "Justin",
+   "last_say": "KUHRK-luhnd",
+   "first_say": "JUHS-tihn"
+  },
+  {
+   "last": "Kirsanov",
+   "first": "Kirill",
+   "last_say": "kihr-SAN-ahv",
+   "first_say": "kih-RIHL"
+  },
+  {
+   "last": "Kiviranta",
+   "first": "Joel",
+   "last_say": "kih-vee-RAN-tah",
+   "first_say": "YOH-ehl"
+  },
+  {
+   "last": "Klapka",
+   "first": "Adam",
+   "last_say": "KLAP-kuh",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Klepov",
+   "first": "Nikita",
+   "last_say": "KLEHP-ahv",
+   "first_say": "nih-KEE-tuh"
+  },
+  {
+   "last": "Kleven",
+   "first": "Tyler",
+   "last_say": "KLEH-vehn",
+   "first_say": "TIGH-luhr"
+  },
+  {
+   "last": "Klimovich",
+   "first": "Danila",
+   "last_say": "KLEE-muh-vitch",
+   "first_say": "DAN-ih-luh"
+  },
+  {
+   "last": "Kmec",
+   "first": "Viliam",
+   "last_say": "kuh-METZ",
+   "first_say": "VIH-lee-uhm"
+  },
+  {
+   "last": "Knies",
+   "first": "Matthew",
+   "last_say": "NIGHZ",
+   "first_say": "MA-th-'yew"
+  },
+  {
+   "last": "Knight",
+   "first": "Spencer",
+   "last_say": "NIGHT",
+   "first_say": "KOHR-buhn"
+  },
+  {
+   "last": "Knuble",
+   "first": "Cole",
+   "last_say": "K'NOO-buhl",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Koblar",
+   "first": "Tinus Luc",
+   "last_say": "KOHB-lahr",
+   "first_say": "TEE-nuhs LEWK"
+  },
+  {
+   "last": "Kochetkov",
+   "first": "Pyotr",
+   "last_say": "KAWTCH-eht-kahv",
+   "first_say": "PEE-tohr"
+  },
+  {
+   "last": "Koepke",
+   "first": "Cole",
+   "last_say": "KEHP-kee",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Koivunen",
+   "first": "Ville",
+   "last_say": "KOI-vuh-nuhn",
+   "first_say": "VIHL-ee"
+  },
+  {
+   "last": "Kokko",
+   "first": "Niklas",
+   "last_say": "KAH-koh",
+   "first_say": "NIHK-luhs"
+  },
+  {
+   "last": "Kolesar",
+   "first": "Keegan",
+   "last_say": "KOHL-uh-sahr",
+   "first_say": "KEE-guhn"
+  },
+  {
+   "last": "Kolosov",
+   "first": "Aleksei",
+   "last_say": "KOH-luh-sahv",
+   "first_say": "a-LEHX-ee"
+  },
+  {
+   "last": "Kolyachonok",
+   "first": "Vladislav",
+   "last_say": "koh-lee-ah-CHOHN-ahk",
+   "first_say": "VLA-dih-slahv"
+  },
+  {
+   "last": "Komarov",
+   "first": "Vsevolod",
+   "last_say": "KOH-mah-rahv",
+   "first_say": "SEE-vuhl-uhd"
+  },
+  {
+   "last": "Konecny",
+   "first": "Travis",
+   "last_say": "koh-NEHK-nee",
+   "first_say": "TRA-vihs"
+  },
+  {
+   "last": "Konyushkov",
+   "first": "Bogdan",
+   "last_say": "KOHN-yuhsh-kahv",
+   "first_say": "BAHG-dan"
+  },
+  {
+   "last": "Kopff",
+   "first": "Tyler",
+   "last_say": "KAWF",
+   "first_say": "TIGH-luhr"
+  },
+  {
+   "last": "Korchinski",
+   "first": "Kevin",
+   "last_say": "kohr-CHIHN-skee",
+   "first_say": "KEH-vihn"
+  },
+  {
+   "last": "Korczak",
+   "first": "Kaedan",
+   "last_say": "KOHR-zak",
+   "first_say": "KAY-dehn"
+  },
+  {
+   "last": "Korpisalo",
+   "first": "Joonas",
+   "last_say": "kohr-pih-SAL-loh",
+   "first_say": "YOH-nuhs"
+  },
+  {
+   "last": "Koskenvuo",
+   "first": "Aku",
+   "last_say": "kahs-kehn-VOO-oh",
+   "first_say": "AH-koo"
+  },
+  {
+   "last": "Kotai",
+   "first": "Josh",
+   "last_say": "KOH-tigh",
+   "first_say": "JAWSH"
+  },
+  {
+   "last": "Kotkaniemi",
+   "first": "Jesperi",
+   "last_say": "kaht-kan-ee-EHM-ee",
+   "first_say": "yehs-PEHR-ee"
+  },
+  {
+   "last": "Kovacevic",
+   "first": "Johnathan",
+   "last_say": "koh-va-SEHV-ihk",
+   "first_say": "JAWN-ah-thuhn"
+  },
+  {
+   "last": "Kozak",
+   "first": "Tyson",
+   "last_say": "KOH-zak",
+   "first_say": "TIGH-suhn"
+  },
+  {
+   "last": "Kralovic",
+   "first": "Tomas",
+   "last_say": "KRAL-oh-vihk",
+   "first_say": "TOH-mahs"
+  },
+  {
+   "last": "Krebs",
+   "first": "Peyton",
+   "last_say": "KREHBZ",
+   "first_say": "PAY-tuhn"
+  },
+  {
+   "last": "Kreider",
+   "first": "Chris",
+   "last_say": "KRIGH-duhr",
+   "first_say": "KRIHS"
+  },
+  {
+   "last": "Krug",
+   "first": "Torey",
+   "last_say": "KROOG",
+   "first_say": "TOHR-ee"
+  },
+  {
+   "last": "Krys",
+   "first": "Luke",
+   "last_say": "KRIHS",
+   "first_say": "LEWK"
+  },
+  {
+   "last": "Kucherov",
+   "first": "Nikita",
+   "last_say": "KOO-chuhr-awv",
+   "first_say": "nih-KEE-tuh"
+  },
+  {
+   "last": "Kudryavtsev",
+   "first": "Kirill",
+   "last_say": "koo-dree-AT-sehv",
+   "first_say": "KIH-rihl"
+  },
+  {
+   "last": "Kuefler",
+   "first": "Daylan",
+   "last_say": "KEE-fluhr",
+   "first_say": "DAY-luhn"
+  },
+  {
+   "last": "Kuemper",
+   "first": "Darcy",
+   "last_say": "KEHM-puhr",
+   "first_say": "DAHR-see"
+  },
+  {
+   "last": "Kulak",
+   "first": "Brett",
+   "last_say": "KOO-lak",
+   "first_say": "BREHT"
+  },
+  {
+   "last": "Kulich",
+   "first": "Jiri",
+   "last_say": "KOO-lihk",
+   "first_say": "YIH-ree"
+  },
+  {
+   "last": "Kulikov",
+   "first": "Dmitry",
+   "last_say": "KOO-lih-kawv",
+   "first_say": "dih-MEE-tree"
+  },
+  {
+   "last": "Kumpulainen",
+   "first": "Rasmus",
+   "last_say": "kuhmp-oo-LIGH-nehn",
+   "first_say": "RAZ-muhs"
+  },
+  {
+   "last": "Kuntar",
+   "first": "Trevor",
+   "last_say": "KUHN-tahr",
+   "first_say": "TREH-vuhr"
+  },
+  {
+   "last": "Kupari",
+   "first": "Rasmus",
+   "last_say": "koo-PAHR-ee",
+   "first_say": "RAZ-muhs"
+  },
+  {
+   "last": "Kuraly",
+   "first": "Sean",
+   "last_say": "kuh-RA-lee",
+   "first_say": "SHAWN"
+  },
+  {
+   "last": "Kurashev",
+   "first": "Philipp",
+   "last_say": "KUHR-a-shehv",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Kurth",
+   "first": "Connor",
+   "last_say": "KUHRTH",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Kuzmenko",
+   "first": "Andrei",
+   "last_say": "kooz-MEHNK-oh",
+   "first_say": "AHN-dray"
+  },
+  {
+   "last": "Kuznetsov",
+   "first": "Yan",
+   "last_say": "kooz-NEHT-sahv",
+   "first_say": "YAN"
+  },
+  {
+   "last": "Kyrou",
+   "first": "Christian",
+   "last_say": "KIGH-roo",
+   "first_say": "KRIHS-t-'yehn"
+  },
+  {
+   "last": "Kyrou",
+   "first": "Jordan",
+   "last_say": "KIGH-roo",
+   "first_say": "JOHR-duhn"
+  },
+  {
+   "last": "Laatsch",
+   "first": "Daniel",
+   "last_say": "LATSH",
+   "first_say": "DAN-yehl"
+  },
+  {
+   "last": "Laba",
+   "first": "Noah",
+   "last_say": "LA-buh",
+   "first_say": "NOH-uh"
+  },
+  {
+   "last": "Lachance",
+   "first": "Shane",
+   "last_say": "la-CHANS",
+   "first_say": "SHAYN"
+  },
+  {
+   "last": "Lacombe",
+   "first": "Jackson",
+   "last_say": "la-KOHM",
+   "first_say": "JAK-suhn"
+  },
+  {
+   "last": "Laczynski",
+   "first": "Tanner",
+   "last_say": "la-ZIHN-skee",
+   "first_say": "TA-nuhr"
+  },
+  {
+   "last": "Laferriere",
+   "first": "Alex",
+   "last_say": "la-fair-ee-AIR",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Lafferty",
+   "first": "Sam",
+   "last_say": "LA-fuhr-tee",
+   "first_say": "SAM"
+  },
+  {
+   "last": "Lafreniere",
+   "first": "Alexis",
+   "last_say": "la-frehn-YAIR",
+   "first_say": "a-LEHX-ee"
+  },
+  {
+   "last": "Lagesson",
+   "first": "William",
+   "last_say": "LAH-guh-suhn",
+   "first_say": "WIHL-yuhm"
+  },
+  {
+   "last": "Laine",
+   "first": "Patrik",
+   "last_say": "LIGH-nay",
+   "first_say": "PA-trihk"
+  },
+  {
+   "last": "Lakovic",
+   "first": "Lynden",
+   "last_say": "LA-koh-vihch",
+   "first_say": "LIHN-dehn"
+  },
+  {
+   "last": "Lalonde",
+   "first": "Nolan",
+   "last_say": "la-LAWND",
+   "first_say": "NOH-luhn"
+  },
+  {
+   "last": "Lamb",
+   "first": "Brody",
+   "last_say": "LAM",
+   "first_say": "BROH-dee"
+  },
+  {
+   "last": "Lambert",
+   "first": "Brad",
+   "last_say": "LAM-buhrt",
+   "first_say": "BRAD"
+  },
+  {
+   "last": "Lambos",
+   "first": "Carson",
+   "last_say": "LAM-bohs",
+   "first_say": "KAR-suhn"
+  },
+  {
+   "last": "Lamoureux",
+   "first": "Maveric",
+   "last_say": "LA-moor-oo",
+   "first_say": "MAV-rihk"
+  },
+  {
+   "last": "Landeskog",
+   "first": "Gabriel",
+   "last_say": "LAND-ehs-kawg",
+   "first_say": "GAY-bree-uhl"
+  },
+  {
+   "last": "Lankinen",
+   "first": "Kevin",
+   "last_say": "LAHNK-ih-nehn",
+   "first_say": "KEH-vihn"
+  },
+  {
+   "last": "Lapierre",
+   "first": "Hendrix",
+   "last_say": "la-pee-AIR",
+   "first_say": "HEHN-drihx"
+  },
+  {
+   "last": "Lardis",
+   "first": "Nick",
+   "last_say": "LAR-dihs",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Larkin",
+   "first": "Dylan",
+   "last_say": "LAHR-kihn",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Larson",
+   "first": "Joseph",
+   "last_say": "LAHR-suhn",
+   "first_say": "JOH-sehf"
+  },
+  {
+   "last": "Larsson",
+   "first": "Adam",
+   "last_say": "LAHR-suhn",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Lashko",
+   "first": "Andrei",
+   "last_say": "LASH-koh",
+   "first_say": "AHN-dray"
+  },
+  {
+   "last": "Laughton",
+   "first": "Scott",
+   "last_say": "LAW-tuhn",
+   "first_say": "SKAWT"
+  },
+  {
+   "last": "Lauzon",
+   "first": "Jeremy",
+   "last_say": "LOH-zawn",
+   "first_say": "JAIR-eh-mee"
+  },
+  {
+   "last": "Lavoie",
+   "first": "Raphael",
+   "last_say": "la-VWAH",
+   "first_say": "RA-FY-EHL"
+  },
+  {
+   "last": "Lavoie",
+   "first": "Tomas",
+   "last_say": "la-VWAH",
+   "first_say": "TAH-muhs"
+  },
+  {
+   "last": "Lawrence",
+   "first": "Kaleb",
+   "last_say": "LOHR-ehnce",
+   "first_say": "KAY-lehb"
+  },
+  {
+   "last": "Lazar",
+   "first": "Curtis",
+   "last_say": "lah-ZAHR",
+   "first_say": "KUHR-tihs"
+  },
+  {
+   "last": "Leason",
+   "first": "Brett",
+   "last_say": "LEE-suhn",
+   "first_say": "BREHT"
+  },
+  {
+   "last": "Leddy",
+   "first": "Nick",
+   "last_say": "LEH-dee",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Lee",
+   "first": "Anders",
+   "last_say": "LEE",
+   "first_say": "AN-duhrz"
+  },
+  {
+   "last": "Lee",
+   "first": "Andre",
+   "last_say": "LEE",
+   "first_say": "AWN-dray"
+  },
+  {
+   "last": "Legault",
+   "first": "Charles-Alexis",
+   "last_say": "luh-GOH",
+   "first_say": "CHARLZ a-LEHX-ihs"
+  },
+  {
+   "last": "Lehkonen",
+   "first": "Artturi",
+   "last_say": "LEH-koh-nehn",
+   "first_say": "AR-too-ree"
+  },
+  {
+   "last": "Leinonen",
+   "first": "Topias",
+   "last_say": "LAYN-oh-nehn",
+   "first_say": "TOH-pee-uhs"
+  },
+  {
+   "last": "Lekkerimaki",
+   "first": "Jonathan",
+   "last_say": "LEH-kehr-ma-kee",
+   "first_say": "YOH-nah-tahn"
+  },
+  {
+   "last": "Leonard",
+   "first": "John",
+   "last_say": "LEHN-uhrd",
+   "first_say": "JAWN"
+  },
+  {
+   "last": "Leonard",
+   "first": "Ryan",
+   "last_say": "LEHN-uhrd",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Leppanen",
+   "first": "Atro",
+   "last_say": "LEHP-a-nehn",
+   "first_say": "A-troh"
+  },
+  {
+   "last": "Leskovar",
+   "first": "Stevie",
+   "last_say": "LEHS-koh-vahr",
+   "first_say": "STEE-vee"
+  },
+  {
+   "last": "Letang",
+   "first": "Kris",
+   "last_say": "leh-TANG",
+   "first_say": "KRIHS"
+  },
+  {
+   "last": "Lettieri",
+   "first": "Vinni",
+   "last_say": "luh-TAYR-ee",
+   "first_say": "VIH-nee"
+  },
+  {
+   "last": "Levi",
+   "first": "Devon",
+   "last_say": "LEE-vigh",
+   "first_say": "DEHV-uhn"
+  },
+  {
+   "last": "Levshunov",
+   "first": "Artyom",
+   "last_say": "LEHV-shuhn-ahv",
+   "first_say": "AR-tehm"
+  },
+  {
+   "last": "L-'heureux",
+   "first": "Zachary",
+   "last_say": "luhr-UH",
+   "first_say": "ZA-kah-ree"
+  },
+  {
+   "last": "Liljegren",
+   "first": "Timothy",
+   "last_say": "LIHL-yeh-grehn",
+   "first_say": "TIH-moh-thee"
+  },
+  {
+   "last": "Lind",
+   "first": "Kalan",
+   "last_say": "LIHND",
+   "first_say": "KAY-luhn"
+  },
+  {
+   "last": "Lindberg",
+   "first": "Filip",
+   "last_say": "LIHND-buhrg",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Lindbom",
+   "first": "Carl",
+   "last_say": "LIHND-bahm",
+   "first_say": "KAHRL"
+  },
+  {
+   "last": "Lindell",
+   "first": "Esa",
+   "last_say": "lihn-DEHL",
+   "first_say": "EH-suh"
+  },
+  {
+   "last": "Lindgren",
+   "first": "Charlie",
+   "last_say": "LIHND-grehn",
+   "first_say": "CHAHR-lee"
+  },
+  {
+   "last": "Lindgren",
+   "first": "Ryan",
+   "last_say": "LIHND-grehn",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Lindholm",
+   "first": "Elias",
+   "last_say": "LIHND-hohlm",
+   "first_say": "uh-LIGH-uhs"
+  },
+  {
+   "last": "Lindholm",
+   "first": "Hampus",
+   "last_say": "LIHND-hohlm",
+   "first_say": "HAM-puhs"
+  },
+  {
+   "last": "Lindstein",
+   "first": "Theo",
+   "last_say": "LIHND-steen",
+   "first_say": "TEE-oh"
+  },
+  {
+   "last": "Lipkin",
+   "first": "Samuel",
+   "last_say": "LIHP-kihn",
+   "first_say": "SAM-yew-ehl"
+  },
+  {
+   "last": "Livanavage",
+   "first": "Jake",
+   "last_say": "LIH-vuhn-AH-vihj",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Livingstone",
+   "first": "Jake",
+   "last_say": "LIH-vihng-stohn",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Lizotte",
+   "first": "Blake",
+   "last_say": "lih-ZAWT",
+   "first_say": "BLAYK"
+  },
+  {
+   "last": "Locmelis",
+   "first": "Dans",
+   "last_say": "luhsch-MEHL-uhs",
+   "first_say": "DANS"
+  },
+  {
+   "last": "Lohrei",
+   "first": "Mason",
+   "last_say": "LOH-righ",
+   "first_say": "MAY-suhn"
+  },
+  {
+   "last": "Lombardi",
+   "first": "Amadeus",
+   "last_say": "lahm-BAR-dee",
+   "first_say": "am-a-DAY-uhs"
+  },
+  {
+   "last": "Lombardi",
+   "first": "Jimmy",
+   "last_say": "lahm-BAR-dee",
+   "first_say": "JIH-mee"
+  },
+  {
+   "last": "Lomberg",
+   "first": "Ryan",
+   "last_say": "LAHM-buhrg",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Lorentz",
+   "first": "Steven",
+   "last_say": "lohr-EHNTZ",
+   "first_say": "STEE-vehn"
+  },
+  {
+   "last": "Lorenz",
+   "first": "Rieger",
+   "last_say": "lohr-EHNZ",
+   "first_say": "REE-guhr"
+  },
+  {
+   "last": "Lowry",
+   "first": "Adam",
+   "last_say": "LOW-ree",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Lucchini",
+   "first": "Jake",
+   "last_say": "loo-CHEE-nee",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Luchanko",
+   "first": "Jett",
+   "last_say": "loo-CHANK-oh",
+   "first_say": "JEHT"
+  },
+  {
+   "last": "Ludwinski",
+   "first": "Paul",
+   "last_say": "luhd-WIHN-skee",
+   "first_say": "PAWL"
+  },
+  {
+   "last": "Luff",
+   "first": "Matt",
+   "last_say": "LUHF",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Lund",
+   "first": "Cameron",
+   "last_say": "LUHND",
+   "first_say": "KAM-ruhn"
+  },
+  {
+   "last": "Lundell",
+   "first": "Anton",
+   "last_say": "luhn-DEHL",
+   "first_say": "AN-tawn"
+  },
+  {
+   "last": "Lundestrom",
+   "first": "Isac",
+   "last_say": "LUHND-uh-struhm",
+   "first_say": "IGH-zihk"
+  },
+  {
+   "last": "Lundgren",
+   "first": "Max",
+   "last_say": "LUHND-grehn",
+   "first_say": "MAX"
+  },
+  {
+   "last": "Lundkvist",
+   "first": "Nils",
+   "last_say": "LUHND-kvihst",
+   "first_say": "NIHLZ"
+  },
+  {
+   "last": "Lundmark",
+   "first": "Simon",
+   "last_say": "LUHND-mahrk",
+   "first_say": "SIGH-muhn"
+  },
+  {
+   "last": "Luneau",
+   "first": "Tristan",
+   "last_say": "loo-NOH",
+   "first_say": "TRIHS-tan"
+  },
+  {
+   "last": "Luostarinen",
+   "first": "Eetu",
+   "last_say": "loo-star-EE-nehn",
+   "first_say": "EH-too"
+  },
+  {
+   "last": "Lutz",
+   "first": "Julian",
+   "last_say": "LUHTZ",
+   "first_say": "JOO-lee-uhn"
+  },
+  {
+   "last": "Luukkonen",
+   "first": "Ukko-Pekka",
+   "last_say": "LOO-koh-nehn",
+   "first_say": "OO-koh-PEH-ka"
+  },
+  {
+   "last": "Lyon",
+   "first": "Alex",
+   "last_say": "LIGH-uhn",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Lysell",
+   "first": "Fabian",
+   "last_say": "lih-SEHL",
+   "first_say": "FAB-ee-uhn"
+  },
+  {
+   "last": "Lyubushkin",
+   "first": "Ilya",
+   "last_say": "lee-oo-BUHSH-kihn",
+   "first_say": "IHL-yuh"
+  },
+  {
+   "last": "Maatta",
+   "first": "Olli",
+   "last_say": "MAH-TAH",
+   "first_say": "OH-lee"
+  },
+  {
+   "last": "Maccelli",
+   "first": "Matias",
+   "last_say": "mah-CHEHL-ee",
+   "first_say": "ma-TEE-uhs"
+  },
+  {
+   "last": "MacDermid",
+   "first": "Kurtis",
+   "last_say": "mak-DUHR-mihd",
+   "first_say": "KUHR-this"
+  },
+  {
+   "last": "MacDonald",
+   "first": "Caleb",
+   "last_say": "mak-DAWN-uhld",
+   "first_say": "KAY-luhb"
+  },
+  {
+   "last": "MacDonald",
+   "first": "Jacob",
+   "last_say": "mak-DAWN-uhld",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "MacDonell",
+   "first": "Angus",
+   "last_say": "mak-duhn-EHL",
+   "first_say": "ANG-uhs"
+  },
+  {
+   "last": "MacEachern",
+   "first": "Mackenzie",
+   "last_say": "mak-EHK-uhrn",
+   "first_say": "muh-KEHN-zee"
+  },
+  {
+   "last": "MacEwen",
+   "first": "Zack",
+   "last_say": "ma-KEW-ehn",
+   "first_say": "ZAK"
+  },
+  {
+   "last": "Mackey",
+   "first": "Connor",
+   "last_say": "MAK-ee",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "MacKinnon",
+   "first": "Nathan",
+   "last_say": "muh-KIH-nuhn",
+   "first_say": "NAY-thuhn"
+  },
+  {
+   "last": "MacLean",
+   "first": "Kyle",
+   "last_say": "ma-KLAYN",
+   "first_say": "KIGHL"
+  },
+  {
+   "last": "Mahura",
+   "first": "Josh",
+   "last_say": "ma-HOO-ruh",
+   "first_say": "JAWSH"
+  },
+  {
+   "last": "Mailloux",
+   "first": "Logan",
+   "last_say": "MAY-YEW",
+   "first_say": "LOH-guhn"
+  },
+  {
+   "last": "Makar",
+   "first": "Cale",
+   "last_say": "ma-KAHR",
+   "first_say": "KAYL"
+  },
+  {
+   "last": "Makar",
+   "first": "Taylor",
+   "last_say": "ma-KAHR",
+   "first_say": "TAY-luhr"
+  },
+  {
+   "last": "Malatesta",
+   "first": "James",
+   "last_say": "mal-a-TEHST-a",
+   "first_say": "JAYMZ"
+  },
+  {
+   "last": "Malek",
+   "first": "Jakub",
+   "last_say": "MAH-lehk",
+   "first_say": "YA-kuhb"
+  },
+  {
+   "last": "Malenstyn",
+   "first": "Beck",
+   "last_say": "MAL-ehn-stighn",
+   "first_say": "BEHK"
+  },
+  {
+   "last": "Malinski",
+   "first": "Sam",
+   "last_say": "mal-IHN-skee",
+   "first_say": "SAM"
+  },
+  {
+   "last": "Malkin",
+   "first": "Evgeni",
+   "last_say": "MAHL-kihn",
+   "first_say": "ehv-GEH-nee"
+  },
+  {
+   "last": "Malott",
+   "first": "Jeff",
+   "last_say": "ma-LAWT",
+   "first_say": "JEHF"
+  },
+  {
+   "last": "Mancini",
+   "first": "Victor",
+   "last_say": "man-SEE-nee",
+   "first_say": "VIHK-tuhr"
+  },
+  {
+   "last": "Mangiapane",
+   "first": "Andrew",
+   "last_say": "man-gee-ah-PAH-nee",
+   "first_say": "AN-droo"
+  },
+  {
+   "last": "Manson",
+   "first": "Josh",
+   "last_say": "MAN-suhn",
+   "first_say": "JAWSH"
+  },
+  {
+   "last": "Mantha",
+   "first": "Anthony",
+   "last_say": "MAN-thuh",
+   "first_say": "AN-thuh-nee"
+  },
+  {
+   "last": "Marchand",
+   "first": "Brad",
+   "last_say": "MAHR-shand",
+   "first_say": "BRAD"
+  },
+  {
+   "last": "Marchenko",
+   "first": "Kirill",
+   "last_say": "mahr-CHEHN-koh",
+   "first_say": "kih-RIHL"
+  },
+  {
+   "last": "Marchessault",
+   "first": "Jonathan",
+   "last_say": "MAHR-shuh-soh",
+   "first_say": "JAWN-ah-thuhn"
+  },
+  {
+   "last": "Marchment",
+   "first": "Mason",
+   "last_say": "MAHRCH-mehnt",
+   "first_say": "MAY-suhn"
+  },
+  {
+   "last": "Marino",
+   "first": "John",
+   "last_say": "mah-REE-noh",
+   "first_say": "JAWN"
+  },
+  {
+   "last": "Marjala",
+   "first": "Viljami",
+   "last_say": "MAR-yah-lah",
+   "first_say": "VIHL-yah-mee"
+  },
+  {
+   "last": "Markstrom",
+   "first": "Jacob",
+   "last_say": "MAHRK-struhm",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Marner",
+   "first": "Mitch",
+   "last_say": "MAHR-nuhr",
+   "first_say": "MIHTCH"
+  },
+  {
+   "last": "Marrelli",
+   "first": "Luca",
+   "last_say": "mar-EHL-ee",
+   "first_say": "LOO-kuh"
+  },
+  {
+   "last": "Martin",
+   "first": "Brady",
+   "last_say": "MAHR-tihn",
+   "first_say": "BRAY-dee"
+  },
+  {
+   "last": "Martin",
+   "first": "Spencer",
+   "last_say": "MAHR-tihn",
+   "first_say": "SPEHN-suhr"
+  },
+  {
+   "last": "Martino",
+   "first": "Ayrton",
+   "last_say": "mahr-TEE-noh",
+   "first_say": "AIR-tuhn"
+  },
+  {
+   "last": "Martinook",
+   "first": "Jordan",
+   "last_say": "MAHR-tihn-uhk",
+   "first_say": "JOHR-duhn"
+  },
+  {
+   "last": "Martinsen Lilleberg",
+   "first": "Emil",
+   "last_say": "MAHR-tihn-sehn LIH-leh-buhrg",
+   "first_say": "eh-MIHL"
+  },
+  {
+   "last": "Martone",
+   "first": "Porter",
+   "last_say": "mar-TOHN",
+   "first_say": "POHR-tuhr"
+  },
+  {
+   "last": "Mateiko",
+   "first": "Eriks",
+   "last_say": "ma-TAY-koh",
+   "first_say": "AIR-ihks"
+  },
+  {
+   "last": "Mateychuk",
+   "first": "Denton",
+   "last_say": "ma-TAY-chuhk",
+   "first_say": "DEHN-tuhn"
+  },
+  {
+   "last": "Matheson",
+   "first": "Mike",
+   "last_say": "MA-thuh-suhn",
+   "first_say": "MIGHK"
+  },
+  {
+   "last": "Matikka",
+   "first": "Miko",
+   "last_say": "MAT-ih-kah",
+   "first_say": "MEE-koh"
+  },
+  {
+   "last": "Matinpalo",
+   "first": "Nikolas",
+   "last_say": "ma-tihn-PAL-oh",
+   "first_say": "NIH-koh-las"
+  },
+  {
+   "last": "Matthews",
+   "first": "Auston",
+   "last_say": "MA-thewz",
+   "first_say": "AW-stuhn"
+  },
+  {
+   "last": "Mayfield",
+   "first": "Scott",
+   "last_say": "MAY-feeld",
+   "first_say": "SKAWT"
+  },
+  {
+   "last": "Mazur",
+   "first": "Carter",
+   "last_say": "MAY-zuhr",
+   "first_say": "KAR-tuhr"
+  },
+  {
+   "last": "McAvoy",
+   "first": "Charlie",
+   "last_say": "MAK-a-voy",
+   "first_say": "CHAHR-lee"
+  },
+  {
+   "last": "McBain",
+   "first": "Jack",
+   "last_say": "muhk-BAYN",
+   "first_say": "JAK"
+  },
+  {
+   "last": "McCabe",
+   "first": "Jake",
+   "last_say": "muh-KAYB",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "McCann",
+   "first": "Jared",
+   "last_say": "muh-KAN",
+   "first_say": "JAIR-uhd"
+  },
+  {
+   "last": "McCarron",
+   "first": "Michael",
+   "last_say": "muh-KAIR-uhn",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "McCarthy",
+   "first": "Gavin",
+   "last_say": "muh-KAR-thee",
+   "first_say": "GA-vihn"
+  },
+  {
+   "last": "McCartney",
+   "first": "Ben",
+   "last_say": "muh-KART-nee",
+   "first_say": "BEHN"
+  },
+  {
+   "last": "McConnell-Barker",
+   "first": "Bryce",
+   "last_say": "muh-KAHN-uhl-BAR-kuhr",
+   "first_say": "BRYSS"
+  },
+  {
+   "last": "McCue",
+   "first": "Max",
+   "last_say": "muh-KEW",
+   "first_say": "MAX"
+  },
+  {
+   "last": "McDavid",
+   "first": "Connor",
+   "last_say": "muhk-DAY-vihd",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "McDonagh",
+   "first": "Ryan",
+   "last_say": "muhk-DUHN-uh",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "McDonald",
+   "first": "Hunter",
+   "last_say": "muhk-DAHN-uhld",
+   "first_say": "HUHN-tuhr"
+  },
+  {
+   "last": "McDonough",
+   "first": "Aidan",
+   "last_say": "muhk-DUHN-uh",
+   "first_say": "AY-duhn"
+  },
+  {
+   "last": "McGroarty",
+   "first": "Rutger",
+   "last_say": "muh-GROHR-tee",
+   "first_say": "RUHT-guhr"
+  },
+  {
+   "last": "McIlrath",
+   "first": "Dylan",
+   "last_say": "MAK-ihl-rath",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "McKenna",
+   "first": "Gavin",
+   "last_say": "muh-KEHN-a",
+   "first_say": "GA-vihn"
+  },
+  {
+   "last": "McKown",
+   "first": "Hunter",
+   "last_say": "muh-KOWN",
+   "first_say": "HUHN-tuhr"
+  },
+  {
+   "last": "McLaughlin",
+   "first": "Marc",
+   "last_say": "muh-GLAHK-lihn",
+   "first_say": "MAHRK"
+  },
+  {
+   "last": "McLeod",
+   "first": "Ryan",
+   "last_say": "muh-KLOWD",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "McMann",
+   "first": "Bobby",
+   "last_say": "muhk-MAN",
+   "first_say": "BAW-bee"
+  },
+  {
+   "last": "McMichael",
+   "first": "Connor",
+   "last_say": "muhk-MIGH-kuhl",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "McNabb",
+   "first": "Brayden",
+   "last_say": "muhk-NAB",
+   "first_say": "BRAY-duhn"
+  },
+  {
+   "last": "McQueen",
+   "first": "Roger",
+   "last_say": "muh-KWEEN",
+   "first_say": "RAH-juhr"
+  },
+  {
+   "last": "McTavish",
+   "first": "Mason",
+   "last_say": "muhk-TAV-ihsh",
+   "first_say": "MAY-suhn"
+  },
+  {
+   "last": "McWard",
+   "first": "Cole",
+   "last_say": "muhk-WOHRD",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Medvedev",
+   "first": "Aleksei",
+   "last_say": "MEHD-veh-dehv",
+   "first_say": "a-LEHX-ee"
+  },
+  {
+   "last": "Megna",
+   "first": "Jaycob",
+   "last_say": "MEHG-na",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Meier",
+   "first": "Timo",
+   "last_say": "MIGH-uhr",
+   "first_say": "TEE-moh"
+  },
+  {
+   "last": "Melanson",
+   "first": "Jacob",
+   "last_say": "MEHL-an-suhn",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Melovsky",
+   "first": "Matyas",
+   "last_say": "mehl-AHV-skee",
+   "first_say": "ma-TEE-uhs"
+  },
+  {
+   "last": "Meneghin",
+   "first": "Harrison",
+   "last_say": "MEHN-eh-ghin",
+   "first_say": "HAIR-ih-suhn"
+  },
+  {
+   "last": "Mercer",
+   "first": "Dawson",
+   "last_say": "MUHR-suhr",
+   "first_say": "DAW-suhn"
+  },
+  {
+   "last": "Mercer",
+   "first": "Riley",
+   "last_say": "MUHR-suhr",
+   "first_say": "RIGH-lee"
+  },
+  {
+   "last": "Mercuri",
+   "first": "Lucas",
+   "last_say": "MUHR-kuhr-ee",
+   "first_say": "LOO-kuhs"
+  },
+  {
+   "last": "Merilainen",
+   "first": "Leevi",
+   "last_say": "mair-ih-LIGH-nehn",
+   "first_say": "LEHV-ee"
+  },
+  {
+   "last": "Merkulov",
+   "first": "Georgii",
+   "last_say": "MUHR-kew-lahv",
+   "first_say": "JOHRJ-ee"
+  },
+  {
+   "last": "Mermis",
+   "first": "Dakota",
+   "last_say": "MUHR-mihs",
+   "first_say": "da-KOH-tah"
+  },
+  {
+   "last": "Merzlikins",
+   "first": "Elvis",
+   "last_say": "muhrz-LIH-kihnz",
+   "first_say": "EHL-vihs"
+  },
+  {
+   "last": "Mesar",
+   "first": "Filip",
+   "last_say": "meh-SHAR",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Metsa",
+   "first": "Zach",
+   "last_say": "MEHT-sa",
+   "first_say": "ZAK"
+  },
+  {
+   "last": "Meyer",
+   "first": "Carson",
+   "last_say": "MIGH-uhr",
+   "first_say": "KAR-suhn"
+  },
+  {
+   "last": "Meyers",
+   "first": "Ben",
+   "last_say": "MIGH-uhrz",
+   "first_say": "BEHN"
+  },
+  {
+   "last": "Michaels",
+   "first": "Owen",
+   "last_say": "MIGH-kuhlz",
+   "first_say": "OH-ehn"
+  },
+  {
+   "last": "Michkov",
+   "first": "Matvei",
+   "last_say": "MIHCH-kahv",
+   "first_say": "MAT-vay"
+  },
+  {
+   "last": "Middleton",
+   "first": "Jacob",
+   "last_say": "MIH-duhl-tuhn",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Middleton",
+   "first": "Keaton",
+   "last_say": "MIH-duhl-tuhn",
+   "first_say": "KEE-tuhn"
+  },
+  {
+   "last": "Miettinen",
+   "first": "Julius",
+   "last_say": "mee-EH-tih-nehn",
+   "first_say": "JOO-lee-uhs"
+  },
+  {
+   "last": "Mikheyev",
+   "first": "Ilya",
+   "last_say": "mih-KAY-ehv",
+   "first_say": "IHL-yuh"
+  },
+  {
+   "last": "Mikkola",
+   "first": "Niko",
+   "last_say": "MIH-koh-luh",
+   "first_say": "NEE-koh"
+  },
+  {
+   "last": "Milano",
+   "first": "Sonny",
+   "last_say": "mih-LA-noh",
+   "first_say": "SUH-nee"
+  },
+  {
+   "last": "Milic",
+   "first": "Thomas",
+   "last_say": "MIHL-ich",
+   "first_say": "TAW-muhs"
+  },
+  {
+   "last": "Miller",
+   "first": "J.T.",
+   "last_say": "MIH-luhr",
+   "first_say": "JAY-TEE"
+  },
+  {
+   "last": "Miller",
+   "first": "K-'Andre",
+   "last_say": "MIH-luhr",
+   "first_say": "K-'AWN-dray"
+  },
+  {
+   "last": "Miner",
+   "first": "Trent",
+   "last_say": "MIGH-nuhr",
+   "first_say": "TREHNT"
+  },
+  {
+   "last": "Minnetian",
+   "first": "Aram",
+   "last_say": "mih-NEH-tee-uhn",
+   "first_say": "a-RAM"
+  },
+  {
+   "last": "Minten",
+   "first": "Fraser",
+   "last_say": "MIHN-tuhn",
+   "first_say": "FRAY-zuhr"
+  },
+  {
+   "last": "Mintyukov",
+   "first": "Pavel",
+   "last_say": "MIHN-t-'chu-kahv",
+   "first_say": "PAH-vehl"
+  },
+  {
+   "last": "Miroshnichenko",
+   "first": "Ivan",
+   "last_say": "mihr-uhsh-nih-CHEHN-koh",
+   "first_say": "IGH-vuhn"
+  },
+  {
+   "last": "Misa",
+   "first": "Michael",
+   "last_say": "MEE-suh",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Misiak",
+   "first": "Martin",
+   "last_say": "MEE-see-ak",
+   "first_say": "MAHR-tihn"
+  },
+  {
+   "last": "Mitchell",
+   "first": "Travis",
+   "last_say": "MIH-chuhl",
+   "first_say": "TRA-vihs"
+  },
+  {
+   "last": "Mittelstadt",
+   "first": "Casey",
+   "last_say": "MIH-tuhl-stadt",
+   "first_say": "KAY-see"
+  },
+  {
+   "last": "Mittelstadt",
+   "first": "Luke",
+   "last_say": "MIH-tuhl-stadt",
+   "first_say": "LEWK"
+  },
+  {
+   "last": "Molendyk",
+   "first": "Tanner",
+   "last_say": "MOH-lehn-dighk",
+   "first_say": "TA-nuhr"
+  },
+  {
+   "last": "Molgaard",
+   "first": "Oscar Fisker",
+   "last_say": "MOHL-gahrd",
+   "first_say": "AWS-kuhr FIHS-kuhr"
+  },
+  {
+   "last": "Monahan",
+   "first": "Sean",
+   "last_say": "MAWN-ah-han",
+   "first_say": "SHAWN"
+  },
+  {
+   "last": "Montembeault",
+   "first": "Sam",
+   "last_say": "MAWN-tehm-boh",
+   "first_say": "SAM"
+  },
+  {
+   "last": "Montgomery",
+   "first": "Blake",
+   "last_say": "mawnt-GUHM-uhr-ee",
+   "first_say": "BLAYK"
+  },
+  {
+   "last": "Montgomery",
+   "first": "Bryce",
+   "last_say": "mawnt-GUHM-uhr-ee",
+   "first_say": "BRYSS"
+  },
+  {
+   "last": "Montour",
+   "first": "Brandon",
+   "last_say": "MAWN-toor",
+   "first_say": "BRAN-duhn"
+  },
+  {
+   "last": "Moore",
+   "first": "Ian",
+   "last_say": "MOOR",
+   "first_say": "EE-uhn"
+  },
+  {
+   "last": "Moore",
+   "first": "Oliver",
+   "last_say": "MOOR",
+   "first_say": "AW-lih-vuhr"
+  },
+  {
+   "last": "Moore",
+   "first": "Trevor",
+   "last_say": "MOOR",
+   "first_say": "TREH-vuhr"
+  },
+  {
+   "last": "Morin",
+   "first": "Etienne",
+   "last_say": "mohr-EHN",
+   "first_say": "AY-tee-ehn"
+  },
+  {
+   "last": "Moroz",
+   "first": "Vadim",
+   "last_say": "mohr-OHZ",
+   "first_say": "va-DEEM"
+  },
+  {
+   "last": "Morozov",
+   "first": "Ivan",
+   "last_say": "mohr-AH-zahv",
+   "first_say": "IGH-vuhn"
+  },
+  {
+   "last": "Morrison",
+   "first": "Logan",
+   "last_say": "MOHR-ih-suhn",
+   "first_say": "LOH-guhn"
+  },
+  {
+   "last": "Morrissey",
+   "first": "Josh",
+   "last_say": "MOHR-ih-see",
+   "first_say": "JAWSH"
+  },
+  {
+   "last": "Morrow",
+   "first": "Scott",
+   "last_say": "MOHR-oh",
+   "first_say": "SKAWT"
+  },
+  {
+   "last": "Morton",
+   "first": "Samuel",
+   "last_say": "MOHR-tuhn",
+   "first_say": "SAM-yew-ehl"
+  },
+  {
+   "last": "Moser",
+   "first": "Janis",
+   "last_say": "MOHZ-uhr",
+   "first_say": "YAHN-ihs"
+  },
+  {
+   "last": "Moysevich",
+   "first": "Pavel",
+   "last_say": "MOY-seh-vihtch",
+   "first_say": "PAH-vehl"
+  },
+  {
+   "last": "Mrazek",
+   "first": "Petr",
+   "last_say": "M-'RAZ-ihk",
+   "first_say": "PEE-tuhr"
+  },
+  {
+   "last": "Mrtka",
+   "first": "Radim",
+   "last_say": "MUHRT-kuh",
+   "first_say": "ra-DEEM"
+  },
+  {
+   "last": "Mueller",
+   "first": "Ty",
+   "last_say": "MEW-luhr",
+   "first_say": "TY"
+  },
+  {
+   "last": "Muggli",
+   "first": "Leon",
+   "last_say": "MOO-glee",
+   "first_say": "LEE-awn"
+  },
+  {
+   "last": "Muhonen",
+   "first": "Niilopekka",
+   "last_say": "MEW-hoh-nehn",
+   "first_say": "nee-loh-PEHK-uh"
+  },
+  {
+   "last": "Mukhamadullin",
+   "first": "Shakir",
+   "last_say": "mook-ah-muh-DOO-lihn",
+   "first_say": "sha-KEER"
+  },
+  {
+   "last": "Murashov",
+   "first": "Sergei",
+   "last_say": "MUHR-uh-shahv",
+   "first_say": "SAIR-gay"
+  },
+  {
+   "last": "Murchison",
+   "first": "Ty",
+   "last_say": "MUHR-chih-suhn",
+   "first_say": "TIGH"
+  },
+  {
+   "last": "Murphy",
+   "first": "Connor",
+   "last_say": "MUHR-fee",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Murray",
+   "first": "Matt",
+   "last_say": "MUHR-ee",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Musty",
+   "first": "Quentin",
+   "last_say": "MUHS-tee",
+   "first_say": "KWEHN-tihn"
+  },
+  {
+   "last": "Muszelik",
+   "first": "Tyler",
+   "last_say": "MEWZ-lihk",
+   "first_say": "TIGH-luhr"
+  },
+  {
+   "last": "Mutter",
+   "first": "Navrin",
+   "last_say": "MUH-tuhr",
+   "first_say": "NAV-rihn"
+  },
+  {
+   "last": "Muzzatti",
+   "first": "Sutter",
+   "last_say": "muh-ZAH-tee",
+   "first_say": "SUH-tuhr"
+  },
+  {
+   "last": "Myatovic",
+   "first": "Nico",
+   "last_say": "migh-AT-uh-vihk",
+   "first_say": "NEE-koh"
+  },
+  {
+   "last": "Myers",
+   "first": "Philippe",
+   "last_say": "MIGH-uhrz",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Myers",
+   "first": "Tyler",
+   "last_say": "MIGH-uhrz",
+   "first_say": "TIGH-luhr"
+  },
+  {
+   "last": "Mylymok",
+   "first": "Connor",
+   "last_say": "MIHL-mahk",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Mynio",
+   "first": "Sawyer",
+   "last_say": "MIHN-ee-oh",
+   "first_say": "SOI-uhr"
+  },
+  {
+   "last": "Nabokov",
+   "first": "Ilya",
+   "last_say": "na-BOH-kahv",
+   "first_say": "IHL-yuh"
+  },
+  {
+   "last": "Nadeau",
+   "first": "Bradly",
+   "last_say": "na-DOH",
+   "first_say": "BRAD-lee"
+  },
+  {
+   "last": "Namestnikov",
+   "first": "Vladislav",
+   "last_say": "nah-MEHST-nih-kawv",
+   "first_say": "VLA-dih-slahv"
+  },
+  {
+   "last": "Nazar",
+   "first": "Frank",
+   "last_say": "NAY-zahr",
+   "first_say": "FRANK"
+  },
+  {
+   "last": "Necas",
+   "first": "Martin",
+   "last_say": "NAY-chas",
+   "first_say": "MAHR-tihn"
+  },
+  {
+   "last": "Nedeljkovic",
+   "first": "Alex",
+   "last_say": "nuh-DEHL-koh-vihch",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Neighbours",
+   "first": "Jake",
+   "last_say": "NAY-buhrs",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Nelson",
+   "first": "Brock",
+   "last_say": "NEHL-suhn",
+   "first_say": "BRAWK"
+  },
+  {
+   "last": "Nelson",
+   "first": "Ty",
+   "last_say": "NEHL-suhn",
+   "first_say": "TIGH"
+  },
+  {
+   "last": "Nemec",
+   "first": "Simon",
+   "last_say": "NEHM-ehts",
+   "first_say": "see-MOHN"
+  },
+  {
+   "last": "Nesterenko",
+   "first": "Nikita",
+   "last_say": "nehs-tuhr-EHNK-oh",
+   "first_say": "nih-KEE-tuh"
+  },
+  {
+   "last": "Neuchev",
+   "first": "Viktor",
+   "last_say": "nee-OO-chehv",
+   "first_say": "VIHK-tuhr"
+  },
+  {
+   "last": "Newhook",
+   "first": "Alex",
+   "last_say": "NOO-huhk",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Nicholl",
+   "first": "William",
+   "last_say": "NIH-kuhl",
+   "first_say": "WIHL-yuhm"
+  },
+  {
+   "last": "Nichushkin",
+   "first": "Valeri",
+   "last_say": "nih-KOOSH-kihn",
+   "first_say": "val-AIR-ee"
+  },
+  {
+   "last": "Niederbach",
+   "first": "Theodor",
+   "last_say": "NEE-duhr-bahk",
+   "first_say": "TEE-oh-dohr"
+  },
+  {
+   "last": "Niederreiter",
+   "first": "Nino",
+   "last_say": "NEE-duhr-righ-tuhr",
+   "first_say": "NEE-noh"
+  },
+  {
+   "last": "Nielsen",
+   "first": "Tristen",
+   "last_say": "NEEL-sehn",
+   "first_say": "TRIHS-tuhn"
+  },
+  {
+   "last": "Niemela",
+   "first": "Topi",
+   "last_say": "NEE-meh-la",
+   "first_say": "TOH-pee"
+  },
+  {
+   "last": "Nieminen",
+   "first": "Daniel",
+   "last_say": "NEE-mih-nehn",
+   "first_say": "DAN-yuhl"
+  },
+  {
+   "last": "Nikishin",
+   "first": "Alexander",
+   "last_say": "nih-KEE-shihn",
+   "first_say": "al-ehx-AN-duhr"
+  },
+  {
+   "last": "Nilsson",
+   "first": "Felix",
+   "last_say": "NIHL-suhn",
+   "first_say": "FEE-lihks"
+  },
+  {
+   "last": "Noesen",
+   "first": "Stefan",
+   "last_say": "NAY-sehn",
+   "first_say": "STEH-fan"
+  },
+  {
+   "last": "Nordh",
+   "first": "Noel",
+   "last_say": "NOHRD",
+   "first_say": "NOHL"
+  },
+  {
+   "last": "Nordmark",
+   "first": "Marcus",
+   "last_say": "NOHRD-mark",
+   "first_say": "MAR-kuhs"
+  },
+  {
+   "last": "Norris",
+   "first": "Josh",
+   "last_say": "NOHR-ihs",
+   "first_say": "JAWSH"
+  },
+  {
+   "last": "Nosek",
+   "first": "Tomas",
+   "last_say": "NOH-shehk",
+   "first_say": "toh-MAHSH"
+  },
+  {
+   "last": "Novak",
+   "first": "Tommy",
+   "last_say": "NOH-vak",
+   "first_say": "TAW-mee"
+  },
+  {
+   "last": "Novotny",
+   "first": "Adam",
+   "last_say": "noh-VAHT-nee",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Nugent-Hopkins",
+   "first": "Ryan",
+   "last_say": "NOO-jehnt-HAWP-kihnz",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Nurmi",
+   "first": "Jesse",
+   "last_say": "NUHR-mee",
+   "first_say": "YEHS-ee"
+  },
+  {
+   "last": "Nurse",
+   "first": "Darnell",
+   "last_say": "NUHRS",
+   "first_say": "dahr-NEHL"
+  },
+  {
+   "last": "Nylander",
+   "first": "William",
+   "last_say": "NEE-lan-duhr",
+   "first_say": "WIHL-yuhm"
+  },
+  {
+   "last": "Nyman",
+   "first": "Jani",
+   "last_say": "NOO-mahn",
+   "first_say": "YAH-nee"
+  },
+  {
+   "last": "Nystrom",
+   "first": "Joel",
+   "last_say": "NIGH-struhm",
+   "first_say": "JOHL"
+  },
+  {
+   "last": "O'Brien",
+   "first": "Jake",
+   "last_say": "oh-BRIGH-uhn",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "O'Brien",
+   "first": "Liam",
+   "last_say": "oh-BRIGH-uhn",
+   "first_say": "LEE-uhm"
+  },
+  {
+   "last": "O'Connor",
+   "first": "Drew",
+   "last_say": "oh-KAW-nuhr",
+   "first_say": "DROO"
+  },
+  {
+   "last": "O'Connor",
+   "first": "Logan",
+   "last_say": "oh-KAW-nuhr",
+   "first_say": "LOH-guhn"
+  },
+  {
+   "last": "Odelius",
+   "first": "Calle",
+   "last_say": "oh-DEHL-ee-uhs",
+   "first_say": "KAL-ee"
+  },
+  {
+   "last": "Oettinger",
+   "first": "Jake",
+   "last_say": "AHT-ihn-juhr",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "O'Hara",
+   "first": "Cole",
+   "last_say": "oh-HAH-ruh",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Ohgren",
+   "first": "Liam",
+   "last_say": "OH-grehn",
+   "first_say": "LEE-uhm"
+  },
+  {
+   "last": "Okhotiuk",
+   "first": "Nikita",
+   "last_say": "oh-HOHT-ch-'yook",
+   "first_say": "nih-KEE-tuh"
+  },
+  {
+   "last": "Okuliar",
+   "first": "Oliver",
+   "last_say": "oh-KUHL-ee-ahr",
+   "first_say": "AW-lih-vuhr"
+  },
+  {
+   "last": "Oleksiak",
+   "first": "Jamie",
+   "last_say": "oh-LEHK-see-ak",
+   "first_say": "JAY-mee"
+  },
+  {
+   "last": "Olivier",
+   "first": "Mathieu",
+   "last_say": "oh-LIHV-ee-ay",
+   "first_say": "MA-th-'yew"
+  },
+  {
+   "last": "Olofsson",
+   "first": "Victor",
+   "last_say": "OH-lawf-suhn",
+   "first_say": "VIHK-tuhr"
+  },
+  {
+   "last": "Onyebuchi",
+   "first": "Montana",
+   "last_say": "ahn-yuh-BOO-chee",
+   "first_say": "mahn-TAN-uh"
+  },
+  {
+   "last": "O'Reilly",
+   "first": "Ryan",
+   "last_say": "oh-RIGH-lee",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "O'Reilly",
+   "first": "Sam",
+   "last_say": "oh-RIGH-lee",
+   "first_say": "SAM"
+  },
+  {
+   "last": "Orlov",
+   "first": "Dmitry",
+   "last_say": "OHR-lawf",
+   "first_say": "dih-MEE-tree"
+  },
+  {
+   "last": "Ostapchuk",
+   "first": "Zack",
+   "last_say": "oh-STAHP-chuhk",
+   "first_say": "ZAK"
+  },
+  {
+   "last": "Ostlund",
+   "first": "Noah",
+   "last_say": "OHST-luhnd",
+   "first_say": "NOH-uh"
+  },
+  {
+   "last": "Ostman",
+   "first": "Victor",
+   "last_say": "OHST-man",
+   "first_say": "VIHK-tuhr"
+  },
+  {
+   "last": "Othmann",
+   "first": "Brennan",
+   "last_say": "AWTH-muhn",
+   "first_say": "BREHN-uhn"
+  },
+  {
+   "last": "Ottavainen",
+   "first": "Ville",
+   "last_say": "ah-tah-VIGH-nehn",
+   "first_say": "VIHL-ee"
+  },
+  {
+   "last": "Ovechkin",
+   "first": "Alex",
+   "last_say": "oh-VEHCH-kihn",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Pachal",
+   "first": "Brayden",
+   "last_say": "pah-HAHL",
+   "first_say": "BRAY-duhn"
+  },
+  {
+   "last": "Pageau",
+   "first": "Jean-Gabriel",
+   "last_say": "pah-ZHOH",
+   "first_say": "ZHAWN ga-bree-EHL"
+  },
+  {
+   "last": "Pajuniemi",
+   "first": "Lauri",
+   "last_say": "pah-yoo-nee-EHM-ee",
+   "first_say": "LOW-ree"
+  },
+  {
+   "last": "Palat",
+   "first": "Ondrej",
+   "last_say": "pa-LAHT",
+   "first_say": "AWN-dray"
+  },
+  {
+   "last": "Palmieri",
+   "first": "Kyle",
+   "last_say": "pawl-mee-AIR-ee",
+   "first_say": "KIGHL"
+  },
+  {
+   "last": "Panarin",
+   "first": "Artemi",
+   "last_say": "pah-NAHR-ihn",
+   "first_say": "ar-TEHM-ee"
+  },
+  {
+   "last": "Parascak",
+   "first": "Terik",
+   "last_say": "PAIR-ih-sak",
+   "first_say": "TAIR-ihk"
+  },
+  {
+   "last": "Parayko",
+   "first": "Colton",
+   "last_say": "pa-RAY-koh",
+   "first_say": "KOHL-tuhn"
+  },
+  {
+   "last": "Parekh",
+   "first": "Zayne",
+   "last_say": "PAR-ehk",
+   "first_say": "ZAYN"
+  },
+  {
+   "last": "Parent",
+   "first": "Xavier",
+   "last_say": "par-AWNT",
+   "first_say": "ZAY-vee-uhr"
+  },
+  {
+   "last": "Parsons",
+   "first": "Jackson",
+   "last_say": "PAR-suhnz",
+   "first_say": "JAK-suhn"
+  },
+  {
+   "last": "Parssinen",
+   "first": "Juuso",
+   "last_say": "PARS-ih-nehn",
+   "first_say": "YOO-soh"
+  },
+  {
+   "last": "Pastrnak",
+   "first": "David",
+   "last_say": "PAS-tuhr-nak",
+   "first_say": "DAY-vihd"
+  },
+  {
+   "last": "Pastujov",
+   "first": "Sasha",
+   "last_say": "PA-stoo-jahv",
+   "first_say": "SA-sha"
+  },
+  {
+   "last": "Patera",
+   "first": "Jiri",
+   "last_say": "pa-TAIR-uh",
+   "first_say": "YIH-ree"
+  },
+  {
+   "last": "Patterson",
+   "first": "Riley",
+   "last_say": "PA-tuhr-suhn",
+   "first_say": "RIGH-lee"
+  },
+  {
+   "last": "Paul",
+   "first": "Nick",
+   "last_say": "PAWL",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Pautov",
+   "first": "Ilya",
+   "last_say": "PAW-tahv",
+   "first_say": "IHL-yuh"
+  },
+  {
+   "last": "Peart",
+   "first": "Jack",
+   "last_say": "PEERT",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Pederson",
+   "first": "Lane",
+   "last_say": "PEE-duhr-suhn",
+   "first_say": "LAYN"
+  },
+  {
+   "last": "Peeke",
+   "first": "Andrew",
+   "last_say": "PEEK",
+   "first_say": "AN-droo"
+  },
+  {
+   "last": "Pekarcik",
+   "first": "Juraj",
+   "last_say": "pehk-AR-chihk",
+   "first_say": "YUHR-igh"
+  },
+  {
+   "last": "Pelech",
+   "first": "Adam",
+   "last_say": "PEHL-ehk",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Pelletier",
+   "first": "Jakob",
+   "last_say": "PEHL-t-'yay",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Perbix",
+   "first": "Nick",
+   "last_say": "PUHR-bihx",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Perfetti",
+   "first": "Cole",
+   "last_say": "puhr-FEHT-ee",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Perreault",
+   "first": "Gabe",
+   "last_say": "pair-OH",
+   "first_say": "GAYB"
+  },
+  {
+   "last": "Perron",
+   "first": "David",
+   "last_say": "peh-RAWN",
+   "first_say": "DAY-vihd"
+  },
+  {
+   "last": "Perry",
+   "first": "Corey",
+   "last_say": "PAIR-ee",
+   "first_say": "KOHR-ee"
+  },
+  {
+   "last": "Persson",
+   "first": "Ludwig",
+   "last_say": "PAIR-sahn",
+   "first_say": "LOOD-wihg"
+  },
+  {
+   "last": "Perunovich",
+   "first": "Scott",
+   "last_say": "pair-OON-oh-vitch",
+   "first_say": "SKAWT"
+  },
+  {
+   "last": "Pesce",
+   "first": "Brett",
+   "last_say": "PEH-shee",
+   "first_say": "BREHT"
+  },
+  {
+   "last": "Peterka",
+   "first": "J.J.",
+   "last_say": "peh-TUHR-kah",
+   "first_say": "J.J."
+  },
+  {
+   "last": "Peterson",
+   "first": "Dylan",
+   "last_say": "PEE-tuhr-suhn",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Petrovic",
+   "first": "Alexander",
+   "last_say": "peh-TROH-vich",
+   "first_say": "al-ehx-AN-duhr"
+  },
+  {
+   "last": "Pettersson",
+   "first": "Elias",
+   "last_say": "PEH-tuhr-suhn",
+   "first_say": "uh-LIGH-uhs"
+  },
+  {
+   "last": "Pettersson",
+   "first": "Lucas",
+   "last_say": "PEH-tuhr-suhn",
+   "first_say": "LOO-kuhs"
+  },
+  {
+   "last": "Pettersson",
+   "first": "Marcus",
+   "last_say": "PEH-tuhr-suhn",
+   "first_say": "MAHR-kuhs"
+  },
+  {
+   "last": "Pettersson",
+   "first": "Oskar",
+   "last_say": "PEH-tuhr-suhn",
+   "first_say": "AWS-kuhr"
+  },
+  {
+   "last": "Pezzetta",
+   "first": "Michael",
+   "last_say": "puh-ZEH-tuh",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Phillips",
+   "first": "Isaak",
+   "last_say": "FIH-lihps",
+   "first_say": "IGH-zihk"
+  },
+  {
+   "last": "Pickard",
+   "first": "Calvin",
+   "last_say": "PIHK-uhrd",
+   "first_say": "KAL-vihn"
+  },
+  {
+   "last": "Pickering",
+   "first": "Owen",
+   "last_say": "PIHK-uhr-ing",
+   "first_say": "OH-ehn"
+  },
+  {
+   "last": "Pickford",
+   "first": "Bryce",
+   "last_say": "PIHK-fuhrd",
+   "first_say": "BRIGHS"
+  },
+  {
+   "last": "Pieniniemi",
+   "first": "Emil",
+   "last_say": "pee-EHN-ee-nee-EHM-ee",
+   "first_say": "eh-MIHL"
+  },
+  {
+   "last": "Pietila",
+   "first": "Chase",
+   "last_say": "pee-EHT-ih-luh",
+   "first_say": "CHAYS"
+  },
+  {
+   "last": "Pietrangelo",
+   "first": "Alex",
+   "last_say": "puh-TRAN-jeh-loh",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Piiparinen",
+   "first": "Juho",
+   "last_say": "PEEP-rih-nehn",
+   "first_say": "YOO-hoe"
+  },
+  {
+   "last": "Pinchuk",
+   "first": "Vitali",
+   "last_say": "PIHN-chuhk",
+   "first_say": "vih-TAL-ee"
+  },
+  {
+   "last": "Pinelli",
+   "first": "Francesco",
+   "last_say": "pih-NEHL-ee",
+   "first_say": "fran-CHEHS-koh"
+  },
+  {
+   "last": "Pinelli",
+   "first": "Luca",
+   "last_say": "pih-NEHL-ee",
+   "first_say": "LOO-kuh"
+  },
+  {
+   "last": "Pinto",
+   "first": "Shane",
+   "last_say": "PIHN-toh",
+   "first_say": "SHAYN"
+  },
+  {
+   "last": "Pionk",
+   "first": "Neal",
+   "last_say": "PEE-ohnk",
+   "first_say": "NEEL"
+  },
+  {
+   "last": "Pitlick",
+   "first": "Tyler",
+   "last_say": "PIHT-lihk",
+   "first_say": "TIGH-luhr"
+  },
+  {
+   "last": "Pitre",
+   "first": "Coulson",
+   "last_say": "PEE-tree",
+   "first_say": "KOHL-suhn"
+  },
+  {
+   "last": "Podkolzin",
+   "first": "Vasily",
+   "last_say": "pahd-KOHL-zihn",
+   "first_say": "vah-SIH-lee"
+  },
+  {
+   "last": "Poehling",
+   "first": "Ryan",
+   "last_say": "PAY-lihng",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Pohlkamp",
+   "first": "Eric",
+   "last_say": "POHL-kamp",
+   "first_say": "EH-rihk"
+  },
+  {
+   "last": "Point",
+   "first": "Brayden",
+   "last_say": "POYNT",
+   "first_say": "BRAY-duhn"
+  },
+  {
+   "last": "Poirier",
+   "first": "Remi",
+   "last_say": "P-'WAH-ree-ay",
+   "first_say": "REH-mee"
+  },
+  {
+   "last": "Poitras",
+   "first": "Matthew",
+   "last_say": "P-'WAH-TRAH",
+   "first_say": "MA-th-'yew"
+  },
+  {
+   "last": "Polin",
+   "first": "Jason",
+   "last_say": "POH-lihn",
+   "first_say": "JAY-suhn"
+  },
+  {
+   "last": "Ponomarev",
+   "first": "Vasiliy",
+   "last_say": "paw-noh-MAIR-ehv",
+   "first_say": "vah-SIH-lee"
+  },
+  {
+   "last": "Portillo",
+   "first": "Erik",
+   "last_say": "pohr-TIHL-oh",
+   "first_say": "AIR-ihk"
+  },
+  {
+   "last": "Posch",
+   "first": "Isak",
+   "last_say": "PAWSH",
+   "first_say": "IGH-zihk"
+  },
+  {
+   "last": "Pospisil",
+   "first": "Martin",
+   "last_say": "PAHS-pih-sihl",
+   "first_say": "MAHR-tihn"
+  },
+  {
+   "last": "Postava",
+   "first": "Michal",
+   "last_say": "POHST-a-vuh",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Poulin",
+   "first": "Samuel",
+   "last_say": "POO-lihn",
+   "first_say": "SAM-yew-ehl"
+  },
+  {
+   "last": "Pouliot",
+   "first": "Derrick",
+   "last_say": "POO-lee-aht",
+   "first_say": "DAIR-ihk"
+  },
+  {
+   "last": "Poulter",
+   "first": "Isaac",
+   "last_say": "POHL-tuhr",
+   "first_say": "IGH-zihk"
+  },
+  {
+   "last": "Powell",
+   "first": "Noah",
+   "last_say": "POW-uhl",
+   "first_say": "NOH-uh"
+  },
+  {
+   "last": "Power",
+   "first": "Owen",
+   "last_say": "POW-uhr",
+   "first_say": "OH-ehn"
+  },
+  {
+   "last": "Price",
+   "first": "Caden",
+   "last_say": "PRIGHS",
+   "first_say": "KAY-dehn"
+  },
+  {
+   "last": "Primeau",
+   "first": "Cayden",
+   "last_say": "PREE-moh",
+   "first_say": "KAY-dehn"
+  },
+  {
+   "last": "Prishchepov",
+   "first": "Nikita",
+   "last_say": "PRIHSH-cheh-pahv",
+   "first_say": "nih-KEE-tuh"
+  },
+  {
+   "last": "Procyszyn",
+   "first": "Ethan",
+   "last_say": "proh-SEH-shuhn",
+   "first_say": "EE-thuhn"
+  },
+  {
+   "last": "Prokhorov",
+   "first": "Daniil",
+   "last_say": "PROH-kohr-ahv",
+   "first_say": "da-NIHL"
+  },
+  {
+   "last": "Protas",
+   "first": "Aliaksei",
+   "last_say": "PROH-tuhs",
+   "first_say": "al-EHK-see"
+  },
+  {
+   "last": "Protas",
+   "first": "Ilya",
+   "last_say": "PROH-tuhs",
+   "first_say": "IHL-yuh"
+  },
+  {
+   "last": "Protz",
+   "first": "Owen",
+   "last_say": "PRAWTZ",
+   "first_say": "OH-ehn"
+  },
+  {
+   "last": "Provorov",
+   "first": "Ivan",
+   "last_say": "PROH-voh-rawv",
+   "first_say": "IGH-vuhn"
+  },
+  {
+   "last": "Psenicka",
+   "first": "Max",
+   "last_say": "SHEH-neetch-kuh",
+   "first_say": "MAX"
+  },
+  {
+   "last": "Pulkkinen",
+   "first": "Jesse",
+   "last_say": "PUHL-kih-nehn",
+   "first_say": "YEH-see"
+  },
+  {
+   "last": "Pulock",
+   "first": "Ryan",
+   "last_say": "PUHL-awk",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Punnett",
+   "first": "Connor",
+   "last_say": "PUHN-iht",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Pyyhtia",
+   "first": "Mikael",
+   "last_say": "PEW-tee-ah",
+   "first_say": "mih-KIGH-ehl"
+  },
+  {
+   "last": "Quillan",
+   "first": "Jacob",
+   "last_say": "QUIHL-uhn",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Quinn",
+   "first": "Jack",
+   "last_say": "QUIHN",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Raddysh",
+   "first": "Darren",
+   "last_say": "RA-dihsh",
+   "first_say": "DAIR-ehn"
+  },
+  {
+   "last": "Raddysh",
+   "first": "Taylor",
+   "last_say": "RA-dihsh",
+   "first_say": "TAY-luhr"
+  },
+  {
+   "last": "Rakell",
+   "first": "Rickard",
+   "last_say": "ra-KEHL",
+   "first_say": "REE-kahrd"
+  },
+  {
+   "last": "Ralph",
+   "first": "Colin",
+   "last_say": "RALF",
+   "first_say": "KAW-lihn"
+  },
+  {
+   "last": "Ranta",
+   "first": "Sampo",
+   "last_say": "RAN-tah",
+   "first_say": "SAM-poh"
+  },
+  {
+   "last": "Rantanen",
+   "first": "Mikko",
+   "last_say": "RAHN-ta-nehn",
+   "first_say": "MEE-koh"
+  },
+  {
+   "last": "Rasmussen",
+   "first": "Michael",
+   "last_say": "raz-MEW-sehn",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Rathbone",
+   "first": "Jack",
+   "last_say": "RATH-bohn",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Raty",
+   "first": "Aatu",
+   "last_say": "RA-tee",
+   "first_say": "A-too"
+  },
+  {
+   "last": "Raty",
+   "first": "Aku",
+   "last_say": "RA-tee",
+   "first_say": "A-koo"
+  },
+  {
+   "last": "Ratzlaff",
+   "first": "Scott",
+   "last_say": "RATZ-laf",
+   "first_say": "SKAWT"
+  },
+  {
+   "last": "Rautiainen",
+   "first": "Benjamin",
+   "last_say": "RAU-tee-AH-nehn",
+   "first_say": "BEHN-ja-mihn"
+  },
+  {
+   "last": "Ravinskis",
+   "first": "Anri",
+   "last_say": "ra-VIHN-skihs",
+   "first_say": "AN-ree"
+  },
+  {
+   "last": "Raymond",
+   "first": "Lucas",
+   "last_say": "RAY-muhnd",
+   "first_say": "LOO-kuhs"
+  },
+  {
+   "last": "Regula",
+   "first": "Alec",
+   "last_say": "reh-GOO-lah",
+   "first_say": "AL-ehk"
+  },
+  {
+   "last": "Rehkopf",
+   "first": "Carson",
+   "last_say": "RAY-kawf",
+   "first_say": "KAR-suhn"
+  },
+  {
+   "last": "Reichel",
+   "first": "Lukas",
+   "last_say": "RIGH-kuhl",
+   "first_say": "LOO-kuhs"
+  },
+  {
+   "last": "Reidler",
+   "first": "Kevin",
+   "last_say": "RAYD-luhr",
+   "first_say": "KEH-vihn"
+  },
+  {
+   "last": "Reinbacher",
+   "first": "David",
+   "last_say": "RIGHN-bah-kuhr",
+   "first_say": "DAY-vihd"
+  },
+  {
+   "last": "Reinhardt",
+   "first": "Cole",
+   "last_say": "RIGHN-hahrdt",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Reinhart",
+   "first": "Sam",
+   "last_say": "RIGHN-hahrt",
+   "first_say": "SAM"
+  },
+  {
+   "last": "Rempe",
+   "first": "Matt",
+   "last_say": "REHMP-ee",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Richard",
+   "first": "Guillaume",
+   "last_say": "rih-SHAHRD",
+   "first_say": "GEE-ohm"
+  },
+  {
+   "last": "Richard",
+   "first": "Jake",
+   "last_say": "rih-SHAHRD",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Ride",
+   "first": "Bronson",
+   "last_say": "RIGHD",
+   "first_say": "BRAHN-suhn"
+  },
+  {
+   "last": "Rielly",
+   "first": "Morgan",
+   "last_say": "RIGH-lee",
+   "first_say": "MOHR-guhn"
+  },
+  {
+   "last": "Rifai",
+   "first": "Marshall",
+   "last_say": "rih-FIGH",
+   "first_say": "MAR-shuhl"
+  },
+  {
+   "last": "Rinzel",
+   "first": "Sam",
+   "last_say": "rihn-ZEHL",
+   "first_say": "SAM"
+  },
+  {
+   "last": "Ristolainen",
+   "first": "Rasmus",
+   "last_say": "rihs-toh-LIGH-nehn",
+   "first_say": "RAZ-muhs"
+  },
+  {
+   "last": "Ritchie",
+   "first": "Calum",
+   "last_say": "RIHCH-ee",
+   "first_say": "KAL-uhm"
+  },
+  {
+   "last": "Rittich",
+   "first": "David",
+   "last_say": "RIH-tihk",
+   "first_say": "DAY-vihd"
+  },
+  {
+   "last": "Robertson",
+   "first": "Jason",
+   "last_say": "RAW-buhrt-suhn",
+   "first_say": "JAY-suhn"
+  },
+  {
+   "last": "Robertson",
+   "first": "Matthew",
+   "last_say": "RAW-buhrt-suhn",
+   "first_say": "MA-th-'yew"
+  },
+  {
+   "last": "Robertson",
+   "first": "Nicholas",
+   "last_say": "RAW-buhrt-suhn",
+   "first_say": "NIH-koh-las"
+  },
+  {
+   "last": "Robertsson",
+   "first": "Simon",
+   "last_say": "RAW-buhrt-suhn",
+   "first_say": "SAM-yew-ehl"
+  },
+  {
+   "last": "Robidas",
+   "first": "Justin",
+   "last_say": "ROH-bee-dah",
+   "first_say": "JUHS-tihn"
+  },
+  {
+   "last": "Robinson",
+   "first": "Eric",
+   "last_say": "RAW-bihn-suhn",
+   "first_say": "EH-rihk"
+  },
+  {
+   "last": "Rochette",
+   "first": "Theo",
+   "last_say": "raw-SHEHT",
+   "first_say": "THEE-oh"
+  },
+  {
+   "last": "Rodrigue",
+   "first": "Olivier",
+   "last_say": "rawd-REEG",
+   "first_say": "oh-LIHV-ee-ay"
+  },
+  {
+   "last": "Rodrigues",
+   "first": "Evan",
+   "last_say": "rawd-REE-gehz",
+   "first_say": "EH-vuhn"
+  },
+  {
+   "last": "Roed",
+   "first": "Lleyton",
+   "last_say": "ROAD",
+   "first_say": "LAY-tuhn"
+  },
+  {
+   "last": "Roelens",
+   "first": "Milo",
+   "last_say": "ROH-lehnz",
+   "first_say": "MEE-loh"
+  },
+  {
+   "last": "Roest",
+   "first": "Austin",
+   "last_say": "ROOST",
+   "first_say": "AW-stihn"
+  },
+  {
+   "last": "Rohrer",
+   "first": "Vinzenz",
+   "last_say": "ROHR-uhr",
+   "first_say": "VIHN-zehnz"
+  },
+  {
+   "last": "Romanov",
+   "first": "Alexander",
+   "last_say": "roh-MAN-ahv",
+   "first_say": "al-ehx-AN-duhr"
+  },
+  {
+   "last": "Romanov",
+   "first": "Georgii",
+   "last_say": "roh-MAN-ahv",
+   "first_say": "JOHRJ-ee"
+  },
+  {
+   "last": "Rondbjerg",
+   "first": "Jonas",
+   "last_say": "ROHND-b-'yuhrg",
+   "first_say": "YOH-nuhs"
+  },
+  {
+   "last": "Roobroeck",
+   "first": "Dylan",
+   "last_say": "ROH-brihk",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Rosen",
+   "first": "Calle",
+   "last_say": "ROH-zehn",
+   "first_say": "KAL-ee"
+  },
+  {
+   "last": "Rosen",
+   "first": "Isak",
+   "last_say": "ROH-zehn",
+   "first_say": "IH-sak"
+  },
+  {
+   "last": "Roslovic",
+   "first": "Jack",
+   "last_say": "RAWS-loh-vihk",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Rossi",
+   "first": "Marco",
+   "last_say": "RAH-see",
+   "first_say": "MAHR-koh"
+  },
+  {
+   "last": "Roy",
+   "first": "Joshua",
+   "last_say": "WAH",
+   "first_say": "JAW-shoo-wah"
+  },
+  {
+   "last": "Roy",
+   "first": "Matt",
+   "last_say": "ROY",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Roy",
+   "first": "Nicolas",
+   "last_say": "WAH",
+   "first_say": "NIH-koh-las"
+  },
+  {
+   "last": "Rust",
+   "first": "Bryan",
+   "last_say": "RUHST",
+   "first_say": "BRIGH-uhn"
+  },
+  {
+   "last": "Ruzicka",
+   "first": "Filip",
+   "last_say": "ruh-ZEETS-kuh",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Ryabkin",
+   "first": "Ivan",
+   "last_say": "ree-AB-kihn",
+   "first_say": "IGH-vuhn"
+  },
+  {
+   "last": "Rybinski",
+   "first": "Henrik",
+   "last_say": "roo-BIHN-skee",
+   "first_say": "HEHN-rihk"
+  },
+  {
+   "last": "Saarinen",
+   "first": "Kim",
+   "last_say": "SAHR-ih-nehn",
+   "first_say": "KIHM"
+  },
+  {
+   "last": "Sabourin",
+   "first": "Scott",
+   "last_say": "SAB-uhr-ihn",
+   "first_say": "SKAWT"
+  },
+  {
+   "last": "Safonov",
+   "first": "Ilya",
+   "last_say": "sa-FOHN-ahv",
+   "first_say": "IHL-yuh"
+  },
+  {
+   "last": "Sahlin Wallenius",
+   "first": "Leo",
+   "last_say": "SAH-lihn wahl-EHN-ee-uhs",
+   "first_say": "LEE-oh"
+  },
+  {
+   "last": "Sale",
+   "first": "Eduard",
+   "last_say": "SHAH-lay",
+   "first_say": "EHD-ward"
+  },
+  {
+   "last": "Salin",
+   "first": "Otto",
+   "last_say": "sa-LEEN",
+   "first_say": "AW-toh"
+  },
+  {
+   "last": "Salomonsson",
+   "first": "Elias",
+   "last_say": "sa-loh-MAWN-suhn",
+   "first_say": "uh-LIGH-uhs"
+  },
+  {
+   "last": "Samanski",
+   "first": "Josh",
+   "last_say": "sa-MAN-skee",
+   "first_say": "JAWSH"
+  },
+  {
+   "last": "Samberg",
+   "first": "Dylan",
+   "last_say": "SAM-buhrg",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Samoskevich",
+   "first": "Mackie",
+   "last_say": "sa-muh-SKEHV-ihch",
+   "first_say": "MA-kee"
+  },
+  {
+   "last": "Samson",
+   "first": "Ethan",
+   "last_say": "SAM-suhn",
+   "first_say": "EE-thuhn"
+  },
+  {
+   "last": "Samsonov",
+   "first": "Ilya",
+   "last_say": "sam-SOWN-awv",
+   "first_say": "IHL-yuh"
+  },
+  {
+   "last": "Samuelsson",
+   "first": "Mattias",
+   "last_say": "SAM-yew-uhl-suhn",
+   "first_say": "ma-TEE-uhs"
+  },
+  {
+   "last": "Sanderson",
+   "first": "Jake",
+   "last_say": "SAN-duhr-suhn",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Sandin",
+   "first": "Rasmus",
+   "last_say": "san-DEEN",
+   "first_say": "RAZ-muhs"
+  },
+  {
+   "last": "Sandin-Pellikka",
+   "first": "Axel",
+   "last_say": "san-DEEN PEHL-ih-kuh",
+   "first_say": "AX-uhl"
+  },
+  {
+   "last": "Sanheim",
+   "first": "Travis",
+   "last_say": "SAN-highm",
+   "first_say": "TRA-vihs"
+  },
+  {
+   "last": "Santini",
+   "first": "Steven",
+   "last_say": "san-TEE-nee",
+   "first_say": "STEE-vehn"
+  },
+  {
+   "last": "Sapovaliv",
+   "first": "Matyas",
+   "last_say": "sa-POH-val-ihv",
+   "first_say": "MA-tee-as"
+  },
+  {
+   "last": "Saros",
+   "first": "Juuse",
+   "last_say": "SA-rohs",
+   "first_say": "YOO-seh"
+  },
+  {
+   "last": "Sasson",
+   "first": "Max",
+   "last_say": "sa-SAWN",
+   "first_say": "MAX"
+  },
+  {
+   "last": "Savoie",
+   "first": "Matthew",
+   "last_say": "sav-WAH",
+   "first_say": "MA-th-'yew"
+  },
+  {
+   "last": "Savoie",
+   "first": "Samuel",
+   "last_say": "sav-WAH",
+   "first_say": "SAM-yew-ehl"
+  },
+  {
+   "last": "Sawchenko",
+   "first": "Zachary",
+   "last_say": "saw-CHEHNK-oh",
+   "first_say": "ZA-kah-ree"
+  },
+  {
+   "last": "Sawchyn",
+   "first": "Gracyn",
+   "last_say": "SOW-chihn",
+   "first_say": "GRAY-suhn"
+  },
+  {
+   "last": "Schaefer",
+   "first": "Matthew",
+   "last_say": "SHAY-fuhr",
+   "first_say": "MA-th-'yew"
+  },
+  {
+   "last": "Schaefer",
+   "first": "Reid",
+   "last_say": "SHAY-fuhr",
+   "first_say": "REED"
+  },
+  {
+   "last": "Scheifele",
+   "first": "Mark",
+   "last_say": "SHIGHF-lee",
+   "first_say": "MAHRK"
+  },
+  {
+   "last": "Schenn",
+   "first": "Brayden",
+   "last_say": "SHEHN",
+   "first_say": "BRAY-duhn"
+  },
+  {
+   "last": "Schenn",
+   "first": "Luke",
+   "last_say": "SHEHN",
+   "first_say": "LEWK"
+  },
+  {
+   "last": "Schmaltz",
+   "first": "Nick",
+   "last_say": "SHMAHLTZ",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Schmid",
+   "first": "Akira",
+   "last_say": "SHMIHD",
+   "first_say": "a-KIHR-uh"
+  },
+  {
+   "last": "Schmidt",
+   "first": "Nate",
+   "last_say": "SHMIHT",
+   "first_say": "NAYT"
+  },
+  {
+   "last": "Schmidt",
+   "first": "Roman",
+   "last_say": "SHMIHT",
+   "first_say": "ROH-muhn"
+  },
+  {
+   "last": "Schneider",
+   "first": "Braden",
+   "last_say": "SHNIGH-duhr",
+   "first_say": "BRAY-duhn"
+  },
+  {
+   "last": "Schueneman",
+   "first": "Corey",
+   "last_say": "SHOO-nuh-muhn",
+   "first_say": "KOHR-ee"
+  },
+  {
+   "last": "Schuldt",
+   "first": "Jimmy",
+   "last_say": "SHUHLDT",
+   "first_say": "JIHM-ee"
+  },
+  {
+   "last": "Schwartz",
+   "first": "Jaden",
+   "last_say": "SHWOHRTZ",
+   "first_say": "JAY-duhn"
+  },
+  {
+   "last": "Schwindt",
+   "first": "Cole",
+   "last_say": "SHWIHNT",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Schwindt",
+   "first": "Kai",
+   "last_say": "SHWIHNT",
+   "first_say": "KIGH"
+  },
+  {
+   "last": "Scott",
+   "first": "Harrison",
+   "last_say": "SKAWT",
+   "first_say": "HA-rih-suhn"
+  },
+  {
+   "last": "Sebrango",
+   "first": "Donovan",
+   "last_say": "seh-BRANG-goh",
+   "first_say": "DAWN-uh-vuhn"
+  },
+  {
+   "last": "Seeler",
+   "first": "Nick",
+   "last_say": "SEE-luhr",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Seeley",
+   "first": "Ronan",
+   "last_say": "SEE-lee",
+   "first_say": "ROH-nuhn"
+  },
+  {
+   "last": "Seguin",
+   "first": "Tyler",
+   "last_say": "SAY-gihn",
+   "first_say": "TIGH-luhr"
+  },
+  {
+   "last": "Seider",
+   "first": "Moritz",
+   "last_say": "SIGH-duhr",
+   "first_say": "MOHR-ihtz"
+  },
+  {
+   "last": "Seminoff",
+   "first": "Matthew",
+   "last_say": "SEHM-ihn-awf",
+   "first_say": "MA-th-'yew"
+  },
+  {
+   "last": "Sennecke",
+   "first": "Beckett",
+   "last_say": "SEH-neh-kuh",
+   "first_say": "BEHK-iht"
+  },
+  {
+   "last": "Seppala",
+   "first": "Peetro",
+   "last_say": "SEHP-ah-la",
+   "first_say": "PEE-troh"
+  },
+  {
+   "last": "Sergachev",
+   "first": "Mikhail",
+   "last_say": "SAIR-ga-chehv",
+   "first_say": "mih-KIGH-ehl"
+  },
+  {
+   "last": "Sergeev",
+   "first": "Arsenii",
+   "last_say": "sair-GAY-ehv",
+   "first_say": "ar-SEHN-ee"
+  },
+  {
+   "last": "Severson",
+   "first": "Damon",
+   "last_say": "SEE-vuhr-suhn",
+   "first_say": "DAY-muhn"
+  },
+  {
+   "last": "Shabanov",
+   "first": "Maxim",
+   "last_say": "sha-BAHN-ahv",
+   "first_say": "max-EEM"
+  },
+  {
+   "last": "Sharangovich",
+   "first": "Yegor",
+   "last_say": "shair-an-GOH-vitch",
+   "first_say": "YAY-gohr"
+  },
+  {
+   "last": "Shaw",
+   "first": "Mason",
+   "last_say": "SHAW",
+   "first_say": "MAY-suhn"
+  },
+  {
+   "last": "Shea",
+   "first": "Ryan",
+   "last_say": "SHAY",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Sheary",
+   "first": "Conor",
+   "last_say": "SHEER-ee",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Sherwood",
+   "first": "Kiefer",
+   "last_say": "SHUHR-wuhd",
+   "first_say": "KEE-fuhr"
+  },
+  {
+   "last": "Shesterkin",
+   "first": "Igor",
+   "last_say": "shehs-TUHR-kihn",
+   "first_say": "EE-gohr"
+  },
+  {
+   "last": "Shine",
+   "first": "Dominik",
+   "last_say": "SHYN",
+   "first_say": "DAHM-ihn-ihk"
+  },
+  {
+   "last": "Shlaine",
+   "first": "Artem",
+   "last_say": "SHLAYN",
+   "first_say": "AR-tehm"
+  },
+  {
+   "last": "Shuravin",
+   "first": "Matvei",
+   "last_say": "SHUHR-uh-vihn",
+   "first_say": "MAT-vay"
+  },
+  {
+   "last": "Sidorov",
+   "first": "Egor",
+   "last_say": "SEE-dohr-ahv",
+   "first_say": "EE-gohr"
+  },
+  {
+   "last": "Siegenthaler",
+   "first": "Jonas",
+   "last_say": "SEE-gehn-thahl-uhr",
+   "first_say": "YOH-nuhs"
+  },
+  {
+   "last": "Sikora",
+   "first": "Petr",
+   "last_say": "sih-KOHR-uh",
+   "first_say": "PEE-tuhr"
+  },
+  {
+   "last": "Silayev",
+   "first": "Anton",
+   "last_say": "sih-LIGH-ehv",
+   "first_say": "AN-tawn"
+  },
+  {
+   "last": "Sillinger",
+   "first": "Cole",
+   "last_say": "SIHL-ihn-juhr",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Sillinger",
+   "first": "Owen",
+   "last_say": "SIHL-ihn-juhr",
+   "first_say": "OH-ehn"
+  },
+  {
+   "last": "Silovs",
+   "first": "Arturs",
+   "last_say": "SIH-lahvz",
+   "first_say": "AR-tuhrz"
+  },
+  {
+   "last": "Sim",
+   "first": "Landon",
+   "last_say": "SIHM",
+   "first_say": "LAN-duhn"
+  },
+  {
+   "last": "Simashev",
+   "first": "Dmitriy",
+   "last_say": "SEE-mah-shehv",
+   "first_say": "dih-MEE-tree"
+  },
+  {
+   "last": "Sinn",
+   "first": "Phillip",
+   "last_say": "SIHN",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Sissons",
+   "first": "Colton",
+   "last_say": "SIH-suhnz",
+   "first_say": "KOHL-tuhn"
+  },
+  {
+   "last": "Skinner",
+   "first": "Hunter",
+   "last_say": "SKIH-nuhr",
+   "first_say": "HUHN-tuhr"
+  },
+  {
+   "last": "Skinner",
+   "first": "Stuart",
+   "last_say": "SKIH-nuhr",
+   "first_say": "STEW-uhrt"
+  },
+  {
+   "last": "Skjei",
+   "first": "Brady",
+   "last_say": "SHAY",
+   "first_say": "BRAY-dee"
+  },
+  {
+   "last": "Skoog",
+   "first": "Wilmer",
+   "last_say": "SKOOG",
+   "first_say": "WIHL-muhr"
+  },
+  {
+   "last": "Slafkovsky",
+   "first": "Juraj",
+   "last_say": "slaf-KAHV-skee",
+   "first_say": "YUHR-igh"
+  },
+  {
+   "last": "Slaggert",
+   "first": "Landon",
+   "last_say": "SLAG-uhrt",
+   "first_say": "LAN-duhn"
+  },
+  {
+   "last": "Slavin",
+   "first": "Jaccob",
+   "last_say": "SLAY-vihn",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Slukynsky",
+   "first": "Grant",
+   "last_say": "sloo-KIHN-skee",
+   "first_say": "GRANT"
+  },
+  {
+   "last": "Slukynsky",
+   "first": "Hampton",
+   "last_say": "sloo-KIHN-skee",
+   "first_say": "HAMP-tuhn"
+  },
+  {
+   "last": "Smallman",
+   "first": "Spencer",
+   "last_say": "SMAWL-muhn",
+   "first_say": "SPEHN-suhr"
+  },
+  {
+   "last": "Smith",
+   "first": "Blake",
+   "last_say": "SMIHTH",
+   "first_say": "BLAYK"
+  },
+  {
+   "last": "Smith",
+   "first": "Cole",
+   "last_say": "SMIHTH",
+   "first_say": "KOHL"
+  },
+  {
+   "last": "Smith",
+   "first": "Gabe",
+   "last_say": "SMIHTH",
+   "first_say": "GAYB"
+  },
+  {
+   "last": "Smith",
+   "first": "Konnor",
+   "last_say": "SMIHTH",
+   "first_say": "KAH-nuhr"
+  },
+  {
+   "last": "Smith",
+   "first": "Reilly",
+   "last_say": "SMIHTH",
+   "first_say": "RIGH-lee"
+  },
+  {
+   "last": "Smith",
+   "first": "Will",
+   "last_say": "SMIHTH",
+   "first_say": "WIHL"
+  },
+  {
+   "last": "Smits",
+   "first": "Alberts",
+   "last_say": "SHMIHTS",
+   "first_say": "AL-buhrt"
+  },
+  {
+   "last": "Snuggerud",
+   "first": "Jimmy",
+   "last_say": "SNUHG-uh-rood",
+   "first_say": "JIHM-ee"
+  },
+  {
+   "last": "Soderblom",
+   "first": "Arvid",
+   "last_say": "SOH-duhr-blohm",
+   "first_say": "AR-vihd"
+  },
+  {
+   "last": "Soderblom",
+   "first": "Elmer",
+   "last_say": "SOH-duhr-blohm",
+   "first_say": "EHL-muhr"
+  },
+  {
+   "last": "Sogaard",
+   "first": "Mads",
+   "last_say": "SOH-gahrd",
+   "first_say": "MADZ"
+  },
+  {
+   "last": "Solberg",
+   "first": "Stian",
+   "last_say": "SOHL-buhrg",
+   "first_say": "STEE-ahn"
+  },
+  {
+   "last": "Solovyov",
+   "first": "Ilya",
+   "last_say": "soh-LOH-vee-ahv",
+   "first_say": "IHL-yuh"
+  },
+  {
+   "last": "Sorokin",
+   "first": "Ilya",
+   "last_say": "soh-ROH-kihn",
+   "first_say": "IHL-yah"
+  },
+  {
+   "last": "Soucy",
+   "first": "Carson",
+   "last_say": "SOO-see",
+   "first_say": "KAHR-suhn"
+  },
+  {
+   "last": "Sourdif",
+   "first": "Justin",
+   "last_say": "SOHR-dihf",
+   "first_say": "JUHS-tihn"
+  },
+  {
+   "last": "Spacek",
+   "first": "David",
+   "last_say": "SPAH-chehk",
+   "first_say": "DAY-vihd"
+  },
+  {
+   "last": "Spellacy",
+   "first": "AJ",
+   "last_say": "spehl-AY-see",
+   "first_say": "AY-JAY"
+  },
+  {
+   "last": "Spence",
+   "first": "Jordan",
+   "last_say": "SPEHNS",
+   "first_say": "JOHR-duhn"
+  },
+  {
+   "last": "Spurgeon",
+   "first": "Jared",
+   "last_say": "SPUHR-juhn",
+   "first_say": "JAIR-uhd"
+  },
+  {
+   "last": "Squires",
+   "first": "Cam",
+   "last_say": "SQUIGHRZ",
+   "first_say": "KAM"
+  },
+  {
+   "last": "St. Ivany",
+   "first": "Jack",
+   "last_say": "SAINT IGH-van-ee",
+   "first_say": "JAK"
+  },
+  {
+   "last": "St. Martin",
+   "first": "Hunter",
+   "last_say": "SAINT MAR-tihn",
+   "first_say": "HUHN-tuhr"
+  },
+  {
+   "last": "Staal",
+   "first": "Jordan",
+   "last_say": "STAWL",
+   "first_say": "JOHR-duhn"
+  },
+  {
+   "last": "Stamkos",
+   "first": "Steven",
+   "last_say": "STAM-kohs",
+   "first_say": "STEE-vehn"
+  },
+  {
+   "last": "Stancl",
+   "first": "Jakub",
+   "last_say": "SHTAN-sihl",
+   "first_say": "YA-kuhb"
+  },
+  {
+   "last": "Stankoven",
+   "first": "Logan",
+   "last_say": "STAN-koh-vehn",
+   "first_say": "LOH-guhn"
+  },
+  {
+   "last": "Stanley",
+   "first": "Hoyt",
+   "last_say": "STAN-lee",
+   "first_say": "HOYT"
+  },
+  {
+   "last": "Stanley",
+   "first": "Logan",
+   "last_say": "STAN-lee",
+   "first_say": "LOH-guhn"
+  },
+  {
+   "last": "Stastney",
+   "first": "Spencer",
+   "last_say": "STAS-nee",
+   "first_say": "SPEHN-suhr"
+  },
+  {
+   "last": "Stauber",
+   "first": "Jaxson",
+   "last_say": "STAW-buhr",
+   "first_say": "JAK-suhn"
+  },
+  {
+   "last": "Stecher",
+   "first": "Troy",
+   "last_say": "STEH-chur",
+   "first_say": "TROI"
+  },
+  {
+   "last": "Steel",
+   "first": "Sam",
+   "last_say": "STEEL",
+   "first_say": "SAM"
+  },
+  {
+   "last": "Steen",
+   "first": "Noah",
+   "last_say": "STEEN",
+   "first_say": "NOH-uh"
+  },
+  {
+   "last": "Steeves",
+   "first": "Alex",
+   "last_say": "STEEVZ",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Steeves",
+   "first": "Ben",
+   "last_say": "STEEVZ",
+   "first_say": "BEHN"
+  },
+  {
+   "last": "Stefan",
+   "first": "James",
+   "last_say": "steh-FAWN",
+   "first_say": "JAYMZ"
+  },
+  {
+   "last": "Stenberg",
+   "first": "Ivar",
+   "last_say": "STEHN-buhrg",
+   "first_say": "EE-vahr"
+  },
+  {
+   "last": "Stenberg",
+   "first": "Otto",
+   "last_say": "STEHN-buhrg",
+   "first_say": "AW-toh"
+  },
+  {
+   "last": "Stenlund",
+   "first": "Kevin",
+   "last_say": "STEHN-luhnd",
+   "first_say": "KEH-vihn"
+  },
+  {
+   "last": "Stephens",
+   "first": "Mitchell",
+   "last_say": "STEE-vehns",
+   "first_say": "MIH-chuhl"
+  },
+  {
+   "last": "Stephenson",
+   "first": "Chandler",
+   "last_say": "STEE-vehn-suhn",
+   "first_say": "CHAND-luhr"
+  },
+  {
+   "last": "Stevenson",
+   "first": "Clay",
+   "last_say": "STEE-vehn-suhn",
+   "first_say": "KLAY"
+  },
+  {
+   "last": "Stienburg",
+   "first": "Matt",
+   "last_say": "STIGHN-buhrg",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Stillman",
+   "first": "Chase",
+   "last_say": "STIHL-muhn",
+   "first_say": "CHAYS"
+  },
+  {
+   "last": "Stillman",
+   "first": "Riley",
+   "last_say": "STIHL-muhn",
+   "first_say": "RIGH-lee"
+  },
+  {
+   "last": "Stjernberg",
+   "first": "Gustav",
+   "last_say": "stee'YUHRN-buhrg",
+   "first_say": "GOO-stahv"
+  },
+  {
+   "last": "Stockselius",
+   "first": "Theo",
+   "last_say": "stahk-SEHL-ee-uhs",
+   "first_say": "THEE-oh"
+  },
+  {
+   "last": "Stolarz",
+   "first": "Anthony",
+   "last_say": "STOHL-ahrz",
+   "first_say": "AN-thuh-nee"
+  },
+  {
+   "last": "Stone",
+   "first": "Mark",
+   "last_say": "STOHN",
+   "first_say": "MAHRK"
+  },
+  {
+   "last": "Stonehouse",
+   "first": "Brady",
+   "last_say": "STOHN-HOWS",
+   "first_say": "BRAY-dee"
+  },
+  {
+   "last": "Stramel",
+   "first": "Charlie",
+   "last_say": "STRAY-muhl",
+   "first_say": "CHAR-lee"
+  },
+  {
+   "last": "Strbak",
+   "first": "Maxim",
+   "last_say": "STUHR-bak",
+   "first_say": "MAX-ihm"
+  },
+  {
+   "last": "Strome",
+   "first": "Dylan",
+   "last_say": "STROHM",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Strome",
+   "first": "Ryan",
+   "last_say": "STROHM",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Stromgren",
+   "first": "William",
+   "last_say": "STRAHM-grehn",
+   "first_say": "WIHL-yuhm"
+  },
+  {
+   "last": "Struble",
+   "first": "Jayden",
+   "last_say": "STROO-buhl",
+   "first_say": "JAY-dehn"
+  },
+  {
+   "last": "Studnicka",
+   "first": "Jack",
+   "last_say": "stuhd-NEE-ka",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Stuetzle",
+   "first": "Tim",
+   "last_say": "STOOTZ-luh",
+   "first_say": "TIHM"
+  },
+  {
+   "last": "Sturm",
+   "first": "Nico",
+   "last_say": "STUHRM",
+   "first_say": "NEE-koh"
+  },
+  {
+   "last": "Suchanek",
+   "first": "Tomas",
+   "last_say": "soo-KAN-ehk",
+   "first_say": "TAH-muhs"
+  },
+  {
+   "last": "Sundqvist",
+   "first": "Oskar",
+   "last_say": "SUHND-qvihst",
+   "first_say": "AWS-kuhr"
+  },
+  {
+   "last": "Suniev",
+   "first": "Aydar",
+   "last_say": "SOON-ee-ehv",
+   "first_say": "IGH-dar"
+  },
+  {
+   "last": "Susuyev",
+   "first": "Nikita",
+   "last_say": "soo-SOO'y-ehv",
+   "first_say": "nih-KEE-tuh"
+  },
+  {
+   "last": "Suter",
+   "first": "Pius",
+   "last_say": "SOO-tuhr",
+   "first_say": "P-'YOOS"
+  },
+  {
+   "last": "Suvanto",
+   "first": "Oliver",
+   "last_say": "soo-VAN-toh",
+   "first_say": "AW-lih-vuhr"
+  },
+  {
+   "last": "Suzdalev",
+   "first": "Alexander",
+   "last_say": "sooz-DAH-lehv",
+   "first_say": "al-ehx-AN-duhr"
+  },
+  {
+   "last": "Suzuki",
+   "first": "Nick",
+   "last_say": "suh-ZOO-kee",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Suzuki",
+   "first": "Ryan",
+   "last_say": "suh-ZOO-kee",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Svechkov",
+   "first": "Fedor",
+   "last_say": "SVECH-kawv",
+   "first_say": "FEH-dohr"
+  },
+  {
+   "last": "Svechnikov",
+   "first": "Andrei",
+   "last_say": "SVECH-nih-kawv",
+   "first_say": "AHN-dray"
+  },
+  {
+   "last": "Swayman",
+   "first": "Jeremy",
+   "last_say": "SWAY-muhn",
+   "first_say": "JAIR-eh-mee"
+  },
+  {
+   "last": "Sweezey",
+   "first": "Billy",
+   "last_say": "SWEE-zee",
+   "first_say": "BIH-lee"
+  },
+  {
+   "last": "Swick",
+   "first": "Trent",
+   "last_say": "SWIHK",
+   "first_say": "TREHNT"
+  },
+  {
+   "last": "Sykora",
+   "first": "Adam",
+   "last_say": "sih-KOHR-uh",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Szturc",
+   "first": "Gabriel",
+   "last_say": "SHTUHRCH",
+   "first_say": "GAY-bree-uhl"
+  },
+  {
+   "last": "Szuber",
+   "first": "Maksymilian",
+   "last_say": "SOO-buhr",
+   "first_say": "mak-sih-MIHL-yuhn"
+  },
+  {
+   "last": "Talbot",
+   "first": "Cam",
+   "last_say": "TAL-buht",
+   "first_say": "KAM"
+  },
+  {
+   "last": "Tanev",
+   "first": "Brandon",
+   "last_say": "TA-nehv",
+   "first_say": "BRAN-duhn"
+  },
+  {
+   "last": "Tanev",
+   "first": "Chris",
+   "last_say": "TA-nehv",
+   "first_say": "KRIHS"
+  },
+  {
+   "last": "Tarasenko",
+   "first": "Vladimir",
+   "last_say": "ta-rah-SEHN-koh",
+   "first_say": "VLA-dih-meer"
+  },
+  {
+   "last": "Tarasov",
+   "first": "Daniil",
+   "last_say": "ta-RA-sahv",
+   "first_say": "da-NIHL"
+  },
+  {
+   "last": "Tavares",
+   "first": "John",
+   "last_say": "tah-VAIR-ehs",
+   "first_say": "JAWN"
+  },
+  {
+   "last": "Taylor",
+   "first": "Trey",
+   "last_say": "TAY-luhr",
+   "first_say": "TRAY"
+  },
+  {
+   "last": "Teravainen",
+   "first": "Teuvo",
+   "last_say": "tair-uh-VIGH-nehn",
+   "first_say": "TAY-voh"
+  },
+  {
+   "last": "Terrance",
+   "first": "Carey",
+   "last_say": "TAIR-uhns",
+   "first_say": "KAIR-ee"
+  },
+  {
+   "last": "Terry",
+   "first": "Troy",
+   "last_say": "TAIR-ee",
+   "first_say": "TROI"
+  },
+  {
+   "last": "Texier",
+   "first": "Alexandre",
+   "last_say": "TEHX-ee-ay",
+   "first_say": "al-ehx-AHN-druh"
+  },
+  {
+   "last": "Theodore",
+   "first": "Shea",
+   "last_say": "THEE-oh-dohr",
+   "first_say": "SHAY"
+  },
+  {
+   "last": "Thomas",
+   "first": "Akil",
+   "last_say": "TAW-muhs",
+   "first_say": "a-KIHL"
+  },
+  {
+   "last": "Thomas",
+   "first": "Patrick",
+   "last_say": "TAW-muhs",
+   "first_say": "PA-trihk"
+  },
+  {
+   "last": "Thomas",
+   "first": "Robert",
+   "last_say": "TAW-muhs",
+   "first_say": "RAW-buhrt"
+  },
+  {
+   "last": "Thompson",
+   "first": "Aidan",
+   "last_say": "TAWMP-suhn",
+   "first_say": "AY-duhn"
+  },
+  {
+   "last": "Thompson",
+   "first": "Jack",
+   "last_say": "TAWMP-suhn",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Thompson",
+   "first": "Logan",
+   "last_say": "TAWMP-suhn",
+   "first_say": "LOH-guhn"
+  },
+  {
+   "last": "Thompson",
+   "first": "Riley",
+   "last_say": "TAWMP-suhn",
+   "first_say": "RIGH-lee"
+  },
+  {
+   "last": "Thompson",
+   "first": "Tage",
+   "last_say": "TAWMP-suhn",
+   "first_say": "TAYJ"
+  },
+  {
+   "last": "Thorpe",
+   "first": "Tyler",
+   "last_say": "THOHRP",
+   "first_say": "TIGH-luhr"
+  },
+  {
+   "last": "Thrun",
+   "first": "Henry",
+   "last_say": "THRUHN",
+   "first_say": "HEHN-ree"
+  },
+  {
+   "last": "Tiefensee",
+   "first": "Arno",
+   "last_say": "TEEF-ehn-zee",
+   "first_say": "AHR-noh"
+  },
+  {
+   "last": "Tikkanen",
+   "first": "Henrik",
+   "last_say": "TEEK-ih-nehn",
+   "first_say": "HEHN-rihk"
+  },
+  {
+   "last": "Timmins",
+   "first": "Conor",
+   "last_say": "TIH-mihnz",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Tippett",
+   "first": "Owen",
+   "last_say": "TIH-piht",
+   "first_say": "OH-ehn"
+  },
+  {
+   "last": "Tkachuk",
+   "first": "Brady",
+   "last_say": "kuh-CHUHK",
+   "first_say": "BRAY-dee"
+  },
+  {
+   "last": "Tkachuk",
+   "first": "Matthew",
+   "last_say": "kuh-CHUHK",
+   "first_say": "MA-th-'yew"
+  },
+  {
+   "last": "Toews",
+   "first": "Devon",
+   "last_say": "TAYVZ",
+   "first_say": "deh-VAWN"
+  },
+  {
+   "last": "Toffoli",
+   "first": "Tyler",
+   "last_say": "tuh-FOH-lee",
+   "first_say": "TIGH-luhr"
+  },
+  {
+   "last": "Tolopilo",
+   "first": "Nikita",
+   "last_say": "toh-loh-PEE-loh",
+   "first_say": "nih-KEE-tuh"
+  },
+  {
+   "last": "Tolvanen",
+   "first": "Eeli",
+   "last_say": "TOHL-va-nehn",
+   "first_say": "EH-lee"
+  },
+  {
+   "last": "Tomasino",
+   "first": "Philip",
+   "last_say": "taw-muh-SEE-noh",
+   "first_say": "FIHL-ihp"
+  },
+  {
+   "last": "Tomkins",
+   "first": "Matt",
+   "last_say": "TAWM-kihns",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Toninato",
+   "first": "Dominic",
+   "last_say": "tah-nih-NA-toh",
+   "first_say": "DAHM-ihn-ihk"
+  },
+  {
+   "last": "Toropchenko",
+   "first": "Alexey",
+   "last_say": "TOHR-uhp-CHEHN-koh",
+   "first_say": "al-EHX-ee"
+  },
+  {
+   "last": "Toure",
+   "first": "Djibril",
+   "last_say": "tuhr-AY",
+   "first_say": "jih-BRIHL"
+  },
+  {
+   "last": "Traff",
+   "first": "Herman",
+   "last_say": "TRAF",
+   "first_say": "HUHR-muhn"
+  },
+  {
+   "last": "Tralmaks",
+   "first": "Eduards",
+   "last_say": "TRAL-maks",
+   "first_say": "EHD-wahrdz"
+  },
+  {
+   "last": "Trenin",
+   "first": "Yakov",
+   "last_say": "TREH-nihn",
+   "first_say": "YA-kawv"
+  },
+  {
+   "last": "Trikozov",
+   "first": "Gleb",
+   "last_say": "tree-KOH-zahv",
+   "first_say": "GLEHB"
+  },
+  {
+   "last": "Trineyev",
+   "first": "Bogdan",
+   "last_say": "TRIHN-n-'yev",
+   "first_say": "BAHG-dan"
+  },
+  {
+   "last": "Trocheck",
+   "first": "Vincent",
+   "last_say": "TROH-chehk",
+   "first_say": "VIHN-sehnt"
+  },
+  {
+   "last": "Trouba",
+   "first": "Jacob",
+   "last_say": "TROO-buh",
+   "first_say": "JAY-kuhb"
+  },
+  {
+   "last": "Trudeau",
+   "first": "Felix",
+   "last_say": "TROO-DOH",
+   "first_say": "FEE-lihks"
+  },
+  {
+   "last": "Trudeau",
+   "first": "William",
+   "last_say": "TROO-DOH",
+   "first_say": "WIHL-yuhm"
+  },
+  {
+   "last": "Tsyplakov",
+   "first": "Maksim",
+   "last_say": "SIH-pluh-kahv",
+   "first_say": "mak-SEEM"
+  },
+  {
+   "last": "Tuch",
+   "first": "Alex",
+   "last_say": "TUHK",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Tuch",
+   "first": "Luke",
+   "last_say": "TUHK",
+   "first_say": "LEWK"
+  },
+  {
+   "last": "Tucker",
+   "first": "Tyler",
+   "last_say": "TUHK-uhr",
+   "first_say": "TIGH-luhr"
+  },
+  {
+   "last": "Tufte",
+   "first": "Riley",
+   "last_say": "TUHF-tee",
+   "first_say": "RIGH-lee"
+  },
+  {
+   "last": "Tung",
+   "first": "Callum",
+   "last_say": "TUHNG",
+   "first_say": "KAL-uhm"
+  },
+  {
+   "last": "Tuomisto",
+   "first": "Antti",
+   "last_say": "too-oh-MEES-toh",
+   "first_say": "AN-tee"
+  },
+  {
+   "last": "Turcotte",
+   "first": "Alex",
+   "last_say": "TUHR-kawt",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Tverberg",
+   "first": "Ryan",
+   "last_say": "TWUHR-buhrg",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Uchacz",
+   "first": "Kai",
+   "last_say": "YOO-chaz",
+   "first_say": "KIGH"
+  },
+  {
+   "last": "Ufko",
+   "first": "Ryan",
+   "last_say": "UHF-koh",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Ullmark",
+   "first": "Linus",
+   "last_say": "UHL-mahrk",
+   "first_say": "LEE-nuhs"
+  },
+  {
+   "last": "Ungar",
+   "first": "Connor",
+   "last_say": "UHN-guhr",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Unger Sorum",
+   "first": "Felix",
+   "last_say": "UHN-guhr SOHR-uhn",
+   "first_say": "FEE-lihks"
+  },
+  {
+   "last": "Uronen",
+   "first": "Tuomas",
+   "last_say": "yuhr-OH-nehn",
+   "first_say": "TOH-mahs"
+  },
+  {
+   "last": "Vaakanainen",
+   "first": "Urho",
+   "last_say": "va-ka-NIGH-nehn",
+   "first_say": "UHR-hoh"
+  },
+  {
+   "last": "Vaisanen",
+   "first": "Kalle",
+   "last_say": "VIGH-sa-nehn",
+   "first_say": "KAH-lay"
+  },
+  {
+   "last": "Valimaki",
+   "first": "Juuso",
+   "last_say": "val-ih-MA-kee",
+   "first_say": "YOO-soh"
+  },
+  {
+   "last": "Valis",
+   "first": "Borya",
+   "last_say": "VAL-ihs",
+   "first_say": "BOHR-ya"
+  },
+  {
+   "last": "van Riemsdyk",
+   "first": "James",
+   "last_say": "van REEMZ-dighk",
+   "first_say": "JAYMZ"
+  },
+  {
+   "last": "van Riemsdyk",
+   "first": "Trevor",
+   "last_say": "van REEMZ-dighk",
+   "first_say": "TREH-vuhr"
+  },
+  {
+   "last": "Vanacker",
+   "first": "Marek",
+   "last_say": "van-A-kuhr",
+   "first_say": "MEHR-ehk"
+  },
+  {
+   "last": "Vanecek",
+   "first": "Vitek",
+   "last_say": "VA-nih-chehk",
+   "first_say": "VIH-tehk"
+  },
+  {
+   "last": "Varlamov",
+   "first": "Semyon",
+   "last_say": "vahr-LA-mawv",
+   "first_say": "sehm-YAWN"
+  },
+  {
+   "last": "Vasilevskiy",
+   "first": "Andrei",
+   "last_say": "va-sihl-EHV-skee",
+   "first_say": "AHN-dray"
+  },
+  {
+   "last": "Vatrano",
+   "first": "Frank",
+   "last_say": "vuh-TRAH-noh",
+   "first_say": "FRANK"
+  },
+  {
+   "last": "Vejmelka",
+   "first": "Karel",
+   "last_say": "veh-MEHL-kah",
+   "first_say": "KAH-rehl"
+  },
+  {
+   "last": "Veleno",
+   "first": "Joseph",
+   "last_say": "veh-LEH-noh",
+   "first_say": "JOH-sehf"
+  },
+  {
+   "last": "Veremyev",
+   "first": "Gleb",
+   "last_say": "vuhr-EHM-yehv",
+   "first_say": "GLEHB"
+  },
+  {
+   "last": "Verhaeghe",
+   "first": "Carter",
+   "last_say": "vuhr-HAY-gee",
+   "first_say": "KAHR-tuhr"
+  },
+  {
+   "last": "Viel",
+   "first": "Jeffrey",
+   "last_say": "vee-EHL",
+   "first_say": "JEHF-ree"
+  },
+  {
+   "last": "Vilardi",
+   "first": "Gabriel",
+   "last_say": "vih-LAHR-dee",
+   "first_say": "GAY-bree-uhl"
+  },
+  {
+   "last": "Vilen",
+   "first": "Topias",
+   "last_say": "VIHL-ehn",
+   "first_say": "toh-PIGH-uhs"
+  },
+  {
+   "last": "Villalta",
+   "first": "Matt",
+   "last_say": "vihl-AL-ta",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Villeneuve",
+   "first": "Nathan",
+   "last_say": "VIHL-nuhv",
+   "first_say": "NAY-thuhn"
+  },
+  {
+   "last": "Villeneuve",
+   "first": "William",
+   "last_say": "VIHL-nuhv",
+   "first_say": "WIHL-yuhm"
+  },
+  {
+   "last": "Vilmanis",
+   "first": "Sandis",
+   "last_say": "vihl-MAN-ihs",
+   "first_say": "SAN-dihs"
+  },
+  {
+   "last": "Viro",
+   "first": "Eemil",
+   "last_say": "VIHR-oh",
+   "first_say": "AY-mihl"
+  },
+  {
+   "last": "Vladar",
+   "first": "Dan",
+   "last_say": "VLA-duhr",
+   "first_say": "DAN"
+  },
+  {
+   "last": "Vlasic",
+   "first": "Alex",
+   "last_say": "VLAS-ihk",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Voronkov",
+   "first": "Dmitri",
+   "last_say": "vohr-AHN-kahv",
+   "first_say": "dih-MEE-tree"
+  },
+  {
+   "last": "Wagner",
+   "first": "Fabian",
+   "last_say": "WAG-nuhr",
+   "first_say": "FAY-bee-uhn"
+  },
+  {
+   "last": "Wahlberg",
+   "first": "Anton",
+   "last_say": "WAHL-buhrg",
+   "first_say": "AN-tawn"
+  },
+  {
+   "last": "Wahlin",
+   "first": "Lucas",
+   "last_say": "wah-LEEN",
+   "first_say": "LOO-kuhs"
+  },
+  {
+   "last": "Walker",
+   "first": "Nathan",
+   "last_say": "WAW-kuhr",
+   "first_say": "NAY-thuhn"
+  },
+  {
+   "last": "Walker",
+   "first": "Sean",
+   "last_say": "WAW-kuhr",
+   "first_say": "SHAWN"
+  },
+  {
+   "last": "Wallinder",
+   "first": "William",
+   "last_say": "wah-LIHN-duhr",
+   "first_say": "WIHL-yuhm"
+  },
+  {
+   "last": "Wallstedt",
+   "first": "Jesper",
+   "last_say": "WAHL-steht",
+   "first_say": "YEHS-puhr"
+  },
+  {
+   "last": "Walman",
+   "first": "Jake",
+   "last_say": "WAWL-muhn",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Walsh",
+   "first": "Reilly",
+   "last_say": "WALSH",
+   "first_say": "RIGH-lee"
+  },
+  {
+   "last": "Walton",
+   "first": "Kieron",
+   "last_say": "WAHL-tuhn",
+   "first_say": "KEER-uhn"
+  },
+  {
+   "last": "Ward",
+   "first": "Taylor",
+   "last_say": "WOHRD",
+   "first_say": "TAY-luhr"
+  },
+  {
+   "last": "Warren",
+   "first": "Marshall",
+   "last_say": "WOHR-ehn",
+   "first_say": "MAR-shuhl"
+  },
+  {
+   "last": "Warren",
+   "first": "Noah",
+   "last_say": "WOHR-uhn",
+   "first_say": "NO-uh"
+  },
+  {
+   "last": "Washe",
+   "first": "Tim",
+   "last_say": "WAHSH-ee",
+   "first_say": "TIHM"
+  },
+  {
+   "last": "Webber",
+   "first": "Cade",
+   "last_say": "WEHB-uhr",
+   "first_say": "KAYD"
+  },
+  {
+   "last": "Wedgewood",
+   "first": "Scott",
+   "last_say": "WEHJ-wud",
+   "first_say": "SKAWT"
+  },
+  {
+   "last": "Weegar",
+   "first": "MacKenzie",
+   "last_say": "WEE-guhr",
+   "first_say": "muh-KEHN-zee"
+  },
+  {
+   "last": "Weiermair",
+   "first": "Alex",
+   "last_say": "WIGHR-MIGHR",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Weinstein",
+   "first": "Saige",
+   "last_say": "WIGHN-STIGHN",
+   "first_say": "SAYJ"
+  },
+  {
+   "last": "Wennberg",
+   "first": "Alexander",
+   "last_say": "WEHN-buhrg",
+   "first_say": "al-ehx-AN-duhr"
+  },
+  {
+   "last": "Werenski",
+   "first": "Zach",
+   "last_say": "wuh-REHN-skee",
+   "first_say": "ZAK"
+  },
+  {
+   "last": "Wetsch",
+   "first": "Carson",
+   "last_say": "WEHCH",
+   "first_say": "KAR-suhn"
+  },
+  {
+   "last": "White",
+   "first": "Colin",
+   "last_say": "WIGHT",
+   "first_say": "KAW-lihn"
+  },
+  {
+   "last": "White",
+   "first": "Colton",
+   "last_say": "WIGHT",
+   "first_say": "KOHL-tuhn"
+  },
+  {
+   "last": "Whitecloud",
+   "first": "Zach",
+   "last_say": "WIGHT-klowd",
+   "first_say": "ZAK"
+  },
+  {
+   "last": "Whitehead",
+   "first": "Cameron",
+   "last_say": "WIGHT-hehd",
+   "first_say": "KAM-ruhn"
+  },
+  {
+   "last": "Wiebe",
+   "first": "Jaxsen",
+   "last_say": "WEEB",
+   "first_say": "JAK-suhn"
+  },
+  {
+   "last": "Wiesblatt",
+   "first": "Ozzy",
+   "last_say": "WYZ-blat",
+   "first_say": "AW-zee"
+  },
+  {
+   "last": "Willander",
+   "first": "Tom",
+   "last_say": "wih-LAN-duhr",
+   "first_say": "TAWM"
+  },
+  {
+   "last": "Williams",
+   "first": "Jack",
+   "last_say": "WIHL-yuhmz",
+   "first_say": "JAK"
+  },
+  {
+   "last": "Willis",
+   "first": "Joey",
+   "last_say": "WIHL-ihs",
+   "first_say": "JOH-ee"
+  },
+  {
+   "last": "Wilsby",
+   "first": "Adam",
+   "last_say": "WIHLZ-bee",
+   "first_say": "A-duhm"
+  },
+  {
+   "last": "Wilson",
+   "first": "Tom",
+   "last_say": "WIHL-suhn",
+   "first_say": "TAWM"
+  },
+  {
+   "last": "Winterton",
+   "first": "Ryan",
+   "last_say": "WIHN-tuhr-tuhn",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Wolanin",
+   "first": "Christian",
+   "last_say": "woh-LA-nihn",
+   "first_say": "KRIHS-t'yehn"
+  },
+  {
+   "last": "Wolf",
+   "first": "Dustin",
+   "last_say": "WUHLF",
+   "first_say": "DUHS-tihn"
+  },
+  {
+   "last": "Woll",
+   "first": "Joseph",
+   "last_say": "WOHL",
+   "first_say": "JOH-sehf"
+  },
+  {
+   "last": "Woo",
+   "first": "Jett",
+   "last_say": "WOO",
+   "first_say": "JEHT"
+  },
+  {
+   "last": "Wood",
+   "first": "Matthew",
+   "last_say": "WUHD",
+   "first_say": "MA-th-'yew"
+  },
+  {
+   "last": "Wood",
+   "first": "Miles",
+   "last_say": "WUHD",
+   "first_say": "MIGHLZ"
+  },
+  {
+   "last": "Woolley",
+   "first": "Jared",
+   "last_say": "WUH-lee",
+   "first_say": "JAIR-ihd"
+  },
+  {
+   "last": "Wotherspoon",
+   "first": "Parker",
+   "last_say": "WAH-thuhr-spoon",
+   "first_say": "PAHR-kuhr"
+  },
+  {
+   "last": "Wouters",
+   "first": "Chase",
+   "last_say": "WAH-tuhrz",
+   "first_say": "CHAYS"
+  },
+  {
+   "last": "Wright",
+   "first": "Jared",
+   "last_say": "RIGHT",
+   "first_say": "JAIR-ihd"
+  },
+  {
+   "last": "Wright",
+   "first": "Shane",
+   "last_say": "RIGHT",
+   "first_say": "SHAYN"
+  },
+  {
+   "last": "Wutzke",
+   "first": "Chase",
+   "last_say": "WUHT-skee",
+   "first_say": "CHAYS"
+  },
+  {
+   "last": "Xhekaj",
+   "first": "Arber",
+   "last_say": "JAK-igh",
+   "first_say": "AHR-buhr"
+  },
+  {
+   "last": "Xhekaj",
+   "first": "Florian",
+   "last_say": "JAK-igh",
+   "first_say": "FLOHR-ee-uhn"
+  },
+  {
+   "last": "Yager",
+   "first": "Brayden",
+   "last_say": "YAY-guhr",
+   "first_say": "BRAY-dehn"
+  },
+  {
+   "last": "Yakemchuk",
+   "first": "Carter",
+   "last_say": "YA-kehm-chuhk",
+   "first_say": "KAR-tuhr"
+  },
+  {
+   "last": "Yamamoto",
+   "first": "Kailer",
+   "last_say": "ya-mah-MOH-toh",
+   "first_say": "KIGH-luhr"
+  },
+  {
+   "last": "York",
+   "first": "Cameron",
+   "last_say": "YOHRK",
+   "first_say": "KAM-ruhn"
+  },
+  {
+   "last": "Young",
+   "first": "Ty",
+   "last_say": "YUHNG",
+   "first_say": "TIGH"
+  },
+  {
+   "last": "Yurov",
+   "first": "Danila",
+   "last_say": "YUHR-ahv",
+   "first_say": "dan-IH-luh"
+  },
+  {
+   "last": "Zacha",
+   "first": "Pavel",
+   "last_say": "ZAH-kuh",
+   "first_say": "PAH-vehl"
+  },
+  {
+   "last": "Zadorov",
+   "first": "Nikita",
+   "last_say": "za-DOHR-awv",
+   "first_say": "nih-KEE-tuh"
+  },
+  {
+   "last": "Zajicek",
+   "first": "Simon",
+   "last_say": "zigh-EE-chehk",
+   "first_say": "SIGH-muhn"
+  },
+  {
+   "last": "Zary",
+   "first": "Connor",
+   "last_say": "ZAIR-ee",
+   "first_say": "KAW-nuhr"
+  },
+  {
+   "last": "Zegras",
+   "first": "Trevor",
+   "last_say": "ZEE-grihs",
+   "first_say": "TREH-vuhr"
+  },
+  {
+   "last": "Zellweger",
+   "first": "Olen",
+   "last_say": "ZEHL-wehg-uhr",
+   "first_say": "OH-lehn"
+  },
+  {
+   "last": "Zetterlund",
+   "first": "Fabian",
+   "last_say": "ZEHT-uhr-luhnd",
+   "first_say": "FAB-ee-uhn"
+  },
+  {
+   "last": "Zhilkin",
+   "first": "Danil",
+   "last_say": "ZHIHL-kihn",
+   "first_say": "da-NIHL"
+  },
+  {
+   "last": "Zibanejad",
+   "first": "Mika",
+   "last_say": "zih-BAN-ih-jad",
+   "first_say": "MEE-kah"
+  },
+  {
+   "last": "Ziemmer",
+   "first": "Koehn",
+   "last_say": "ZEE-muhr",
+   "first_say": "KOH-ehn"
+  },
+  {
+   "last": "Zonnon",
+   "first": "Bill",
+   "last_say": "ZAH-nuhn",
+   "first_say": "BIHL"
+  },
+  {
+   "last": "Zub",
+   "first": "Artem",
+   "last_say": "ZOOB",
+   "first_say": "AR-tehm"
+  },
+  {
+   "last": "Zuccarello",
+   "first": "Mats",
+   "last_say": "zoo-ka-REHL-oh",
+   "first_say": "MATS"
+  },
+  {
+   "last": "Zucker",
+   "first": "Jason",
+   "last_say": "ZUH-kuhr",
+   "first_say": "JAY-suhn"
+  }
+ ],
+ "coaches": [
+  {
+   "last": "Arniel",
+   "first": "Scott",
+   "last_say": "ar-NEEL",
+   "first_say": "SKAWT"
+  },
+  {
+   "last": "Babcock",
+   "first": "Mike",
+   "last_say": "BAB-kawk",
+   "first_say": "MIGHK"
+  },
+  {
+   "last": "Bednar",
+   "first": "Jared",
+   "last_say": "BEHD-nuhr",
+   "first_say": "JAIR-ehd"
+  },
+  {
+   "last": "Blashill",
+   "first": "Jeff",
+   "last_say": "BLASH-ihl",
+   "first_say": "JEHF"
+  },
+  {
+   "last": "Bowness",
+   "first": "Rick",
+   "last_say": "BOH-nehs",
+   "first_say": "RIHK"
+  },
+  {
+   "last": "Brind'Amour",
+   "first": "Rod",
+   "last_say": "BRIHND-uh-MOHR",
+   "first_say": "RAWD"
+  },
+  {
+   "last": "Brunette",
+   "first": "Andrew",
+   "last_say": "broo-NEHT",
+   "first_say": "AN-droo"
+  },
+  {
+   "last": "Carbery",
+   "first": "Spencer",
+   "last_say": "KAR-behr-ee",
+   "first_say": "SPEHN-suhr"
+  },
+  {
+   "last": "Cooper",
+   "first": "Jon",
+   "last_say": "KOO-puhr",
+   "first_say": "JAWN"
+  },
+  {
+   "last": "Craig",
+   "first": "Ryan",
+   "last_say": "KRAYG",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "DeBoer",
+   "first": "Peter",
+   "last_say": "d'BOHR",
+   "first_say": "PEE-tuhr"
+  },
+  {
+   "last": "Green",
+   "first": "Travis",
+   "last_say": "GREEN",
+   "first_say": "TRA-vihs"
+  },
+  {
+   "last": "Gulutzan",
+   "first": "Glen",
+   "last_say": "GUHL-uht-zehn",
+   "first_say": "GLEHN"
+  },
+  {
+   "last": "Hiller",
+   "first": "Jim",
+   "last_say": "HIH-luhr",
+   "first_say": "JIHM"
+  },
+  {
+   "last": "Huska",
+   "first": "Ryan",
+   "last_say": "HUHS-kuh",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Hynes",
+   "first": "John",
+   "last_say": "HYNZ",
+   "first_say": "JAWN"
+  },
+  {
+   "last": "Keefe",
+   "first": "Sheldon",
+   "last_say": "KEEF",
+   "first_say": "SHEHL-duhn"
+  },
+  {
+   "last": "Lambert",
+   "first": "Lane",
+   "last_say": "LAM-buhrt",
+   "first_say": "LAYN"
+  },
+  {
+   "last": "Laviolette",
+   "first": "Peter",
+   "last_say": "la-vee-oh-LEHT",
+   "first_say": "PEE-tuhr"
+  },
+  {
+   "last": "Malhotra",
+   "first": "Manny",
+   "last_say": "mal-HOE-truh",
+   "first_say": "MAN-ee"
+  },
+  {
+   "last": "Maurice",
+   "first": "Paul",
+   "last_say": "mohr-EECE",
+   "first_say": "PAWL"
+  },
+  {
+   "last": "McLellan",
+   "first": "Todd",
+   "last_say": "muh-KLEHL-uhn",
+   "first_say": "TAWD"
+  },
+  {
+   "last": "Montgomery",
+   "first": "Jim",
+   "last_say": "mawnt-GUHM-uhr-ee",
+   "first_say": "JIHM"
+  },
+  {
+   "last": "Muse",
+   "first": "Dan",
+   "last_say": "MEWS",
+   "first_say": "DAN"
+  },
+  {
+   "last": "Quenneville",
+   "first": "Joel",
+   "last_say": "KWEHN-vihl",
+   "first_say": "JOHL"
+  },
+  {
+   "last": "Ruff",
+   "first": "Lindy",
+   "last_say": "RUHF",
+   "first_say": "LIHN-dee"
+  },
+  {
+   "last": "St. Louis",
+   "first": "Martin",
+   "last_say": "SAN loo-EE",
+   "first_say": "mahr-TEHN"
+  },
+  {
+   "last": "Sturm",
+   "first": "Marco",
+   "last_say": "STUHRM",
+   "first_say": "MAR-koh"
+  },
+  {
+   "last": "Sullivan",
+   "first": "Mike",
+   "last_say": "SUHL-ih-vuhn",
+   "first_say": "MIGHK"
+  },
+  {
+   "last": "Tocchet",
+   "first": "Rick",
+   "last_say": "TAWK-iht",
+   "first_say": "RIHK"
+  },
+  {
+   "last": "Tourigny",
+   "first": "Andre",
+   "last_say": "TUHR-ihn-yee",
+   "first_say": "AWN-dray"
+  },
+  {
+   "last": "Warsofsky",
+   "first": "Ryan",
+   "last_say": "wohr-SAHF-skee",
+   "first_say": "RIGH-uhn"
+  }
+ ],
+ "referees": [
+  {
+   "last": "Beach",
+   "first": "Cody",
+   "last_say": "BEECH",
+   "first_say": "KOH-dee"
+  },
+  {
+   "last": "Betker",
+   "first": "Ben",
+   "last_say": "BEHT-kuhr",
+   "first_say": "BEHN"
+  },
+  {
+   "last": "Blandina",
+   "first": "Brandon",
+   "last_say": "blan-DEE-nuh",
+   "first_say": "BRAN-duhn"
+  },
+  {
+   "last": "Brace",
+   "first": "Riley",
+   "last_say": "BRAYS",
+   "first_say": "RIGH-lee"
+  },
+  {
+   "last": "Brenk",
+   "first": "Jake",
+   "last_say": "BREHNK",
+   "first_say": "JAYK"
+  },
+  {
+   "last": "Charron",
+   "first": "Francis",
+   "last_say": "sha-RAHN",
+   "first_say": "FRAN-sihs"
+  },
+  {
+   "last": "Chmielewski",
+   "first": "Tom",
+   "last_say": "shihm-ehl-ESS-kee",
+   "first_say": "TAWM"
+  },
+  {
+   "last": "Dunning",
+   "first": "Mitch",
+   "last_say": "DUHN-ihng",
+   "first_say": "MIHTCH"
+  },
+  {
+   "last": "Dwyer",
+   "first": "Gord",
+   "last_say": "DWIGH-uhr",
+   "first_say": "GOHRD"
+  },
+  {
+   "last": "Furlatt",
+   "first": "Eric",
+   "last_say": "fur-LAHT",
+   "first_say": "AIR-ihk"
+  },
+  {
+   "last": "Halkidis",
+   "first": "Beaudry",
+   "last_say": "hal-KEE-dihs",
+   "first_say": "BOH-dree"
+  },
+  {
+   "last": "Hamilton",
+   "first": "Graedy",
+   "last_say": "HAM-ihl-tuhn",
+   "first_say": "GRAY-dee"
+  },
+  {
+   "last": "Hanson",
+   "first": "Trevor",
+   "last_say": "HAN-suhn",
+   "first_say": "TREH-vuhr"
+  },
+  {
+   "last": "Hebert",
+   "first": "Jean",
+   "last_say": "AY-bair",
+   "first_say": "ZHAWN"
+  },
+  {
+   "last": "Hiff",
+   "first": "Stephen",
+   "last_say": "HIHF",
+   "first_say": "STEE-vehn"
+  },
+  {
+   "last": "Isaacson",
+   "first": "Nick",
+   "last_say": "IGH-zuhk-suhn",
+   "first_say": "NIHK"
+  },
+  {
+   "last": "Kea",
+   "first": "Justin",
+   "last_say": "KEE-uh",
+   "first_say": "JUHS-tihn"
+  },
+  {
+   "last": "Lambert",
+   "first": "Pierre",
+   "last_say": "lam-BAIR",
+   "first_say": "pee-AIR"
+  },
+  {
+   "last": "L'Ecuyer",
+   "first": "Fredrick",
+   "last_say": "LAY-KWEE-ay",
+   "first_say": "FREHD-uhr-ihk"
+  },
+  {
+   "last": "Lepkowski",
+   "first": "Alex",
+   "last_say": "lehp-KOW-skee",
+   "first_say": "AL-ehx"
+  },
+  {
+   "last": "Luxmore",
+   "first": "T.J.",
+   "last_say": "LUHX-mohr",
+   "first_say": "TEE-JAY"
+  },
+  {
+   "last": "Maaskant",
+   "first": "Liam",
+   "last_say": "MAS-KANT",
+   "first_say": "LEE-uhm"
+  },
+  {
+   "last": "MacDougall",
+   "first": "Peter",
+   "last_say": "mac-DOO-guhl",
+   "first_say": "PEE-tuhr"
+  },
+  {
+   "last": "MacPhee",
+   "first": "Morgan",
+   "last_say": "mak-FEE",
+   "first_say": "MOHR-guhn"
+  },
+  {
+   "last": "Markovic",
+   "first": "Michael",
+   "last_say": "MARK-oh-vitch",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "McCauley",
+   "first": "Wes",
+   "last_say": "muh-KAHL-ee",
+   "first_say": "WEHS"
+  },
+  {
+   "last": "McIsaac",
+   "first": "Jon",
+   "last_say": "muhk-IGH-zihk",
+   "first_say": "JAWN"
+  },
+  {
+   "last": "Nicholson",
+   "first": "Kendrick",
+   "last_say": "NIH-kuhl-suhn",
+   "first_say": "KEHN-drihk"
+  },
+  {
+   "last": "O'Rourke",
+   "first": "Dan",
+   "last_say": "oh-ROHRK",
+   "first_say": "DAN"
+  },
+  {
+   "last": "Pochmara",
+   "first": "Brian",
+   "last_say": "pahk-MAHR-uh",
+   "first_say": "BRIGH-uhn"
+  },
+  {
+   "last": "Rank",
+   "first": "Garrett",
+   "last_say": "RANK",
+   "first_say": "GAIR-eht"
+  },
+  {
+   "last": "Rehman",
+   "first": "Kyle",
+   "last_say": "RAY-muhn",
+   "first_say": "KIGHL"
+  },
+  {
+   "last": "Rook",
+   "first": "Austin",
+   "last_say": "RUHK",
+   "first_say": "AW-stuhn"
+  },
+  {
+   "last": "Rooney",
+   "first": "Chris",
+   "last_say": "ROO-nee",
+   "first_say": "KRIHS"
+  },
+  {
+   "last": "Samuels-Thomas",
+   "first": "Jordan",
+   "last_say": "SAM-yew-ehlz-TAW-muhs",
+   "first_say": "JOHR-duhn"
+  },
+  {
+   "last": "Sandlak",
+   "first": "Carter",
+   "last_say": "SAND-lak",
+   "first_say": "KAR-tuhr"
+  },
+  {
+   "last": "Schlenker",
+   "first": "Chris",
+   "last_say": "SHLEHNK-uhr",
+   "first_say": "KRIHS"
+  },
+  {
+   "last": "Schrader",
+   "first": "Brandon",
+   "last_say": "SHRAY-duhr",
+   "first_say": "BRAN-duhn"
+  },
+  {
+   "last": "Skilliter",
+   "first": "Graham",
+   "last_say": "SKIHL-ih-tuhr",
+   "first_say": "GRAY-uhm"
+  },
+  {
+   "last": "South",
+   "first": "Furman",
+   "last_say": "SOWTH",
+   "first_say": "FUHR-muhn"
+  },
+  {
+   "last": "St. Laurent",
+   "first": "Francois",
+   "last_say": "SAINT-loh-RAHNT",
+   "first_say": "frahn-SWAH"
+  },
+  {
+   "last": "Sullivan",
+   "first": "Michael",
+   "last_say": "SUHL-ih-vuhn",
+   "first_say": "MIGH-kuhl"
+  },
+  {
+   "last": "Sutherland",
+   "first": "Kelly",
+   "last_say": "SUH-thuhr-luhnd",
+   "first_say": "KEHL-ee"
+  },
+  {
+   "last": "Syvret",
+   "first": "Corey",
+   "last_say": "sih-VREHT",
+   "first_say": "KOHR-ee"
+  },
+  {
+   "last": "Verbeek",
+   "first": "Hayden",
+   "last_say": "vuhr-BEEK",
+   "first_say": "HAY-duhn"
+  }
+ ],
+ "linespersons": [
+  {
+   "last": "Alphonso",
+   "first": "Shandor",
+   "last_say": "al-FAHN-soh",
+   "first_say": "SHAN-dohr"
+  },
+  {
+   "last": "Apperson",
+   "first": "Caleb",
+   "last_say": "AP-uhr-suhn",
+   "first_say": "KAY-lehb"
+  },
+  {
+   "last": "Baker",
+   "first": "Tyson",
+   "last_say": "BAY-kuhr",
+   "first_say": "TIGH-suhn"
+  },
+  {
+   "last": "Berg",
+   "first": "Devin",
+   "last_say": "BUHRG",
+   "first_say": "DEH-vihn"
+  },
+  {
+   "last": "Blujus",
+   "first": "Dylan",
+   "last_say": "BLOO-juhs",
+   "first_say": "DIH-luhn"
+  },
+  {
+   "last": "Brisebois",
+   "first": "David",
+   "last_say": "BREEZ-bwah",
+   "first_say": "DAY-vihd"
+  },
+  {
+   "last": "Cherrey",
+   "first": "Scott",
+   "last_say": "CHAIR-ee",
+   "first_say": "SKAWT"
+  },
+  {
+   "last": "Cormier",
+   "first": "Michel",
+   "last_say": "KOHR-mee-ay",
+   "first_say": "mih-SHEHL"
+  },
+  {
+   "last": "Daisy",
+   "first": "Ryan",
+   "last_say": "DAY-zee",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Deschamps",
+   "first": "Jonathan",
+   "last_say": "day-SHAWMP",
+   "first_say": "JAWN-ah-thuhn"
+  },
+  {
+   "last": "Faucher",
+   "first": "Jeremy",
+   "last_say": "FOH-shay",
+   "first_say": "JEHR-uh-mee"
+  },
+  {
+   "last": "Flemington",
+   "first": "Kyle",
+   "last_say": "FLEHM-ihng-tuhn",
+   "first_say": "KIGHL"
+  },
+  {
+   "last": "Fournier",
+   "first": "Julien",
+   "last_say": "FOORN-yay",
+   "first_say": "ZHOO-lee-ehn"
+  },
+  {
+   "last": "Gawryletz",
+   "first": "Brandon",
+   "last_say": "GAHR-lehtz",
+   "first_say": "BRAN-duhn"
+  },
+  {
+   "last": "Gawryletz",
+   "first": "Travis",
+   "last_say": "GAHR-lehtz",
+   "first_say": "TRA-vihs"
+  },
+  {
+   "last": "Gibbons",
+   "first": "Ryan",
+   "last_say": "GIH-buhnz",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Grillo",
+   "first": "Brandon",
+   "last_say": "GRIHL-oh",
+   "first_say": "BRAN-duhn"
+  },
+  {
+   "last": "Hautamaki",
+   "first": "Onni",
+   "last_say": "hah-tuh-MA-kee",
+   "first_say": "AH-nee"
+  },
+  {
+   "last": "Hughes",
+   "first": "Tommy",
+   "last_say": "HEWZ",
+   "first_say": "TAW-mee"
+  },
+  {
+   "last": "Jackson",
+   "first": "Ryan",
+   "last_say": "JAK-suh",
+   "first_say": "RIGH-uhn"
+  },
+  {
+   "last": "Kelly",
+   "first": "Dan",
+   "last_say": "KEHL-ee",
+   "first_say": "DAN"
+  },
+  {
+   "last": "Knorr",
+   "first": "Trent",
+   "last_say": "K'NOHR",
+   "first_say": "TREHNT"
+  },
+  {
+   "last": "Lapointe",
+   "first": "Anthony",
+   "last_say": "LA POYNT",
+   "first_say": "AN-thuhn-ee"
+  },
+  {
+   "last": "MacPherson",
+   "first": "Matt",
+   "last_say": "mak-FUR-suhn",
+   "first_say": "MAT"
+  },
+  {
+   "last": "Mahon",
+   "first": "Joseph",
+   "last_say": "ma-HAWN",
+   "first_say": "JOH-sehf"
+  },
+  {
+   "last": "Marquis",
+   "first": "Jesse",
+   "last_say": "mahr-KEE",
+   "first_say": "JEHS-ee"
+  },
+  {
+   "last": "Martenet",
+   "first": "Chris",
+   "last_say": "mahr-teh-neht",
+   "first_say": "KRIHS"
+  },
+  {
+   "last": "McNamara",
+   "first": "Kilian",
+   "last_say": "MAK-nuh-mair-uh",
+   "first_say": "KIHL-ee-uhn"
+  },
+  {
+   "last": "Mills",
+   "first": "Bevan",
+   "last_say": "MIHLZ",
+   "first_say": "BEH-vihn"
+  },
+  {
+   "last": "Murchison",
+   "first": "Kiel",
+   "last_say": "MUHR-chih-suhn",
+   "first_say": "KEEL"
+  },
+  {
+   "last": "Murray",
+   "first": "CJ",
+   "last_say": "MUHR-ee",
+   "first_say": "SEE-JAY"
+  },
+  {
+   "last": "Murray",
+   "first": "Jonny",
+   "last_say": "MUHR-ee",
+   "first_say": "JAWN-ee"
+  },
+  {
+   "last": "O'Quinn",
+   "first": "Ben",
+   "last_say": "oh-KWIHN",
+   "first_say": "BEHN"
+  },
+  {
+   "last": "Oliver",
+   "first": "Shawn",
+   "last_say": "AW-lih-vuhr",
+   "first_say": "SHAWN"
+  },
+  {
+   "last": "Shewchyk",
+   "first": "Mark",
+   "last_say": "SHOO-chihk",
+   "first_say": "MAHRK"
+  },
+  {
+   "last": "Smith",
+   "first": "Andrew",
+   "last_say": "SMIHTH",
+   "first_say": "AN-droo"
+  },
+  {
+   "last": "Suchanek",
+   "first": "Libor",
+   "last_say": "soo-CHAN-ehk",
+   "first_say": "LEE-bohr"
+  },
+  {
+   "last": "Tobias",
+   "first": "James",
+   "last_say": "toh-BIGH-uhs",
+   "first_say": "JAYMZ"
+  },
+  {
+   "last": "Toomey",
+   "first": "Travis",
+   "last_say": "TOO-mee",
+   "first_say": "TRA-vihs"
+  }
+ ]
+}

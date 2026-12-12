@@ -91,8 +91,12 @@ Open issues:
   franchise keeps its tour (the fictional twins in slots 104 / 108 stand in; docs/MOD_FORMATS.md
   "Franchise"), built but not yet played by the user. Starting lines (lines.db) written by the Studio.
   Twin textures in the jersey bundle salted (textures/uniforms/salt.txt). Still 30 teams: season,
-  playoffs. Not started: match-by-name, photo cards and crowd signs, face picker, name calls, the
+  playoffs. Not started: match-by-name, photo cards and crowd signs, face picker, the
   non-NHL teams, free-agent management (user, 2026-12-11: choose a mod's free agents, at most 35; today a save
   keeps only the game's own 35 and drops cut players, docs/MOD_FORMATS.md). Goalies' catching hand
-  shows correctly in game (user, 2026-12-12).
+  shows correctly in game (user, 2026-12-12). Announcer name calls (2026-12-12): the Studio's
+  Commentator page makes a mod's player calls (the user's own Fish Audio model, or recorded); the exe
+  builds them into its copy of the speech bank (hitz_speech_patch.c). Team calls too (renamed / new
+  teams). Takes live in the mod's voice library keyed by NHL id (speech/voice/, players.txt). Built
+  and checked offline; not yet heard in a match by the user.
   The user wants a cohesive look: no HD art until all of it is.

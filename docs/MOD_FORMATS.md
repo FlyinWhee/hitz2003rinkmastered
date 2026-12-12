@@ -227,8 +227,67 @@ index order kept; the game searches it linearly).
 
 ## Speech
 
-`Sound/BaSpeech.*` (announcers, ~350 MB) and `PlSpeech.*` are "SPEECHMAN" banks (sentence tables,
-part ids, lookup tables): names are called by id, not by text. Not decoded yet.
+`Sound/BaSpeech.*` (announcers, ~350 MB) and `PlSpeech.*` (players' on-ice chatter) are "SPEECHMAN"
+banks, decoded 2026-12-12 (`scripts/speech/speechbank.py` has the byte layout; `xadpcm.c` decodes).
+The `.dat` is a run of RIFF/WAVE clips (Xbox ADPCM, format 0x69, 22050 Hz mono, 36-byte blocks of
+65 samples), 2 KB aligned; the `.hdr` indexes them:
+
+- **Sentences** (696 in BaSpeech): a list of parts played in order.
+- **Parts** (702): one slot of a sentence, with N takes (elements) the game picks between. 5,939
+  fixed clips, about 3.9 h: everything that is not a name.
+- **Name slots**: parts flagged `0x4000` have runtime cache elements instead of clips; the clip is
+  looked up by id in a **cache table** (key = `0x4000 | lookup << 10 | part`), entry j being the
+  clip for the lookup's j-th id (**QLKP** lists the ids that have clips, ascending). 13,675 clips:
+  - player id (the `players.db` id): 897 ids, 13 contexts each (parts 3, 66, 78, 80, 90, 177-182,
+    178, 255, 598): name before a phrase (3, 90, 598), after one (78, 80, 255), alone (66, 177-182).
+    641 of the ids are in the game's players.db; 256 are not (cut players, ids 2162+).
+  - team id (`teams.db`): 10 contexts. Part 8 ("Tonight from Detroit!", ids 0..94); parts 9, 11,
+    13, 14, 22, 54, 65, 93, 332 (215 ids up to 228): "The Detroit Red Wings", "FOR THE RED WINGS!",
+    "For your Detroit Red Wings!", "THE RED WINGS!" (opening or closing a call), "Welcome to Detroit!".
+  `speechbank.CONTEXTS` describes each context. All are the play-by-play announcer.
+- **Speakers** (`speakers.py`, voiceprints): the bank stores one speaker after the other. Parts
+  0-371 and 599+ are the play-by-play announcer (3,537 clips, 1.66 h), 372-597 the colour
+  commentator (2,402 clips, 2.33 h). `sessions.py` joins one speaker's clips into listen-and-repeat
+  recording sessions and cuts a recorded take back into clips.
+
+`scripts/modstudio/data/pronunciations.json` is the NHL's 2026-27 pronunciation guide (1,521 players,
+UPI phonetic respellings such as "KRAWZ-bee"), parsed by `scripts/speech/pronunciations.py`: the
+spelling a voice model needs for a name the announcer never recorded.
+
+**How the game names a player** (read from the code, 2026-12-12): the header's u32 fields at 0x100
+give the main block's size (0x100, read whole: sentences, parts, lookups; QLKP TABL 0x130, count
+0x134, QLKP ELEM 0x13C) and the cache block's file offset and size (0x148, 0x164; CACH TABL 0x14C,
+count 0x154, CACH ELEM 0x158, offsets relative to the block). A cache entry is u32 .dat offset, u32
+clip size, u16 60 (the RIFF header's size), u16 pad. At a match's start the announcer code
+(`sub_00150080`) hands bSpeech (`sub_001D1980`) the player ids it may name, once per name part; each
+id is found by a **linear** scan of the lookup list, and the cache entry at the same position is
+copied into one of the part's 32 slots (the clip streams from the .dat when it plays). Ids missing
+from the list get no name.
+
+**A mod's name calls** live in its voice library, keyed by who is called rather than by game id (a
+re-import may renumber players): `speech/voice/<key>/pNNN.wav` (PCM, any rate; the Studio writes
+22050 Hz mono 16-bit) and `voice.json` there (name, spoken name, each take's line and speed, the
+Fish model: the Studio's only). `<key>` is `nhl<NHL player id>` for imported players (from
+`studio/players.json`), `id<game id>` for others, `team<ABBR>` for a team. `speech/players.txt` and
+`speech/teams.txt` ("<game id or team slot> <key>" per line) say which ids use which folder; the
+Studio rewrites them whenever it saves (`commentator.write_map`, `write_team_map`). The first layout
+(`speech/players/<id>/`, `lines.json`) is moved into the library when the Commentator page opens.
+
+**Team calls**: 10 contexts keyed by the team's slot: city (8 "Tonight from Detroit!", 65 "Welcome to
+Detroit!"), full name (9, 11 "The Detroit Red Wings", 14 "For your Detroit Red Wings!"), nickname
+(13 "FOR THE RED WINGS!", 22, 54, 93 "THE RED WINGS!", 332 "The Red Wings."). Every slot of the game
+has its takes (lookup 2: slots 0-94; 3 and 4: 215 slots up to 228), so a renamed or new team keeps
+the old team's calls until the mod has its own. The announcer never names an arena (no name slot, no
+fixed line).
+
+At start-up the exe writes the mod's calls into its own copy of the bank in the patches layer
+(`native/src/hitz_speech_patch.c`): player ids appended to lookups 0 and 1, one entry per player cache
+at the same position (a player the announcer already calls is repointed instead), the main block
+grown at its end and the cache block moved after it (4 KB aligned); a team's slot repointed in place
+in the 10 team caches. Clips are Xbox-ADPCM encoded and appended 2 KB aligned to a copy of the .dat
+made once (each rebuild cuts it back to the original size), capped at the longest original take of
+the context. A context without a take uses the nearest one (`k_fallback`, `k_tfallback`). Rebuilt
+when the takes change (`patches\speech.stamp`); a mod without takes removes the copy.
 
 ## Uniforms (`jerseys.py`)
 

@@ -1,10 +1,11 @@
 // Hitz Mod Studio: the page -- the top bar (sections, the mod being edited) and the pages it shows.
-// Teams is the workspace (teams.js); Import, Tools and Mod are pages.js.
+// Teams is the workspace (teams.js); Import, Tools and Mod are pages.js; Commentator is commentator.js.
 import { $, state, api, h, loadData, dirtyTeams } from './core.js';
 import * as teams from './teams.js';
 import { importPage, toolsPage, modPage, importPkg } from './pages.js';
+import { commentatorPage } from './commentator.js';
 
-const PAGES = { teams: teams.mount, import: importPage, tools: toolsPage, mod: modPage };
+const PAGES = { teams: teams.mount, import: importPage, commentator: commentatorPage, tools: toolsPage, mod: modPage };
 let cur = null;
 
 async function render() {
@@ -13,7 +14,7 @@ async function render() {
   document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px');
   if (cur && cur.destroy) cur.destroy();
   cur = null;
-  if (state.page !== 'teams') history.replaceState(null, '', '#' + state.page);
+  if (state.page !== 'teams' && !location.hash.startsWith('#' + state.page)) history.replaceState(null, '', '#' + state.page);
   // a page that fails says so (a Studio server older than this page answers its newer routes "not found")
   try { cur = await PAGES[state.page]($('#view'), app); }
   catch (e) { $('#view').innerHTML = `<div class="card"><b>This page could not load:</b> ${h(e.message)}` +

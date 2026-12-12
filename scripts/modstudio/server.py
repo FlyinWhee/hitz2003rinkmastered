@@ -26,6 +26,7 @@ import nhl  # noqa: E402
 import logos  # noqa: E402
 import jerseys  # noqa: E402
 import modpkg  # noqa: E402
+import commentator  # noqa: E402
 
 _WARMED = set()                    # the mods whose teams' logos are being (or were) made ready
 
@@ -211,6 +212,25 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header('Content-Length', str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+            elif u.path == '/api/commentator/info':      # the 13 player contexts, who the announcer called, the mod's takes
+                mod = q.get('mod')
+                self._send(200, commentator.info(safe_mod(mod) if mod else ''))
+            elif u.path == '/api/commentator/player':    # one player: spoken name, saved lines, takes
+                mod = q.get('mod')
+                self._send(200, commentator.player(safe_mod(mod) if mod else '', int(q['id']), q.get('first', ''), q.get('last', '')))
+            elif u.path == '/api/commentator/original.wav':   # the announcer's own take, decoded from the bank
+                self._send(200, commentator.original_wav(int(q['id']), q['ctx']), 'audio/wav')
+            elif u.path == '/api/commentator/take.wav':  # the mod's new take (a player's, or kind=team a team's)
+                path = (commentator.team_take_path if q.get('kind') == 'team' else commentator.take_path)(safe_mod(q['mod']), int(q['id']), q['ctx'])
+                self._send(200, open(path, 'rb').read(), 'audio/wav')
+            elif u.path == '/api/commentator/teams':     # the team contexts and the mod's teams (renamed or new, takes)
+                self._send(200, commentator.team_info(safe_mod(q['mod'])))
+            elif u.path == '/api/commentator/team':      # one team: spoken city and name, saved lines, takes
+                self._send(200, commentator.team(safe_mod(q['mod']), int(q['id'])))
+            elif u.path == '/api/commentator/batch':     # the roster job's progress
+                self._send(200, commentator.batch_status())
+            elif u.path == '/api/commentator/models':    # the user's own Fish Audio voice models
+                self._send(200, {'models': commentator.fish_models()})
             elif u.path == '/api/data':
                 mod = q.get('mod')
                 data = hitzdata.decode(hitzdata.read_files(safe_mod(mod) if mod else None))
@@ -254,6 +274,8 @@ class Handler(BaseHTTPRequestHandler):
                 # portraits: headshots of imported players (fetched once, cached), then the mod's bundle
                 nhl.fetch_portraits(mod, [p for p in data.get('players', []) if p.get('headshot')])
                 nhl.save_notes(mod, data.get('players', []))
+                commentator.write_map(mod)                  # which game ids use which voice folder (re-imports renumber)
+                commentator.write_team_map(mod)             # which team slots have new calls
                 added = nhl.build_portrait_bundle(mod)
                 self._send(200, {'ok': True, 'portraits': added, 'dropped': dropped})
             elif u.path == '/api/activate':
@@ -392,6 +414,32 @@ class Handler(BaseHTTPRequestHandler):
                 b64 = (body.get('data') or '').partition(',')[2]
                 self._send(200, modpkg.set_subtitle_image(safe_mod(body['mod']),
                                                           __import__('base64').b64decode(b64) if b64 else None))
+            elif u.path == '/api/commentator/fish':     # the Studio's Fish key / chosen model (never in a mod)
+                self._send(200, commentator.set_fish(body.get('key'), body.get('model_id'), body.get('model_title'),
+                                                     body.get('pace'), body.get('match')))
+            elif u.path == '/api/commentator/generate' and body.get('kind') == 'team':
+                self._send(200, commentator.team_generate(safe_mod(body['mod']), int(body['id']), body['ctx'], body['text'],
+                                                          body.get('city'), body.get('name')))
+            elif u.path == '/api/commentator/spoken' and body.get('kind') == 'team':
+                commentator.team_set_spoken(safe_mod(body['mod']), int(body['id']), body['city'], body['name'], body.get('lines'))
+                self._send(200, {'ok': True})
+            elif u.path == '/api/commentator/delete' and body.get('kind') == 'team':
+                commentator.team_delete(safe_mod(body['mod']), int(body['id']), body['ctx'])
+                self._send(200, {'ok': True})
+            elif u.path == '/api/commentator/generate':  # one take from the user's Fish model, into the mod
+                self._send(200, commentator.generate(safe_mod(body['mod']), int(body['id']), body['ctx'], body['text'],
+                                                     body.get('spoken'), body.get('ref'), body.get('name')))
+            elif u.path == '/api/commentator/batch':     # make every missing take for a list of players
+                if body.get('stop'):
+                    self._send(200, commentator.batch_stop())
+                else:
+                    self._send(200, commentator.batch_start(safe_mod(body['mod']), body['players'], body.get('contexts')))
+            elif u.path == '/api/commentator/spoken':
+                commentator.set_spoken(safe_mod(body['mod']), int(body['id']), body['spoken'], body.get('lines'))
+                self._send(200, {'ok': True})
+            elif u.path == '/api/commentator/delete':
+                commentator.delete(safe_mod(body['mod']), int(body['id']), body['ctx'])
+                self._send(200, {'ok': True})
             elif u.path == '/api/lineups/import':      # players and lineups from another roster mod
                 mod = safe_mod(body['mod'])
                 res = lineups.prepare(mod, body['source'])

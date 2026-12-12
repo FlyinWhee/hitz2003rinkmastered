@@ -403,6 +403,7 @@ extern void hitz_mod_info(const WCHAR *mod_dir, const char *key, char *out, size
 extern int hitz_rings_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 extern int hitz_pad_icons_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 extern int hitz_jerseys_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
+extern int hitz_speech_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 const WCHAR *hitz_active_mod(void) { return s_mod_name[0] ? s_mod_name : NULL; }
 const WCHAR *hitz_mod_dir(void) { return s_mod_dir[0] ? s_mod_dir : NULL; }   /* the active mod's folder */
 
@@ -463,6 +464,7 @@ static void mod_init(void)
         hitz_rings_ensure(s_patch_dir, s_game_dir, s_mod_dir);   /* on-ice rings for pads 5-8 */
         hitz_pad_icons_ensure(s_patch_dir, s_game_dir, s_mod_dir);   /* choose-teams controller icons 5-8 */
         hitz_jerseys_ensure(s_patch_dir, s_game_dir, s_mod_dir);     /* the mod's uniform backs, digits, letters */
+        hitz_speech_ensure(s_patch_dir, s_game_dir, s_mod_dir);      /* the mod's announcer name calls (hitz_speech_patch.c) */
         fprintf(stderr, "[PATCH] recomp patches: %S\n", s_patch_dir);
     }
 }
