@@ -211,7 +211,13 @@ file up by that name.
 NEW SEASON in the top box, the three save slots as rows in a box below ("SEASON A  DEC 12", the date
 the file was last saved, or "SEASON A  PLAYOFFS"; "-EMPTY-"), and X DELETE SEASON in the prompt row.
 The rows are LOAD SEASON plus two copies; the old `loadseason.fng` screen (console model, free blocks)
-is no longer reached from here (tourneys still use it).
+is no longer reached from here.
+
+`choosetourney.fng` gets the same treatment (2026-12-12; `patch_choose_tourney`, the same code with
+a `SlotKind` / `CsKind` per screen): NEW TOURNEY, rows "TOURNEY A  DEC 12", X DELETE TOURNEY, a row
+loads through `0x194DD0` (block 0x16038, slot mode 4) and links to Tourney Central (a "Go To Tourney
+Central" link is added: the package's own "Go To Season Central" is a leftover of the copy). The screen
+is seen in game; loading and deleting a real tourney save is not tested yet.
 
 The native side (`hitz_season_msg` / `cs_pump`, `hitz_autosave.c`) sees every message to a live screen
 through the entry hook `sub_000CDF90_enter` (the shared FE screen handler):
@@ -232,8 +238,8 @@ through the entry hook `sub_000CDF90_enter` (the shared FE screen handler):
 
 ## Open questions for the design
 
-- Still open from the Choose Season work: NEW SEASON is skipped but not greyed when the slots are full;
-  tourneys still use the old load screen.
+- Still open from the Choose Season work: NEW SEASON / NEW TOURNEY are skipped but not greyed when
+  the slots are full.
 
 - Is one autosave point per kind enough (settings: on leaving options / after profile changes;
   season/tourney/franchise: after every game and on leaving the central screen), or do players

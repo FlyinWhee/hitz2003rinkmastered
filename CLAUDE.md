@@ -53,7 +53,13 @@ Planned (state 2026-12-12; the installer and Linux are high priority but come la
    wide art and stay 4:3 (franchise's globe backdrop, maybe others): accepted for 1.0, new assets later.
 2. Load Season screen: DONE (user-tested 2026-12-12). Choose Season lists the saved seasons, loads one
    directly, X deletes with the game's own pop-up (docs/SAVES.md "Choose Season"). Left: NEW SEASON
-   greyed (it is skipped) when full; tourneys still use the old load screen.
+   greyed (it is skipped) when full. Choose Tourney done the same way (screen seen; a tourney load/delete
+   not yet tested).
+2b. Extra NHL teams in season / playoffs / tourney (user, 2026-12-12): a season KEEPS 30 teams (a true
+   32-team season is a weeks-long engine rewrite, flagged for after 1.0 "if ever"); Vegas / Seattle are
+   swapped in through Choose User Teams' replace list, and added to the playoff and tourney pools.
+   User-tested on the selection screens (2026-12-12); TO TEST: a real run past them (a season with a
+   swapped-in team through Season Central / a game, playoffs and a tourney with Vegas / Seattle seeded).
 3. Rebrand "Reignited Edition" -> "Rinkmastered" (user, 2026-12-12): the select-button menu, the home
    screen prompt and the home screen help (also fix that help's text layout); native/src/hitz_brand.h.
 4. Mod Studio as an .exe (pywebview + PyInstaller suggested over Electron; not decided).

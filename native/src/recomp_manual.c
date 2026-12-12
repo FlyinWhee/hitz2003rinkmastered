@@ -647,6 +647,25 @@ void sub_000DBD90(void)
     hitz_teams_list_built(self);
 }
 
+/* Choose User Teams builds its "replace team" list (this = the screen): the mod's extra NHL teams
+ * can be swapped into a season (hitz_teams.c; a season keeps 30 teams). */
+extern void sub_000DFE40_gen(void);
+void hitz_teams_replace_list(uint32_t self);
+void sub_000DFE40(void)
+{
+    uint32_t self = g_ecx;
+    sub_000DFE40_gen();
+    hitz_teams_replace_list(self);
+}
+
+/* Playoffs' and Tourney's seeding pools (this = the screen): the mod's extra NHL teams too (hitz_teams.c). */
+extern void sub_000FF5F0_gen(void);
+extern void sub_00116E40_gen(void);
+void hitz_teams_playoff_pool(uint32_t self);
+void hitz_teams_tourney_pool(uint32_t self);
+void sub_000FF5F0(void) { uint32_t self = g_ecx; sub_000FF5F0_gen(); hitz_teams_playoff_pool(self); }
+void sub_00116E40(void) { uint32_t self = g_ecx; sub_00116E40_gen(); hitz_teams_tourney_pool(self); }
+
 static void hitz_load_batch(void)
 {
     hitz_load_batch_depth++;

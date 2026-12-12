@@ -140,7 +140,12 @@ save and again after the logo build). The renderer finds ice draws by the origin
 shading, scratches and reflections reach the extra teams' centre ice. When that file is in the mod the game points the stadium's six entries at the
 NHL ones at each match load outside franchise, and back at the junior ones in franchise
 (`hitz_teams_stadium`; the game's mode at `[0x4911D4]+0x1C`, 1 = franchise).
-Exhibition only so far: seasons and playoffs still use their 30 slots.
+Seasons, playoffs and tourneys (2026-12-12): a season keeps the game's 30 teams (its engine, schedule
+and save file are built for 30: two conferences of 15, six divisions of 5; a 32-team season is kept for
+after 1.0). Choose User Teams' "replace team" list offers the extra NHL teams, and taking one swaps it
+into the season in the dropped team's place, division and schedule (the game's own swap for slots above
+30; the dropped team's players go to free agency). Playoffs' and Tourney's seeding pools list them after
+the NHL teams (playoffs by conference: teams.db byte 184, 50 and 54 are 5, the West). `hitz_teams.c`.
 
 ### Franchise
 

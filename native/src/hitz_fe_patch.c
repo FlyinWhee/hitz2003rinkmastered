@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FE_PATCH_VERSION 19  /* 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 20  /* 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -1347,11 +1347,17 @@ static void pkgr_add(Buf *b, uint32_t msg, uint32_t kind, uint32_t value, uint32
     } else { b_put(b, "Ru\x04\x00", 4); b_u32(b, value); }
     b_put(b, "Rt\x04\x00", 4); b_u32(b, target);
 }
-static int patch_choose_season(Pkg *pk)
+/* Choose Season and Choose Tourney (the same package, other names): what differs */
+typedef struct { const char *new_btn, *load_btn, *row, *del, *link_msg, *link_pkg; uint32_t fold; } SlotKind;
+static const SlotKind SK_SEASON = { "NEW SEASON", "LOAD SEASON", "SEASON ROW %d", "DELETE SEASON",
+    "Go To Playoff Central", "\\project\\Hitz2003\\Art\\FE\\Packages\\playoffcentral.fng", 0xfbc0 };
+static const SlotKind SK_TOURNEY = { "NEW", "LOAD", "TOURNEY ROW %d", "DELETE TOURNEY",      /* its "Go To Season */
+    "Go To Tourney Central", "\\project\\Hitz2003\\Art\\FE\\Packages\\tourneycentral.fng", 0xfc66 };   /* Central" leads there */
+static int patch_choose_slots(Pkg *pk, const SlotKind *sk)
 {
-    int ni = find_obj(pk, "NEW SEASON"), li = find_obj(pk, "LOAD SEASON"), bi = find_obj(pk, "BUTTON_SQUARE(5) Copy(470)");
+    int ni = find_obj(pk, sk->new_btn), li = find_obj(pk, sk->load_btn), bi = find_obj(pk, "BUTTON_SQUARE(5) Copy(470)");
     int hi = find_obj(pk, "MED_ITAL_15(12) Copy(471)"), xbtn, at, i, j, k;
-    uint32_t ng, lg, rows[3], bg, hg, fold[3] = { 0x2c80, 0x2c81, 0xfbc0 };
+    uint32_t ng, lg, rows[3], bg, hg, fold[3] = { 0x2c80, 0x2c81, sk->fold };
     float bx, by;
     CsTarg t;
     if (ni < 0 || li < 0 || bi < 0 || hi < 0 || find_guid(pk, 0x2c83) < 0) return 0;
@@ -1378,11 +1384,11 @@ static int patch_choose_season(Pkg *pk)
      * HELP icon showing the X picture and of its label */
     at = find_obj(pk, "MED_ITAL_15(12) Copy(471)") + 1;
     if (!cs_copy(pk, bg, CS_GUID + 0x20, "CS DELETE BUTTON", NULL, bx + 340.0f, by, 0, 0, xbtn, &at) ||
-        !cs_copy(pk, hg, CS_GUID + 0x21, "CS DELETE HELP", "DELETE SEASON", obj_x(&pk->objs.v[find_guid(pk, hg)].d) + 340.0f,
+        !cs_copy(pk, hg, CS_GUID + 0x21, "CS DELETE HELP", sk->del, obj_x(&pk->objs.v[find_guid(pk, hg)].d) + 340.0f,
                  obj_y(&pk->objs.v[find_guid(pk, hg)].d), 0, 0, -1, &at))
         return 0;
     /* the rows: NEW SEASON in the middle of its box, LOAD SEASON the first slot, two copies below */
-    ni = find_obj(pk, "NEW SEASON"); li = find_obj(pk, "LOAD SEASON");
+    ni = find_obj(pk, sk->new_btn); li = find_obj(pk, sk->load_btn);
     if (!move_obj(pk, ni, -72.0f - obj_y(&pk->objs.v[ni].d)) || !set_text(pk, li, "-EMPTY-", -16.0f - obj_y(&pk->objs.v[li].d)))
         return 0;
     rows[0] = lg; rows[1] = CS_GUID + 0x31; rows[2] = CS_GUID + 0x32;
@@ -1390,7 +1396,7 @@ static int patch_choose_season(Pkg *pk)
     for (k = 1; k < 3; k++) {
         Buf nb = { 0 };
         char nm[24];
-        sprintf(nm, "SEASON ROW %d", k + 1);
+        sprintf(nm, sk->row, k + 1);
         if (!clone_object(&pk->objs.v[li].d, &nb, rows[k], nm, NULL, 0.0f, 34.0f * k, -1) ||
             !nodes_insert(&pk->objs, at++, "FOb\xea", &nb)) { b_free(&nb); return 0; }
     }
@@ -1439,9 +1445,8 @@ static int patch_choose_season(Pkg *pk)
                 pkgr_add(&pr->d, hitz_fehash(nm), 256, focus[k], 0, NULL);
                 cs_msgname(pk, nm);
             }
-            pkgr_add(&pr->d, hitz_fehash("Go To Playoff Central"), 512, 0, 0,
-                     "\\project\\Hitz2003\\Art\\FE\\Packages\\playoffcentral.fng");
-            cs_msgname(pk, "Go To Playoff Central");
+            pkgr_add(&pr->d, hitz_fehash(sk->link_msg), 512, 0, 0, sk->link_pkg);   /* the load's way on */
+            cs_msgname(pk, sk->link_msg);
             pkgr_add(&pr->d, hitz_fehash("Show Warning Overlay"), 513, 0, 0,     /* Choose Franchise's yes / no pop-up */
                      "\\project\\Hitz2003\\Art\\FE\\Packages\\OVERLAY_1A.fng");
             cs_msgname(pk, "Show Warning Overlay");
@@ -1453,6 +1458,8 @@ static int patch_choose_season(Pkg *pk)
     }
     return 1;
 }
+static int patch_choose_season(Pkg *pk) { return patch_choose_slots(pk, &SK_SEASON); }
+static int patch_choose_tourney(Pkg *pk) { return patch_choose_slots(pk, &SK_TOURNEY); }
 
 static int controls_poc(void)
 {
@@ -1547,7 +1554,7 @@ uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n)
             { "playoffcentral.fng", patch_no_save_playoffs, 0 }, { "stanleycupcentral.fng", patch_no_save_cup, 0 },
             { "midwaycupcentral.fng", patch_no_save_cup, 0 }, { "options_main.fng", patch_options_reset, 0 },
             { "headquarters.fng", patch_no_save_franchise, 0 }, { "spn_quick menu.fng", patch_quick_menu, 0 },
-            { "choosefranchise.fng", patch_choose_franchise, 0 }, { "chooseseason.fng", patch_choose_season, 0 }, { "OVERLAY_FRANCHISE_EXIT.fng", patch_franchise_exit, 0 },
+            { "choosefranchise.fng", patch_choose_franchise, 0 }, { "chooseseason.fng", patch_choose_season, 0 }, { "choosetourney.fng", patch_choose_tourney, 0 }, { "OVERLAY_FRANCHISE_EXIT.fng", patch_franchise_exit, 0 },
             { "title.fng", patch_title, 0 } };
         int which = -1, k2;
         Pkg pk;

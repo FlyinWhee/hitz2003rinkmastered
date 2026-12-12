@@ -316,3 +316,127 @@ void hitz_teams_globe(void)
     }
     fprintf(stderr, "[TEAMS] franchise team %u: %d round(s) marked won%s\n", team, rounds, boost ? ", boosted" : "");
 }
+
+/* ---------------------------------------------------------------- season: Choose User Teams' replace list
+ * A season keeps the game's 30 teams (a 32-team season would mean rebuilding the season engine: user,
+ * 2026-12-12, kept for later). Choose User Teams (chooseuserteams.fng) can swap a season team for one
+ * outside it: its list (sub_000DFE40, this = the screen: +0x144 up to 18 team slots, +0x18C the count,
+ * +0x190 the season) has the franchise teams and the NHL teams 0..29 not in the season. The mod's extra
+ * NHL teams go in too, when not in the season already; accepting one writes its slot into the season's
+ * team list (season +4, the swap the game makes for slots above 30), so it takes the dropped team's
+ * place, division and schedule. The prompt and rows are then shown as the game shows them for a
+ * list that is not empty (its "appear" / "HIDE" / "SHOW" scripts), and the list drawn again. */
+#ifdef _WIN32
+extern __declspec(thread) uint32_t g_eax, g_ebx, g_ecx, g_edx, g_esi, g_edi, g_ebp, g_esp;
+extern uint32_t hitz_fehash(const char *s);
+extern void sub_00178760(void);   /* an FE object: run a script (thiscall, its name's hash) */
+extern void sub_000DF810(void);   /* Choose User Teams: draw the replace list (thiscall) */
+#define REPL_LIST  0x144u
+#define REPL_COUNT 0x18Cu
+#define REPL_MAX   18u
+#define REPL_SEASON 0x190u
+
+static void tg_push(uint32_t v) { g_esp -= 4; G32(g_esp) = v; }
+static void tg_script(uint32_t obj, const char *name)
+{
+    uint32_t a = g_eax, b = g_ebx, c = g_ecx, d = g_edx, si = g_esi, di = g_edi, bp = g_ebp, sp = g_esp;
+    if (obj) {
+        g_esp -= 0x100;
+        g_ecx = obj; tg_push(hitz_fehash(name)); tg_push(0x00178760u); sub_00178760();
+    }
+    g_eax = a; g_ebx = b; g_ecx = c; g_edx = d; g_esi = si; g_edi = di; g_ebp = bp; g_esp = sp;
+}
+void hitz_teams_replace_list(uint32_t self)
+{
+    uint32_t season, n, n0, i, k;
+    int added = 0;
+    load();
+    if (!self || !s_n || !(season = G32(self + REPL_SEASON))) return;
+    n0 = n = G32(self + REPL_COUNT);
+    if (n > REPL_MAX) return;
+    for (i = 0; i < (uint32_t)s_n && n < REPL_MAX; i++) {
+        uint32_t t = s_extra[i];
+        int have = 0;
+        for (k = 0; k < 30; k++) if (G32(season + 4u + 4u * k) == t) have = 1;
+        for (k = 0; k < n; k++) if (G32(self + REPL_LIST + 4u * k) == t) have = 1;
+        if (have) continue;
+        G32(self + REPL_LIST + 4u * n) = t;
+        n++;
+        added++;
+    }
+    if (!added) return;
+    G32(self + REPL_COUNT) = n;
+    if (!n0) { tg_script(G32(self + 0x110u), "appear"); tg_script(G32(self + 0x134u), "HIDE"); }
+    for (k = n0; k < 4 && k < n; k++) { tg_script(G32(self + 0x114u + 4u * k), "SHOW"); tg_script(G32(self + 0x124u + 4u * k), "SHOW"); }
+    {
+        uint32_t a = g_eax, b = g_ebx, c = g_ecx, d = g_edx, si = g_esi, di = g_edi, bp = g_ebp, sp = g_esp;
+        g_esp -= 0x100;
+        g_ecx = self; tg_push(0x000DF810u); sub_000DF810();
+        g_eax = a; g_ebx = b; g_ecx = c; g_edx = d; g_esi = si; g_edi = di; g_ebp = bp; g_esp = sp;
+    }
+    fprintf(stderr, "[TEAMS] season replace list: %u -> %u teams (the mod's extra NHL teams)\n", n0, n);
+    fflush(stderr);
+}
+
+/* Playoffs (choose_seeding_playoffs.fng, sub_000FF5F0) and Tourney (choose_seeding_tourney.fng,
+ * sub_00116E40) build the pools a seed is picked from: NHL teams 0..29 (playoffs: split by conference,
+ * teams.db byte 184 >= 3 the West), then national / franchise / unlocked teams, leaving out the teams
+ * already seeded (two lists of 8). The mod's extra NHL teams go in after the NHL teams; the bracket is
+ * any 16 teams, so nothing else changes. Entry 0 of a pool is the seed being changed. */
+static int in_list(uint32_t base, uint32_t n, uint32_t t)
+{
+    uint32_t k;
+    for (k = 0; k < n; k++) if (G32(base + 4u * k) == t) return 1;
+    return 0;
+}
+static int pool_add(uint32_t list, uint32_t count_at, uint32_t cap, uint32_t t)
+{
+    uint32_t n = G32(count_at), at = 1, k;
+    if (n < 1 || n >= cap || in_list(list, n, t)) return 0;
+    for (k = 1; k < n; k++) if (is_nhl(G32(list + 4u * k))) at = k + 1;   /* after the last NHL team */
+    for (k = n; k > at; k--) G32(list + 4u * k) = G32(list + 4u * (k - 1));
+    G32(list + 4u * at) = t;
+    G32(count_at) = n + 1;
+    return 1;
+}
+extern void sub_001A7900(void);   /* the team manager [0x4B4FEC]: a slot's teams.db record (thiscall, slot) */
+static uint32_t team_division(uint32_t t)          /* teams.db byte 184 (0-2 East, 3-5 West) */
+{
+    uint32_t a = g_eax, b = g_ebx, c = g_ecx, d = g_edx, si = g_esi, di = g_edi, bp = g_ebp, sp = g_esp, rec;
+    if (!G32(0x4B4FECu)) return 0;
+    g_esp -= 0x100;
+    g_ecx = G32(0x4B4FECu); tg_push(t); tg_push(0x001A7900u); sub_001A7900();
+    rec = g_eax;
+    g_eax = a; g_ebx = b; g_ecx = c; g_edx = d; g_esi = si; g_edi = di; g_ebp = bp; g_esp = sp;
+    return rec ? *(volatile uint8_t *)((uintptr_t)g_xbox_mem_offset + rec + 0xB8u) : 0;
+}
+void hitz_teams_playoff_pool(uint32_t self)
+{
+    int i, n = 0;
+    load();
+    if (!self || !s_n) return;
+    for (i = 0; i < s_n; i++) {
+        uint32_t t = s_extra[i];
+        if (in_list(self + 0x2B8u, 16, t)) continue;            /* seeded already (both conferences) */
+        n += team_division(t) >= 3 ? pool_add(self + 0x238u, self + 0x1BCu, 30, t)
+                                   : pool_add(self + 0x1C0u, self + 0x1B8u, 30, t);
+    }
+    if (n) { fprintf(stderr, "[TEAMS] playoff seeding pools: +%d (the mod's extra NHL teams)\n", n); fflush(stderr); }
+}
+void hitz_teams_tourney_pool(uint32_t self)
+{
+    int i, n = 0;
+    load();
+    if (!self || !s_n) return;
+    for (i = 0; i < s_n; i++) {
+        uint32_t t = s_extra[i];
+        if (in_list(self + 0x418u, 16, t)) continue;
+        n += pool_add(self + 0x1B8u, self + 0x1B4u, 150, t);
+    }
+    if (n) { fprintf(stderr, "[TEAMS] tourney seeding pool: +%d (the mod's extra NHL teams)\n", n); fflush(stderr); }
+}
+#else
+void hitz_teams_replace_list(uint32_t self) { (void)self; }
+void hitz_teams_playoff_pool(uint32_t self) { (void)self; }
+void hitz_teams_tourney_pool(uint32_t self) { (void)self; }
+#endif
