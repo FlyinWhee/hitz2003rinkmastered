@@ -19,12 +19,34 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', 'mods'))
 import hitzdata  # noqa: E402
-import gc_import  # noqa: E402
-import art  # noqa: E402
+
+_IMPORTS = {}        # mod -> the last fetched NHL import (nhl.import_prepare), for re-rating it with other dials
+import lineups  # noqa: E402
 import nhl  # noqa: E402
 import logos  # noqa: E402
 import jerseys  # noqa: E402
 import modpkg  # noqa: E402
+
+_WARMED = set()                    # the mods whose teams' logos are being (or were) made ready
+
+
+def warm(mod):
+    """every NHL team's logo renders (palette, crest shape, the NHL's versions) made in the background, so
+    opening a team's uniforms does not wait for them; the renders stay on disk (logos.source_logo)"""
+    if mod in _WARMED:
+        return
+    _WARMED.add(mod)
+
+    def run():
+        for ab in sorted(nhl.SLOT_OF):
+            try:
+                jerseys.team_logos(mod, ab)
+                jerseys.nhl_list(ab)
+            except Exception:      # noqa: BLE001 -- a team without a logo yet: it is made when asked
+                pass
+    import threading
+    threading.Thread(target=run, daemon=True, name='warm-' + mod).start()
+
 
 _MODEL = None                      # the skater model as JSON, read once
 _GMODEL = None                     # the goalie's
@@ -67,20 +89,6 @@ def set_active(name):
         cp.write(fh, space_around_delimiters=False)
 
 
-def import_gc(source):
-    """a GameCube roster mod, converted, as staged data plus its differences from the original game"""
-    found = gc_import.find_root_files(source)
-    if 'players.db' not in found:
-        raise ValueError('no FE/players.db in %s' % source)
-    base = hitzdata.read_files(None)
-    staged = dict(base)
-    for name in hitzdata.FILES:
-        if name in found and len(found[name]) == len(base[name]):
-            staged[name] = bytearray(gc_import.convert(name, found[name]) if name in gc_import.SWAP16 else found[name])
-    b, s = hitzdata.decode(base), hitzdata.decode(staged)
-    return {'staged': s, 'diff': hitzdata.diff(b, s)}
-
-
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
@@ -90,6 +98,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(data)))
+        if self.path.startswith('/static/') or self.path == '/':
+            self.send_header('Cache-Control', 'no-cache')      # the page's modules: always the current ones
         self.end_headers()
         self.wfile.write(data)
 
@@ -118,13 +128,6 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(404, {'error': 'not found'})
             elif u.path == '/api/mods':
                 self._send(200, list_mods())
-            elif u.path == '/api/art':
-                self._send(200, art.listing(safe_mod(q['mod'])))
-            elif u.path == '/api/art/img':
-                try:
-                    self._send(200, (art.image if q.get('full') else art.thumb)(safe_mod(q['mod']), int(q['i']), q.get('kind', 'mod')), 'image/png')
-                except (OSError, KeyError, IndexError):
-                    self._send(404, {'error': 'no image'})
             elif u.path == '/api/portrait.png':
                 png = nhl.portrait_png(safe_mod(q['mod']) if q.get('mod') else None, q.get('first', ''), q.get('last', ''))
                 if png:
@@ -186,6 +189,9 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(404, {'error': 'no texture'})
                 else:
                     b = io.BytesIO(); im.save(b, 'PNG'); self._send(200, b.getvalue(), 'image/png')
+            elif u.path == '/api/nhl/settings':         # the mod's import settings (the dials), defaults filled in
+                import ratings
+                self._send(200, ratings.load_settings(safe_mod(q['mod'])))
             elif u.path == '/api/mod/info':             # mod.ini [mod]: the mod's identity
                 self._send(200, modpkg.info(safe_mod(q['mod'])))
             elif u.path == '/api/mod/title.png':        # the title screen with the mod's subtitle
@@ -205,14 +211,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header('Content-Length', str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
-            elif u.path == '/api/art/guesses':
-                self._send(200, art.guesses())
             elif u.path == '/api/data':
                 mod = q.get('mod')
                 data = hitzdata.decode(hitzdata.read_files(safe_mod(mod) if mod else None))
+                ns = set(nhl.nhl_slots(data['teams']))       # abbreviation -> slot: the NHL teams this mod has
+                data['nhl'] = {ab: s for ab, s in nhl.SLOT_OF.items() if s in ns}
                 if mod:
                     nhl.attach_notes(safe_mod(mod), data['players'])
                     data['stale_lines'] = hitzdata.fix_lines(data)    # proposed: the page offers them as unsaved
+                    warm(safe_mod(mod))
                 self._send(200, data)
             else:
                 self._send(404, {'error': 'not found'})
@@ -252,20 +259,28 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/activate':
                 set_active(safe_mod(body['mod']) if body.get('mod') else '')
                 self._send(200, list_mods())
-            elif u.path == '/api/art/toggle':
-                self._send(200, {'moved': art.toggle(safe_mod(body['mod']), [int(i) for i in body['indices']], bool(body['on']))})
-            elif u.path == '/api/art/replace':
-                self._send(200, art.replace(safe_mod(body['mod']), int(body['i']), body['png']))
-            elif u.path == '/api/art/revert':
-                self._send(200, art.revert(safe_mod(body['mod']), int(body['i'])))
-            elif u.path == '/api/art/import':
-                self._send(200, art.run_import(safe_mod(body['mod']), body['gc'], body['pack'], bool(body.get('ice'))))
             elif u.path == '/api/nhl/import':
+                import ratings
                 mod = safe_mod(body['mod'])
-                res = nhl.import_current(mod, balance=float(body.get('balance', 1.0)))
+                ctx = _IMPORTS[mod] = nhl.import_prepare(mod)            # kept: the dials re-rate it at once
+                res = nhl.import_finish(ctx, body.get('settings') or {})
+                ratings.save_settings(mod, res['settings'])      # the mod remembers its dials
                 new = [p for p in res['staged']['players'] if p.get('headshot')]
                 res['notes'].append('%d portrait(s) downloaded.' % nhl.fetch_portraits(mod, new))
+                res['roster'] = ratings.roster_list(ctx)
                 self._send(200, res)
+            elif u.path in ('/api/nhl/preview', '/api/nhl/finish'):    # the fetched import with other dials
+                import ratings
+                mod = safe_mod(body['mod'])
+                ctx = _IMPORTS.get(mod)
+                if not ctx:
+                    self._send(409, {'error': 'Fetch the NHL rosters first.'})
+                elif u.path == '/api/nhl/preview':
+                    self._send(200, ratings.preview(ctx, body.get('settings') or {}, [int(i) for i in body.get('watch') or []]))
+                else:
+                    res = nhl.import_finish(ctx, body.get('settings') or {})
+                    ratings.save_settings(mod, res['settings'])
+                    self._send(200, res)
             elif u.path == '/api/portrait':
                 d = nhl.portrait_dir(safe_mod(body['mod']))
                 f = os.path.join(d, nhl.portrait_name(body['first'], body['last']))
@@ -321,7 +336,7 @@ class Handler(BaseHTTPRequestHandler):
                         out = out.convert('RGBA')
                         out.paste(_Im.new('RGBA', (jerseys.ARM_A, jerseys.ARM_H), (0, 0, 0, 0)), (656, 264))
                         out.paste(_Im.fromarray(arm), (656, 264))
-                b = _io.BytesIO(); out.save(b, 'PNG'); self._send(200, b.getvalue(), 'image/png')
+                b = _io.BytesIO(); out.save(b, 'PNG', compress_level=1); self._send(200, b.getvalue(), 'image/png')   # loopback: speed over size
             elif u.path == '/api/uniform/fan':          # the crowd's jersey for a template (t: none = the game's, swapped)
                 import io as _io
                 from PIL import Image as _Im
@@ -377,8 +392,12 @@ class Handler(BaseHTTPRequestHandler):
                 b64 = (body.get('data') or '').partition(',')[2]
                 self._send(200, modpkg.set_subtitle_image(safe_mod(body['mod']),
                                                           __import__('base64').b64decode(b64) if b64 else None))
-            elif u.path == '/api/import_gc':
-                self._send(200, import_gc(body['source']))
+            elif u.path == '/api/lineups/import':      # players and lineups from another roster mod
+                mod = safe_mod(body['mod'])
+                res = lineups.prepare(mod, body['source'])
+                new = [p for p in res['staged']['players'] if p.get('headshot')]
+                res['notes'].append('%d portrait(s) downloaded.' % nhl.fetch_portraits(mod, new))
+                self._send(200, res)
             else:
                 self._send(404, {'error': 'not found'})
         except Exception as e:

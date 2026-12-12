@@ -10,6 +10,7 @@ Start here:
   entry hooks, the FE (menu) patching, the 3D post pipeline, USB input, mods.
 - [docs/MOD_FORMATS.md](docs/MOD_FORMATS.md) — the game data the Mod Studio edits: databases, the name
   key for portraits / heads / faces, bundles, how team art is chosen.
+- [docs/NHL_IMPORT.md](docs/NHL_IMPORT.md) — the Mod Studio's NHL import: how ratings are made, the dials.
 - [docs/DEVELOPING.md](docs/DEVELOPING.md) — build/run, settings.ini and env var reference,
   testing without the user, pitfalls, and the docs refresh procedure.
 - Upstream's docs: `README.md`, `STATUS.md`, `docs/` (Linux, installers, textures).
@@ -54,7 +55,15 @@ Planned, in the user's order:
    Linux renderer is to be dropped, not maintained); an "add to Steam" option, and mods that are
    simple to install there (Flatpak sandboxing, where the mods folder lives under the Proton prefix).
 4. Mod Studio refactor: a team-centred layout (the Uniforms tab's shell for everything), then a roster
-   import a modder can tune (presets, EA NHL comparison, review with per-player locks).
+   import a modder can tune (presets, EA NHL comparison, review with per-player locks). Step 1 DONE
+   (2026-12-11, awaiting the user's look): Teams / Import / Tools / Mod; each team's tabs Overview,
+   Players, Logo, Uniforms; saved per team. Tunable import step 1 DONE (2026-12-11): ratings from a model
+   learned from EA's published ratings, run on NHL stats + EDGE only (docs/NHL_IMPORT.md), shaped to the
+   original game's trade-offs (fast = less physical; defencemen lean physical); Tune card with live EA
+   comparison and watched players; dials speed + skill, character, team spread. Players and lineups from
+   another roster mod (lineups.py, filled from the NHL API) replaced the Dolphin art tool (2026-12-11).
+   Next: the Import page's per-player "why" and league checks, then flags and locks on the Players tab;
+   optional: too many elite centres (26% at 85+ vs 17%).
 
 Open issues:
 - Native controllers (2026-12-01) replace the USB bring-up that made boot input unreliable;

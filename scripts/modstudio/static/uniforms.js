@@ -1,8 +1,9 @@
 // Hitz Mod Studio: the uniform editor.
-// Teams on the left, the flat uniform sheet in the middle (drag the hem, the sleeve stripes, the sock
+// The flat uniform sheet in the middle (drag the hem, the sleeve stripes, the sock
 // bands and the crest right on it), the template's settings on the right. The sheet is the game's own
 // texture layout (512x512 uniform + 256x256 name-and-number back), painted over the game's own cloth.
 
+import { gutter } from './shell.js';
 const SW = 776, SH = 512;                       // the preview: sheet (512) + 8 px + back (256)
 // colour rows: [key, label, optional (empty = automatic), what automatic means]
 const JERSEY_ROLES = [
@@ -29,7 +30,7 @@ const PLACE_NAME = [['Name', 'on the back', [['name_y', 'Up / down', -100, 40, 1
 const PLACE_ARMS = [['Sleeve numbers', 'on both sleeves', [['anum_y', 'Up / down', -3, 3, 1], ['anum_x', 'Along the arm', -4, 4, 1], ['anum_gap', 'Digit gap', 0, 6, 1]]]];
 // a font file's settings (jerseys.draw_glyphs); the game's own glyphs keep theirs
 // where the game stamps them on the back (jerseys.back_layout), moved per team: px on the 256 back, y up
-const NUMS_ON = 'hitz.uniforms.names', SAMPLE = 'hitz.uniforms.sample';
+const SAMPLE = 'hitz.uniforms.sample';
 const NUM_PLACE = [['', 'outline widths in sheet px; the glyph fills its box, the game sets the box', [['num_in_w', 'Inner outline width', 0, 8, 1], ['num_out_w', 'Outer outline width', 0, 8, 1],
   ['num_size', 'Height (% of its box)', 60, 100, 1, 'ttf'], ['num_width', 'Width (%)', 50, 150, 1, 'ttf'],
   ['num_wt', 'Weight (bolder, px)', 0, 3, 0.5, 'ttf'], ['num_slant', 'Slant (italic, °)', 0, 20, 1, 'ttf']]]];
@@ -70,8 +71,7 @@ const ZONE_SHAPES = [
 const CLOTH_PLACE = [['', "the weave and vent holes (1 = the game's strength)", [['weave', 'Weave', 0, 3, 0.1]]]];
 // kept in localStorage: the inspector's width (dragged or toggled), its last wide width, which sections
 // are open, the stage's view
-const INSP_W = 'ue-insp-w', INSP_WIDE = 'ue-insp-wide', OPEN = 'ue-open', VIEW = 'ue-view';
-const WIDE = 640;                  // from here the Jersey tab shows two columns (uniforms.css @container)
+const OPEN = 'ue-open', VIEW = 'ue-view';
 const RARE = ['cloth', 'numprev'];                     // sections folded until opened
 // sections that are a feature: an On/Off switch in the header; off, the section stays shut; on, it opens
 // (and may still be folded). Their template key; pant_img is a picture's name ('' = none).
@@ -97,41 +97,47 @@ const REGIONS = [
 const h = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export async function mount(root, ctx) {
+// mount(root, ctx): the editor for one team, in root (a team page's tab). ctx: { api, mod, uni (the
+// shared meta and per-team cache, core.state.uni), changed() (the team page's unsaved marks) }.
+// Switching teams keeps the editor: load(abbr). destroy() before root is reused.
+export async function mount(root, ctx, abbr) {
   const E = new Editor(root, ctx);
-  await E.start();
+  await E.start(abbr);
   return E;
 }
 
 class Editor {
   constructor(root, ctx) {
-    this.root = root; this.api = ctx.api; this.mod = ctx.state.mod; this.ctx = ctx;
-    this.names = store.get(NUMS_ON, true); this.sample = store.get(SAMPLE, { name: 'MCDAVID', number: 97 });
-    this.side = 'home'; this.view = store.get(VIEW, '3d'); this.regions = false; this.split = 256; this.filter = 'all'; this.q = '';
+    this.root = root; this.api = ctx.api; this.mod = ctx.mod; this.ctx = ctx; this.uni = ctx.uni;
+    this.names = true; this.sample = store.get(SAMPLE, { name: 'MCDAVID', number: 97 });
+    this.side = 'home'; this.view = store.get(VIEW, '3d'); this.regions = false; this.split = 256;
     this.active = 'body'; this.inflight = false; this.pending = false; this.sel = null;
   }
 
-  async start() {
-    this.meta = await this.api('/api/uniforms?mod=' + encodeURIComponent(this.mod));
-    const keep = this.ctx.state.uniTeam;
-    this.team = this.meta.teams.find(t => t.abbr === keep) ? keep : (this.meta.teams.find(t => t.mode === 'template') || this.meta.teams[0]).abbr;
+  // the team's uniforms live in the shared cache, so edits survive moving between teams and tabs
+  get st() { return this.c.st; }
+  set st(v) { this.c.st = v; }
+  get saved() { return this.c.saved; }
+  set saved(v) { this.c.saved = v; }
+
+  async start(abbr) {
+    this.meta = this.uni.meta = this.uni.meta || await this.api('/api/uniforms?mod=' + encodeURIComponent(this.mod));
     this.shell();
-    await this.load(this.team);
+    await this.load(abbr);
+  }
+
+  destroy() {
+    window.removeEventListener('keydown', this._keys);
+    if (this.viewer) { this.viewer.dispose(); this.viewer = null; }
+    this.gone = true;
   }
 
   // ------------------------------------------------------------------ layout
   shell() {
     this.root.innerHTML = `<div class="ue">
-      <aside class="ue-rail">
-        <div class="ue-rail-head"><h2>Teams</h2>
-          <input class="ue-search" placeholder="Search teams" value="${h(this.q)}">
-          <div class="ue-filter">${['all', 'template', 'keep'].map(f => `<button data-f="${f}" class="${this.filter === f ? 'on' : ''}">${{ all: 'All', template: 'Templates', keep: "Game's" }[f]}</button>`).join('')}</div>
-          <select class="ue-rail-select"></select></div>
-        <div class="ue-teams"></div>
-        <div class="ue-rail-foot"><button class="ue-btn ghost ue-buildall" title="build every team's saved uniforms into the mod again (after a change that touches them all, such as the cloth blend)">Rebuild all teams</button></div></aside>
       <section class="ue-stage">
         <div class="ue-bar">
-          <div class="ue-title"><img alt=""><h1></h1></div>
+          <div class="ue-title"><span></span></div>
           <div class="ue-seg" data-g="mode" title="the game's own uniform (home and away swapped), or one drawn from a stripe template"><button data-v="keep">Game's</button><button data-v="template">Template</button></div>
           <div class="ue-seg" data-g="side"><button data-v="home" title="home: the dark uniform">Home</button><button data-v="away" title="away: the white uniform">Away</button></div>
         </div>
@@ -139,89 +145,42 @@ class Editor {
         <div class="ue-viewbar">
           <div class="ue-seg" data-g="view"><button data-v="both" title="the player model and the sheet side by side">3D + sheet</button><button data-v="edit">Sheet</button><button data-v="3d">3D</button><button data-v="compare" title="the game's own sheet against the template">Compare</button><button data-v="fan" title="the crowd's jersey: the picture the fans in the stands wear">Fans</button></div>
           <label class="ue-toggle" title="outline the sheet's regions"><input type="checkbox" class="ue-reg"> Regions</label>
-          <label class="ue-toggle" title="a player's name and number on the back, as the game prints them in a match (the name and number: Numbers tab)"><input type="checkbox" class="ue-names"${this.names ? ' checked' : ''}> Name &amp; number</label>
         </div></section>
       <aside class="ue-insp"><div class="ue-gutter" title="drag to widen the panel · double-click: back to normal"></div><button class="ue-iconbtn ue-widebtn"></button><div class="ue-insp-body"></div>
         <div class="ue-foot"><div class="ue-status"></div>
-          <div class="row"><button class="ue-btn primary ue-save">Save &amp; build</button><button class="ue-btn ue-revert" title="undo changes since the last save">Revert</button></div>
-          <div class="row"><button class="ue-btn ghost ue-copy" title="everything (stripes, placement, pictures, other colours) except the other side's four team colours: whatever follows a team colour takes the other side's"></button><button class="ue-btn ghost ue-copyall" title="the whole jersey, colours included (Revert undoes it)"></button><span style="flex:1"></span><button class="ue-btn ghost ue-reset" title="back to the starting draft">Reset to draft</button></div>
+          <div class="row"><button class="ue-btn ghost ue-copy" title="everything (stripes, placement, pictures, other colours) except the other side's four team colours: whatever follows a team colour takes the other side's"></button><button class="ue-btn ghost ue-copyall" title="the whole jersey, colours included (the team's Revert undoes it)"></button><span style="flex:1"></span><button class="ue-btn ghost ue-reset" title="back to the starting draft">Reset to draft</button></div>
         </div></aside></div>`;
     const R = this.root;
-    R.querySelector('.ue-search').oninput = e => { this.q = e.target.value.toLowerCase(); this.railList(); };
-    R.querySelectorAll('.ue-filter button').forEach(b => b.onclick = () => { this.filter = b.dataset.f; R.querySelectorAll('.ue-filter button').forEach(x => x.classList.toggle('on', x === b)); this.railList(); });
-    R.querySelector('.ue-rail-select').onchange = e => this.pick(e.target.value);
     R.querySelectorAll('.ue-seg').forEach(g => g.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; this.seg(g.dataset.g, b.dataset.v); });
     R.querySelector('.ue-reg').onchange = e => { this.regions = e.target.checked; this.overlay(); };
-    R.querySelector('.ue-names').onchange = e => this.setNames(e.target.checked);
-    R.querySelector('.ue-save').onclick = () => this.save();
-    R.querySelector('.ue-buildall').onclick = () => this.buildAll();
-    R.querySelector('.ue-revert').onclick = () => { this.st = JSON.parse(this.saved); this.render(); };
     R.querySelector('.ue-reset').onclick = () => this.reset();
     R.querySelector('.ue-copy').onclick = () => this.copySide();
     R.querySelector('.ue-copyall').onclick = () => this.copySide(true);
     window.addEventListener('keydown', this._keys = e => this.keys(e));
-    this.gutter();
-    this.railList();
+    gutter(R.querySelector('.ue'));
   }
 
-  // the inspector's width: dragged at its left edge, kept for next time; wide enough, it shows two columns
-  gutter() {
-    const ue = this.root.querySelector('.ue'), g = this.root.querySelector('.ue-gutter'), ins = this.root.querySelector('.ue-insp');
-    const wb = this.root.querySelector('.ue-widebtn');
-    const mark = () => { const wide = ins.getBoundingClientRect().width >= WIDE - 1;
-      wb.textContent = wide ? '»' : '«'; wb.title = wide ? 'narrow the panel' : 'widen the panel (two columns); or drag its left edge'; };
-    const setW = w => {                                  // null: the normal width
-      if (w) ue.style.setProperty('--ue-insp-w', Math.round(w) + 'px'); else ue.style.removeProperty('--ue-insp-w');
-      store.set(INSP_W, w ? Math.round(w) : null);
-    };
-    const w0 = store.get(INSP_W, 0);
-    if (w0 > 0) ue.style.setProperty('--ue-insp-w', w0 + 'px');
-    new ResizeObserver(mark).observe(ins);         // the arrow follows the width, however it changed
-    wb.onclick = () => setW(ins.getBoundingClientRect().width >= WIDE - 1 ? null : Math.min(Math.max(store.get(INSP_WIDE, 760), WIDE), window.innerWidth * 0.62));
-    g.onmousedown = e => {
-      e.preventDefault();
-      const x0 = e.clientX, start = ins.getBoundingClientRect().width;
-      g.classList.add('drag'); document.body.style.cursor = 'col-resize';
-      const move = ev => ue.style.setProperty('--ue-insp-w', Math.round(clamp(start - (ev.clientX - x0), 300, window.innerWidth * 0.62)) + 'px');
-      const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
-        g.classList.remove('drag'); document.body.style.cursor = '';
-        const w = ins.getBoundingClientRect().width;
-        if (w >= WIDE - 1) store.set(INSP_WIDE, Math.round(w));        // the wide toggle comes back to it
-        setW(w); };
-      window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
-    };
-    g.ondblclick = () => setW(null);
-  }
-
-  railList() {
-    const L = this.meta.teams.filter(t => (this.filter === 'all' || t.mode === this.filter) &&
-      (!this.q || (t.abbr + ' ' + t.city + ' ' + t.name).toLowerCase().includes(this.q)));
-    const logo = t => `/api/logos/img?mod=${encodeURIComponent(this.mod)}&slot=${t.slot}&look=face`;
-    this.root.querySelector('.ue-teams').innerHTML = L.map(t => `<button class="ue-team${t.abbr === this.team ? ' on' : ''}" data-a="${t.abbr}">
-        <img src="${logo(t)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
-        <span><b title="${h(t.city)} ${h(t.name)}">${h(t.name)}</b><small>${h(t.city)} · ${t.abbr}</small></span>
-        <span class="ue-pill${t.mode === 'template' ? ' t' : ''}">${t.mode === 'template' ? 'Template' : "Game's"}</span></button>`).join('') ||
-      '<p class="ue-note" style="padding:12px">No team matches.</p>';
-    this.root.querySelectorAll('.ue-team').forEach(b => b.onclick = () => this.pick(b.dataset.a));
-    this.root.querySelector('.ue-rail-select').innerHTML = this.meta.teams.map(t => `<option value="${t.abbr}"${t.abbr === this.team ? ' selected' : ''}>${h(t.city)} ${h(t.name)} — ${t.mode === 'template' ? 'template' : "game's"}</option>`).join('');
-  }
-
-  async pick(ab) {
-    if (ab === this.team) return;
-    if (this.dirty() && !confirm('Discard the unsaved changes to ' + this.team + '?')) { this.railList(); return; }
-    await this.load(ab);
-  }
-
+  // the team shown: its uniforms from the cache (as last edited), else from the mod
   async load(ab) {
-    this.team = ab; this.ctx.state.uniTeam = ab;
-    this.st = await this.api('/api/uniform?mod=' + encodeURIComponent(this.mod) + '&abbr=' + ab);
-    this.palette = this.st.palette || []; this.aspect = this.st.crest_aspect || 1; this.art = this.st.art || []; this.nhl = this.st.nhl || [];
-    this.fonts = this.st.fonts || []; this.ownFont = this.st.own_font || ''; this.ttfs = this.st.ttfs || [];
-    delete this.st.palette; delete this.st.crest_aspect; delete this.st.art; delete this.st.nhl; delete this.st.fonts; delete this.st.own_font;
-    this.saved = JSON.stringify(this.st);
-    this.railList();
+    this.team = ab;
+    let c = this.uni.cache[ab];
+    if (!c) {
+      const st = await this.api('/api/uniform?mod=' + encodeURIComponent(this.mod) + '&abbr=' + ab);
+      const extras = {};
+      for (const k of ['palette', 'crest_aspect', 'art', 'nhl', 'fonts', 'own_font', 'ttfs']) { extras[k] = st[k]; delete st[k]; }
+      c = this.uni.cache[ab] = { st, saved: JSON.stringify(st), extras };
+      if (extras.ttfs) this.uni.ttfs = extras.ttfs;
+    }
+    if (this.gone || this.team !== ab) return;          // left, or another team picked meanwhile
+    this.c = c;
+    const x = c.extras;
+    this.palette = x.palette || []; this.aspect = x.crest_aspect || 1; this.art = x.art || []; this.nhl = x.nhl || [];
+    this.fonts = x.fonts || []; this.ownFont = x.own_font || ''; this.ttfs = this.uni.ttfs || x.ttfs || [];
     this.render();
   }
+
+  // after the team page saved or reverted these uniforms
+  refresh() { if (this.c) { this.info().mode = this.st.mode; this.render(); } }
 
   t() { return this.st[this.side]; }
   dirty() { return this.saved && JSON.stringify(this.st) !== this.saved; }
@@ -235,10 +194,8 @@ class Editor {
 
   // ------------------------------------------------------------------ everything for the team
   render() {
-    const R = this.root, tm = this.info(), tmpl = this.st.mode === 'template';
-    R.querySelector('.ue-title img').src = `/api/logos/img?mod=${encodeURIComponent(this.mod)}&slot=${tm.slot}&look=face`;
-    R.querySelector('.ue-title h1').textContent = `${tm.city} ${tm.name}`;
-    R.querySelector('.ue-title').title = (tmpl ? 'Template · ' : "The game's uniform · ") + (this.side === 'home' ? 'home (dark)' : 'away (white)');
+    const R = this.root, tmpl = this.st.mode === 'template';
+    R.querySelector('.ue-title span').textContent = (tmpl ? 'Template' : "The game's uniform") + ' · ' + (this.side === 'home' ? 'home (dark)' : 'away (white)');
     if (!tmpl && this.view === 'compare') this.view = 'both';
     R.querySelectorAll('.ue-seg').forEach(g => {
       const cur = { mode: this.st.mode, side: this.side, view: this.view }[g.dataset.g];
@@ -257,9 +214,10 @@ class Editor {
 
   footer(msg, ok) {
     const s = this.root.querySelector('.ue-status');
+    if (!s) return;
     s.className = 'ue-status' + (ok ? ' ok' : '');
-    s.innerHTML = msg || (this.dirty() ? '<span class="ue-dirty"></span>Unsaved changes' : 'Saved · in the mod');
-    this.root.querySelector('.ue-revert').disabled = !this.dirty();
+    s.innerHTML = msg || (this.dirty() ? '<span class="ue-dirty"></span>Uniforms changed · save the team to build them' : 'Uniforms as saved in the mod');
+    if (this.ctx.changed) this.ctx.changed();
   }
 
   changed(previewToo = true) {
@@ -273,10 +231,15 @@ class Editor {
     const W = this.root.querySelector('.ue-canvas-wrap');
     const tmpl = this.st.mode === 'template', gameSide = this.side === 'home' ? 'a' : 'h';    // the game's dark one is worn at home
     const origUrl = (side, part = '') => `/api/uniform/original.png?abbr=${this.team}&side=${side}${part ? '&part=' + part : ''}`;
-    if (this.viewer) { this.viewer.dispose(); this.viewer = null; }
-    this.img = null; this.svg = null; this.canvas = null;
     const v = this.view, with3d = v === 'both' || v === '3d', withSheet = v !== '3d' && v !== 'fan';
-    const model = `<div class="ue-3d"><div class="ue-3d-views">${['front', 'back', 'left', 'three'].map(k => `<button data-cam="${k}">${{ front: 'Front', back: 'Back', left: 'Side', three: '¾' }[k]}</button>`).join('')}<button data-names class="${this.names ? 'on' : ''}" title="the name and number on the back, as the game prints them in a match (the name and number shown: Numbers tab, Preview)">Name &amp; number</button></div>
+    // the 3D view is kept when it shows the same model (another team, side or mode): no new WebGL scene,
+    // and the camera stays where it was put
+    const kind = this.goalieView ? 'goalie' : 'skater';
+    let kept = null;
+    if (this.viewer && with3d && this.viewerKind === kind) { kept = W.querySelector('.ue-3d'); if (kept) kept.remove(); }
+    if (this.viewer && !kept) { this.viewer.dispose(); this.viewer = null; }
+    this.img = null; this.svg = null; this.canvas = null;
+    const model = `<div class="ue-3d"><div class="ue-3d-views">${['front', 'back', 'left', 'three'].map(k => `<button data-cam="${k}">${{ front: 'Front', back: 'Back', left: 'Side', three: '¾' }[k]}</button>`).join('')}</div>
       <div class="ue-3d-hint">Drag to turn · scroll to zoom · right-drag to move</div></div>`;
     let sheet = '';
     if (withSheet && tmpl) sheet = `<div class="ue-canvas"><img class="sheet" alt="">${v === 'compare' ? `<img class="orig" src="${origUrl(gameSide)}">` : ''}
@@ -299,24 +262,29 @@ class Editor {
       this.svg.onmousemove = e => this.hover(e);
       this.svg.onmouseleave = () => { W.querySelector('.ue-coord').textContent = ''; };
     }
-    if (with3d) {
+    // the model dressed as this team: its gear, the game's own textures or (a template's) the preview's
+    const dress = vw => vw.ready.then(() => {
+      if (this.viewer !== vw) return;
+      if (this.goalieView) vw.setGear(this.gearUrls());
+      if (!tmpl) { const hl = new Image(); hl.onload = () => vw.setHelmet(hl); hl.src = origUrl(gameSide, 'HE'); if (vw.setArms) vw.setArms(false); }   // a template's comes with its preview
+      if (tmpl) { if (this.prevImg && this.prevImg.complete) vw.setTexture(this.prevImg); }
+      else {
+        const a = new Image(), b = new Image();
+        a.onload = () => vw.setTextures(a, null); b.onload = () => vw.setTextures(null, b);
+        a.src = origUrl(gameSide); b.src = origUrl(gameSide, 'BAK');
+      }
+    });
+    if (with3d && kept) {
+      W.querySelector('.ue-3d').replaceWith(kept);
+      this.viewer.resize(); dress(this.viewer);
+    } else if (with3d) {
       const box = W.querySelector('.ue-3d');
       import('/static/model3d.js').then(m => {
         if (!box.isConnected) return;
-        const vw = this.viewer = new m.Viewer(box, this.goalieView ? 'goalie' : 'skater');
-        vw.ready.then(() => {
-          if (this.goalieView) vw.setGear(this.gearUrls());
-          if (!tmpl) { const hl = new Image(); hl.onload = () => vw.setHelmet(hl); hl.src = origUrl(gameSide, 'HE'); }   // a template's comes with its preview
-          if (tmpl) { if (this.prevImg && this.prevImg.complete) vw.setTexture(this.prevImg); }
-          else {
-            const a = new Image(), b = new Image();
-            a.onload = () => vw.setTextures(a, null); b.onload = () => vw.setTextures(null, b);
-            a.src = origUrl(gameSide); b.src = origUrl(gameSide, 'BAK');
-          }
-        });
+        const vw = this.viewer = new m.Viewer(box, kind);
+        this.viewerKind = kind;
+        dress(vw);
         box.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => vw.view(b.dataset.cam));
-        const nb = box.querySelector('[data-names]');
-        if (nb) nb.onclick = () => this.setNames(!this.names);
         if (tmpl && TAB_FOCUS[this.tab] && !this.goalieView) vw.focus(TAB_FOCUS[this.tab]);
         else if (this.tab === 'numbers' && !this.goalieView) vw.view('back');
       }).catch(e => { box.innerHTML = '<p class="ue-note" style="padding:16px">The 3D view could not start: ' + h(e.message) + '</p>'; });
@@ -489,11 +457,20 @@ class Editor {
     if (this.inflight) { this.pending = true; return; }
     this.inflight = true; if (this.canvas) this.canvas.classList.add('busy');
     try {
-      const r = await fetch('/api/uniform/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mod: this.mod, abbr: this.team, side: this.side, t: this.t(), names: this.names ? this.sample : null }) });
-      if (r.ok) {
-        const u = URL.createObjectURL(await r.blob());
-        if (this.lastUrl) URL.revokeObjectURL(this.lastUrl);
+      // a preview already made for exactly this (team, side, uniform, sample) is shown at once: going back to
+      // a team costs nothing. The page keeps the last 32.
+      const body = JSON.stringify({ mod: this.mod, abbr: this.team, side: this.side, t: this.t(), names: this.names ? this.sample : null });
+      const seen = this.uni.previews = this.uni.previews || new Map();
+      let u = seen.get(body);
+      if (!u) {
+        const r = await fetch('/api/uniform/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+        if (r.ok) {
+          u = URL.createObjectURL(await r.blob());
+          seen.set(body, u);
+          if (seen.size > 32) { const [k, old] = seen.entries().next().value; seen.delete(k); if (old !== this.lastUrl) URL.revokeObjectURL(old); }
+        }
+      } else { seen.delete(body); seen.set(body, u); }      // the most recent last
+      if (u) {
         this.lastUrl = u;
         if (this.img && this.img.isConnected) this.img.src = u;
         if (!this.prevImg) { this.prevImg = new Image(); this.prevImg.onload = () => { if (this.viewer) this.viewer.setTexture(this.prevImg); }; }
@@ -615,7 +592,7 @@ class Editor {
     rd.onload = async () => {
       try {
         const r = await this.api('/api/uniform/font', { mod: this.mod, name: file.name, data: rd.result });
-        this.ttfs = r.fonts;
+        this.ttfs = this.uni.ttfs = r.fonts;
         if (which === 'name') t.name_font = r.id; else if (which === 'arm') t.anum_font = r.id; else { t.num_font = r.id; t.font = ''; }
         this.inspector(); this.changed();
         this.footer(`Added the font ${h(file.name)}.`, true);
@@ -634,9 +611,7 @@ class Editor {
   }
 
   setNames(on) {                                       // the name and number on the model's back (both toggles)
-    this.names = on; store.set(NUMS_ON, on);
-    const c = this.root.querySelector('.ue-names'); if (c) c.checked = on;
-    this.root.querySelectorAll('[data-names]').forEach(b => b.classList.toggle('on', on));
+    this.names = on;
     this.preview();
   }
 
@@ -648,7 +623,7 @@ class Editor {
           <input id="ue-snum" class="ue-in" type="number" min="0" max="99" value="${this.sample.number}" title="the number shown" aria-label="Sample number"></div>
         <div class="ue-seg ue-look"><button data-look="back" title="the 3D view to the back">Back</button><button data-look="arm" title="the 3D view to a sleeve (again: the other one)">Sleeves ⇄</button></div>
         <button class="ue-btn ghost ue-numcopy" title="this side's numbers, name and sleeve numbers (fonts, sizes, weights, outlines, places) to the other side; colours too where they are automatic or follow a team colour (they then take the other side's own); picked colours are left as the other side has them. Nothing else changes.">Copy to ${this.side === 'home' ? 'away' : 'home'}</button></div>
-      <p class="ue-note">On the model in the 3D view (Name &amp; number on). px: the back is 256 across; an arm patch 38 x 32.</p>
+      <p class="ue-note">On the model in the 3D view. px: the back is 256 across; an arm patch 38 x 32.</p>
       ${this.sliders(PLACE_BACKNUM)}${this.sliders(PLACE_NAME)}
       ${t.anum_on ? this.sliders(PLACE_ARMS) : '<div class="ue-group"><h4>Sleeve numbers <small>off: switch them on at the left</small></h4></div>'}`;
   }
@@ -1345,34 +1320,10 @@ class Editor {
     setTimeout(() => this.footer(), 2500);
   }
 
-  // every team's saved uniforms built into the mod again (Save & build does the team shown)
-  async buildAll() {
-    const b = this.root.querySelector('.ue-buildall');
-    if (JSON.stringify(this.st) !== this.saved && !confirm(`${this.team} has unsaved changes; the rebuild uses what is saved. Rebuild anyway?`)) return;
-    b.disabled = true; this.footer('Rebuilding every team\'s uniforms into the mod (a minute or two)…');
-    try {
-      const r = await this.api('/api/uniform/build_all', { mod: this.mod });
-      this.footer(`Rebuilt · ${r.textures} textures written for every team. Restart the game to see them.`, true);
-    } catch (e) { this.footer('Could not rebuild: ' + h(e.message)); }
-    b.disabled = false;
-  }
-
-  async save() {
-    const b = this.root.querySelector('.ue-save');
-    b.disabled = true; this.footer('Building the uniforms into the mod…');
-    try {
-      const r = await this.api('/api/uniform/save', { mod: this.mod, abbr: this.team, state: this.st });
-      this.st = r.state; this.saved = JSON.stringify(this.st);
-      this.info().mode = this.st.mode; this.railList();
-      this.footer(`Saved · ${r.textures} textures written. Restart the game to see them.`, true);
-    } catch (e) { this.footer('Could not save: ' + h(e.message)); }
-    b.disabled = false;
-  }
-
   async reset() {
     if (!confirm(`Back to the starting draft for ${this.team}? This replaces both its uniforms.`)) return;
     const r = await this.api('/api/uniform/save', { mod: this.mod, abbr: this.team, reset: true });
     this.st = r.state; this.saved = JSON.stringify(this.st);
-    this.info().mode = this.st.mode; this.railList(); this.render();
+    this.refresh();
   }
 }

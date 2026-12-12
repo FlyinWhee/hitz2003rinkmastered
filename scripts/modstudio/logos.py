@@ -152,10 +152,32 @@ def strip_marks(img):
     return out.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
 
 
+SOURCE_V = 1            # bump when render_svg / strip_marks change what they make (the disk cache's key)
+
+
 def source_logo(svg=None, png=None, width=1600):
-    """the logo, marks stripped, cropped tight, as a big RGBA image"""
-    img = render_svg(svg, width) if svg is not None else key_background(Image.open(png).convert('RGBA'))
-    return strip_marks(img)
+    """the logo, marks stripped, cropped tight, as a big RGBA image. An SVG's is kept on disk (keyed by the
+    SVG itself): rendering and stripping one takes ~0.4 s, and the Studio asks for every team's often"""
+    if svg is None:
+        return strip_marks(key_background(Image.open(png).convert('RGBA')))
+    import hashlib
+    import nhl
+    key = hashlib.sha1(('%d|%d|' % (SOURCE_V, int(width))).encode() + (svg if isinstance(svg, bytes) else svg.encode('utf-8'))).hexdigest()
+    f = os.path.join(nhl.CACHE, 'logos', key + '.png')
+    if os.path.exists(f):
+        try:
+            return Image.open(f).convert('RGBA')
+        except OSError:
+            pass                    # a broken file: made again
+    img = strip_marks(render_svg(svg, width))
+    try:
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        tmp = f + '.%d.%d.tmp' % (os.getpid(), __import__('threading').get_ident())
+        img.save(tmp, 'PNG', compress_level=1)
+        os.replace(tmp, f)
+    except OSError:
+        pass
+    return img
 
 
 def key_background(img, tol=40):

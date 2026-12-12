@@ -1,11 +1,11 @@
 """The NHL import, as a readable report: what each team's lineup would be and why.
 
     python scripts/modstudio/nhl_report.py MTL EDM          (teams by NHL abbreviation; none = all)
-        [--balance 1.0] [--league]                          (--league: team table and top players)
+        [--speed-skill 0.75] [--team-spread 1.0] [--league]   (--league: team table and top players)
 
-Prints Markdown tables: each player's NHL lines (this season and last), NHL EDGE percentiles, his
-rank in the league at his position, the ratings the import derives (as the game shows them), the
-game's overall and the EA SPORTS NHL 27 overall for reference. Nothing is written: this is the same
+Prints Markdown tables: each player's NHL lines (this season and last), NHL EDGE (top speed, shot
+speed), his rank at his position, the ratings the import derives (as the game shows them), the game's
+overall, the model's estimate of his EA SPORTS NHL overall and EA's own where it publishes one. Nothing is written: this is the same
 deterministic import the Studio runs, for tuning it.
 """
 import argparse
@@ -30,21 +30,22 @@ def line(l, goalie):
 
 
 def edge(e):
-    if not e:
+    if not e or not e.get('mph'):
         return '-'
-    pct = lambda k: '%d' % round(100 * e[k]) if e.get(k) is not None else '?'   # noqa: E731
-    return 'spd %s / shot %s' % (pct('speed'), pct('shot'))
+    return '%.1f / %s mph' % (e['mph'], '%.0f' % e['shotmph'] if e.get('shotmph') else '?')
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('teams', nargs='*')
-    ap.add_argument('--balance', type=float, default=1.0)
+    ap.add_argument('--speed-skill', type=float)
+    ap.add_argument('--team-spread', type=float)
     ap.add_argument('--league', action='store_true')
     a = ap.parse_args()
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
-    res = nhl.import_current(None, log=lambda *x: None, balance=a.balance)
+    over = {k: v for k, v in (('speed_skill', a.speed_skill), ('team_spread', a.team_spread)) if v is not None}
+    res = nhl.import_current(None, log=lambda *x: None, settings=over)
     st = res['staged']
     P = {p['id']: p for p in st['players']}
     teams = [st['teams'][s] for s in nhl.nhl_slots(st['teams'])]
@@ -52,10 +53,9 @@ def main():
     if a.league:
         rows = sorted(((t['abbr'], statistics.mean(sh(nhl.game_ovr(P[i])) for i in t['roster'])) for t in teams),
                       key=lambda x: -x[1])
-        how = {t['abbr']: t.get('how', '') for t in teams}
-        print('| Team | OVR | Results |\n|---|---|---|')
+        print('| Team | OVR |\n|---|---|')
         for ab, v in rows:
-            print('| %s | %.1f | %s |' % (ab, v, how.get(ab, '')))
+            print('| %s | %.1f |' % (ab, v))
         top = sorted((P[i] for t in teams for i in t['roster'] if P[i]['position']), key=lambda p: -nhl.game_ovr(p))[:20]
         print('\nTop skaters: ' + ', '.join('%s %s %d (%s)' % (p['last'], p['nhl_team'], sh(nhl.game_ovr(p)), p.get('ref_ovr') or '-')
                                            for p in top))
@@ -64,20 +64,20 @@ def main():
         if t['abbr'] not in want:
             continue
         ps = [P[i] for i in t['roster']]
-        print('\n### %s %s (team OVR %.1f; %s)\n' % (t['city'], t['name'].rstrip('\xae\x99'),
-                                                    statistics.mean(sh(nhl.game_ovr(p)) for p in ps), t.get('how', '')))
+        print('\n### %s %s (team OVR %.1f)\n' % (t['city'], t['name'].rstrip('\xae\x99'),
+                                               statistics.mean(sh(nhl.game_ovr(p)) for p in ps)))
         seasons = list((ps[0].get('nhl') or {}).get('seasons', {}).keys())
-        print('| Player | Pos | %s | EDGE pct | Rank | SPD | SHT | PAS | CHK | TGH | DEF | OVR | NHL 27 |' % ' | '.join(seasons))
-        print('|' + '---|' * (12 + len(seasons)))
+        print('| Player | Pos | %s | EDGE top speed / shot | Rank | SPD | SHT | PAS | CHK | TGH | DEF | OVR | EA est. | EA |' % ' | '.join(seasons))
+        print('|' + '---|' * (13 + len(seasons)))
         for p in ps:
             n = p.get('nhl') or {}
             g = p['position'] == 0
-            print('| %s %s | %s | %s | %s | %s | %d | %d | %d | %d | %d | %d | **%d** | %s |' % (
+            print('| %s %s | %s | %s | %s | %s | %d | %d | %d | %d | %d | %d | **%d** | %s | %s |' % (
                 p['first'], p['last'], POS[p['position']],
                 ' | '.join(line(n.get('seasons', {}).get(s), g) for s in seasons),
                 '-' if g else edge(n.get('edge')), n.get('rank', '-'),
                 sh(p['speed']), sh(p['shooting']), sh(p['passing']), sh(p['checking']), sh(p['toughness']), sh(p['r78']),
-                sh(nhl.game_ovr(p)), p.get('ref_ovr') or '-'))
+                sh(nhl.game_ovr(p)), n.get('ea_est', '-'), p.get('ref_ovr') or '-'))
     print()
     for n in res['notes']:
         print('- ' + n)
