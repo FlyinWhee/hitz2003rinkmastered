@@ -38,8 +38,9 @@ away.
 | Bloom (low) | BLOOM / `[post] bloom` | same | bloom=0 |
 | Arena haze | ARENA HAZE / `[post] haze` | same | haze=0 |
 | Ice sheen (light-bank glints) | ICE SHEEN / `[post] sheen` | same (`sheen`, `iceworld`) | sheen=0 |
-| Ice scratches | ICE SCRATCHES / `[post] scratches` | same (`scratches`) | scratches=0 |
-| Soft ice reflections | REFLECTIONS / `[post] reflections` 0 sharp, 1 soft, 2 softer | `backend_d3d11.c` (`refl_prepass`, `refl_draw`), `d3d11_rc_hlsl.h` (`irf`) | reflections=0 |
+| Ice scratches | ICE SCRATCHES / `[post] scratches` | `backend_d3d11.c`: `scratches()` and the `mark` pass after the AO composite (`ps_mark`): the scratched-ice base, a web of straight skate marks and frost that take the sheet towards cool white; it starts nearly fresh and ages over a period | scratches=0 |
+| Ice wear | ICE WEAR / `[post] wear` | `backend_d3d11.c` (`wear_skate_draw`, `wear_frame`, `wear_passes`, `vs_wline` / `ps_wline`, `vs_wbake` / `ps_wbake`, the `mark` pass), `hitz_wear_reset` (new match, menus, intermission): what the skaters do live: brief cuts behind the skates, snow from hard stops, the goalies' creases scuffed, and the base aged further where play has been | wear=0 |
+| Soft ice reflections | REFLECTIONS / `[post] reflections` 0 sharp, 1 soft, 2 softer, 3 contact | `backend_d3d11.c` (`refl_prepass`, `refl_draw`), `d3d11_rc_hlsl.h` (`irf`) | reflections=0 |
 | Experimental "enhanced ice" (old, off) | ICE (F1 list only) / `[ice] mode` | `d3d11_rc_hlsl.h` `ice_post`, `hitz_ice_textures.h` | mode=0 (default) |
 | In-game REIGNITED OPTIONS screen (the "Reignited Edition" branding for the recomp's options) + exit / clear-progress prompts | Pause > Options > REIGNITED OPTIONS, F1, controller Back | `hitz_menu.c` (drawing), `backend_d3d11.c` (`gm_*`, `quit_*`), hooks `0xC7A20`, `0xFB840`, `hitz_fe_patch.c` | F1 menu is the fallback |
 | Controls screen with remapping (Options > Controllers, the pause menu's CONTROLLERS, and Reignited Options > CONTROLLERS...): per-pad button swaps applied only during play, vibration per pad, apply to all, help; slides in and out with the game's own transitions | on by default; `RECOMP_NEW_CONTROLS=0` keeps the game's screen; remaps in `[controls] padN`, `vibrationN` | `backend_d3d11.c` (`cc_*`), `hitz_menu.c` (`hm_controls_region`, `hm_draw_controls`), `hitz_pads.c` (`controls_apply`, `hitz_pads_screen_input`, `hitz_pads_raw`), `hitz_fe_patch.c` (`patch_controllers`) | RECOMP_NEW_CONTROLS=0 |
@@ -70,10 +71,10 @@ Options > RESET PROGRESS in the game's own menu now). CUSTOMIZE... (B goes
 back up) is one scrolling page in four sections, each under a title row the highlight passes over
 (`IT_HDR_*`, `HmRow.header`): DISPLAY (FULLSCREEN, RENDER SCALE, WIDESCREEN, HUD AT EDGES, STRETCH IMAGE,
 FRAME RATE, VSYNC), IMAGE QUALITY (ANTI-ALIASING, SMOOTH EDGES, TEXTURE FILTER, SHARPENING, COLOR),
-ARENA AND ICE (AMBIENT OCCLUSION, BLOOM, ARENA HAZE, ICE SHEEN, ICE SCRATCHES, REFLECTIONS) and GAME
+ARENA AND ICE (AMBIENT OCCLUSION, BLOOM, ARENA HAZE, ICE SHEEN, ICE SCRATCHES, ICE WEAR, REFLECTIONS) and GAME
 (SLEEVE NUMBERS, FAST BOOT, SKIP TRIVIA). The lists are `GM_TOP` / `GM_ADV` in `backend_d3d11.c`;
 labels and help lines are `gm_label` / `gm_help`. The presets are the `PRESETS` table (Original: 1x,
-4:3, every enhancement off, fast boot off; Enhanced: the user's picks). Fullscreen and vsync are
+4:3, every enhancement off, fast boot off; Enhanced: the user's own settings as of 2026-12-11, including Contact reflections and both ice options). Fullscreen and vsync are
 not part of a preset. The F1 screen keeps the flat list of every setting.
 
 ## Entry hooks (`native/src/recomp_manual.c`)
@@ -89,6 +90,7 @@ not part of a preset. The F1 screen keeps the flat list of every setting.
 | `sub_0011D070_enter` | trivia screen update (this = the screen) | answers the "save your settings?" prompt with a silent save (or skips trivia): `hitz_autosave_trivia` |
 | `sub_000DBD90` (wrapper of `_gen`) | Choose Teams builds its team list (this = the screen; +0x168 team numbers, +0x568 count) | the mod's extra NHL teams go in with the league, in the mod's order: `hitz_teams_list_built` (mod.ini `[teams]`, docs/MOD_FORMATS.md) |
 | `sub_00135D40_enter` | next full FE screen | `[FE] screen <name>` trace; the first time, `hitz_teams_boot` (franchise unlocks onto the twins, docs/MOD_FORMATS.md "Franchise") |
+| `sub_000C66F0_enter` | the match's own overlays (this, name) | a `period_*` name (the period summaries, which the two hooks above never see) is an intermission: `hitz_wear_reset`, the ice is fresh again; `[FE] overlay <name>: fresh ice` |
 | `sub_001A7990` (wrapper of `_gen`) | franchise: a tour opponent's slot by its nickname (thiscall, one argument) | answered with the 2003 slot (`hitz_teams_franchise_slot`), so a mod's renames cannot break the tour |
 | `sub_0003F680_enter`, `sub_000581B0_enter` | a match loads its stadium (pack, rink model, crowd) and its rink size | the mod's extra NHL teams' stadiums as NHL arenas, or junior rinks in franchise (`hitz_teams_stadium`, docs/MOD_FORMATS.md "More NHL teams") |
 | `sub_000D66C0` (wrapper of `_gen`) | Choose Franchise's constructor (thiscall, one argument) | full at 5 franchise teams (FRANCHISE.db's slots; the game's limit is 16): `hitz_franchise_screen` |
@@ -166,6 +168,72 @@ HUD and menus are never touched:
 Soft reflections are separate: the game draws ice base, mirrored scene, then the ice again
 translucent (`src alpha / 1 - src alpha`). At the first translucent ice draw the picture is
 copied, halved and blurred; those draws blend against the copy in the combiner shader.
+Contact (3, 2026-12-11) also keeps a sharp full-size copy and a half-size height map (`ps_rhgt`):
+the mirrored scene writes depth, so each reflected point lies behind the ice along its view ray, and
+that distance times the ray's slope is its height above the ice. The combiner then takes the sharp
+copy at the skates, the blurred one higher up, and raises the ice layer's alpha with height, so the
+reflection fades into a copy of the bare ice taken right after the plain ice draws (`refl_plain`; fading
+by covering it with the translucent layer left a silhouette, that layer's colour differs), so it is gone
+by the knees (as on the PS2) and the boards' reflection with it: whiter ice. The
+depth buffer's linear depth is 0.216 of the camera's view depth (the shadows, flat on the ice, give
+it). The mirrored players are marked as players in the stencil too, so the stencil cannot tell them
+from the real ones.
+
+Scratched ice and ice wear (2026-12-11; they replaced the dark scratch lines and the screen-stamped
+skate trails). The look was set with the user from photographs of rink ice: on the white of the sheet
+a mark hardly shows, over the paint of a line or a logo it is plain, and the paint itself is a little
+milky. The game's art is bold (the jerseys' weave is oversized), so the marks are too.
+
+- The base (ICE SCRATCHES): `scratches()` is a web of skate marks in four sizes, from cuts that cross
+  metres of ice down to a grain: straight, at every angle, of many widths and strengths, some with a
+  haze of snow along them. Each mark has its own threshold and shows once the spot's level passes it.
+  With it comes frost, in clouds and in blotches. The `mark` pass (after the AO composite, same blend:
+  dest x (1 - s) + white x s) takes the ice towards a cool white by the marks and the frost; a groove
+  also catches the arena light banks where the half vector is square to it (`glint`).
+- The scratch table (for speed, 2026-12-11): each scratch's dice (threshold, centre, length, direction,
+  bend, width, strength, snow) are rolled once into a small float texture (`ps_cells`, `mk_cells`:
+  one row of cells per layer over the rink, three texels a cell, 144 x 164, 369 KB) instead of from
+  about ten hashes in every pixel each frame; the layout goes in the constants (`co[4]`, `cy`). A cell
+  whose line cannot reach the pixel is skipped before the rest of its maths. On the user's laptop the
+  pass went from about 1.9-2.3x the composite's time to 1.5x early in a period and 1.8x at its end.
+  The hash is chaotic, so the table's dice differ from the old per-pixel ones in about two cells in
+  three: the same kind of ice, the lines in other places.
+- Ageing (ICE SCRATCHES): the level starts low on a fresh sheet and rises over the period, all over,
+  with the time since the sheet was fresh (two and a half minutes to full; past a used sheet the marks
+  and the frost also grow stronger).
+- Wear (ICE WEAR, one switch for everything the skaters do live): the sheet ages further where play
+  has been. For that the
+  skates are followed: each body's first draw is its skates (1017 indices for a skater, 1023 for a
+  goalie); its vertex-program constants hold the bone palette (constants 96..179: bone byte b is rows
+  96 + b .. 98 + b, model to a space with the ice at z = 0) and the rows that take that space to the
+  screen (187..190). Undone with the game's own view and projection (guest 0x359760 and 0x359720) they
+  give the player's placement in the rink, so the ends of each blade (fixed points of the foot bones,
+  bytes 12 and 21) are known in rink coordinates every frame, on screen or off (`wear_skate_draw`). A
+  blade on the ice that moves is a stroke (`wear_foot`), and every finished stroke is added to the wear
+  map, a 256 x 512 R8G8 picture of the whole rink: red is wear (it raises the level and dulls the sheen
+  a little), green is snow, from hard stops (the blade moving sideways, fast) and from the goalies in their
+  creases. (Stop scrapes and crease wear had rows of their own until the user folded them into ICE
+  WEAR, 2026-12-11.)
+- Fresh ice (`hitz_wear_reset`): when a match loads, on the menus, and at each intermission.
+- Skate cuts (with ICE WEAR): each stroke is also drawn live behind its skate, a straight cut between
+  the blade's direction and the foot's, bright when made and gone within four seconds (the user:
+  cuts that stay draw the eye, smooth or straight; a brief one is an accent, the texture is the wear).
+  They live in a ring of 2048 segments, 16 bytes each, drawn as instanced strips at least a pixel wide
+  into a full-size R8G8 mask (MAX blend: crossing cuts do not pile up) that the `mark` pass reads.
+- The eye: the game's projection has w = z + 1 (m[15] / m[11]), so the eye sits one unit behind the
+  view's origin. `ssao_run` adds that to the view's translation; without it a point of the ice lands
+  up to 30 pixels off towards the screen's edges and the marks slide against the paint as the camera
+  moves (found 2026-12-11; the sheen had the same error).
+- The camera comes from the ice draw itself (2026-12-11): a fixed-function draw's constants hold its
+  composite matrix (rows 0..3) and its model-view (rows 4..6), and the ice's model is the world, so the
+  view, 1 / P00, 1 / P11 and the eye's distance follow from them. The guest's matrices at 0x359720 /
+  0x359760 are the same on most frames but blank or stale on the frame of a camera cut (a faceoff, a
+  replay): the marks were skipped or misplaced for that frame and the ice blinked. A frame whose marks
+  were not drawn after a frame that had them is logged (`[WEAR] flip N: the ice marks were not drawn`).
+- The rink is long in world y: about x -8.6..8.6, y -17.6..17.6, the ice at z = 0, a unit about a metre.
+- Cost: the wear map (256 KB), the cuts' ring (32 KB, twice: its vertex buffer), a full-size
+  two-channel target, one more full-screen pass over the ice, and two small instanced draws a frame.
+
 
 Depth units: the culling projection's near plane differs from the render projection's, so
 reconstructed positions are uniformly scaled (the rink spans ~2-5 units). Radii are tuned in

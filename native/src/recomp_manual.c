@@ -217,6 +217,23 @@ static void skip_intro(void)
 void sub_00176AD0_enter(void) { skip_intro(); fe_trace("pop-up"); }
 void hitz_teams_boot(void);
 void sub_00135D40_enter(void) { hitz_teams_boot(); fe_trace("screen"); }   /* the next full screen (mainmenu.fng, ...) */
+/* The match's own overlays (0xC66F0(this, name)): the period summaries come through here and not
+ * through the two above. An intermission: the ice is resurfaced (backend_d3d11.c, ice wear). */
+void sub_000C66F0_enter(void)
+{
+    extern void hitz_wear_reset(void);
+    uint32_t name = *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u);
+    char buf[40];
+    int i;
+    if (name < 0x10000u || name >= 0x4000000u) return;
+    for (i = 0; i < 39; i++) {
+        char ch = *(volatile char *)((uintptr_t)g_xbox_mem_offset + name + i);
+        if (!ch) break;
+        buf[i] = (ch >= 32 && ch < 127) ? ch : '?';
+    }
+    buf[i] = 0;
+    if (!_strnicmp(buf, "period_", 7)) { fprintf(stderr, "[FE] overlay %s: fresh ice\n", buf); hitz_wear_reset(); }
+}
 extern void hitz_fe_screen(const char *name);         /* backend_d3d11.c */
 static void fe_trace(const char *what)
 {
@@ -256,6 +273,7 @@ static void fe_trace(const char *what)
 #else
 void sub_00176AD0_enter(void) { }
 void sub_00135D40_enter(void) { }
+void sub_000C66F0_enter(void) { }
 void sub_00023E70_enter(void) { }   /* the Linux renderer does not widen yet */
 void sub_00037210_enter(void) { }
 void sub_000C7A20_enter(void) { }

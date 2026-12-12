@@ -275,7 +275,7 @@ static int msaa_effective(void)
 }
 
 #define SET_ITEMS 25
-enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_TRIVIA, IT_SLEEVE, IT_CLOSE, IT_QUIT };
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_TRIVIA, IT_SLEEVE, IT_CLOSE, IT_QUIT, IT_WEAR };
 
 static volatile LONG s_bugcap_req;          /* F12: a bug capture (bugcap_frame) */
 
@@ -336,6 +336,7 @@ static int s_hud_edges = 1;
  * (sharpen 0 off, 1 low, 2 medium, 3 high) and a subtle grade (color 0 original, 1 vivid). */
 static int s_pp_fxaa = 1, s_pp_sharp = 0, s_pp_color = 0;
 static int s_ssao = 1;   /* ambient occlusion: 0 off, 1 low, 2 high */
+static int s_wear = 1;   /* ice wear: what the skaters do live (short-lived cuts, stop scrapes, crease scuffs, wear where play has been) */
 static int s_bloom = 1, s_haze = 1, s_sheen = 1, s_scratches = 1, s_rblur = 1;   /* reflections: 0 sharp, 1 soft, 2 softer */   /* bloom: 0 off, 1 low; arena haze: 0 off, 1 on */
 static int post_any(void) { return s_pp_fxaa || s_pp_sharp || s_pp_color; }
 /* Enhanced ice, settings.ini [ice] mode (0 original, 1 enhanced). Strength and scale are tuning
@@ -521,7 +522,11 @@ static void settings_load(void)
     s_haze = clampi(cfg_get_s("post", "haze", 1), 0, 1);
     s_sheen = clampi(cfg_get_s("post", "sheen", 1), 0, 1);
     s_scratches = clampi(cfg_get_s("post", "scratches", 1), 0, 1);
-    s_rblur = clampi(cfg_get_s("post", "reflections", 1), 0, 2);
+    s_wear = clampi(cfg_get_s("post", "wear", 1), 0, 1);
+    if (getenv("RECOMP_SCRATCHES")) s_scratches = clampi(atoi(getenv("RECOMP_SCRATCHES")), 0, 1);   /* test override, not saved */
+    if (getenv("RECOMP_WEAR")) s_wear = clampi(atoi(getenv("RECOMP_WEAR")), 0, 1);   /* test override, not saved */
+    s_rblur = clampi(cfg_get_s("post", "reflections", 1), 0, 3);
+    if (getenv("RECOMP_REFLECTIONS")) s_rblur = clampi(atoi(getenv("RECOMP_REFLECTIONS")), 0, 3);   /* test override, not saved */
     s_ice_mode = cfg_get_s("ice", "mode", 0) != 0;
     if (getenv("RECOMP_ICE_STRENGTH")) s_ice_strength = (float)atof(getenv("RECOMP_ICE_STRENGTH"));
     if (getenv("RECOMP_ICE_SCALE")) s_ice_scale = (float)atof(getenv("RECOMP_ICE_SCALE"));
@@ -582,8 +587,8 @@ static int set_count(int i)
     case IT_INTRO: return 3;
     case IT_SHARP: return 4;
     case IT_SSAO: return 3;
-    case IT_BLOOM: case IT_HAZE: case IT_SHEEN: case IT_SCRATCH: return 2;
-    case IT_RBLUR: return 3;
+    case IT_BLOOM: case IT_HAZE: case IT_SHEEN: case IT_SCRATCH: case IT_WEAR: return 2;
+    case IT_RBLUR: return 4;
     case IT_HIRES: return set_disabled(IT_HIRES) ? 0 : 2;
     }
     return 0;
@@ -604,6 +609,7 @@ static int set_get(int i)
     case IT_HAZE: return s_haze;
     case IT_SHEEN: return s_sheen;
     case IT_SCRATCH: return s_scratches;
+    case IT_WEAR: return s_wear;
     case IT_RBLUR: return s_rblur;
     case IT_INTRO: { int v = cfg_get_s("startup", "fast_intro", 1); return v < 0 ? 0 : v > 2 ? 2 : v; }
     case IT_STRETCH: return s_stretch ? 1 : 0;
@@ -635,7 +641,8 @@ static const char *set_text(int i)
     case IT_HAZE: return v ? "On" : "Off";
     case IT_SHEEN: return v ? "On" : "Off";
     case IT_SCRATCH: return v ? "On" : "Off";
-    case IT_RBLUR: return v == 2 ? "Softer" : v ? "Soft" : "Sharp";
+    case IT_WEAR: return v ? "On" : "Off";
+    case IT_RBLUR: return v == 3 ? "Contact" : v == 2 ? "Softer" : v ? "Soft" : "Sharp";
     case IT_ICE: return SET_ICE[v];
     case IT_STRETCH: return SET_STRETCH[v];
     case IT_FPS: return SET_FPS[v];
@@ -704,6 +711,7 @@ static void set_put(int i, int v)
     case IT_HAZE: s_haze = v; cfg_put_s("post", "haze", v); break;
     case IT_SHEEN: s_sheen = v; cfg_put_s("post", "sheen", v); break;
     case IT_SCRATCH: s_scratches = v; cfg_put_s("post", "scratches", v); break;
+    case IT_WEAR: s_wear = v; cfg_put_s("post", "wear", v); break;
     case IT_RBLUR: s_rblur = v; cfg_put_s("post", "reflections", v); break;
     case IT_FPS: s_fpsi = v; s_present_override = -1; cfg_put("frame_rate", (int)SET_FPS_HZ[v]); xbox_set_vblank_hz(SET_FPS_HZ[v] ? SET_FPS_HZ[v] : 60); break;
     case IT_AA: s_msaa = v ? 1 << v : 1; cfg_put("msaa", s_msaa); break;       /* applied by the next draw */
@@ -800,7 +808,7 @@ static const int GM_TOP[] = { IT_PRESET, IT_FS, IT_ADV, IT_CTRL, IT_MOD, IT_QUIT
 #define IT_IS_HDR(it) ((it) >= IT_HDR_DISPLAY && (it) <= IT_HDR_GAME)
 static const int GM_ADV[] = { IT_HDR_DISPLAY, IT_FS, IT_RES, IT_WIDE, IT_HUD, IT_STRETCH, IT_FPS, IT_VSYNC,
                               IT_HDR_IMAGE, IT_AA, IT_PAA, IT_ANISO, IT_SHARP, IT_COLOR,
-                              IT_HDR_ARENA, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR,
+                              IT_HDR_ARENA, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_WEAR, IT_RBLUR,
                               IT_HDR_GAME, IT_SLEEVE, IT_INTRO, IT_TRIVIA };
 static int s_gm_page;                        /* 0 top, 1 advanced, 2 controls (its own screen), 3 mods */
 #define MODS_ROWS 20                         /* the mods page: NONE and up to 19 mods */
@@ -811,11 +819,11 @@ static int s_q_mode;                         /* the confirm prompt: 0 exit game,
 
 /* PRESENTATION presets: every setting that changes the look (fullscreen and vsync are the display's
  * business and stay). Original: the game as it shipped, at its own resolution. Enhanced: the
- * recomp's look (the user's picks, 2026-12-01). Anything else shows as Custom. */
+ * recomp's look (the user's picks, 2026-12-11). Anything else shows as Custom. */
 static const struct { int it, orig, enh; } PRESETS[] = {
     { IT_RES, 1, 2 }, { IT_WIDE, 0, 1 }, { IT_STRETCH, 0, 0 }, { IT_FPS, 1, 1 }, { IT_AA, 0, 1 },
     { IT_ANISO, 0, 1 }, { IT_PAA, 0, 1 }, { IT_SHARP, 0, 1 }, { IT_COLOR, 0, 0 }, { IT_SSAO, 0, 1 },
-    { IT_BLOOM, 0, 0 }, { IT_HAZE, 0, 1 }, { IT_SHEEN, 0, 1 }, { IT_SCRATCH, 0, 1 }, { IT_RBLUR, 0, 2 },
+    { IT_BLOOM, 0, 0 }, { IT_HAZE, 0, 1 }, { IT_SHEEN, 0, 1 }, { IT_SCRATCH, 0, 1 }, { IT_WEAR, 0, 1 }, { IT_RBLUR, 0, 3 },
     { IT_ICE, 0, 0 }, { IT_HIRES, 0, 0 }, { IT_INTRO, 0, 2 }, { IT_HUD, 0, 1 }, { IT_SLEEVE, 0, 1 },
 };
 #define PRESET_N ((int)(sizeof PRESETS / sizeof PRESETS[0]))
@@ -858,6 +866,7 @@ static const char *gm_label(int it)
     case IT_HAZE: return "ARENA HAZE:";
     case IT_SHEEN: return "ICE SHEEN:";
     case IT_SCRATCH: return "ICE SCRATCHES:";
+    case IT_WEAR: return "ICE WEAR:";
     case IT_RBLUR: return "REFLECTIONS:";
     case IT_QUIT: return "EXIT GAME";
     case IT_PRESET: return "PRESENTATION:";
@@ -894,7 +903,8 @@ static const char *gm_help(int it)
     case IT_BLOOM: return "A SOFT GLOW ON THE GOAL LIGHT AND ARENA LIGHTS";
     case IT_HAZE: return "A FAINT HAZE OVER THE FAR STANDS AND RAFTERS";
     case IT_SHEEN: return "THE ARENA LIGHTS GLINT ON FRESH ICE";
-    case IT_SCRATCH: return "SKATE MARKS IN THE ICE, CATCHING THE LIGHT";
+    case IT_SCRATCH: return "MARKED ICE THAT AGES OVER A PERIOD";
+    case IT_WEAR: return "SKATES CUT, SCRAPE AND SCUFF THE ICE LIVE";
     case IT_RBLUR: return "HOW SHARP PLAYERS AND BOARDS REFLECT IN THE ICE";
     case IT_QUIT: { static char q[200]; snprintf(q, sizeof q, "CLOSE %s", hitz_caps(HITZ_FULL_NAME)); return q; }
     case IT_PRESET: return preset_get() == 0 ? "THE GAME AS IT SHIPPED, AT ITS OWN RESOLUTION"
@@ -931,7 +941,7 @@ static void gm_value(int it, char *out, size_t n)
     case IT_SHARP: { static const char *const a[4] = { "OFF", "LOW", "MEDIUM", "HIGH" }; snprintf(out, n, "%s", a[v]); return; }
     case IT_COLOR: snprintf(out, n, "%s", v ? "VIVID" : "ORIGINAL"); return;
     case IT_SSAO: snprintf(out, n, "%s", v == 2 ? "HIGH" : v ? "LOW" : "OFF"); return;
-    case IT_RBLUR: snprintf(out, n, "%s", v == 2 ? "SOFTER" : v ? "SOFT" : "SHARP"); return;
+    case IT_RBLUR: snprintf(out, n, "%s", v == 3 ? "CONTACT" : v == 2 ? "SOFTER" : v ? "SOFT" : "SHARP"); return;
     case IT_BLOOM: snprintf(out, n, "%s", v ? "LOW" : "OFF"); return;
     case IT_INTRO: snprintf(out, n, "%s", v == 2 ? "SKIP" : v ? "FAST" : "OFF"); return;
     }
@@ -4295,8 +4305,11 @@ static const char k_hlsl_ao[] =
 "Texture2DMS<uint2> sm : register(t3);\n"
 "Texture2D<uint2> ss : register(t4);\n"
 "Texture2D<float4> ct : register(t5);\n"
+"Texture2D<float2> wmap : register(t6);\n"
+"Texture2D<float2> cmask : register(t7);\n"
+"Texture2D<float4> cells : register(t8);\n"
 "SamplerState lin_s : register(s0);\n"
-"cbuffer A : register(b0) { float4 proj; float4 scl; float4 prm; float4 dbg; float4 hz; float4 hc; float4 vr0; float4 vr1; float4 vr2; float4 vt; float4 sh; float4 sh2; float4 sk; };\n"
+"cbuffer A : register(b0) { float4 proj; float4 scl; float4 prm; float4 dbg; float4 hz; float4 hc; float4 vr0; float4 vr1; float4 vr2; float4 vt; float4 sh; float4 sh2; float4 sk; float4 w0; float4 w1; float4 w2; float4 w3; float4 co[4]; float4 cy; };\n"
 "float4 vs_ao(uint id : SV_VertexID) : SV_Position {\n"
 "  float2 p = float2((id << 1) & 2, id & 2);\n"
 "  return float4(p * float2(2, -2) + float2(-1, 1), 0, 1); }\n"
@@ -4349,27 +4362,71 @@ static const char k_hlsl_ao[] =
 "  float t = dw.z < -1e-4 ? -C.z / dw.z : 0.0;\n"
 "  V = -dw; return C + dw * t; }\n"
 "float hash21(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }\n"
-"float scratches(float2 w, float px) {\n"
-"  float m = 0.0;\n"
-"  [unroll] for (int l = 0; l < 2; l++) {\n"
-"    float sc = sk.x * (l == 0 ? 1.0 : 1.9);\n"
+/* how a groove along t catches the light banks: its walls turn the normal about t, so it shines
+ * where the half vector is square to it (and not too flat) */
+"float glint(float3 W, float3 V, float2 t) {\n"
+"  float s = 0.0;\n"
+"  [unroll] for (int i = -1; i <= 1; i++) [unroll] for (int j = -2; j <= 2; j++) {\n"
+"    float3 L = normalize(float3(i * sh.z, j * sh.w, sh.y) - W);\n"
+"    float3 H = normalize(L + V);\n"
+"    float d = dot(H.xy, t);\n"
+"    s += pow(saturate(1.0 - d * d), sh2.w) * smoothstep(0.5, 0.8, H.z); }\n"
+"  return s; }\n"
+"float vnoise(float2 p) {\n"
+"  float2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);\n"
+"  return lerp(lerp(hash21(i), hash21(i + float2(1, 0)), f.x), lerp(hash21(i + float2(0, 1)), hash21(i + float2(1, 1)), f.x), f.y); }\n"
+/* Scratched ice: a web of skate marks in four sizes, from long cuts that cross metres of ice down to
+ * a fine grain: straight, at every angle, of many widths and strengths (most are faint, a few stand
+ * out), some with a soft haze of snow along them. Every mark has its own threshold and shows once
+ * `level` (0..1: the base level + the wear of the spot + the period's age) passes it, so the web
+ * thickens mark by mark. The marks add up softly. Returns the marks (x) and the snow haze (y);
+ * tn: the direction of the strongest mark, for its glint. */
+"float4 cellraw(float2 cc, int f) {\n"   /* one cell's dice (the table holds them; ps_cells fills it) */
+"  if (f == 0) return float4(hash21(cc + 0.61), hash21(cc + 7.7), hash21(cc + 9.1), 0.35 + hash21(cc + 5.5) * 0.65);\n"
+"  if (f == 1) { float ang = hash21(cc + 4.3) * 3.14159;\n"
+"    return float4(sin(ang), cos(ang), (hash21(cc + 6.6) - 0.5) * 0.06, 0.4 + 1.4 * hash21(cc + 2.2) * hash21(cc + 2.9)); }\n"
+"  float q = hash21(cc + 1.3); return float4(0.22 + 0.78 * q * q, hash21(cc + 8.4) > 0.7 ? 1.0 : 0.0, 0, 0); }\n"
+/* the scratch table, built once: per layer (co[l]: first cell, cell count; cy[l]: first row) a row of
+ * cells, three texels a cell: (threshold, centre, length), (direction, bend, width), (strength, snow) */
+"float4 ps_cells(float4 sp : SV_Position) : SV_Target {\n"
+"  int2 t = int2(sp.xy); int cx = t.x / 3;\n"
+"  [unroll] for (int l = 0; l < 4; l++) {\n"
+"    float ry = (float)t.y - cy[l];\n"
+"    if (ry >= 0.0 && ry < co[l].w && (float)cx < co[l].z) return cellraw(co[l].xy + float2(cx, ry), t.x - cx * 3); }\n"
+"  return float4(2, 0, 0, 0); }\n"
+"float2 scratches(float2 w, float px, float level, out float2 tn) {\n"
+"  float m = 0.0, hz2 = 0.0, best = 0.0; tn = float2(0, 1);\n"
+"  [unroll] for (int l = 0; l < 4; l++) {\n"
+"    float sc = sk.x * (l == 0 ? 3.1 : l == 1 ? 1.45 : l == 2 ? 0.66 : 0.29);\n"
+"    float amp = l == 0 ? 1.0 : l == 1 ? 0.9 : l == 2 ? 0.6 : 0.3;\n"
 "    float2 p = w / sc + l * 17.31, cell = floor(p);\n"
 "    [unroll] for (int oy = -1; oy <= 1; oy++) [unroll] for (int ox = -1; ox <= 1; ox++) {\n"
-"      float2 cc = cell + float2(ox, oy);\n"
-"      float h = hash21(cc);\n"
-"      if (h > 0.6) continue;\n"
-"      float ang = (hash21(cc + 3.1) - 0.5) * 0.8 + (h < 0.12 ? 1.5708 : 0.0);\n"
-"      float2 dir = float2(sin(ang), cos(ang));\n"
-"      float2 ctr = cc + float2(hash21(cc + 7.7), hash21(cc + 9.1));\n"
-"      float len = 0.5 + hash21(cc + 5.5) * 1.1;\n"
-"      float2 d = p - ctr; float t = clamp(dot(d, dir), -len, len);\n"
-"      float dist = length(d - dir * t) * sc;\n"
-"      float wd = sk.y * (0.6 + hash21(cc + 2.2));\n"
+"      float2 cc = cell + float2(ox, oy), ti = cc - co[l].xy;\n"
+"      if (any(ti < 0.0) || any(ti >= co[l].zw)) continue;\n"          /* off the rink */
+"      int3 tt = int3((int)ti.x * 3, (int)(cy[l] + ti.y), 0);\n"
+"      float4 c0 = cells.Load(tt);\n"
+"      float show = saturate((level - c0.x) * 6.0);\n"
+"      if (show <= 0.0) continue;\n"
+"      float2 dc = p - cc - c0.yz; float rr = c0.w + 0.05 + max(max(sk.y * 1.8, px), 0.09) / sc;\n"   /* out of its reach: it adds nothing */
+"      if (dot(dc, dc) > rr * rr) continue;\n"
+"      float4 c1 = cells.Load(tt + int3(1, 0, 0)), c2 = cells.Load(tt + int3(2, 0, 0));\n"
+"      float2 dir = c1.xy, nrm = float2(dir.y, -dir.x);\n"
+"      float2 ctr = cc + c0.yz;\n"
+"      float len = c0.w;\n"
+"      float kq = c1.z;\n"
+"      float2 d = p - ctr; float du = dot(d, dir), u = clamp(du, -len, len), slope = 2.0 * kq * u;\n"
+"      float dist = length(float2(du - u, (dot(d, nrm) - kq * u * u) / sqrt(1.0 + slope * slope))) * sc;\n"
+"      float wd = sk.y * c1.w;\n"
 "      float cov = saturate(wd / max(px, 1e-5));\n"
 "      float ln2 = 1.0 - smoothstep(0.0, max(wd, px), dist);\n"
-"      m = max(m, ln2 * cov * (0.45 + 0.55 * hash21(cc + 1.3)) * (1.0 - 0.6 * abs(t) / len)); }\n"
+"      float q = c2.x;\n"          /* most are faint */
+"      float e = show * q * amp * (1.0 - 0.6 * abs(u) / len);\n"             /* they thin out to their ends */
+"      float a = ln2 * cov * e;\n"
+"      if (c2.y > 0.5) hz2 = max(hz2, e * (1.0 - smoothstep(0.0, 0.05 + 0.04 * amp, dist)));\n"   /* snow along it */
+"      if (a > best) { best = a; tn = normalize(dir + nrm * slope); }\n"
+"      m = 1.0 - (1.0 - m) * (1.0 - a); }\n"
 "  }\n"
-"  return m; }\n"
+"  return float2(m, hz2); }\n"
 "float3 sheen(int2 c) {\n"
 "  float3 V; float3 W = iceworld(c, V);\n"
 "  float s = 0.0;\n"
@@ -4392,19 +4449,73 @@ static const char k_hlsl_ao[] =
 "  float a = dbg.w > 0.5 ? upblur(c, zc, ms) : 1.0;\n"
 "  if (dbg.w > 0.5 && player(c, ms)) a = lerp(1.0, a, dbg.z);\n"
 "  float f = (hz.z > 0.0 && d < 1.0) ? hz.z * smoothstep(hz.x, hz.y, zc) : 0.0;\n"
-"  uint st = (sh.x > 0.0 || dbg.x > 3.5) ? stn(c, ms) : 0u;\n"
+"  uint st = (sh.x > 0.0 || sk.z > 0.0 || w2.z > 0.0 || dbg.x > 3.5) ? stn(c, ms) : 0u;\n"
 "  bool ice = (st & 0x40u) != 0u && (st & 0x80u) == 0u;\n"
 "  if (dbg.x > 3.5) { float3 V; float3 W = iceworld(c, V); return ice ? float4(frac(W.x / 4.0), frac(W.y / 4.0), 0.5, 0.0) : float4(a, a, a, 0.0); }\n"
 "  if (dbg.x > 0.5) return float4(a, a, a, 0.0);\n"
-"  float3 add = float3(0, 0, 0); float scr = 0.0;\n"
-"  if (ice && (sh.x > 0.0 || sk.z > 0.0)) {\n"
+/* the ice: sheen (worn ice is a little less glossy); the marks have their own pass (mark) */
+"  float3 add = float3(0, 0, 0);\n"
+"  if (ice && sh.x > 0.0) {\n"
 "    float3 Vw; float3 Wi = iceworld(c, Vw);\n"
-"    float3 Wr = iceworld(c + int2(1, 0), Vw), Wd = iceworld(c + int2(0, 1), Vw);\n"
-"    float px = max(length(Wr.xy - Wi.xy), length(Wd.xy - Wi.xy));\n"
-"    iceworld(c, Vw);\n"
-"    if (sk.z > 0.0) scr = scratches(Wi.xy, px);\n"
-"    if (sh.x > 0.0) add = sheen(c) * a * (1.0 + sk.w * scr); }\n"            /* debug 1: the AO alone (replace) */
-"  return float4(hc.rgb * f + add * (1.0 - f), a * (1.0 - f) * (1.0 - sk.z * scr)); }\n"
+"    float matte = w2.z > 0.0 ? 0.35 * wmap.SampleLevel(lin_s, (Wi.xy - w1.xy) * w1.zw, 0).r : 0.0;\n"
+"    add = sheen(c) * a * (1.0 - matte); }\n"            /* debug 1: the AO alone (replace) */
+"  return float4(hc.rgb * f + add * (1.0 - f), a * (1.0 - f)); }\n"
+/* The marks in the ice (the web of scratches, snow, frost, wear): a second pass that takes what is
+ * there towards a cool white (dest x (1 - s) + white x s), as cut ice and snow do: on the white of
+ * the sheet a mark hardly shows, over the paint of a line or a logo it is plain, and the paint itself
+ * turns a little milky and blotched, as under real ice. cover: how much of the spot is cut ice;
+ * snow: the haze along some marks; gl: what the grooves catch of the lights. */
+"#ifndef MV\n#define MV 0\n#endif\n"
+"float4 mark(float4 sp, bool ms) {\n"
+"  int2 c = int2(sp.xy);\n"
+"  uint st = stn(c, ms);\n"
+"  if ((st & 0x40u) == 0u || (st & 0x80u) != 0u) discard;\n"
+"  if (MV & 8) return float4(0, 0, 0, 1);\n"
+"  if (MV & 32) {\n"                                     /* test: the table against the hashes, red where they differ */
+"    float3 V0; float3 W0 = iceworld(c, V0); float err = 0.0, off = 0.0, dif = 0.0;\n"
+"    [unroll] for (int l = 0; l < 4; l++) {\n"
+"      float sc = sk.x * (l == 0 ? 3.1 : l == 1 ? 1.45 : l == 2 ? 0.66 : 0.29);\n"
+"      float2 cell = floor(W0.xy / sc + l * 17.31);\n"
+"      [unroll] for (int oy = -1; oy <= 1; oy++) [unroll] for (int ox = -1; ox <= 1; ox++) {\n"
+"        float2 cc = cell + float2(ox, oy), ti = cc - co[l].xy;\n"
+"        if (any(ti < 0.0) || any(ti >= co[l].zw)) { off = 1.0; continue; }\n"
+"        int3 tt = int3((int)ti.x * 3, (int)(cy[l] + ti.y), 0);\n"
+"        float4 a = cells.Load(tt), b = cells.Load(tt + int3(1, 0, 0)), e = cells.Load(tt + int3(2, 0, 0));\n"
+"        bool ok = a.x >= 0.0 && a.x <= 1.0 && all(a.yz >= 0.0) && all(a.yz <= 1.0) && a.w >= 0.349 && a.w <= 1.001\n"
+"               && abs(length(b.xy) - 1.0) < 1e-3 && abs(b.z) <= 0.0301 && b.w >= 0.399 && b.w <= 1.801 && e.x >= 0.219 && e.x <= 1.001 && (e.y == 0.0 || e.y == 1.0);\n"
+"        if (!ok) err = 1.0;\n"
+"        if (abs(a.x - cellraw(cc, 0).x) > 1e-3) dif += 1.0 / 36.0; } }\n"
+"    if (err > 0.0) return float4(1, 0, 0, 0);\n"
+"    if (off > 0.0) return float4(0, 0, 1, 0);\n"
+"    return float4(dif, 0.4, 0, 0.5); }\n"
+"  float d = D(c, ms); float zc = lin(d);\n"
+"  float f = (hz.z > 0.0 && d < 1.0) ? hz.z * smoothstep(hz.x, hz.y, zc) : 0.0;\n"
+"  float3 Vw; float3 Wi = iceworld(c, Vw);\n"
+"  float3 V2; float3 Wr = iceworld(c + int2(1, 0), V2), Wd = iceworld(c + int2(0, 1), V2);\n"
+"  float px = max(length(Wr.xy - Wi.xy), length(Wd.xy - Wi.xy));\n"
+"  float cover = 0.0, gl = 0.0, snow = 0.0;\n"
+"  float2 wv = float2(0, 0);\n"
+"  if (w2.z > 0.0) wv = wmap.SampleLevel(lin_s, (Wi.xy - w1.xy) * w1.zw, 0);\n"
+"  float level = w3.z + w3.y * wv.r;\n"
+"  [branch] if (sk.z > 0.0 && level > 0.0 && !(MV & 1)) {\n"
+"    float2 tn; float2 sc = scratches(Wi.xy, px, level, tn);\n"
+"    snow = sc.y * sk.z * 0.6;\n"
+"    [branch] if (sc.x > 0.004) { cover = saturate(sc.x * sk.z * 2.6); gl = (MV & 2) ? 0.0 : sc.x * sk.w * glint(Wi, Vw, tn); } }\n"
+"  if (w2.z > 0.0) {\n"
+"    float2 cm = cmask.Load(int3(c, 0));\n"
+"    cover = max(cover, cm.r * w0.x); gl = max(gl, cm.g * w0.y);\n"
+"    cover = saturate(cover + wv.g * w3.x * (0.45 + 0.55 * vnoise(Wi.xy * 26.0))); }\n"
+/* the sheet itself: frost, in clouds and in a grain, a little more of it where the ice is worn */
+"  float mot = (MV & 4) ? 0.5 : 0.6 * vnoise(Wi.xy * 0.55) + 0.4 * vnoise(Wi.xy * 1.9 + 7.3);\n"
+"  float gr = (MV & 4) ? 0.25 : vnoise(Wi.xy * 4.5 + 3.1) * vnoise(Wi.xy * 11.0);\n"
+"  float hard = saturate((level - 0.45) / 0.8);   /* past a used sheet: the marks and the frost grow stronger too */\n"
+"  float frost = sk.z * (0.12 + 0.20 * mot + 0.7 * gr * (0.4 + level) + 0.6 * hard * (0.3 + 1.5 * gr + 0.4 * mot)) + 0.10 * wv.r;\n"
+"  float mk = saturate((cover + snow) * (1.0 + 1.4 * hard)) + min(gl, 0.6);\n"
+"  float sa = saturate(frost + mk) * (1.0 - f);\n"
+"  float3 wh = lerp(float3(0.84, 0.90, 0.98), float3(0.97, 0.99, 1.0), saturate(mk / max(frost + mk, 1e-4)));\n"
+"  return float4(wh * sa, 1.0 - sa); }\n"
+"float4 ps_mark_ms(float4 sp : SV_Position) : SV_Target { return mark(sp, true); }\n"
+"float4 ps_mark(float4 sp : SV_Position) : SV_Target { return mark(sp, false); }\n"
 "float4 ps_comp_ms(float4 sp : SV_Position) : SV_Target { return comp(sp, true); }\n"
 "float4 ps_comp(float4 sp : SV_Position) : SV_Target { return comp(sp, false); }\n"
 /* bloom: bright pass into a quarter-size image, 9-tap blur each way, added back */
@@ -4425,19 +4536,93 @@ static const char k_hlsl_ao[] =
 "float4 ps_bloom(float4 sp : SV_Position) : SV_Target { return float4(ct.SampleLevel(lin_s, sp.xy / scl.zw, 0).rgb * hc.w, 0); }\n"
 "float4 ps_down2(float4 sp : SV_Position) : SV_Target { return float4(ct.SampleLevel(lin_s, sp.xy * 2.0 / scl.zw, 0).rgb, 1); }\n"
 "float4 ps_rblur_h(float4 sp : SV_Position) : SV_Target { float2 q = scl.zw / 2.0; return blur9(sp.xy / q, float2(prm.x / q.x, 0)); }\n"
-"float4 ps_rblur_v(float4 sp : SV_Position) : SV_Target { float2 q = scl.zw / 2.0; return blur9(sp.xy / q, float2(0, prm.x / q.y)); }\n";
+"float4 ps_rblur_v(float4 sp : SV_Position) : SV_Target { float2 q = scl.zw / 2.0; return blur9(sp.xy / q, float2(0, prm.x / q.y)); }\n"
+/* contact reflections: for each spot of the ice (half size), how high above the ice the point reflected
+ * there is (world units, over prm.y): the mirrored scene keeps its depth, so the point lies that far behind
+ * the ice along the view ray. The depth buffer's linear depth is a fixed fraction (prm.z) of the view
+ * depth the camera gives (measured on the shadows, which lie on the ice). 0 at the skates, 1 = high up. */
+"float rh(int2 c, bool ms) {\n"
+"  float d = D(c, ms); if (d >= 1.0) return 1.0;\n"
+"  float2 ndc = ((float2(c) + 0.5) / scl.zw) * float2(2, -2) + float2(-1, 1);\n"
+"  float3 dv = float3(ndc.x * scl.x, -ndc.y * scl.y, 1.0);\n"
+"  float dz = dot(dv, vr2.xyz), cz = -dot(vt.xyz, vr2.xyz);\n"
+"  if (dz > -1e-5) return 1.0;\n"
+"  float zi = -cz / dz, z = lin(d) / prm.z;\n"
+"  return saturate((z - zi) * -dz / prm.y); }\n"
+"float4 rhgt(float4 sp, bool ms) { int2 c = int2(sp.xy) * 2;\n"
+"  float h = min(rh(c, ms), rh(c + int2(1, 0), ms));\n"
+"  return float4(h, h, h, 1); }\n"
+"float4 ps_rhgt(float4 sp : SV_Position) : SV_Target { return rhgt(sp, false); }\n"
+"float4 ps_rhgt_ms(float4 sp : SV_Position) : SV_Target { return rhgt(sp, true); }\n"
+"float4 ps_copy(float4 sp : SV_Position) : SV_Target { return float4(ct.Load(int3(sp.xy, 0)).rgb, 1); }\n"
+/* ice wear: the skate cuts are line segments on the ice (one instance each: its two ends as 0..1 of
+ * the rink rectangle w1, the time it was made, strength and width). vs_wline lays each on the screen
+ * as a strip at least a pixel wide; ps_wline writes its coverage (red) and coverage x glint (green)
+ * into the cut mask, kept with a MAX blend, so crossing cuts do not pile up. vs_wbake / ps_wbake add
+ * finished segments into the wear map (red: wear, green: snow), a small picture of the whole rink. */
+"struct WV { float4 pos : SV_Position; float4 q : TEXCOORD0; float4 wd : TEXCOORD1; };\n"
+"float3 campos() { return -float3(dot(vt.xyz, vr0.xyz), dot(vt.xyz, vr1.xyz), dot(vt.xyz, vr2.xyz)); }\n"
+"float3 wpix(float2 W) {\n"                                     /* a point of the ice: its pixel, and its view depth */
+"  float3 Dw = float3(W, 0.0) - campos();\n"
+"  float3 V = vr0.xyz * Dw.x + vr1.xyz * Dw.y + vr2.xyz * Dw.z;\n"
+"  float z = max(V.z, 1e-3);\n"
+"  float2 ndc = float2(V.x / (z * scl.x), -V.y / (z * scl.y));\n"
+"  return float3((ndc * float2(0.5, -0.5) + 0.5) * scl.zw, V.z); }\n"
+"WV vs_wline(uint id : SV_VertexID, uint inst : SV_InstanceID, float4 seg : POSITION, float birth : TEXCOORD0, float4 par : TEXCOORD1) {\n"
+"  WV o; o.pos = float4(2, 2, 0, 1); o.q = float4(0, 0, 0, 0); o.wd = float4(0, 0, 0, 1);\n"
+"  float2 p0 = w1.xy + seg.xy / w1.zw, p1 = w1.xy + seg.zw / w1.zw;\n"
+"  float2 dv = p1 - p0; float L = length(dv);\n"
+"  if (birth <= 0.0 || L < 1e-5 || wpix(p0).z < 0.05 || wpix(p1).z < 0.05) return o;\n"
+"  float2 dir = dv / L, nrm = float2(-dir.y, dir.x);\n"
+"  float hw = 0.5 * w3.w * (0.6 + 0.8 * par.y);\n"
+"  float side = (id & 1u) ? 1.0 : -1.0;\n"
+"  float2 P = (id & 2u) ? p1 + dir * hw : p0 - dir * hw;\n"
+"  float2 sa = wpix(P + nrm * hw).xy, sb = wpix(P - nrm * hw).xy;\n"
+"  float2 d = sb - sa; float t = 0.5 * length(d);\n"
+"  float2 e = t > 1e-4 ? d / (2.0 * t) : float2(0, 1);\n"
+"  float gw = max(t, 0.5) + 0.75;\n"
+"  float2 sp = 0.5 * (sa + sb) - side * e * gw;\n"
+"  float age = max(w0.z - birth, 0.0);\n"
+"  float fresh = saturate(1.0 - age / w0.w);\n"
+"  float I = (w2.w + (1.0 - w2.w) * fresh * sqrt(fresh)) * (0.55 + 0.45 * par.x);\n"
+"  if (w2.y >= w2.z) I *= saturate(fmod(float(inst) - w2.x + w2.z, w2.z) / (w2.z * 0.0625));\n"   /* a full ring: its oldest fade out */
+"  if (I < 0.004) return o;\n"
+"  o.pos = float4(sp / scl.zw * float2(2, -2) + float2(-1, 1), 0, 1);\n"
+"  o.q = float4(side, gw, t, I); o.wd = float4(P + nrm * side * hw, dir);\n"
+"  return o; }\n"
+"float4 ps_wline(WV i) : SV_Target {\n"
+"  float d = abs(i.q.x) * i.q.y;\n"
+"  float a = saturate(max(i.q.z, 0.5) + 0.5 - d) * min(1.0, i.q.z * 2.0) * i.q.w;\n"
+"  float3 W = float3(i.wd.xy, 0.0);\n"
+"  float gv = glint(W, normalize(campos() - W), normalize(i.wd.zw));\n"
+"  return float4(a, a * min(gv, 1.0), 0, 0); }\n"
+"WV vs_wbake(uint id : SV_VertexID, float4 seg : POSITION, float birth : TEXCOORD0, float4 par : TEXCOORD1) {\n"
+"  WV o;\n"
+"  float2 p0 = w1.xy + seg.xy / w1.zw, p1 = w1.xy + seg.zw / w1.zw;\n"
+"  float2 dv = p1 - p0; float L = length(dv);\n"
+"  float2 dir = L > 1e-5 ? dv / L : float2(0, 1), nrm = float2(-dir.y, dir.x);\n"
+"  float side = (id & 1u) ? 1.0 : -1.0;\n"
+"  float2 P = ((id & 2u) ? p1 : p0) + nrm * side * 0.5 * par.z;\n"
+"  float2 uv = (P - w1.xy) * w1.zw;\n"
+"  o.pos = float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0, 1);\n"
+"  o.q = float4(side, 0, 0, 0); o.wd = float4(par.xy * 0.25, 0, 0);\n"
+"  return o; }\n"
+"float4 ps_wbake(WV i) : SV_Target {\n"
+"  float f = saturate(1.0 - i.q.x * i.q.x); f *= f;\n"
+"  return float4(i.wd.xy * f, 0, 0); }\n"
+;
 
 enum { AOPS_AO, AOPS_AO_MS, AOPS_DBG, AOPS_DBG_MS, AOPS_COMP, AOPS_COMP_MS, AOPS_BRIGHT, AOPS_BLUR_H, AOPS_BLUR_V, AOPS_BLOOM,
-       AOPS_DOWN2, AOPS_RBLUR_H, AOPS_RBLUR_V, AOPS_N };
+       AOPS_DOWN2, AOPS_RBLUR_H, AOPS_RBLUR_V, AOPS_RHGT, AOPS_RHGT_MS, AOPS_COPY, AOPS_WLINE, AOPS_WBAKE, AOPS_MARK, AOPS_MARK_MS, AOPS_CELLS, AOPS_N };
 static const char *const k_aops_entry[AOPS_N] = { "ps_ao", "ps_ao_ms", "ps_dbg", "ps_dbg_ms", "ps_comp", "ps_comp_ms",
                                                   "ps_bright", "ps_blur_h", "ps_blur_v", "ps_bloom",
-                                                  "ps_down2", "ps_rblur_h", "ps_rblur_v" };
+                                                  "ps_down2", "ps_rblur_h", "ps_rblur_v", "ps_rhgt", "ps_rhgt_ms", "ps_copy", "ps_wline", "ps_wbake", "ps_mark", "ps_mark_ms", "ps_cells" };
 static ID3D11VertexShader *s_ao_vs;
 static ID3D11PixelShader *s_ao_ps[AOPS_N];
 typedef struct { ID3D11Texture2D *tex; ID3D11RenderTargetView *rtv; ID3D11ShaderResourceView *srv; UINT w, h; } PostTarget;
-static PostTarget s_ao_half, s_bl_a, s_bl_b, s_rf_a, s_rf_b;   /* + soft reflections (half size) */    /* AO (half size, R8), bloom ping-pong (quarter size) */
+static PostTarget s_ao_half, s_bl_a, s_bl_b, s_rf_a, s_rf_b, s_rf_s, s_rf_h, s_rf_p, s_wr_mask, s_wr_map, s_mk_cells;   /* + the scratch table; + ice wear: the cut mask (full size) and the wear map (the rink) */   /* + soft reflections (half size) */    /* AO (half size, R8), bloom ping-pong (quarter size) */
 static ID3D11Buffer *s_ao_cb;
-enum { AOB_REPLACE, AOB_COMP, AOB_ADD, AOB_N };
+enum { AOB_REPLACE, AOB_COMP, AOB_ADD, AOB_MUL, AOB_N };   /* MUL: dest x (1 + src) */
 static ID3D11BlendState *s_ao_blend[AOB_N];
 static ID3D11DepthStencilState *s_ao_ds;
 static ID3D11RasterizerState *s_ao_rs;
@@ -4456,8 +4641,13 @@ static int s_ao_m_ok;
  * and that view shares the slot, so a snapshot from any 3D draw is sometimes the mirror */
 static float s_ice_v[16];
 static int s_ice_v_ok;
+static float s_ice_p[3]; static int s_ice_p_ok;   /* from the ice draw: 1 / P00, 1 / |P11|, the eye's distance behind the view's origin */
+static uint32_t s_mk_flip;   /* the last frame the ice marks were drawn in */
+static int s_mk_log;
+static uint32_t s_ice_v_flip, s_mk_late, s_mk_dflip, s_mk_dbits, s_mk_dn; static float s_mk_dcz;   /* the last frame the ice gave its view; the last one whose ice came after the post pass */
+static int s_wr_lost;   /* the wear map was freed with the targets: it starts empty again */
 
-static int post3d_on(void) { return s_ssao || s_bloom || s_haze || s_sheen || s_scratches; }
+static int post3d_on(void) { return s_ssao || s_bloom || s_haze || s_sheen || s_scratches || s_wear; }
 
 static void post_target_free(PostTarget *t)
 {
@@ -4501,7 +4691,8 @@ static void ssao_reset(void)
     memset(s_ct_srv, 0, sizeof s_ct_srv);
     s_ao_rt = NULL; s_ao_seen = 0;
     post_target_free(&s_ao_half); post_target_free(&s_bl_a); post_target_free(&s_bl_b);
-    post_target_free(&s_rf_a); post_target_free(&s_rf_b);
+    post_target_free(&s_rf_a); post_target_free(&s_rf_b); post_target_free(&s_rf_s); post_target_free(&s_rf_h); post_target_free(&s_rf_p); post_target_free(&s_wr_mask); post_target_free(&s_wr_map); post_target_free(&s_mk_cells);
+    s_wr_lost = 1;
 }
 
 static ID3D11ShaderResourceView *ssao_depth_srv(RenderTarget *r, ID3D11ShaderResourceView **stencil)
@@ -4579,18 +4770,26 @@ static int ssao_setup(void)
     D3D11_SAMPLER_DESC sm;
     ID3DBlob *b;
     int k;
+    static char *mvsrc;
+    const char *aosrc = k_hlsl_ao;
+    size_t aolen = sizeof k_hlsl_ao - 1;
     if (s_ao_fail) return 0;
     if (s_ao_vs) return 1;
-    b = compile_hlsl_src(k_hlsl_ao, sizeof k_hlsl_ao - 1, "vs_ao", "vs_4_1");
+    if (getenv("RECOMP_MARK_VARIANT") && (mvsrc = (char *)malloc(aolen + 32)) != NULL) {   /* test only: parts of the marks pass left out */
+        int n = snprintf(mvsrc, 32, "#define MV %d\n", atoi(getenv("RECOMP_MARK_VARIANT")));
+        memcpy(mvsrc + n, k_hlsl_ao, aolen + 1); aosrc = mvsrc; aolen += (size_t)n;
+        fprintf(stderr, "[POST3D] marks pass variant %s\n", getenv("RECOMP_MARK_VARIANT"));
+    }
+    b = compile_hlsl_src(aosrc, aolen, "vs_ao", "vs_4_1");
     if (!b || FAILED(shader_create_vs(b, &s_ao_vs))) s_ao_fail = 1;
     if (b) ID3D10Blob_Release(b);
     for (k = 0; k < AOPS_N && !s_ao_fail; k++) {
-        b = compile_hlsl_src(k_hlsl_ao, sizeof k_hlsl_ao - 1, k_aops_entry[k], "ps_4_1");
+        b = compile_hlsl_src(aosrc, aolen, k_aops_entry[k], "ps_4_1");
         if (!b || FAILED(shader_create_ps(b, &s_ao_ps[k]))) s_ao_fail = 1;
         if (b) ID3D10Blob_Release(b);
     }
     memset(&bd, 0, sizeof bd);
-    bd.ByteWidth = 208; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    bd.ByteWidth = 352; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
     memset(&dd, 0, sizeof dd);                     /* no depth test or write */
     memset(&rd, 0, sizeof rd);
@@ -4608,7 +4807,7 @@ static int ssao_setup(void)
         D3D11_RENDER_TARGET_BLEND_DESC *t = &bl.RenderTarget[0];
         memset(&bl, 0, sizeof bl);
         t->BlendEnable = k != AOB_REPLACE;
-        t->SrcBlend = D3D11_BLEND_ONE;
+        t->SrcBlend = k == AOB_MUL ? D3D11_BLEND_DEST_COLOR : D3D11_BLEND_ONE;
         t->DestBlend = k == AOB_COMP ? D3D11_BLEND_SRC_ALPHA : D3D11_BLEND_ONE;   /* comp: src + dest * src.a */
         t->BlendOp = D3D11_BLEND_OP_ADD;
         t->SrcBlendAlpha = D3D11_BLEND_ZERO; t->DestBlendAlpha = D3D11_BLEND_ONE; t->BlendOpAlpha = D3D11_BLEND_OP_ADD;
@@ -4631,6 +4830,453 @@ static void post_pass(ID3D11RenderTargetView *rtv, UINT w, UINT h, int ps, int b
     ID3D11DeviceContext_Draw(g.ctx, 3, 0);
 }
 
+/* Ice wear (2026-12-11). The skates cut the ice where they really go: each skate draw gives the
+ * player's bone palette and placement, so the two ends of each blade are known in the rink's own
+ * coordinates every frame, on screen or off (wear_skate_draw). A blade on the ice that moves leaves a
+ * stroke, kept as line segments in a ring (WEAR_CAP of them, 16 bytes each: about a period's worth)
+ * and drawn every frame as thin strips straight onto the screen (the cut mask), so a cut is crisp at
+ * any zoom and follows the skate. A finished segment is also added to the wear map, a small picture
+ * of the whole rink (256 x 512, two channels): its red is how worn a spot is, which brings in the
+ * fine scratches of the composite one by one and dulls the gloss; its green is snow, from hard stops
+ * (a blade moving sideways) and from the goalies in their creases (all part of [post] wear).
+ * Both are emptied when a match loads, on the menus and at each intermission (hitz_wear_reset).
+ * RECOMP_WEAR_TUNE="cut glint decay settled snow gain level width scratch scratch-glint tightness". */
+#define WEAR_CAP 2048u
+#define WEAR_BAKE 256
+#define WEAR_X0 (-10.0f)                 /* the rink is about 17 x 35 units, centred, long in y */
+#define WEAR_Y0 (-20.0f)
+#define WEAR_W 20.0f
+#define WEAR_H 40.0f
+#define WEAR_MAP_W 256
+#define WEAR_MAP_H 512
+#define WEAR_TRACKS 24
+typedef struct { uint16_t x0, y0, x1, y1; float birth; uint8_t par[4]; } WearSeg;
+typedef struct { float root[2]; float f[2][2][3]; int goalie; } WearSkater;   /* f: [foot][blade end][xyz] */
+typedef struct { int on, slot, live, str, wid; float a[2], p[2], d[2], last[2], len, maxl, gap, birth; } WearFoot;
+typedef struct { float root[2]; uint32_t flip; int live, goalie; WearFoot foot[2]; } WearTrack;
+static WearSeg *s_wr_seg, s_wr_bake[WEAR_BAKE];
+static uint32_t s_wr_head, s_wr_count, s_wr_lo = 0xFFFFFFFFu, s_wr_hi, s_wr_rand = 12345u;
+static int s_wr_nbake, s_wr_all, s_wr_map_clear = 1;
+static float s_wr_t0;                        /* when the sheet was last fresh */
+static WearSkater s_wr_cur[WEAR_TRACKS];
+static int s_wr_ncur;
+static uint32_t s_wr_cur_flip = 0xFFFFFFFFu;
+static WearTrack s_wr_trk[WEAR_TRACKS];
+static volatile LONG s_wr_reset = 1, s_wr_clock = 1;   /* the marks; the period clock */
+static ID3D11Buffer *s_wr_vb, *s_wr_bvb;
+static ID3D11InputLayout *s_wr_il;
+static ID3D11VertexShader *s_wr_vs, *s_wr_bvs;
+static ID3D11BlendState *s_wr_max;
+static int s_wr_fail;
+/* cut whiteness, cut glint, seconds a fresh cut takes to settle, settled level, snow, wear -> scratch
+ * level, base scratch level (with wear on), cut width (world), scratch whiteness, scratch glint,
+ * glint tightness (exponent) */
+static float s_wr_tune[11] = { 0.35f, 0.35f, 4.0f, 0.0f, 0.55f, 0.55f, 0.18f, 0.028f, 0.22f, 0.30f, 900.0f };
+
+void hitz_wear_reset(void) { InterlockedExchange(&s_wr_reset, 1); InterlockedExchange(&s_wr_clock, 1); }
+static float wear_now(void) { return 1.0f + (float)g.flips / 60.0f; }
+static void wear_tune_read(void)
+{
+    static int rd;
+    const char *e;
+    if (rd++ || !(e = getenv("RECOMP_WEAR_TUNE"))) return;
+    {
+        float v[11]; int i, n;
+        for (i = 0; i < 11; i++) v[i] = -1;
+        n = sscanf(e, "%f %f %f %f %f %f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10]);
+        for (i = 0; i < n && i < 11; i++) if (v[i] >= 0) s_wr_tune[i] = v[i];
+    }
+}
+static void wear_consts(float *t, int on, int scratch_on)
+{
+    float age;
+    if (InterlockedExchange(&s_wr_clock, 0)) s_wr_t0 = wear_now();  /* fresh ice: the period starts */
+    age = (wear_now() - s_wr_t0) / 150.0f;                         /* the texture peaks two and a half minutes in */
+    t[0] = on ? s_wr_tune[0] : 0.0f; t[1] = on ? s_wr_tune[1] : 0.0f; t[2] = wear_now(); t[3] = s_wr_tune[2];
+    t[4] = WEAR_X0; t[5] = WEAR_Y0; t[6] = 1.0f / WEAR_W; t[7] = 1.0f / WEAR_H;
+    t[8] = (float)s_wr_head; t[9] = (float)s_wr_count; t[10] = on ? (float)WEAR_CAP : 0.0f; t[11] = s_wr_tune[3];
+    t[12] = s_wr_tune[4]; t[13] = on ? s_wr_tune[5] : 0.0f;
+    /* the texture's level (ICE SCRATCHES): a nearly fresh sheet that ages all over as the period goes;
+     * with ICE WEAR it ages more where it is skated (the wear map, in the shader) */
+    t[14] = scratch_on ? s_wr_tune[6] + 0.55f * (age < 0.0f ? 0.0f : age > 1.0f ? 1.0f : age) : 0.0f;
+    t[15] = s_wr_tune[7];
+}
+
+static int wear_inv4(const double *m, double *o)
+{
+    double inv[16], det;
+    int i;
+    inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
+    inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
+    inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] + m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
+    inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] - m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
+    inv[1] = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] - m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
+    inv[5] = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] + m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
+    inv[9] = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] - m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
+    inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] + m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
+    inv[2] = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] + m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
+    inv[6] = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] - m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
+    inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] + m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
+    inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] - m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
+    inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] - m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
+    inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] + m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
+    inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] - m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
+    inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] + m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
+    det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+    if (fabs(det) < 1e-12) return 0;
+    for (i = 0; i < 16; i++) o[i] = inv[i] / det;
+    return 1;
+}
+
+/* A skater's or a goalie's skates are being drawn (the first draw of his body: 1017 indices, the
+ * goalie's 1023): his bone palette is constants 96..179 (bone byte b: rows 96 + b .. 98 + b, model to
+ * a space with the ice at z = 0), and constants 187..190 take that space to the screen. Undone with
+ * the game's own view and projection they give his placement in the rink: a turn about z, his size
+ * and where he stands (the mirrored and shadow passes give something else and are left out). The
+ * blades' ends are fixed points of the two foot bones (bytes 12 and 21), read once from the models
+ * (the skater's in Player/player.pck, the goalie's in goalie.pck; one vertex is checked to tell that
+ * the model is the one they were read from). */
+static void wear_skate_draw(const Nv2aGpuVs *gv)
+{
+    static const float ENDS[2][2][2][3] = {
+        { { { -0.403809071f, 0.409189224f, -0.0392988324f }, { -0.419560909f, 0.12451005f, -0.0297943354f } },
+          { { 0.48443985f, 0.266451836f, -0.0339176059f }, { 0.438783169f, -0.0151344389f, -0.036190629f } } },
+        { { { -0.200460672f, -0.221630335f, -0.0292888582f }, { -0.476781368f, -0.0773563385f, -0.027805686f } },
+          { { -0.142907858f, 0.401081085f, -0.0510448217f }, { 0.106981277f, 0.214818239f, -0.0454138517f } } } };
+    static const uint32_t SIG_NIDX[2] = { 1017u, 1023u }, SIG_V[2] = { 5u, 299u };
+    static const int BYTE[2] = { 12, 21 };
+    uint32_t ad[4];
+    double vp[16], inv[16], M[16];
+    WearSkater *sk;
+    int kind, i, j, k, foot, end;
+    if (!s_wear || !gv || !gv->block || gv->fixed_function || gv->block_bytes < GVS_OFF_IDX) return;
+    kind = gv->nidx == SIG_NIDX[0] ? 0 : gv->nidx == SIG_NIDX[1] ? 1 : -1;
+    if (kind < 0) return;
+    memcpy(ad, gv->block + GVS_OFF_ATTR, sizeof ad);                /* attribute 0, the position: address, stride, type */
+    if (ad[3] || (ad[2] & 0xFFu) != 2u || ad[1] < 12u) return;
+    {
+        uint32_t a = ad[0] + SIG_V[kind] * ad[1];
+        float v[3];
+        if (a > gv->block_bytes - 12u) return;
+        memcpy(v, gv->block + a, sizeof v);
+        for (i = 0; i < 3; i++) if (fabsf(v[i] - ENDS[kind][0][0][i]) > 1e-3f) return;
+    }
+    {
+        volatile const float *gm = (volatile const float *)((uintptr_t)xbox_GetMemoryOffset() + 0x00359720u);
+        float A[16];
+        double P[16], V[16];
+        memcpy(A, gv->block + 187 * 16, sizeof A);
+        for (i = 0; i < 16; i++) { P[i] = gm[i]; V[i] = gm[16 + i]; }
+        for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) {
+            double s = 0;
+            for (k = 0; k < 4; k++) s += V[i * 4 + k] * P[k * 4 + j];
+            vp[i * 4 + j] = s;
+        }
+        if (!wear_inv4(vp, inv)) return;
+        for (i = 0; i < 4; i++) for (k = 0; k < 4; k++) {            /* his world matrix (row vectors): A^T x (V P)^-1 */
+            double s = 0;
+            for (j = 0; j < 4; j++) s += (double)A[j * 4 + i] * inv[j * 4 + k];
+            M[i * 4 + k] = s;
+        }
+    }
+    if (!(M[10] > 0.5) || fabs(M[8]) > 0.05 || fabs(M[9]) > 0.05 || fabs(M[14]) > 0.05 || fabs(M[15] - 1.0) > 0.05) return;
+    if (fabs(M[12]) > 9.6 || fabs(M[13]) > 19.6) return;            /* the benches */
+    if (s_wr_cur_flip != g.flips) { s_wr_cur_flip = g.flips; s_wr_ncur = 0; }
+    for (i = 0; i < s_wr_ncur; i++)
+        if (fabs(s_wr_cur[i].root[0] - M[12]) < 0.02 && fabs(s_wr_cur[i].root[1] - M[13]) < 0.02) return;   /* drawn twice */
+    if (s_wr_ncur >= WEAR_TRACKS) return;
+    sk = &s_wr_cur[s_wr_ncur++];
+    sk->root[0] = (float)M[12]; sk->root[1] = (float)M[13]; sk->goalie = kind;
+    for (foot = 0; foot < 2; foot++) for (end = 0; end < 2; end++) {
+        const float *pm = ENDS[kind][foot][end];
+        float R[12];
+        double S[3];
+        memcpy(R, gv->block + (96 + BYTE[foot]) * 16, sizeof R);
+        for (i = 0; i < 3; i++) S[i] = (double)R[i * 4] * pm[0] + (double)R[i * 4 + 1] * pm[1] + (double)R[i * 4 + 2] * pm[2] + R[i * 4 + 3];
+        for (k = 0; k < 3; k++) sk->f[foot][end][k] = (float)(S[0] * M[k] + S[1] * M[4 + k] + S[2] * M[8 + k] + M[12 + k]);
+    }
+}
+
+static uint16_t wear_u16(float v, float lo, float span)
+{
+    float t = (v - lo) / span * 65535.0f + 0.5f;
+    return (uint16_t)(t < 0.0f ? 0.0f : t > 65535.0f ? 65535.0f : t);
+}
+static void wear_seg_set(WearSeg *sg, const float *a, const float *b, float birth, int p0, int p1, int p2)
+{
+    sg->x0 = wear_u16(a[0], WEAR_X0, WEAR_W); sg->y0 = wear_u16(a[1], WEAR_Y0, WEAR_H);
+    sg->x1 = wear_u16(b[0], WEAR_X0, WEAR_W); sg->y1 = wear_u16(b[1], WEAR_Y0, WEAR_H);
+    sg->birth = birth;
+    sg->par[0] = (uint8_t)clampi(p0, 0, 255); sg->par[1] = (uint8_t)clampi(p1, 0, 255); sg->par[2] = (uint8_t)clampi(p2, 0, 255); sg->par[3] = 0;
+}
+static uint32_t wear_rand(void) { s_wr_rand = s_wr_rand * 1664525u + 1013904223u; return s_wr_rand >> 16; }
+/* a finished piece of a stroke wears the ice: wear and snow (0..0.25 each), over `width` world units */
+static void wear_bake_add(const float *a, const float *b, float wear, float snow, float width)
+{
+    if (s_wr_nbake >= WEAR_BAKE) return;
+    wear_seg_set(&s_wr_bake[s_wr_nbake++], a, b, 1.0f, (int)(wear * 4.0f * 255.0f + 0.5f), (int)(snow * 4.0f * 255.0f + 0.5f),
+                 (int)(width * 255.0f + 0.5f));
+}
+static void wear_stroke_end(const WearTrack *t, WearFoot *ft)
+{
+    if (ft->live && ft->len > 0.03f) wear_bake_add(ft->a, ft->p, 0.012f, t->goalie ? 0.022f : 0.0f, 0.38f);
+    ft->slot = -1; ft->live = 0;
+}
+/* One foot, one frame. A blade cuts along its own length: a cut is a straight stroke from where the
+ * blade bit, between the blade's direction and the foot's, as long as the foot has gone that way. It ends sharply when
+ * the skate turns away from it, when the foot leaves its line or after a stride's length, and the
+ * next one starts a little further on: short straight cuts at the feet's angles, not the smooth path
+ * of the foot. A blade going sideways, fast, is a stop: snow, no cut. */
+static void wear_foot(const WearTrack *t, WearFoot *ft, float e[2][3], float now)
+{
+    float mid[2], z = 0.5f * (e[0][2] + e[1][2]), bd[2], bl, v[2], sp, side;
+    int down;
+    mid[0] = 0.5f * (e[0][0] + e[1][0]); mid[1] = 0.5f * (e[0][1] + e[1][1]);
+    bd[0] = e[0][0] - e[1][0]; bd[1] = e[0][1] - e[1][1]; bl = sqrtf(bd[0] * bd[0] + bd[1] * bd[1]);
+    down = z < 0.025f && fabsf(mid[0]) < 9.4f && fabsf(mid[1]) < 19.4f;
+    if (!down) { if (ft->on) wear_stroke_end(t, ft); ft->on = 0; ft->live = 0; return; }
+    if (!ft->on) { ft->on = 1; ft->slot = -1; ft->live = 0; ft->gap = 0.0f; ft->last[0] = mid[0]; ft->last[1] = mid[1]; return; }
+    v[0] = mid[0] - ft->last[0]; v[1] = mid[1] - ft->last[1]; sp = sqrtf(v[0] * v[0] + v[1] * v[1]);
+    if (sp > 0.6f || bl < 1e-4f) {                   /* a jump (a line change, a replay): the stroke ends there */
+        wear_stroke_end(t, ft); ft->live = 0;
+        ft->last[0] = mid[0]; ft->last[1] = mid[1];
+        return;
+    }
+    side = sp > 1e-4f ? fabsf(bd[0] * v[1] - bd[1] * v[0]) / (bl * sp) : 0.0f;
+    if (side > 0.78f && sp > 0.075f) {  /* a stop: this frame's sweep of snow */
+        wear_stroke_end(t, ft); ft->live = 0;
+        wear_bake_add(ft->last, mid, 0.01f, 0.16f, 0.36f);
+    } else if (ft->live) {
+        float r[2], along, dev, turn;
+        r[0] = mid[0] - ft->a[0]; r[1] = mid[1] - ft->a[1];
+        along = r[0] * ft->d[0] + r[1] * ft->d[1];
+        dev = fabsf(r[0] * ft->d[1] - r[1] * ft->d[0]);
+        turn = sp > 0.012f ? (v[0] * ft->d[0] + v[1] * ft->d[1]) / sp : 1.0f;   /* the foot's way against the stroke: cos */
+        if (along > ft->len) {
+            ft->len = along;
+            ft->p[0] = ft->a[0] + ft->d[0] * along; ft->p[1] = ft->a[1] + ft->d[1] * along;
+            if (ft->len > 0.03f && (s_wr_tune[0] > 0.0f || s_wr_tune[1] > 0.0f)) {   /* the cut itself is drawn only if asked */
+                if (ft->slot < 0) {
+                    ft->slot = (int)s_wr_head;
+                    s_wr_head = (s_wr_head + 1u) % WEAR_CAP;
+                    if (s_wr_count < WEAR_CAP) s_wr_count++;
+                    ft->birth = now; ft->str = (int)(wear_rand() & 255u); ft->wid = (int)(wear_rand() & 255u);
+                }
+                wear_seg_set(&s_wr_seg[ft->slot], ft->a, ft->p, ft->birth, ft->str, ft->wid, 0);
+                if (s_wr_lo == 0xFFFFFFFFu) s_wr_lo = s_wr_hi = (uint32_t)ft->slot;
+                else {
+                    if ((uint32_t)ft->slot < s_wr_lo) s_wr_lo = (uint32_t)ft->slot;
+                    if ((uint32_t)ft->slot > s_wr_hi) s_wr_hi = (uint32_t)ft->slot;
+                }
+            }
+        }
+        if (dev > 0.14f || turn < 0.92f || ft->len > ft->maxl) {     /* the skate has turned or left its line */
+            wear_stroke_end(t, ft); ft->live = 0;
+            ft->gap = 0.08f + 0.45f * (float)(wear_rand() & 255u) / 255.0f;
+        }
+    } else {
+        ft->gap -= sp;
+        if (ft->gap <= 0.0f && sp > 0.012f) {                        /* moving: the blade bites here */
+            float sg = (bd[0] * v[0] + bd[1] * v[1]) >= 0.0f ? 1.0f : -1.0f;
+            float dx = sg * bd[0] / bl + 1.5f * v[0] / sp, dy = sg * bd[1] / bl + 1.5f * v[1] / sp, dl = sqrtf(dx * dx + dy * dy);
+            if (dl < 1e-4f) { dx = v[0] / sp; dy = v[1] / sp; dl = 1.0f; }
+            ft->d[0] = dx / dl; ft->d[1] = dy / dl;                  /* between the blade and the way it is going */
+            ft->a[0] = ft->p[0] = mid[0]; ft->a[1] = ft->p[1] = mid[1];
+            ft->len = 0.0f; ft->maxl = 0.7f + 1.8f * (float)(wear_rand() & 255u) / 255.0f;
+            ft->slot = -1; ft->live = 1;
+        }
+    }
+    ft->last[0] = mid[0]; ft->last[1] = mid[1];
+}
+
+/* once a frame: this frame's skaters are matched to the ones followed (by where they stand), and
+ * each foot's stroke goes on */
+static void wear_frame(void)
+{
+    float now = wear_now();
+    int i, k, f, taken[WEAR_TRACKS];
+    if (InterlockedExchange(&s_wr_reset, 0)) {
+        memset(s_wr_trk, 0, sizeof s_wr_trk);
+        s_wr_head = s_wr_count = 0; s_wr_nbake = 0; s_wr_lo = 0xFFFFFFFFu; s_wr_map_clear = 1;
+    }
+    if (s_wr_cur_flip != g.flips) s_wr_ncur = 0;
+    memset(taken, 0, sizeof taken);
+    for (k = 0; k < WEAR_TRACKS; k++) {
+        WearTrack *q = &s_wr_trk[k];
+        if (q->live && g.flips - q->flip > 3u) {     /* not drawn for a while: his strokes end */
+            for (f = 0; f < 2; f++) if (q->foot[f].on) wear_stroke_end(q, &q->foot[f]);
+            q->live = 0;
+        }
+    }
+    for (i = 0; i < s_wr_ncur; i++) {
+        WearSkater *sk = &s_wr_cur[i];
+        float best = 0.7f * 0.7f;
+        int tk = -1, free_k = -1;
+        for (k = 0; k < WEAR_TRACKS; k++) {
+            WearTrack *q = &s_wr_trk[k];
+            float dx, dy;
+            if (!q->live) { if (free_k < 0) free_k = k; continue; }
+            if (taken[k]) continue;
+            dx = q->root[0] - sk->root[0]; dy = q->root[1] - sk->root[1];
+            if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; tk = k; }
+        }
+        if (tk < 0) {
+            if (free_k < 0) continue;
+            tk = free_k;
+            memset(&s_wr_trk[tk], 0, sizeof s_wr_trk[tk]);
+            s_wr_trk[tk].live = 1; s_wr_trk[tk].foot[0].slot = s_wr_trk[tk].foot[1].slot = -1;
+        }
+        taken[tk] = 1;
+        s_wr_trk[tk].root[0] = sk->root[0]; s_wr_trk[tk].root[1] = sk->root[1];
+        s_wr_trk[tk].flip = g.flips; s_wr_trk[tk].goalie = sk->goalie;
+        for (f = 0; f < 2; f++) wear_foot(&s_wr_trk[tk], &s_wr_trk[tk].foot[f], sk->f[f], now);
+    }
+    s_wr_ncur = 0;
+}
+
+static int wear_setup(void)
+{
+    static const D3D11_INPUT_ELEMENT_DESC el[3] = {
+        { "POSITION", 0, DXGI_FORMAT_R16G16B16A16_UNORM, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
+        { "TEXCOORD", 0, DXGI_FORMAT_R32_FLOAT, 0, 8, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
+        { "TEXCOORD", 1, DXGI_FORMAT_R8G8B8A8_UNORM, 0, 12, D3D11_INPUT_PER_INSTANCE_DATA, 1 } };
+    D3D11_BUFFER_DESC bd;
+    D3D11_BLEND_DESC bl;
+    ID3DBlob *b;
+    if (s_wr_fail) return 0;
+    if (s_wr_vs) return 1;
+    if (!s_wr_seg && !(s_wr_seg = (WearSeg *)calloc(WEAR_CAP, sizeof *s_wr_seg))) { s_wr_fail = 1; return 0; }
+    b = compile_hlsl_src(k_hlsl_ao, sizeof k_hlsl_ao - 1, "vs_wline", "vs_4_1");
+    if (!b || FAILED(ID3D11Device_CreateVertexShader(g.dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &s_wr_vs)) ||
+        FAILED(ID3D11Device_CreateInputLayout(g.dev, el, 3, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), &s_wr_il))) s_wr_fail = 1;
+    if (b) ID3D10Blob_Release(b);
+    b = compile_hlsl_src(k_hlsl_ao, sizeof k_hlsl_ao - 1, "vs_wbake", "vs_4_1");
+    if (!b || FAILED(ID3D11Device_CreateVertexShader(g.dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &s_wr_bvs))) s_wr_fail = 1;
+    if (b) ID3D10Blob_Release(b);
+    memset(&bd, 0, sizeof bd);
+    bd.ByteWidth = WEAR_CAP * sizeof(WearSeg); bd.Usage = D3D11_USAGE_DEFAULT; bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    if (!s_wr_fail && FAILED(ID3D11Device_CreateBuffer(g.dev, &bd, NULL, &s_wr_vb))) s_wr_fail = 1;
+    bd.ByteWidth = WEAR_BAKE * sizeof(WearSeg);
+    if (!s_wr_fail && FAILED(ID3D11Device_CreateBuffer(g.dev, &bd, NULL, &s_wr_bvb))) s_wr_fail = 1;
+    memset(&bl, 0, sizeof bl);
+    bl.RenderTarget[0].BlendEnable = TRUE;
+    bl.RenderTarget[0].SrcBlend = bl.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
+    bl.RenderTarget[0].SrcBlendAlpha = bl.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+    bl.RenderTarget[0].BlendOp = bl.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_MAX;
+    bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    if (!s_wr_fail && FAILED(ID3D11Device_CreateBlendState(g.dev, &bl, &s_wr_max))) s_wr_fail = 1;
+    if (s_wr_fail) fprintf(stderr, "[WEAR] setup failed: ice wear is off\n");
+    else { s_wr_all = 1; fprintf(stderr, "[WEAR] ice wear ready (%u segments, %u KB; wear map %d x %d)\n", (unsigned)WEAR_CAP,
+                                 (unsigned)(WEAR_CAP * sizeof(WearSeg) / 1024u), WEAR_MAP_W, WEAR_MAP_H); }
+    return !s_wr_fail;
+}
+
+/* in the composite, with its constants uploaded and its state set: follow the skates, add the
+ * finished segments to the wear map, draw every cut into the mask; leaves both bound (t6, t7) */
+static void wear_passes(UINT w, UINT h)
+{
+    static const float zero[4] = { 0, 0, 0, 0 };
+    ID3D11ShaderResourceView *none2[2] = { NULL, NULL }, *sv[2];
+    UINT stride = sizeof(WearSeg), off = 0;
+    D3D11_VIEWPORT vp;
+    if (!wear_setup()) return;
+    wear_frame();
+    if (s_wr_lost) { s_wr_lost = 0; s_wr_all = 1; }                 /* a device or size change: the buffer's contents stay, the map restarts */
+    if (!post_target(&s_wr_map, WEAR_MAP_W, WEAR_MAP_H, DXGI_FORMAT_R8G8_UNORM) || !post_target(&s_wr_mask, w, h, DXGI_FORMAT_R8G8_UNORM)) return;
+    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 6, 2, none2);
+    {
+        static ID3D11Texture2D *seen;
+        if (seen != s_wr_map.tex || s_wr_map_clear) {            /* a new map, or a fresh sheet */
+            seen = s_wr_map.tex; s_wr_map_clear = 0;
+            ID3D11DeviceContext_ClearRenderTargetView(g.ctx, s_wr_map.rtv, zero);
+        }
+    }
+    if (s_wr_all) {
+        ID3D11DeviceContext_UpdateSubresource(g.ctx, (ID3D11Resource *)s_wr_vb, 0, NULL, s_wr_seg, 0, 0);
+        s_wr_all = 0; s_wr_lo = 0xFFFFFFFFu;
+    } else if (s_wr_lo != 0xFFFFFFFFu) {
+        {
+            D3D11_BOX box;
+            box.left = s_wr_lo * (UINT)sizeof(WearSeg); box.right = (s_wr_hi + 1u) * (UINT)sizeof(WearSeg);
+            box.top = 0; box.bottom = 1; box.front = 0; box.back = 1;
+            ID3D11DeviceContext_UpdateSubresource(g.ctx, (ID3D11Resource *)s_wr_vb, 0, &box, s_wr_seg + s_wr_lo, 0, 0);
+        }
+        s_wr_lo = 0xFFFFFFFFu;
+    }
+    ID3D11DeviceContext_IASetInputLayout(g.ctx, s_wr_il);
+    ID3D11DeviceContext_IASetPrimitiveTopology(g.ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    ID3D11DeviceContext_VSSetConstantBuffers(g.ctx, 0, 1, &s_ao_cb);
+    vp.TopLeftX = 0; vp.TopLeftY = 0; vp.MinDepth = 0; vp.MaxDepth = 1;
+    if (s_wr_nbake) {
+        ID3D11DeviceContext_UpdateSubresource(g.ctx, (ID3D11Resource *)s_wr_bvb, 0, NULL, s_wr_bake, 0, 0);
+        ID3D11DeviceContext_IASetVertexBuffers(g.ctx, 0, 1, &s_wr_bvb, &stride, &off);
+        ID3D11DeviceContext_VSSetShader(g.ctx, s_wr_bvs, NULL, 0);
+        vp.Width = (float)WEAR_MAP_W; vp.Height = (float)WEAR_MAP_H;
+        ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 1, &s_wr_map.rtv, NULL);
+        ID3D11DeviceContext_RSSetViewports(g.ctx, 1, &vp);
+        ID3D11DeviceContext_OMSetBlendState(g.ctx, s_ao_blend[AOB_ADD], NULL, 0xFFFFFFFFu);
+        ID3D11DeviceContext_PSSetShader(g.ctx, s_ao_ps[AOPS_WBAKE], NULL, 0);
+        ID3D11DeviceContext_DrawInstanced(g.ctx, 4, (UINT)s_wr_nbake, 0, 0);
+        s_wr_nbake = 0;
+    }
+    ID3D11DeviceContext_ClearRenderTargetView(g.ctx, s_wr_mask.rtv, zero);
+    if (s_wr_count) {
+        ID3D11DeviceContext_IASetVertexBuffers(g.ctx, 0, 1, &s_wr_vb, &stride, &off);
+        ID3D11DeviceContext_VSSetShader(g.ctx, s_wr_vs, NULL, 0);
+        vp.Width = (float)w; vp.Height = (float)h;
+        ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 1, &s_wr_mask.rtv, NULL);
+        ID3D11DeviceContext_RSSetViewports(g.ctx, 1, &vp);
+        ID3D11DeviceContext_OMSetBlendState(g.ctx, s_wr_max, NULL, 0xFFFFFFFFu);
+        ID3D11DeviceContext_PSSetShader(g.ctx, s_ao_ps[AOPS_WLINE], NULL, 0);
+        ID3D11DeviceContext_DrawInstanced(g.ctx, 4, s_wr_count, 0, 0);
+    }
+    ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+    ID3D11DeviceContext_IASetInputLayout(g.ctx, NULL);
+    ID3D11DeviceContext_IASetPrimitiveTopology(g.ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ID3D11DeviceContext_VSSetShader(g.ctx, s_ao_vs, NULL, 0);
+    sv[0] = s_wr_map.srv; sv[1] = s_wr_mask.srv;
+    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 6, 2, sv);
+}
+
+/* The scratch table (2026-12-11, for speed): every scratch's dice (threshold, centre, length, direction,
+ * bend, width, strength, snow) used to be rolled from hashes in every pixel every frame, about ten
+ * hashes and a sine for each of up to 36 cells; now they are rolled once into a small float texture
+ * (one row of cells per layer over the rink and a margin, three texels a cell: about 0.4 MB) and the
+ * marks pass loads them. The same dice, so the same ice. The layout is made here and passed in the
+ * constants (k[68..87]: co[4] = first cell, cell count per layer; cy = each layer's first row). */
+static float s_mk_cells_key[20];
+static void mk_cells_layout(float *k, UINT *tw, UINT *th)
+{
+    static const float SC[4] = { 3.1f, 1.45f, 0.66f, 0.29f };
+    const float RX = 9.6f, RY = 18.4f;              /* the rink's half sizes (8.96 x 17.6) and a margin */
+    float y = 0.0f, mx = 0.0f;
+    int l;
+    for (l = 0; l < 4; l++) {
+        float sc = k[48] * SC[l], off = (float)l * 17.31f;
+        float ox = floorf(-RX / sc + off) - 1.0f, oy = floorf(-RY / sc + off) - 1.0f;
+        float nx = floorf(RX / sc + off) + 2.0f - ox, ny = floorf(RY / sc + off) + 2.0f - oy;
+        k[68 + l * 4] = ox; k[69 + l * 4] = oy; k[70 + l * 4] = nx; k[71 + l * 4] = ny;
+        k[84 + l] = y;
+        y += ny; if (nx > mx) mx = nx;
+    }
+    *tw = (UINT)(mx * 3.0f); *th = (UINT)y;
+}
+/* in the composite's state, constants uploaded: build the table if its layout changed; binds it (t8) */
+static int mk_cells(const float *k, UINT tw, UINT th)
+{
+    ID3D11RenderTargetView *none = NULL;
+    if (tw < 3 || th < 1 || tw > 4096 || th > 4096) return 0;
+    if (!s_mk_cells.tex || memcmp(s_mk_cells_key, k + 68, sizeof s_mk_cells_key)) {
+        if (!post_target(&s_mk_cells, tw, th, DXGI_FORMAT_R32G32B32A32_FLOAT)) return 0;
+        post_pass(s_mk_cells.rtv, tw, th, AOPS_CELLS, AOB_REPLACE);
+        ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 1, &none, NULL);
+        memcpy(s_mk_cells_key, k + 68, sizeof s_mk_cells_key);
+        fprintf(stderr, "[WEAR] scratch table: %u x %u (%u KB)\n", tw, th, tw * th * 16u / 1024u);
+    }
+    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 8, 1, &s_mk_cells.srv);
+    return 1;
+}
+
 static void ssao_run(RenderTarget *r)
 {
     const float *m = s_ao_m;
@@ -4638,8 +5284,9 @@ static void ssao_run(RenderTarget *r)
     ID3D11ShaderResourceView *srv, *ssrv = NULL, *none[6] = { NULL, NULL, NULL, NULL, NULL, NULL };
     ID3D11RenderTargetView *rtv = r->ms ? r->mrtv : r->rtv;
     UINT w = rt_phys_w(r->w, r->h), h = rt_phys_h(r->h);
-    float k[52];
-    int ms = r->ms ? 1 : 0, ao_on, haze_on, bloom_on, sheen_on, scratch_on;
+    float k[88];
+    UINT ctw = 0, cth = 0;
+    int ms = r->ms ? 1 : 0, ao_on, haze_on, bloom_on, sheen_on, scratch_on, wear_on;
     static int dbg = -1, logged;
     static float radius = -1;
     if (!post3d_on() || !r || !r->dtex || !rtv || !ssao_setup() || !s_ao_m_ok) return;
@@ -4675,8 +5322,9 @@ static void ssao_run(RenderTarget *r)
     srv = ssao_depth_srv(r, &ssrv);
     if (!srv) return;
     ao_on = s_ssao != 0; haze_on = s_haze != 0; bloom_on = s_bloom != 0 && dbg == 0; sheen_on = s_sheen != 0 && ssrv; scratch_on = s_scratches != 0 && ssrv;
+    wear_on = s_wear != 0 && ssrv && s_ice_v_ok;
     k[0] = m[10]; k[1] = m[11]; k[2] = m[14]; k[3] = 0;
-    k[4] = 1.0f / m[0]; k[5] = 1.0f / fabsf(m[5]); k[6] = (float)w; k[7] = (float)h;
+    k[4] = m[11] / m[0]; k[5] = m[11] / fabsf(m[5]); k[6] = (float)w; k[7] = (float)h;
     k[8] = radius; k[9] = s_ao_tune[0] > 0 ? s_ao_tune[0] : s_ssao == 2 ? 1.6f : 1.1f; k[10] = 0.002f; k[11] = (float)h * 0.06f;
     k[12] = (float)dbg; k[13] = s_ao_tune[1] > 0 ? s_ao_tune[1] : 30.0f;
     k[14] = s_ao_tune[2] >= 0 ? s_ao_tune[2] : 0.25f;   /* how much of it the players keep */
@@ -4691,6 +5339,15 @@ static void ssao_run(RenderTarget *r)
         const float *v = s_ice_v_ok ? s_ice_v : s_ao_v;
         for (i = 0; i < 3; i++) { k[24 + i] = v[i]; k[28 + i] = v[4 + i]; k[32 + i] = v[8 + i]; k[36 + i] = v[12 + i]; }
         k[27] = k[31] = k[35] = k[39] = 0;
+        /* the game's projection divides by view z + m[15] / m[11] (w = z + 1): the eye sits that far behind
+         * the view's origin. Without it a point of the ice lands up to 30 pixels off towards the screen's
+         * edges, and the marks slide against the paint as the camera moves */
+        if (s_ice_v_ok && s_ice_p_ok) {                 /* the ice draw's own projection: right on a camera cut too */
+            static int once;
+            if (!once++) fprintf(stderr, "[WEAR] projection from the ice draw: 1/P00 %g (guest %g), 1/P11 %g (%g), eye %g (%g)\n",
+                                 s_ice_p[0], m[11] / m[0], s_ice_p[1], m[11] / fabsf(m[5]), s_ice_p[2], m[11] != 0.0f ? m[15] / m[11] : 0.0f);
+            k[4] = s_ice_p[0]; k[5] = s_ice_p[1]; k[38] += s_ice_p[2];
+        } else if (m[11] != 0.0f) k[38] += m[15] / m[11];
         /* the light banks sit low and wide: a light's image lands between the camera and the point under it
          * (camera height / (camera + light height) of the way), so high banks bunch up near the camera */
         k[40] = sheen_on && s_ice_v_ok ? (s_ao_tune[5] >= 0 ? s_ao_tune[5] : 0.20f) : 0.0f;   /* sheen strength */
@@ -4698,13 +5355,17 @@ static void ssao_run(RenderTarget *r)
         k[42] = s_ao_tune[7] > 0 ? s_ao_tune[7] : 13.0f;                        /* spacing across */
         k[43] = s_ao_tune[8] > 0 ? s_ao_tune[8] : 15.0f;                        /* spacing along */
         k[44] = s_ao_tune[9] > 0 ? s_ao_tune[9] : 300.0f;                       /* shininess: broad, soft pools */
-        k[45] = 0.02f; k[46] = 0.05f; k[47] = 0;                                 /* F0, grazing gloss */
-        /* skate marks: cell size and half width in world units, darkening, how much they catch the sheen */
-        k[48] = s_ao_tune[10] > 0 ? s_ao_tune[10] : 0.6f;
-        k[49] = 0.006f;
-        k[50] = scratch_on && s_ice_v_ok ? (s_ao_tune[11] >= 0 ? s_ao_tune[11] : 0.10f) : 0.0f;
-        k[51] = 3.0f;
+        k[45] = 0.02f; k[46] = 0.05f;                                            /* F0, grazing gloss */
+        wear_tune_read();
+        k[47] = s_wr_tune[10];                                                   /* how narrowly a groove glints */
+        /* skate marks: cell size and half width in world units, how white, how much they catch the lights */
+        k[48] = s_ao_tune[10] > 0 ? s_ao_tune[10] : 1.45f;
+        k[49] = 0.014f;                                                          /* bold, like the game's art */
+        k[50] = (scratch_on || wear_on) && s_ice_v_ok ? (s_ao_tune[11] >= 0 ? s_ao_tune[11] : s_wr_tune[8]) : 0.0f;
+        k[51] = s_wr_tune[9];
     }
+    wear_consts(k + 52, wear_on, scratch_on);
+    mk_cells_layout(k, &ctw, &cth);
     batch_flush();
     if (FAILED(ID3D11DeviceContext_Map(g.ctx, (ID3D11Resource *)s_ao_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return;
     memcpy(mp.pData, k, sizeof k);
@@ -4719,23 +5380,34 @@ static void ssao_run(RenderTarget *r)
     ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);                 /* depth unbound: it is read */
     ID3D11DeviceContext_PSSetShaderResources(g.ctx, ms ? 0 : 1, 1, &srv);
     if (ssrv) ID3D11DeviceContext_PSSetShaderResources(g.ctx, ms ? 3 : 4, 1, &ssrv);
+    if ((scratch_on || wear_on) && !mk_cells(k, ctw, cth)) scratch_on = 0;   /* the scratch table (t8) */
+    if (wear_on) { gp_mark(GP_WEAR, 0); wear_passes(w, h); gp_mark(GP_WEAR, 1); }   /* the skates' cuts, into the mask and the wear map */
 
     if (dbg == 2 || dbg == 3) post_pass(rtv, w, h, ms ? AOPS_DBG_MS : AOPS_DBG, AOB_REPLACE);    /* depth bands / normals */
-    else if (ao_on || haze_on || sheen_on || scratch_on) {
+    else if (ao_on || haze_on || sheen_on || scratch_on || wear_on) {
         if (ao_on) {
             if (!post_target(&s_ao_half, (w + 1) / 2, (h + 1) / 2, DXGI_FORMAT_R8_UNORM)) ao_on = 0;
             else {
+                gp_mark(GP_AO, 0);
                 post_pass(s_ao_half.rtv, s_ao_half.w, s_ao_half.h, ms ? AOPS_AO_MS : AOPS_AO, AOB_REPLACE);
+                gp_mark(GP_AO, 1);
                 ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
                 ID3D11DeviceContext_PSSetShaderResources(g.ctx, 2, 1, &s_ao_half.srv);
             }
         }
+        gp_mark(GP_COMP, 0);
         post_pass(rtv, w, h, ms ? AOPS_COMP_MS : AOPS_COMP, dbg == 1 || dbg == 4 ? AOB_REPLACE : AOB_COMP);
+        gp_mark(GP_COMP, 1);
+        if ((scratch_on || wear_on) && s_ice_v_ok && dbg == 0)             /* the marks in the ice, part of its surface */
+            { gp_mark(GP_MARK, 0); post_pass(rtv, w, h, ms ? AOPS_MARK_MS : AOPS_MARK, AOB_COMP); gp_mark(GP_MARK, 1); s_mk_flip = g.flips; }
     }
     ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
     ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 6, none);
+    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 6, 2, none);
+    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 8, 1, none);
 
     if (bloom_on) {                                /* the picture (with AO and haze) -> bright -> blur -> add */
+        gp_mark(GP_BLOOM, 0);
         ID3D11ShaderResourceView *cs = post_color_srv(r);
         UINT qw = (w + 3) / 4, qh = (h + 3) / 4;
         static int told;
@@ -4755,6 +5427,7 @@ static void ssao_run(RenderTarget *r)
             ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
             ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, none);
         }
+        gp_mark(GP_BLOOM, 1);
     }
     if (r->dsv) ID3D11DeviceContext_ClearDepthStencilView(g.ctx, r->dsv, D3D11_CLEAR_STENCIL, 1.0f, 0);   /* player marks done with */
     r->dirty = 1;
@@ -4769,12 +5442,20 @@ static void ssao_run(RenderTarget *r)
  * combiner shader (irf.x) instead of the sharp picture, with the hardware blend off. Only what the
  * ice is laid over softens: its own lines and logos, and everything drawn after it, stay sharp. */
 static ID3D11ShaderResourceView *s_rf_srv;   /* this frame's blurred copy, or NULL */
+static ID3D11ShaderResourceView *s_rf_ssrv, *s_rf_hsrv;   /* contact: the sharp copy and the heights, or NULL */
+static uint32_t s_pl_flip = 0xFFFFFFFFu, s_pl_done = 0xFFFFFFFFu;   /* contact: plain ice drawn / copied (flips) */
+static float s_rf_tune[5] = { -1, -1, -1, -1, -1 };   /* RECOMP_RCONTACT: height scale, blur reach, fade reach, fade, depth ratio */
 static uint32_t s_rf_flip = 0xFFFFFFFFu;
 static ID3D11BlendState *s_rf_opaque;
 static ID3D11SamplerState *s_rf_smp;
 static int refl_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs)
 {
     const Nv2aBatchExt *xi;
+    {   /* RECOMP_REFL_CYCLE=a,b,c: the mode changes every 10 frames (side-by-side frames of one moment) */
+        static const char *cy = (const char *)-1;
+        if (cy == (const char *)-1) cy = getenv("RECOMP_REFL_CYCLE");
+        if (cy) { int n = ((int)strlen(cy) + 1) / 2; s_rblur = clampi(cy[2 * ((g.flips / 10u) % (unsigned)n)] - '0', 0, 3); }
+    }
     if (!s_rblur || r->w < 600 || !rs->blend_enable || !rs->depth_write || !rs->depth_test_enable) return 0;
     if (rs->blend_src != 0x302u || rs->blend_dst != 0x303u) return 0;      /* the plain alpha blend only */
     xi = nv2a_pbx_current();
@@ -4785,9 +5466,10 @@ static void refl_prepass(RenderTarget *r)
     ID3D11ShaderResourceView *cs, *none = NULL;
     D3D11_MAPPED_SUBRESOURCE mp;
     UINT w = rt_phys_w(r->w, r->h), h = rt_phys_h(r->h), hw = (w + 1) / 2, hh = (h + 1) / 2;
-    float k[56];
+    float k[68];
+    int cam_ok = 0, need_cam = s_rblur == 3 && r->dtex && post3d_on();
     if (s_rf_flip == g.flips) return;
-    s_rf_flip = g.flips; s_rf_srv = NULL;
+    s_rf_flip = g.flips; s_rf_srv = NULL; s_rf_ssrv = s_rf_hsrv = NULL;
     if (!ssao_setup()) return;
     if (!s_rf_opaque) {
         D3D11_BLEND_DESC bl;
@@ -4803,11 +5485,26 @@ static void refl_prepass(RenderTarget *r)
     }
     batch_flush();
     cs = post_color_srv(r);                          /* resolved, single-sample */
-    if (!cs || !post_target(&s_rf_a, hw, hh, DXGI_FORMAT_R8G8B8A8_UNORM) || !post_target(&s_rf_b, hw, hh, DXGI_FORMAT_R8G8B8A8_UNORM))
-        return;
+    if (!cs) return;
     memset(k, 0, sizeof k);
     k[6] = (float)w; k[7] = (float)h;
-    k[8] = s_rblur == 2 ? 2.4f : 1.3f;               /* tap spacing, half-size pixels */
+    k[8] = s_rblur >= 2 ? 2.4f : 1.3f;               /* tap spacing, half-size pixels */
+    if (need_cam) {                                  /* contact: the projection and the view of this ice draw */
+        static int rd;
+        volatile const float *gm = (volatile const float *)((uintptr_t)xbox_GetMemoryOffset() + 0x00359720u);
+        float m[16], v[16], cz;
+        int i;
+        for (i = 0; i < 16; i++) { m[i] = gm[i]; v[i] = gm[16 + i]; }
+        cz = -(v[12] * v[8] + v[13] * v[9] + v[14] * v[10]);   /* camera height (world z) */
+        cam_ok = m[0] > 0.0f && m[5] != 0.0f && m[11] != 0.0f && m[14] != 0.0f && cz > 0.0f;
+        if (!rd++ && getenv("RECOMP_RCONTACT"))
+            sscanf(getenv("RECOMP_RCONTACT"), "%f %f %f %f %f", &s_rf_tune[0], &s_rf_tune[1], &s_rf_tune[2], &s_rf_tune[3], &s_rf_tune[4]);
+        k[0] = m[10]; k[1] = m[11]; k[2] = m[14];
+        k[4] = 1.0f / m[0]; k[5] = 1.0f / fabsf(m[5]);
+        k[9] = s_rf_tune[0] > 0 ? s_rf_tune[0] : 2.0f;   /* reflections this far (on the ice) below a skate are told apart */
+        k[10] = s_rf_tune[4] > 0 ? s_rf_tune[4] : 0.216f;   /* depth buffer / camera depth (see the shader) */
+        for (i = 0; i < 3; i++) { k[24 + i] = v[i]; k[28 + i] = v[4 + i]; k[32 + i] = v[8 + i]; k[36 + i] = v[12 + i]; }
+    }
     if (FAILED(ID3D11DeviceContext_Map(g.ctx, (ID3D11Resource *)s_ao_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &mp))) return;
     memcpy(mp.pData, k, sizeof k);
     ID3D11DeviceContext_Unmap(g.ctx, (ID3D11Resource *)s_ao_cb, 0);
@@ -4819,17 +5516,70 @@ static void refl_prepass(RenderTarget *r)
     ID3D11DeviceContext_PSSetConstantBuffers(g.ctx, 0, 1, &s_ao_cb);
     ID3D11DeviceContext_PSSetSamplers(g.ctx, 0, 1, &s_ao_smp);
     ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+    if (s_rblur && post_target(&s_rf_a, hw, hh, DXGI_FORMAT_R8G8B8A8_UNORM) && post_target(&s_rf_b, hw, hh, DXGI_FORMAT_R8G8B8A8_UNORM)) {
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &cs);
+        post_pass(s_rf_a.rtv, hw, hh, AOPS_DOWN2, AOB_REPLACE);
+        ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &s_rf_a.srv);
+        post_pass(s_rf_b.rtv, hw, hh, AOPS_RBLUR_H, AOB_REPLACE);
+        ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &s_rf_b.srv);
+        post_pass(s_rf_a.rtv, hw, hh, AOPS_RBLUR_V, AOB_REPLACE);
+        ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &none);
+        s_rf_srv = s_rf_a.srv;
+    }
+    if (cam_ok) {                                    /* contact: a sharp copy and the heights */
+        ID3D11ShaderResourceView *ds, *dss = NULL, *n2[5] = { NULL, NULL, NULL, NULL, NULL };
+        if ((ds = ssao_depth_srv(r, &dss)) != NULL) {
+            if (s_rblur == 3 && s_rf_srv && s_pl_done == g.flips && s_rf_p.srv && post_target(&s_rf_s, w, h, DXGI_FORMAT_R8G8B8A8_UNORM)
+                && post_target(&s_rf_h, hw, hh, DXGI_FORMAT_R8_UNORM)) {
+                ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &cs);
+                post_pass(s_rf_s.rtv, w, h, AOPS_COPY, AOB_REPLACE);
+                ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+                ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &none);
+                ID3D11DeviceContext_PSSetShaderResources(g.ctx, r->ms ? 0 : 1, 1, &ds);
+                post_pass(s_rf_h.rtv, hw, hh, r->ms ? AOPS_RHGT_MS : AOPS_RHGT, AOB_REPLACE);
+                ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
+                s_rf_ssrv = s_rf_s.srv; s_rf_hsrv = s_rf_h.srv;
+            }
+            ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 5, n2);
+        }
+    }
+    bind_invalidate();
+    constants_invalidate();
+}
+
+/* Contact: the game first lays the ice down plain (no blend, no depth), then the mirrored scene, then the
+ * ice again translucent. At the first draw after the plain ice the picture is copied: the bare ice, what
+ * a reflection fades to (fading by covering it with the translucent layer leaves a silhouette). */
+static void refl_plain(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs)
+{
+    const Nv2aBatchExt *xi;
+    UINT w, h;
+    ID3D11ShaderResourceView *cs, *none = NULL;
+    int plain;
+    if (s_rblur != 3 || r->w < 600) return;
+    xi = nv2a_pbx_current();
+    plain = !rs->blend_enable && !rs->depth_write && !rs->depth_test_enable
+         && tex_mat(xi && xi->tex_valid[0] ? &xi->tex[0] : b->texture) == 1;
+    if (plain) { s_pl_flip = g.flips; return; }
+    if (s_pl_flip != g.flips || s_pl_done == g.flips || !ssao_setup()) return;
+    s_pl_done = g.flips;
+    w = rt_phys_w(r->w, r->h); h = rt_phys_h(r->h);
+    batch_flush();
+    cs = post_color_srv(r);
+    if (!cs || !post_target(&s_rf_p, w, h, DXGI_FORMAT_R8G8B8A8_UNORM)) { s_pl_done = 0xFFFFFFFFu - 1u; return; }
+    ID3D11DeviceContext_RSSetState(g.ctx, s_ao_rs);
+    ID3D11DeviceContext_OMSetDepthStencilState(g.ctx, s_ao_ds, 0);
+    ID3D11DeviceContext_IASetInputLayout(g.ctx, NULL);
+    ID3D11DeviceContext_IASetPrimitiveTopology(g.ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ID3D11DeviceContext_VSSetShader(g.ctx, s_ao_vs, NULL, 0);
+    ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
     ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &cs);
-    post_pass(s_rf_a.rtv, hw, hh, AOPS_DOWN2, AOB_REPLACE);
-    ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
-    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &s_rf_a.srv);
-    post_pass(s_rf_b.rtv, hw, hh, AOPS_RBLUR_H, AOB_REPLACE);
-    ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
-    ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &s_rf_b.srv);
-    post_pass(s_rf_a.rtv, hw, hh, AOPS_RBLUR_V, AOB_REPLACE);
+    post_pass(s_rf_p.rtv, w, h, AOPS_COPY, AOB_REPLACE);
     ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 0, NULL, NULL);
     ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &none);
-    s_rf_srv = s_rf_a.srv;
     bind_invalidate();
     constants_invalidate();
 }
@@ -5117,9 +5867,46 @@ static void bugcap_frame(RenderTarget *best)
  * fixed_function, tex_valid bits, 4 x u64 keys, then the block (layout in nv2a_pbx.h). At most
  * RECOMP_MESH_FRAMES frames (default 30). The Mod Studio reads the game's models and their placement
  * from it (scripts/modstudio/meshdump.py). Diagnostic, off by default. */
+/* RECOMP_SKEL_DUMP=<file> (+ RECOMP_SKEL_FROM=<flip>, RECOMP_SKEL_FRAMES=<n>, default 600): every bone
+ * palette the vertex programs are given, once per run of draws that share it: flip, draw number, index
+ * count, the first texture's key (u64), constants 96..191, the guest's view and projection matrices.
+ * How the ice wear learned the skaters' feet. Diagnostic, off by default. */
+static void skel_dump(const Nv2aBatchExt *x, const Nv2aGpuVs *gv)
+{
+    static int init, from, frames_max = 600, frames;
+    static FILE *f;
+    static uint32_t cur_flip = 0xFFFFFFFFu, n;
+    static float last[84 * 4];
+    if (!init) {
+        const char *e;
+        init = 1;
+        if ((e = getenv("RECOMP_SKEL_DUMP"))) f = fopen(e, "wb");
+        if ((e = getenv("RECOMP_SKEL_FROM"))) from = atoi(e);
+        if ((e = getenv("RECOMP_SKEL_FRAMES")) && atoi(e) > 0) frames_max = atoi(e);
+    }
+    if (!f || !gv || !gv->block || gv->block_bytes < 3072) return;
+    if (g.flips != cur_flip) { cur_flip = g.flips; n = 0; if ((int)g.flips >= from) frames++; }
+    n++;
+    if ((int)g.flips < from || frames > frames_max) return;
+    if (!memcmp(last, gv->block + 96 * 16, sizeof last)) return;
+    memcpy(last, gv->block + 96 * 16, sizeof last);
+    {
+        uint32_t hdr[4];
+        uint64_t key = 0;
+        int k;
+        const float *gm = (const float *)((uintptr_t)xbox_GetMemoryOffset() + 0x00359720u);
+        for (k = 0; k < 4 && !key; k++) if (x->tex_valid[k]) key = mod_tex_key(&x->tex[k]);
+        hdr[0] = g.flips; hdr[1] = n - 1; hdr[2] = gv->nidx; hdr[3] = gv->fixed_function;
+        fwrite(hdr, 4, 4, f); fwrite(&key, 8, 1, f);
+        fwrite(gv->block + 96 * 16, 16, 96, f);
+        fwrite(gm, 4, 32, f);
+        if (frames == frames_max) fflush(f);
+    }
+}
+
 static void mesh_dump(const Nv2aBatchExt *x, const Nv2aGpuVs *gv)
 {
-    static int init, every = 120, frames_max = 30, frames;
+    static int init, every = 120, frames_max = 30, frames, from;
     static const char *dir;
     static uint32_t cur_flip = 0xFFFFFFFFu, n;
     static int active;
@@ -5129,12 +5916,13 @@ static void mesh_dump(const Nv2aBatchExt *x, const Nv2aGpuVs *gv)
         dir = getenv("RECOMP_MESH_DUMP");
         if ((e = getenv("RECOMP_MESH_EVERY")) && atoi(e) > 0) every = atoi(e);
         if ((e = getenv("RECOMP_MESH_FRAMES")) && atoi(e) > 0) frames_max = atoi(e);
+        if ((e = getenv("RECOMP_MESH_FROM")) && atoi(e) > 0) from = atoi(e);
         if (dir) fprintf(stderr, "[MESH] dumping a frame's draws every %d frames (max %d) to %s\n", every, frames_max, dir);
     }
     if (!dir || !gv || !gv->block) return;
     if (g.flips != cur_flip) {
         cur_flip = g.flips; n = 0;
-        active = frames < frames_max && (g.flips % (uint32_t)every) == 0;
+        active = frames < frames_max && (int)g.flips >= from && (g.flips % (uint32_t)every) == 0;
         if (active) frames++;
     }
     if (!active) return;
@@ -5370,25 +6158,63 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     r->uses++;
     ensure_depth(r, rs);
     ssao_note_draw(r, b, rs, gpu);       /* ambient occlusion before the first 2D draw */
+    refl_plain(r, b, rs);                /* contact: the bare ice, after the plain ice draws */
     s_rf_draw = refl_draw(r, b, rs);     /* soft reflections: the translucent ice layer */
-    if (s_rf_draw) { refl_prepass(r); if (!s_rf_srv) s_rf_draw = 0; }
+    if (s_rf_draw) { int gpr = s_rf_flip != g.flips; if (gpr) gp_mark(GP_REFL, 0); refl_prepass(r); if (gpr) gp_mark(GP_REFL, 1); if (!s_rblur || !s_rf_srv) s_rf_draw = 0; }
     {
         const Nv2aBatchExt *xm = gpu ? nv2a_pbx_current() : NULL;
         int ok = !s_ao_done && rs->depth_test_enable && !rs->stencil_enable && r->w >= 600;
         s_ao_mark = 0;
-        if (ok && (s_ssao || s_sheen || s_scratches) && xm && xm->gpu && !xm->gpu->fixed_function && rs->depth_write)
+        if (ok && (s_ssao || s_sheen || s_scratches || s_wear) && xm && xm->gpu && !xm->gpu->fixed_function && rs->depth_write)
             s_ao_mark = 0x80;                                      /* a player model */
-        else if (ok && (s_sheen || s_scratches)) {
+        else if (ok && (s_sheen || s_scratches || s_wear)) {
+            const Nv2aBatchExt *xi = nv2a_pbx_current();
+            if (tex_mat(xi && xi->tex_valid[0] ? &xi->tex[0] : b->texture) == 1) {
+                /* the view of this ice draw. The draw's own constants have it (fixed function: rows 4..6 are
+                 * the model-view, 3 x 4, and the ice's model is the world); the guest's view at 0x359760 is
+                 * the same on most frames but blank on the frame of a camera cut (a faceoff, a replay), and
+                 * without a view the ice lost its marks for that frame: it blinked */
+                volatile const float *gv = (volatile const float *)((uintptr_t)xbox_GetMemoryOffset() + 0x00359760u);
+                float vv[16], cz, n0, pp[3] = { 0, 0, 0 };
+                int i, j, pp_ok = 0;
+                for (i = 0; i < 16; i++) vv[i] = gv[i];
+                if (xi && xi->gpu && xi->gpu->fixed_function && xi->gpu->block && xi->gpu->block_bytes >= 7u * 16u) {
+                    float c[12];
+                    memcpy(c, xi->gpu->block + 4 * 16, sizeof c);
+                    n0 = c[0] * c[0] + c[1] * c[1] + c[2] * c[2];
+                    if (n0 > 0.9f && n0 < 1.1f) {                  /* a plain rotation: the view */
+                        for (j = 0; j < 3; j++) { for (i = 0; i < 3; i++) vv[i * 4 + j] = c[j * 4 + i]; vv[12 + j] = c[j * 4 + 3]; }
+                        vv[3] = vv[7] = vv[11] = 0.0f; vv[15] = 1.0f;
+                        {   /* and its projection, from the composite (rows 0..3: screen x, y, z and w; x is
+                             * a x view-x + b x w, a = half the viewport x P00, b = its centre = the same half) */
+                            float q[16], ax, bx, ay, by;
+                            memcpy(q, xi->gpu->block, sizeof q);
+                            ax = q[0] * c[0] + q[1] * c[1] + q[2] * c[2];  bx = q[0] * c[8] + q[1] * c[9] + q[2] * c[10];
+                            ay = q[4] * c[4] + q[5] * c[5] + q[6] * c[6];  by = q[4] * c[8] + q[5] * c[9] + q[6] * c[10];
+                            if (fabsf(ax) > 1.0f && fabsf(ay) > 1.0f && bx > 1.0f && by > 1.0f) {
+                                pp[0] = bx / fabsf(ax); pp[1] = by / fabsf(ay); pp[2] = q[15] - c[11]; pp_ok = 1;
+                            }
+                        }
+                    }
+                }
+                cz = -(vv[12] * vv[8] + vv[13] * vv[9] + vv[14] * vv[10]);   /* camera height (world z) */
+                s_ao_mark = 0x40;                                  /* the ice */
+                if (!s_ice_v_ok && cz > 0.0f) {
+                    for (i = 0; i < 16; i++) s_ice_v[i] = vv[i];
+                    s_ice_v_ok = 1; s_ice_v_flip = g.flips;
+                    s_ice_p_ok = pp_ok; s_ice_p[0] = pp[0]; s_ice_p[1] = pp[1]; s_ice_p[2] = pp[2];
+                }
+            }
+        }
+        if (!s_ice_v_ok && (s_scratches || s_wear) && r->w >= 600) {      /* why the ice gave no view (the blink log) */
             const Nv2aBatchExt *xi = nv2a_pbx_current();
             if (tex_mat(xi && xi->tex_valid[0] ? &xi->tex[0] : b->texture) == 1) {
                 volatile const float *gv = (volatile const float *)((uintptr_t)xbox_GetMemoryOffset() + 0x00359760u);
-                float cz = -(gv[12] * gv[8] + gv[13] * gv[9] + gv[14] * gv[10]);   /* camera height (world z) */
-                s_ao_mark = 0x40;                                  /* the ice */
-                if (!s_ice_v_ok && cz > 0.0f) {
-                    int i;
-                    for (i = 0; i < 16; i++) s_ice_v[i] = gv[i];
-                    s_ice_v_ok = 1;
-                }
+                if (s_mk_dflip != g.flips) { s_mk_dflip = g.flips; s_mk_dn = 0; }
+                s_mk_dn++;
+                s_mk_dbits = (s_ao_done ? 1u : 0u) | (rs->depth_test_enable ? 2u : 0u) | (rs->stencil_enable ? 4u : 0u)
+                           | (xm && xm->gpu && !xm->gpu->fixed_function ? 8u : 0u) | (rs->depth_write ? 16u : 0u);
+                s_mk_dcz = -(gv[12] * gv[8] + gv[13] * gv[9] + gv[14] * gv[10]);
             }
         }
     }
@@ -5512,12 +6338,18 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
         static uint32_t last_flip = 0xFFFFFFFFu;
         const Nv2aBatchExt *xi = x ? x : nv2a_pbx_current();
         const Nv2aTexture *ti = (xi && xi->tex_valid[0]) ? &xi->tex[0] : b->texture;
-        float ic[36];
+        float ic[36], rf[4];
         memset(ic, 0, sizeof ic);
         if (s_rf_draw) {                              /* soft reflections: the shader blends */
             ic[24] = (float)rt_phys_w(r->w, r->h); ic[25] = (float)rt_phys_h(r->h);
             ic[32] = 1.0f;
+            if (s_rf_hsrv) {                          /* contact: blur reach, fade reach (of the height scale), fade */
+                ic[33] = s_rf_tune[1] > 0 ? s_rf_tune[1] : 0.35f;
+                ic[34] = s_rf_tune[2] > 0 ? s_rf_tune[2] : 0.35f;
+                ic[35] = s_rf_tune[3] != -1.0f ? s_rf_tune[3] : 1.0f;   /* -2: paint the heights */
+            }
         }
+        memcpy(rf, ic + 32, sizeof rf);
         if (s_ice_mode && tex_mat(ti) == 1) {
             int have = 0;
             if (gpu && xi && xi->gpu && xi->gpu->fixed_function) {
@@ -5589,11 +6421,11 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
                                     ic[12], ic[13], ic[14], ic[15], ic[16], ic[17], ic[18], (double)zscale, ic[20], ic[21], ic[22]);
                         }
                     }
-                    memcpy(last, ic, sizeof ic); last_flip = (uint32_t)g.flips;
+                    memcpy(last, ic, sizeof last); last_flip = (uint32_t)g.flips;   /* the ice part (0-31) */
                     have = 1;
                 }
             } else if (last_flip != 0xFFFFFFFFu && (uint32_t)g.flips - last_flip <= 1u) {
-                memcpy(ic, last, sizeof ic);
+                memcpy(ic, last, sizeof last);
                 have = 1;
             }
             if (have) {
@@ -5604,6 +6436,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
                 ic[30] = s_ice_strength; ic[31] = s_ice_scale;
             }
         }
+        memcpy(ic + 32, rf, sizeof rf);              /* the reflection part, whatever the ice did */
         if (!ice_cb) {
             D3D11_BUFFER_DESC bd;
             memset(&bd, 0, sizeof bd);
@@ -5645,8 +6478,10 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
         bind_targets(g.ctx, 1, &rtv, usez ? r->dsv : NULL);
         bind_blend(g.ctx, s_rf_draw ? s_rf_opaque : get_blend(rs, r->color_format), bf, 0xFFFFFFFFu);
         if (s_rf_draw) {                              /* the blurred picture for the combiner shader */
+            ID3D11ShaderResourceView *c2[3] = { s_rf_ssrv, s_rf_hsrv, s_rf_hsrv ? s_rf_p.srv : NULL };
             ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &s_rf_srv);
             ID3D11DeviceContext_PSSetSamplers(g.ctx, 5, 1, &s_rf_smp);
+            ID3D11DeviceContext_PSSetShaderResources(g.ctx, 6, 3, c2);
         }
         bind_depth(g.ctx, get_depth(rs, usez), s_ao_mark && !rs->stencil_enable ? (UINT)s_ao_mark : rs->stencil_ref & 0xFF);
     }
@@ -5674,6 +6509,9 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     bind_viewports(g.ctx, 1, &vp);
     if (x && x->gpu) {                    /* the vertex program runs on the GPU */
         mesh_dump(x, x->gpu);
+        skel_dump(x, x->gpu);
+        if (s_gp_on > 0) { LARGE_INTEGER a0, a1, fq; QueryPerformanceCounter(&a0); wear_skate_draw(x->gpu); QueryPerformanceCounter(&a1); QueryPerformanceFrequency(&fq); s_gp_cpu_wear += 1000.0 * (double)(a1.QuadPart - a0.QuadPart) / (double)fq.QuadPart; }
+        else wear_skate_draw(x->gpu);
         refcap_draw(x, x->gpu);
         if (SUCCEEDED(upload_constants(g.ctx, g.cb_rc, &rcc, sizeof rcc))) {
             gvs_draw(x->gpu, &rcc, rc_srv, rc_smp);
@@ -6800,6 +7638,9 @@ static void cc_input_mode(void);
 void hitz_fe_screen(const char *name)
 {
     if (!_stricmp(name, "BEGIN_LOADING.fng")) fade_start();   /* the pre-match loading: fade instead */
+    /* a new match, the menus, an intermission (the period summaries): the ice is fresh again */
+    if (!_stricmp(name, "BEGIN_LOADING.fng") || !_stricmp(name, "bg.fng") || !_stricmp(name, "mainmenu.fng")
+        || !_strnicmp(name, "period_", 7)) hitz_wear_reset();
     if (getenv("RECOMP_FB_DUMP_BURST")) fprintf(stderr, "[FE] screen %s at flip %u\n", name, (unsigned)g.flips);
     if (!cc_enabled()) return;
     if (!_stricmp(name, "configure_controller.fng")) {
@@ -7379,6 +8220,12 @@ static void be_flip(void)
     }
     s_asp_last = NULL;
     if (post3d_on() && s_ao_flip == g.flips && s_ao_seen && !s_ao_done && s_ao_rt) { ssao_run(s_ao_rt); s_ao_done = 1; }
+    if ((s_scratches || s_wear) && s_mk_flip && g.flips - s_mk_flip == 1u && s_mk_log < 40) {   /* a frame without them: the ice blinks */
+        s_mk_log++;
+        fprintf(stderr, "[WEAR] flip %u: the ice marks were not drawn (post this frame %d, done %d, 3D seen %d, ice view %d, last ice view %u; ice draws without a view %u, state %X, camera z %g)\n",
+                (unsigned)g.flips, s_ao_flip == g.flips, s_ao_done, s_ao_seen, s_ice_v_ok, (unsigned)s_ice_v_flip,
+                s_mk_dflip == g.flips ? (unsigned)s_mk_dn : 0u, (unsigned)s_mk_dbits, (double)s_mk_dcz);
+    }
     rt_resolve(best);
     capture_requested_frame(best);
     bugcap_frame(best);
@@ -7433,7 +8280,9 @@ static void be_flip(void)
             dump_tex(best->tex, NULL, 0);                 /* the game image, as without the switch */
         if (g.dump_prefix && g.dump_every && (g.flips % g.dump_every) == 0 && getenv("RECOMP_D3D11_RTDUMP") && getenv("RECOMP_D3D11_RTDUMP")[0] == '1')
             dump_rts();
+        gp_mark(GP_PRESENT, 0);
         present_aspect(best);
+        gp_mark(GP_PRESENT, 1);
         s_asp_busy = 0;
     } else if (best && ensure_swap(best->w, best->h) && g.back) {
         batch_copy(g.ctx, (ID3D11Resource *)g.back,
