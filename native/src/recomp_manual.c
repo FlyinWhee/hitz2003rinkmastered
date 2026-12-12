@@ -355,6 +355,15 @@ void sub_000F39F0_enter(void) { hitz_teams_globe(); }
 /* Choose Franchise with autosave (hitz_autosave.c): its constructor (thiscall, one argument) makes the
  * list full at 5 teams (FRANCHISE.db's slots); its cursor move (thiscall: direction, sound) steps over
  * the hidden LOAD FRANCHISE row (row 1). */
+/* Every message to every live FE screen (the shared handler 0xCDF90: thiscall on the screen, the message
+ * hash first): Choose Season's slot list reads its messages here (hitz_autosave.c); 0 = none. */
+void hitz_season_msg(uint32_t screen, uint32_t *msg);
+void sub_000CDF90_enter(void)
+{
+    uint32_t m = PADS_ARG(1);
+    hitz_season_msg(g_ecx, &m);
+    PADS_ARG(1) = m;
+}
 extern void sub_000D66C0_gen(void);
 void hitz_franchise_screen(uint32_t self);
 void sub_000D66C0(void)

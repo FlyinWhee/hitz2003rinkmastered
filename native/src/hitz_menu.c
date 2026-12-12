@@ -432,12 +432,14 @@ void hm_draw_confirm(uint32_t *px, int cw, int ch, const char *title, const char
 {
     Canvas c;
     int i;
-    const float w = 260.0f, lh = 26.0f, y0 = -60.0f, ly0 = y0 + 30, ly1 = ly0 + 16 + lh * n, y1 = ly1 + 10;
+    const float lh = 26.0f, y0 = -60.0f, ly0 = y0 + 30, ly1 = ly0 + 16 + lh * n, y1 = ly1 + 10;
+    float w = 260.0f;
     char up[64];
     setup(&c, px, cw, ch);
     if (!hm_ready()) return;
     for (i = 0; title[i] && i < 63; i++) up[i] = (char)toupper((unsigned char)title[i]);
     up[i] = 0;
+    if (text_width(F_TITLE, up, 0.9f) + 30 > w) w = text_width(F_TITLE, up, 0.9f) + 30;   /* the title fits */
     panel(&c, -w / 2, y0, w / 2, y1, up, NULL, NULL);
     box(&c, -w / 2 + 10, ly0, w / 2 - 10, ly1, 7, LIST_DARK, OUTLINE);
     for (i = 0; i < n; i++) {

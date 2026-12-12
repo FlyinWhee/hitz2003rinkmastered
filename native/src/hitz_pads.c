@@ -514,6 +514,14 @@ void hitz_popup_trace(uint32_t kind, uint32_t text_va)
     }
     t[i] = 0;
     fprintf(stderr, "[POPUP] kind=%u \"%s\"\n", kind, t);
+    {
+        extern void hitz_autosave_popup(void);
+        extern uint32_t hitz_popup_text(const char *shown);
+        extern __declspec(thread) uint32_t g_esp;
+        uint32_t nt = hitz_popup_text(t);   /* a reworded prompt: the text argument swapped (we run at entry) */
+        if (nt) *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 8) = nt;
+        hitz_autosave_popup();         /* leaving a season / tourney hub: save while it is in memory */
+    }
 }
 
 #else  /* the Linux build keeps the USB path */

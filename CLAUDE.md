@@ -35,7 +35,7 @@ Done: everything in the ENHANCEMENTS.md feature map.
 Next, in order:
 1. 6-player support, 3v3: DONE and the default build (2026-12-01; docs/SIX_PLAYER.md). `[input]
    players=4` gives the original game; `HITZ_PLAYERS8=0` builds without the patches. Still to do:
-   the user's test with 5-6 real pads at once.
+   the user's test with 5-6 real pads at once (deferred by the user, 2026-12-12).
 2. Presets: DONE (2026-12-01): REIGNITED OPTIONS > PRESENTATION Original / Enhanced (Custom), every
    option under CUSTOMIZE.... The menu now uses the pause menu's look.
 3. De-Xbox: DONE so far (2026-12-01, user-tested): modern gem button glyphs everywhere, the View
@@ -43,21 +43,27 @@ Next, in order:
    the remappable controls screen (Options, pause menu, Reignited Options; docs/ENHANCEMENTS.md).
    Choose-teams controller icons done too. Save flow: autosave DONE for settings, seasons and
    tourneys (2026-12-02, docs/SAVES.md; disk icon, no prompts, SAVE entries removed, Options >
-   RESET PROGRESS, SKIP TRIVIA), franchise built too; waiting on the user's playtest (post-match,
-   new season, franchise). Next idea: DELETE SEASON + NEW SEASON greyed when the slots are full. The edition's name lives in native/src/hitz_brand.h
+   RESET PROGRESS, SKIP TRIVIA), franchise too; user-tested 2026-12-12 (after a match, during
+   navigation, franchise). The edition's name lives in native/src/hitz_brand.h
    (a rename is planned).
 
 Toward 1.0 (user, 2026-12-11): fewer new features; experience polish and the important ones.
-Planned, in the user's order:
-1. Widescreen front-end menus (the screens outside a match): investigate and plan first.
-2. An installer: a Windows app that takes the user's own ISO and prepares a ready-to-play game.
-3. Linux / SteamOS made easy: the Windows build through Proton only (user, 2026-12-11: the native
+Planned (state 2026-12-12; the installer and Linux are high priority but come last):
+1. Widescreen front-end menus: DONE (user-tested 16:9 and 16:10, 2026-12-12). Some screens have no
+   wide art and stay 4:3 (franchise's globe backdrop, maybe others): accepted for 1.0, new assets later.
+2. Load Season screen: DONE (user-tested 2026-12-12). Choose Season lists the saved seasons, loads one
+   directly, X deletes with the game's own pop-up (docs/SAVES.md "Choose Season"). Left: NEW SEASON
+   greyed (it is skipped) when full; tourneys still use the old load screen.
+3. Rebrand "Reignited Edition" -> "Rinkmastered" (user, 2026-12-12): the select-button menu, the home
+   screen prompt and the home screen help (also fix that help's text layout); native/src/hitz_brand.h.
+4. Mod Studio as an .exe (pywebview + PyInstaller suggested over Electron; not decided).
+5. An installer: a Windows app that takes the user's own ISO and prepares a ready-to-play game.
+6. Linux / SteamOS made easy: the Windows build through Proton only (user, 2026-12-11: the native
    Linux renderer is to be dropped, not maintained); an "add to Steam" option, and mods that are
    simple to install there (Flatpak sandboxing, where the mods folder lives under the Proton prefix).
-4. Mod Studio refactor: a team-centred layout (the Uniforms tab's shell for everything), then a roster
-   import a modder can tune (presets, EA NHL comparison, review with per-player locks). Step 1 DONE
-   (2026-12-11, awaiting the user's look): Teams / Import / Tools / Mod; each team's tabs Overview,
-   Players, Logo, Uniforms; saved per team. Tunable import step 1 DONE (2026-12-11): ratings from a model
+Mod Studio refactor: DONE, accepted for 1.0 (user, 2026-12-12). Team-centred layout: Teams / Import /
+   Tools / Mod; each team's tabs Overview (name, city, abbreviation, arena), Players, Logo, Uniforms;
+   saved per team. Remaining Studio items are to be rediscussed with the user. Tunable import step 1 DONE (2026-12-11): ratings from a model
    learned from EA's published ratings, run on NHL stats + EDGE only (docs/NHL_IMPORT.md), shaped to the
    original game's trade-offs (fast = less physical; defencemen lean physical); Tune card with live EA
    comparison and watched players; dials speed + skill, character, team spread. Players and lineups from
@@ -68,8 +74,7 @@ Planned, in the user's order:
 Open issues:
 - Native controllers (2026-12-01) replace the USB bring-up that made boot input unreliable;
   scripted runs 6/6; the user confirmed hot-plug with a real pad (off at boot, on, off again).
-  Untested: several real pads at once, rumble.
-- Saves: franchise autosave untested in a real franchise (docs/SAVES.md).
+  Rumble works (user, 2026-12-12). Untested: several real pads at once.
 - 4 separate pads as separate players; a real scratched-ice texture.
 - Mod Studio: DONE and seen in game: NHL roster + portrait import, logos (3D logos, centre ice,
   pennants), uniforms (templates, TTF numbers and names, sleeve numbers, crowd shirts), the modern
@@ -80,5 +85,6 @@ Open issues:
   Twin textures in the jersey bundle salted (textures/uniforms/salt.txt). Still 30 teams: season,
   playoffs. Not started: match-by-name, photo cards and crowd signs, face picker, name calls, the
   non-NHL teams, free-agent management (user, 2026-12-11: choose a mod's free agents, at most 35; today a save
-  keeps only the game's own 35 and drops cut players, docs/MOD_FORMATS.md). Unknown: whether the game shows a goalie's catching hand (the data is imported).
+  keeps only the game's own 35 and drops cut players, docs/MOD_FORMATS.md). Goalies' catching hand
+  shows correctly in game (user, 2026-12-12).
   The user wants a cohesive look: no HD art until all of it is.

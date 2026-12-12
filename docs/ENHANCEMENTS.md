@@ -99,6 +99,7 @@ not part of a preset. The F1 screen keeps the flat list of every setting.
 | `sub_00071480` (wrapper of `_gen`) | the ref's constructor (after new 0x34A0, one call site) | the ref fix (2026-12-11): clears +0x3410..+0x342B after it (the whole object zeroed first is wrong: not needed, and kept out); the shared base constructor leaves +0x3410..+0x342B unset (a velocity offset), and on reused memory he slid off at every faceoff. `RECOMP_REF_ZERO=0` off |
 | `sub_000F39F0_enter` | the franchise globe's constructor | `RECOMP_FRANCHISE_ROUNDS` testing switch (`hitz_teams_globe`) |
 | `sub_00176AD0_enter` | FE pop-up package | `[FE] pop-up <name>` trace (save prompts are found this way) |
+| `sub_000CDF90_enter` | the shared FE screen message handler (thiscall on the screen, message hash first) | Choose Season's slot rows: focus, load and delete (`hitz_season_msg`, docs/SAVES.md "Choose Season") |
 
 Guest addresses worth knowing: `0x359720` projection copy and `0x359760` view copy (row-major,
 world z up; the culling code keeps them; the 3D post passes snapshot them while 3D is drawn),

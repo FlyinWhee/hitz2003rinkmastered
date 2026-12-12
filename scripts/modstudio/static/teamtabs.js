@@ -42,7 +42,7 @@ export function overview(body, ctx) {
 
   const insp = () => {
     const tm = t();
-    const fld = (k, l, tip) => `<label title="${tip || ''}">${l}</label><input data-k="${k}" value="${h(tm[k])}"${k === 'abbr' ? ' maxlength="3"' : ''}>`;
+    const fld = (k, l, tip) => `<label title="${tip || ''}">${l}</label><input data-k="${k}" value="${h(tm[k])}"${k === 'abbr' ? ' maxlength="3"' : k === 'location' ? ' maxlength="31"' : ''}>`;
     P.insp.innerHTML = `<div class="tm-sec"><h3>Team</h3><div class="tm-fields">
         ${fld('city', 'City')}${fld('name', 'Name')}${fld('full', 'Full name', 'the long name some menus show')}${fld('abbr', 'Abbreviation', '3 letters, in menus and the HUD')}
         ${fld('arena', 'Arena')}${fld('location', 'Location', 'the arena\'s city, as the game shows it')}</div>

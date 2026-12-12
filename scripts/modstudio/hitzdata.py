@@ -14,7 +14,9 @@ Layouts (worked out by comparing in-game screens with the bytes; see gc_db_layou
      or a second byte is involved), so the editor works on the exact raw values.
   teams.db    216-byte records
       0  u32 team id   4 city (32)   36 name (32)   68 full name (40)   108 abbreviation (4)
-    112 arena (40)    152 location (40)
+    112 arena (40)    152 location (32)   184 division (0-5: 0-2 one conference, 3-5 the other), then
+    185-191 other small values. The season sorts teams by division into two 15-team conferences:
+    a 16th in one leaves the other's last slot unset and the season crashes (fixed 2026-12-12).
   rosters.db  110 teams x 40 u16 player ids, 0xFFFF = empty slot (same order as teams.db)
   lines.db    110 teams x 4 u16 player ids: the starting three skaters and the goalie, also the
               team's "star players" (dbLines, sub_00192850). 0xFFFF: the game fills it at load (the
@@ -32,7 +34,7 @@ PLAYER_U8 = (('number', 44), ('position', 45), ('height_cm', 48), ('height', 50)
              ('shoots', 56))
 POSITIONS = ('G', 'C', 'W', 'D')
 TEAM_TEXT = (('city', 4, 32), ('name', 36, 32), ('full', 68, 40), ('abbr', 108, 4), ('arena', 112, 40),
-             ('location', 152, 40))
+             ('location', 152, 32))
 FILES = ('players.db', 'teams.db', 'rosters.db', 'lines.db')
 LINE_SLOTS = 4                          # three skaters, then the goalie
 LINE_POS = (1, 2, 3, 0)                 # the position each slot prefers: C, W, D, G (most of the game's own)
@@ -86,7 +88,25 @@ def read_files(mod=None):
         if not p or not os.path.exists(p):
             p = os.path.join(XBOX_FE, f)
         out[f] = bytearray(open(p, 'rb').read())
+        if f == 'teams.db' and p != os.path.join(XBOX_FE, f):
+            fix_team_tail(out[f])
     return out
+
+
+def fix_team_tail(tb):
+    """Bytes 184-191 of a team (division and more) brought back from the Xbox disc where an older Studio
+    wrote the location as 40 bytes and zeroed them. The Studio never edits them. Returns the slots fixed."""
+    p = os.path.join(XBOX_FE, 'teams.db')
+    fixed = []
+    if not os.path.exists(p):
+        return fixed
+    base = open(p, 'rb').read()
+    for i in range(min(len(tb), len(base)) // TEAM_SIZE):
+        o = i * TEAM_SIZE
+        if not any(tb[o + 184:o + 192]) and any(base[o + 184:o + 192]):
+            tb[o + 184:o + 192] = base[o + 184:o + 192]
+            fixed.append(i)
+    return fixed
 
 
 def decode(files):

@@ -144,6 +144,17 @@ with no complaint.
   `LAUNCH SAVE` posted to the central screen's package, which links it to `loadseason.fng`; the
   central screen's constructor has already set the save mode), so the player picks one to overwrite;
   offered once until the main menu.
+- **Only what is in memory** (fixed 2026-12-12). The save `0x124E20` sets the buffer's checksum dword
+  to `0xFFFFFFFF`, serializes (season / playoffs `0x193590` into `job+0x28`, tourney `0x1938C0` into
+  `job+0x3608C`; both end with the checksum: the sum of the dwords after it) and writes the buffer. The
+  serializers do nothing when there is nothing loaded (season `[0x4B4FB8]`, or the bracket `[0x4B4F64]`
+  with kind `[0x4B4F68]` 1 playoffs / 0 tourney), and the job writes its stale buffer anyway with the
+  checksum still `0xFFFFFFFF`: LOAD SEASON reads it and fails. The save on returning to the main menu
+  did exactly that (the season is torn down before the main menu appears). Now a season / tourney save
+  is skipped when nothing is in memory (`progress_live`), and the leave prompt saves instead: any yes/no
+  pop-up while a central screen is up (`hitz_autosave_popup`, from `hitz_popup_trace`). A file damaged
+  this way is repaired by writing the dword sum of the rest at offset 0x18 (it holds the last state
+  serialized in that run).
 - **The menus.** The central screens' SAVE entries are deleted from their packages; Options' SAVE
   OPTIONS is RESET PROGRESS; SKIP TRIVIA (`[saves] skip_trivia`) answers the trivia screen on its first
   frame. The disk icon: `backend_d3d11.c` `save_icon_frame`, while `hitz_autosave_active()`.
@@ -169,10 +180,60 @@ with no complaint.
     FRANCHISE and TEAM REPORT). Leaving (`OVERLAY_FRANCHISE_EXIT.fng`) asks only "ARE YOU SURE YOU
     WANT TO / LEAVE FRANCHISE?" (no more "ANY UNSAVED INFORMATION WILL BE LOST").
 
+## Season files and loading (traced 2026-12-12)
+
+A season file (`SEASONS\SEASON A.1`, 0x3607C bytes) is the 0x18-byte header (size, signature) and the
+game's block (0x36064 bytes, offsets below from its start):
+
+| Offset | What |
+|---|---|
+| 0x0 | checksum: the sum of every dword after it (0xD818 of them) |
+| 0x4 | the save's name ("SEASON A.1") |
+| 0x44 | user teams: a bitmask of season indexes (season `+0x7C`; playoffs: the bracket's `+0x54`) |
+| 0x48 / 0x4A | u16 1 = playoffs / u16 1 = ... (`0x193590`) |
+| 0x4C | the 30 team slots, in season order (season `+4`) |
+| 0xC4 | standings: 30 records of 0x3C bytes in that order (season `+0x170`, `0x19C3B0(slot)` finds one); bytes 0x30..0x35 the games, W = `+0x30 + +0x33`, L = `+0x31 + +0x32 + +0x34 + +0x35` (the team screen `0x1130C0` shows them so; no ties) |
+| 0x15EE8 | the 30 teams' rosters (0x5DC each), then franchise slots (0x20EB0), players, user records |
+
+Team names are not in the file: slot N's teams.db record is at `[[0x4B4F7C]+0x88] + N*0xD8` in memory
+(`0x18F1C0`), abbreviation at `+0x6C`.
+
+Loading (the slot screen `loadseason.fng`, ctor `0xF9AC0`, messages `0xFA120`): its job (screen
+`+0x362E8`) reads the file (`0x124AD0`, checksum checked by `0x193A30`), then season / playoffs
+`0x194A40(job+0x28)` (on `[0x4B4F9C]`; checks the checksum again and builds the season, `0x19CC00`) or
+tourney `0x194DD0(job+0x3608C)`, and it posts "Go To Season Central" (or "Go To Playoff Central" when
+only a bracket was loaded). After a load `0x44DA50` holds "SEASON A" without the ".1": autosave looks the
+file up by that name.
+
+## Choose Season: new, load and delete on one screen (2026-12-12, user-tested)
+
+`chooseseason.fng` is patched (`patch_choose_season`, `hitz_fe_patch.c`) into Choose Franchise's shape:
+NEW SEASON in the top box, the three save slots as rows in a box below ("SEASON A  DEC 12", the date
+the file was last saved, or "SEASON A  PLAYOFFS"; "-EMPTY-"), and X DELETE SEASON in the prompt row.
+The rows are LOAD SEASON plus two copies; the old `loadseason.fng` screen (console model, free blocks)
+is no longer reached from here (tourneys still use it).
+
+The native side (`hitz_season_msg` / `cs_pump`, `hitz_autosave.c`) sees every message to a live screen
+through the entry hook `sub_000CDF90_enter` (the shared FE screen handler):
+
+- **Focus.** The game moves the highlight itself; each row's Button_Highlight reports "RECOMP SEASON AT
+  n" and the code follows it. A lit row that cannot be used (an empty slot, or NEW SEASON with all three
+  slots taken) passes the focus on in the move's direction. Never move the focus from code as well:
+  doing both made the code's row drift from the lit one (the wrong season was deleted).
+- **Load.** A row's press posts "RECOMP SEASON LOAD n"; the file is read whole, its checksum checked,
+  unpacked by `0x194A40`, the name put in `0x44DA50`, and the screen links to Season Central (or Playoff
+  Central, by the block's +0x48 flag).
+- **Delete.** X opens the game's own yes/no pop-up (`OVERLAY_1A.fng`, as Choose Franchise's DELETE
+  FRANCHISE: `0xCD070`, "Show Warning Overlay", `0xCD800` sets the text); OVERLAY_PAD_ACCEPT deletes the
+  file (`hitz_save_delete`, `kernel_path.c`) and the rows are refilled. The game keeps running under it
+  (the recomp's own overlay paused the game and the sound).
+- Choose Franchise's "REMOVE FROM LIST" is now DELETE FRANCHISE with "DELETE THIS FRANCHISE? / THIS
+  CANNOT BE UNDONE." (autosave deletes the team from the save at once).
+
 ## Open questions for the design
 
-- The user's idea (2026-12-02): DELETE SEASON (and tourney / franchise) with the same picker, and NEW
-  SEASON greyed out while all three slots are taken. `0x124880` is the likely delete.
+- Still open from the Choose Season work: NEW SEASON is skipped but not greyed when the slots are full;
+  tourneys still use the old load screen.
 
 - Is one autosave point per kind enough (settings: on leaving options / after profile changes;
   season/tourney/franchise: after every game and on leaving the central screen), or do players

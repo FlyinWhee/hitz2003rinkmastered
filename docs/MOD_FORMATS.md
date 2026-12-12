@@ -40,7 +40,12 @@ replaced (the Studio asks first).
   players, the old save made Choose Teams stall about 17 s (user, 2026-12-11); clearing the mod's save
   (`runtime\SaveData\mods\<mod>\UDATA`) fixed it. A stale save also put goalies in skater slots: after a roster import (2026-12-11 16:56) the Flyers and Senators started two goalies as forwards although lines.db was right; moving the save aside fixed it. Not handled yet in the Studio or the game.
 - **teams.db**: 216-byte records in slot order (0-29 the NHL, then international, all-stars,
-  fictional, legends, mini games, bonus). Text fields to offset 192; then 196 founding year - 1900,
+  fictional, legends, mini games, bonus). Text fields: location is 152..183 (32 bytes); 184 is the
+  division (0-5; 0-2 one conference, 3-5 the other), 185-191 small values. A season sorts the 30 NHL
+  slots by division into two 15-team conference lists (`0x19CC00`): six divisions of five are required,
+  or one list overflows, the other keeps an unset slot and simulating games crashes (`0x19C6A0`; an older
+  Studio wrote 40-byte locations and zeroed 184-191; `hitzdata.fix_team_tail` restores them from the disc
+  on load, 2026-12-12). Then 196 founding year - 1900,
   197.. Stanley Cups and other counts, 200-203 small values (style / division / conference?).
 - **rosters.db**: 40 u16 player ids per team slot, 0xFFFF = empty. Only ids with a player record
   count: every NHL team really has 11 (2 goalies, 9 skaters: 2-4 D, at least 1 C); the other ids

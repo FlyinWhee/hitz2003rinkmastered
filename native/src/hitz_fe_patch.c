@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FE_PATCH_VERSION 14  /* 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 19  /* 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -957,8 +957,11 @@ static int patch_choose_franchise(Pkg *pk)
 {
     int ni = find_obj(pk, "NEW FRANCHISE"), li = find_obj(pk, "LOAD FRANCHISE");
     float dy;
+    int ri = find_obj(pk, "MED_ITAL_15(12) Copy(471) Copy(1120)");   /* the REMOVE FROM LIST prompt */
     if (ni < 0 || li < 0) return 0;
     dy = (obj_y(&pk->objs.v[li].d) - obj_y(&pk->objs.v[ni].d)) * 0.5f;
+    /* removing a team deletes it from the save at once (autosave): say so (user, 2026-12-12) */
+    if (ri >= 0 && !set_text(pk, ri, "DELETE FRANCHISE", 0.0f)) return 0;
     return set_text(pk, li, "", 0.0f) && set_text(pk, ni, NULL, dy);
 }
 /* leaving a franchise: autosave keeps it, so the warning about unsaved information goes */
@@ -1056,7 +1059,9 @@ static int patch_quick_menu(Pkg *pk)
 }
 
 /* Options: SAVE OPTIONS -> RESET PROGRESS. The text is renamed (the list's labels are centred on their
- * position with their left edges lined up at x -236, so it moves by half the change in width); its
+ * position with their left edges lined up at x -236, so it moves by half the change in width, plus 6
+ * units: this list's font is not the prompts' one and SAVE OPTIONS sat a little left of its neighbours,
+ * so the width estimate alone left it 6 units short; measured in the user's capture, 2026-12-12); its
  * button no longer leaves the screen for savesettings.fng but tells the code RECOMP RESET (the options
  * screens' message handler, hooked in recomp_manual.c), which opens the confirm prompt. */
 static int patch_options_reset(Pkg *pk)
@@ -1080,7 +1085,7 @@ static int patch_options_reset(Pkg *pk)
     if (!f_parse(pk->objs.v[ti].d.p, pk->objs.v[ti].d.n, &fs) || !obj_pos(&fs, pos)) { free(fs.f); return 0; }
     free(fs.f);
     memcpy(&x0, pos, 4);
-    dx = (x0 + 236.0f) * (ital_width(nw, 1.0f) / ital_width(old, 1.0f) - 1.0f);
+    dx = (x0 + 236.0f) * (ital_width(nw, 1.0f) / ital_width(old, 1.0f) - 1.0f) + 6.0f;
     if (!clone_object(&pk->objs.v[ti].d, &nb, obj_guid(&pk->objs.v[ti].d), NULL, nw, dx, 0.0f, -1)) { b_free(&nb); return 0; }
     b_free(&pk->objs.v[ti].d);
     pk->objs.v[ti].d = nb;
@@ -1114,6 +1119,341 @@ static int patch_options_reset(Pkg *pk)
  * navigation and transitions, but everything else on it (lists, frames, the Duke picture, prompts) is
  * moved far off screen; the renderer draws the recomp's panels in its place, sliding with the game's
  * own timing (backend_d3d11.c, "controls screen"). Only top-level objects move; children follow. */
+/* ------------------------------------------------------------------ Choose Season: the saved seasons */
+/* Choose Season becomes Choose Franchise's layout (user, 2026-12-12): NEW SEASON in a top box, the three
+ * season slots in a box below it, X DELETE SEASON in a strip at the bottom; the old LOAD SEASON screen
+ * (memory unit picker) is never opened. The frame is rebuilt from the package's own pieces with Choose
+ * Franchise's geometry (same pieces there), shortened to three rows; MAIN_BOTTOM_CORNER and the X icon
+ * (SECONDARY_BUTTON) come in as resources. LOAD SEASON is the first slot row, two copies the others.
+ * The screen's code no longer moves the cursor: Up / Down / X / a row's A go to the code as RECOMP
+ * SEASON ... messages (hitz_autosave.c, seen in the screens' message handler 0xCDF90), and the code
+ * moves the focus by posting RECOMP SEASON FOCUS n, which the package turns into a focus move. */
+#define CS_GUID (GUID_BASE + 0x100)
+#define CS_KEEP 1.0e9f   /* cs_copy: the copy keeps its source's x */
+static float obj_x(const Buf *o)
+{
+    Flds fs;
+    uint8_t pos[8];
+    float x = 0;
+    if (f_parse(o->p, o->n, &fs) && obj_pos(&fs, pos)) memcpy(&x, pos, 4);
+    free(fs.f);
+    return x;
+}
+/* the Init script's size key (its fifth Kd: id, w, h) set; a 0 keeps that value */
+static int obj_set_size(Buf *o, float w, float h)
+{
+    Flds fs;
+    Buf out = { 0 };
+    int i, j, first = 1;
+    if (!f_parse(o->p, o->n, &fs)) { free(fs.f); return 0; }
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        if (f_is(f, "Scrp") && first) {
+            Flds sf;
+            Buf v = { 0 };
+            int nk = 0;
+            first = 0;
+            f_parse(f->v, f->n, &sf);
+            for (j = 0; j < sf.n; j++) {
+                const Fld *g = &sf.f[j];
+                if (f_is(g, "Kd") && ++nk == 5 && g->n >= 12) {
+                    Buf kv = { 0 };
+                    b_put(&kv, g->v, g->n);
+                    if (w != 0.0f) memcpy(kv.p + 4, &w, 4);
+                    if (h != 0.0f) memcpy(kv.p + 8, &h, 4);
+                    f_put(&v, g, kv.p, (uint32_t)kv.n);
+                    b_free(&kv);
+                } else f_put(&v, g, g->v, g->n);
+            }
+            free(sf.f);
+            f_put(&out, f, v.p, (uint32_t)v.n);
+            b_free(&v);
+        } else f_put(&out, f, f->v, f->n);
+    }
+    free(fs.f);
+    b_free(o);
+    *o = out;
+    return 1;
+}
+/* a frame piece moved to y (and resized when w / h are not 0) */
+static int cs_place(Pkg *pk, uint32_t guid, float y, float w, float h)
+{
+    int i = find_guid(pk, guid);
+    if (i < 0 || !move_obj(pk, i, y - obj_y(&pk->objs.v[i].d))) return 0;
+    return (w == 0.0f && h == 0.0f) || obj_set_size(&pk->objs.v[i].d, w, h);
+}
+/* a copy of a piece at (x, y), its size and resource optionally changed, inserted at *at */
+static int cs_copy(Pkg *pk, uint32_t src, uint32_t guid, const char *name, const char *text, float x, float y,
+                   float w, float h, int res, int *at)
+{
+    int i = find_guid(pk, src);
+    Buf nb = { 0 };
+    if (i < 0) return 0;
+    if (!clone_object(&pk->objs.v[i].d, &nb, guid, name, text, x == CS_KEEP ? 0.0f : x - obj_x(&pk->objs.v[i].d),
+                      y - obj_y(&pk->objs.v[i].d), res) ||
+        ((w != 0.0f || h != 0.0f) && !obj_set_size(&nb, w, h)) || !nodes_insert(&pk->objs, *at, "FOb\xea", &nb)) {
+        b_free(&nb);
+        return 0;
+    }
+    (*at)++;
+    return 1;
+}
+/* a slot row: A flashes it and tells the code RECOMP SEASON LOAD n; its ACCEPTED script no longer
+ * fires LAUNCH LOAD (the package's link to the old load screen) */
+static int cs_row(Buf *o, uint32_t guid, int n)
+{
+    static Msgs ms;
+    Flds fs;
+    Buf out = { 0 };
+    char msg[32];
+    int i, j;
+    uint32_t bp = hitz_fehash("Button_Pressed"), ll = hitz_fehash("LAUNCH LOAD");
+    sprintf(msg, "RECOMP SEASON LOAD %d", n);
+    if (!f_parse(o->p, o->n, &fs)) { free(fs.f); return 0; }
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        Buf v = { 0 };
+        if (f_is(f, "Scrp")) {
+            Flds sf;
+            f_parse(f->v, f->n, &sf);
+            for (j = 0; j < sf.n; j++) {
+                const Fld *g = &sf.f[j];
+                if (f_is(g, "EV") && g->n >= 4 && rd32(g->v) == ll) {
+                    Buf ev = { 0 };
+                    b_u32(&ev, hitz_fehash("RECOMP SEASON PICKED")); b_put(&ev, g->v + 4, g->n - 4);
+                    f_put(&v, g, ev.p, (uint32_t)ev.n);
+                    b_free(&ev);
+                } else f_put(&v, g, g->v, g->n);
+            }
+            free(sf.f);
+        } else if (f_is(f, "MsgR") && msgr_parse(f->v, f->n, &ms)) {
+            for (j = 0; j < ms.n; j++)
+                if (ms.m[j].m == bp) {
+                    ms.m[j].n = 3;
+                    ms.m[j].r[0].k = 1; ms.m[j].r[0].v = hitz_fehash("BUTTON ACCEPT"); ms.m[j].r[0].t = guid;
+                    ms.m[j].r[1].k = 2; ms.m[j].r[1].v = hitz_fehash(msg); ms.m[j].r[1].t = 0;
+                    ms.m[j].r[2].k = 2; ms.m[j].r[2].v = hitz_fehash("Disable Inputs"); ms.m[j].r[2].t = 0;
+                }
+            msgr_build(&v, &ms);
+        } else b_put(&v, f->v, f->n);
+        f_put(&out, f, v.p, (uint32_t)v.n);
+        b_free(&v);
+    }
+    free(fs.f);
+    b_free(o);
+    *o = out;
+    return 1;
+}
+/* every script's scale key (each script's fifth track on a text object) set to s: the row texts
+ * are longer than LOAD SEASON was */
+static int cs_scale(Buf *o, float sc)
+{
+    Flds fs;
+    Buf out = { 0 };
+    int i, j;
+    if (!f_parse(o->p, o->n, &fs)) { free(fs.f); return 0; }
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        if (f_is(f, "Scrp")) {
+            Flds sf;
+            Buf v = { 0 };
+            int nk = 0;
+            f_parse(f->v, f->n, &sf);
+            for (j = 0; j < sf.n; j++) {
+                const Fld *g = &sf.f[j];
+                if (f_is(g, "Kd") && ++nk == 5 && g->n >= 12) {
+                    Buf kv = { 0 };
+                    b_put(&kv, g->v, g->n);
+                    memcpy(kv.p + 4, &sc, 4); memcpy(kv.p + 8, &sc, 4);
+                    f_put(&v, g, kv.p, (uint32_t)kv.n);
+                    b_free(&kv);
+                } else f_put(&v, g, g->v, g->n);
+            }
+            free(sf.f);
+            f_put(&out, f, v.p, (uint32_t)v.n);
+            b_free(&v);
+        } else f_put(&out, f, f->v, f->n);
+    }
+    free(fs.f);
+    b_free(o);
+    *o = out;
+    return 1;
+}
+/* a button tells the code it is lit: its Button_Highlight also sends msg to the code */
+static int cs_tell(Buf *o, const char *msg)
+{
+    static Msgs ms;
+    Flds fs;
+    Buf out = { 0 };
+    int i, j, done = 0;
+    uint32_t hl = hitz_fehash("Button_Highlight");
+    if (!f_parse(o->p, o->n, &fs)) { free(fs.f); return 0; }
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        if (f_is(f, "MsgR") && msgr_parse(f->v, f->n, &ms)) {
+            Buf v = { 0 };
+            for (j = 0; j < ms.n; j++)
+                if (ms.m[j].m == hl && ms.m[j].n < 32) {
+                    Resp *r = &ms.m[j].r[ms.m[j].n++];
+                    r->k = 2; r->v = hitz_fehash(msg); r->t = 0;
+                    done = 1;
+                }
+            msgr_build(&v, &ms);
+            f_put(&out, f, v.p, (uint32_t)v.n);
+            b_free(&v);
+        } else f_put(&out, f, f->v, f->n);
+    }
+    free(fs.f);
+    b_free(o);
+    *o = out;
+    return done;
+}
+typedef struct { uint32_t from[4], to[4]; int n; uint32_t pad_up, pad_down; } CsTarg;
+static void cs_targ(uint32_t *vals, int *n, int cap, void *ctx)
+{   /* lists with an original object get its copy too; Up / Down reach no object any more (the code moves) */
+    const CsTarg *t = (const CsTarg *)ctx;
+    int k, j, n0 = *n;
+    if (n0 < 1) return;
+    if (vals[0] == t->pad_up || vals[0] == t->pad_down) { *n = 1; return; }
+    for (j = 0; j < t->n; j++)
+        for (k = 1; k < n0; k++)
+            if (vals[k] == t->from[j] && *n < cap) { vals[(*n)++] = t->to[j]; break; }
+}
+static void cs_msgname(Pkg *pk, const char *name)
+{
+    int i;
+    for (i = 0; i < pk->top.n; i++)
+        if (!memcmp(pk->top.v[i].tag, "MsgN", 4)) {
+            Buf nm = { 0 };
+            Node *mn = &pk->top.v[i];
+            b_put(&nm, name, strlen(name) + 1); b_pad4(&nm);
+            b_put(&mn->d, "MN", 2); b_u16(&mn->d, (uint32_t)nm.n); b_put(&mn->d, nm.p, nm.n);
+            b_put(&mn->d, "MC\x04\x00", 4); b_u32(&mn->d, 0);
+            b_free(&nm);
+            return;
+        }
+}
+/* one package response appended raw: Mi, MC 1, Ri, then Ru (or a link's Rs path), Rt */
+static void pkgr_add(Buf *b, uint32_t msg, uint32_t kind, uint32_t value, uint32_t target, const char *link)
+{
+    b_put(b, "Mi\x04\x00", 4); b_u32(b, msg);
+    b_put(b, "MC\x04\x00", 4); b_u32(b, 1);
+    b_put(b, "Ri\x04\x00", 4); b_u32(b, kind);
+    if (link) {
+        Buf ps = { 0 };
+        b_put(&ps, link, strlen(link) + 1); b_pad4(&ps);
+        b_put(b, "Rs", 2); b_u16(b, (uint32_t)ps.n); b_put(b, ps.p, ps.n);
+        b_free(&ps);
+    } else { b_put(b, "Ru\x04\x00", 4); b_u32(b, value); }
+    b_put(b, "Rt\x04\x00", 4); b_u32(b, target);
+}
+static int patch_choose_season(Pkg *pk)
+{
+    int ni = find_obj(pk, "NEW SEASON"), li = find_obj(pk, "LOAD SEASON"), bi = find_obj(pk, "BUTTON_SQUARE(5) Copy(470)");
+    int hi = find_obj(pk, "MED_ITAL_15(12) Copy(471)"), xbtn, at, i, j, k;
+    uint32_t ng, lg, rows[3], bg, hg, fold[3] = { 0x2c80, 0x2c81, 0xfbc0 };
+    float bx, by;
+    CsTarg t;
+    if (ni < 0 || li < 0 || bi < 0 || hi < 0 || find_guid(pk, 0x2c83) < 0) return 0;
+    ng = obj_guid(&pk->objs.v[ni].d); lg = obj_guid(&pk->objs.v[li].d);
+    bg = obj_guid(&pk->objs.v[bi].d); hg = obj_guid(&pk->objs.v[hi].d);
+    bx = obj_x(&pk->objs.v[bi].d); by = obj_y(&pk->objs.v[bi].d);
+    xbtn = add_resource(pk, "\\project\\Hitz2003\\Art\\FE\\Textures\\platSpecific\\xbox\\SECONDARY_BUTTON.tga", 1);
+    if (xbtn < 0) return 0;
+    /* the frame (FRAME LEFT's own coordinates): top band, NEW SEASON box, slot box, prompt strip */
+    if (!cs_place(pk, 0x2c76, -110.5f, 0, 0) || !cs_place(pk, 0x2c78, -86.5f, 0, 0) ||
+        !cs_place(pk, 0x2c70, -110.5f, 0, 0) || !cs_place(pk, 0x2c6e, -110.5f, 0, 0) ||
+        !cs_place(pk, 0x2c84, -99.5f, 0, 0) || !cs_place(pk, 0x2c7f, -89.5f, 0, 0) || !cs_place(pk, 0x2c7d, -89.5f, 0, 0) ||
+        !cs_place(pk, 0x2c73, -3.25f, 0, 174.5f) || !cs_place(pk, 0x2c71, -3.25f, 0, 174.5f) ||
+        !cs_place(pk, 0x2c83, -5.25f, 0, 194.5f))
+        return 0;
+    for (j = 0; j < 3; j++)                                    /* the folder bottom under the taller box */
+        if (!cs_place(pk, fold[j], 90.0f, 0, 0)) return 0;
+    at = find_guid(pk, 0x2c83) + 1;
+    if (!cs_copy(pk, 0x2c7d, CS_GUID + 0x10, "CS MID T LEFT", NULL, CS_KEEP, -29.5f, 0, 0, -1, &at) ||
+        !cs_copy(pk, 0x2c78, CS_GUID + 0x11, "CS MID LINE", NULL, CS_KEEP, -26.5f, 0, 0, -1, &at) ||
+        !cs_copy(pk, 0x2c7f, CS_GUID + 0x12, "CS MID T RIGHT", NULL, CS_KEEP, -29.5f, 0, 0, -1, &at))
+        return 0;
+    /* X DELETE SEASON at the end of the prompt row (HELP, SELECT, BACK: 100 / 120 apart), a copy of the
+     * HELP icon showing the X picture and of its label */
+    at = find_obj(pk, "MED_ITAL_15(12) Copy(471)") + 1;
+    if (!cs_copy(pk, bg, CS_GUID + 0x20, "CS DELETE BUTTON", NULL, bx + 340.0f, by, 0, 0, xbtn, &at) ||
+        !cs_copy(pk, hg, CS_GUID + 0x21, "CS DELETE HELP", "DELETE SEASON", obj_x(&pk->objs.v[find_guid(pk, hg)].d) + 340.0f,
+                 obj_y(&pk->objs.v[find_guid(pk, hg)].d), 0, 0, -1, &at))
+        return 0;
+    /* the rows: NEW SEASON in the middle of its box, LOAD SEASON the first slot, two copies below */
+    ni = find_obj(pk, "NEW SEASON"); li = find_obj(pk, "LOAD SEASON");
+    if (!move_obj(pk, ni, -72.0f - obj_y(&pk->objs.v[ni].d)) || !set_text(pk, li, "-EMPTY-", -16.0f - obj_y(&pk->objs.v[li].d)))
+        return 0;
+    rows[0] = lg; rows[1] = CS_GUID + 0x31; rows[2] = CS_GUID + 0x32;
+    at = li + 1;
+    for (k = 1; k < 3; k++) {
+        Buf nb = { 0 };
+        char nm[24];
+        sprintf(nm, "SEASON ROW %d", k + 1);
+        if (!clone_object(&pk->objs.v[li].d, &nb, rows[k], nm, NULL, 0.0f, 34.0f * k, -1) ||
+            !nodes_insert(&pk->objs, at++, "FOb\xea", &nb)) { b_free(&nb); return 0; }
+    }
+    for (k = 0; k < 3; k++)
+        if ((i = find_guid(pk, rows[k])) < 0 || !cs_row(&pk->objs.v[i].d, rows[k], k + 1) ||
+            !cs_scale(&pk->objs.v[i].d, 1.0f)) return 0;
+    for (k = 0; k < 4; k++) {
+        char nm[32];
+        sprintf(nm, "RECOMP SEASON AT %d", k);
+        if ((i = find_guid(pk, k ? rows[k - 1] : ng)) < 0 || !cs_tell(&pk->objs.v[i].d, nm)) return 0;
+        cs_msgname(pk, nm);
+    }
+    for (i = 0; i < pk->objs.n; i++)
+        if (!memcmp(pk->objs.v[i].tag, "Butn", 4) && pk->objs.v[i].d.n >= 4) {
+            uint32_t c = rd32(pk->objs.v[i].d.p) + 2;
+            pk->objs.v[i].d.n = 4;
+            wr32(pk->objs.v[i].d.p, c);
+        }
+    memset(&t, 0, sizeof t);
+    t.from[0] = lg; t.to[0] = rows[1]; t.from[1] = lg; t.to[1] = rows[2];
+    t.from[2] = bg; t.to[2] = CS_GUID + 0x20; t.from[3] = hg; t.to[3] = CS_GUID + 0x21; t.n = 4;
+    t.pad_up = hitz_fehash("Pad_Up"); t.pad_down = hitz_fehash("Pad_Down");
+    retarget(pk, cs_targ, &t);
+    /* the package's responses, edited in place (msgr_build would drop the links' paths): Up / Down go to
+     * the code under new names, X too, the code's focus moves come back as focus responses, and the
+     * package learns the way to Playoff Central (a loaded playoff save goes there, as from loadseason) */
+    for (i = 0; i < pk->top.n; i++)
+        if (!memcmp(pk->top.v[i].tag, "PkgR", 4)) {
+            Node *pr = &pk->top.v[i];
+            Flds fs;
+            uint32_t focus[4], want = 0;
+            if (!f_parse(pr->d.p, pr->d.n, &fs)) { free(fs.f); return 0; }
+            for (j = 0; j < fs.n; j++) {
+                const Fld *f = &fs.f[j];
+                if (f_is(f, "Mi") && f->n >= 4) want = rd32(f->v) == t.pad_down ? hitz_fehash("RECOMP SEASON DOWN")
+                                                     : rd32(f->v) == t.pad_up ? hitz_fehash("RECOMP SEASON UP") : 0;
+                else if (f_is(f, "Ru") && want && f->n >= 4) { wr32(pr->d.p + (f->v - pr->d.p), want); want = 0; }
+            }
+            free(fs.f);
+            pkgr_add(&pr->d, hitz_fehash("Pad_Button0"), 2, hitz_fehash("RECOMP SEASON DELETE"), 0, NULL);
+            cs_msgname(pk, "Pad_Button0");
+            focus[0] = ng; focus[1] = rows[0]; focus[2] = rows[1]; focus[3] = rows[2];
+            for (k = 0; k < 4; k++) {
+                char nm[32];
+                sprintf(nm, "RECOMP SEASON FOCUS %d", k);
+                pkgr_add(&pr->d, hitz_fehash(nm), 256, focus[k], 0, NULL);
+                cs_msgname(pk, nm);
+            }
+            pkgr_add(&pr->d, hitz_fehash("Go To Playoff Central"), 512, 0, 0,
+                     "\\project\\Hitz2003\\Art\\FE\\Packages\\playoffcentral.fng");
+            cs_msgname(pk, "Go To Playoff Central");
+            pkgr_add(&pr->d, hitz_fehash("Show Warning Overlay"), 513, 0, 0,     /* Choose Franchise's yes / no pop-up */
+                     "\\project\\Hitz2003\\Art\\FE\\Packages\\OVERLAY_1A.fng");
+            cs_msgname(pk, "Show Warning Overlay");
+        }
+    {
+        static const char *names[] = { "RECOMP SEASON DOWN", "RECOMP SEASON UP", "RECOMP SEASON DELETE",
+            "RECOMP SEASON LOAD 1", "RECOMP SEASON LOAD 2", "RECOMP SEASON LOAD 3", "RECOMP SEASON PICKED" };
+        for (k = 0; k < (int)(sizeof names / sizeof names[0]); k++) cs_msgname(pk, names[k]);
+    }
+    return 1;
+}
+
 static int controls_poc(void)
 {
     static int on = -1;
@@ -1207,7 +1547,7 @@ uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n)
             { "playoffcentral.fng", patch_no_save_playoffs, 0 }, { "stanleycupcentral.fng", patch_no_save_cup, 0 },
             { "midwaycupcentral.fng", patch_no_save_cup, 0 }, { "options_main.fng", patch_options_reset, 0 },
             { "headquarters.fng", patch_no_save_franchise, 0 }, { "spn_quick menu.fng", patch_quick_menu, 0 },
-            { "choosefranchise.fng", patch_choose_franchise, 0 }, { "OVERLAY_FRANCHISE_EXIT.fng", patch_franchise_exit, 0 },
+            { "choosefranchise.fng", patch_choose_franchise, 0 }, { "chooseseason.fng", patch_choose_season, 0 }, { "OVERLAY_FRANCHISE_EXIT.fng", patch_franchise_exit, 0 },
             { "title.fng", patch_title, 0 } };
         int which = -1, k2;
         Pkg pk;

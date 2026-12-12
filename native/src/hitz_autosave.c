@@ -17,6 +17,8 @@
 #include <stddef.h>
 #include <string.h>
 #include <stdlib.h>
+#include <ctype.h>
+#include <time.h>
 #ifdef _WIN32
 #include <windows.h>
 #define HITZ_TLS __declspec(thread)
@@ -25,6 +27,7 @@ extern HITZ_TLS uint32_t g_eax, g_ebx, g_ecx, g_edx, g_esi, g_edi, g_ebp, g_esp;
 extern ptrdiff_t g_xbox_mem_offset;
 extern uint32_t xbox_HeapAlloc(uint32_t size, uint32_t alignment);
 extern int hitz_save_slots_used(const char *container);   /* kernel_path.c */
+extern int hitz_save_read(const char *container, const char *file, void *buf, int cap);   /* kernel_path.c */
 extern uint32_t hitz_fehash(const char *s);                 /* hitz_fe_patch.c */
 
 extern void sub_00125590(void);   /* job ctor */
@@ -120,6 +123,22 @@ static void offer_slot_screen(void)
     fprintf(stderr, "[AUTOSAVE] every slot taken: the slot screen (%s on %s)\n", launch, s_central);
 }
 
+/* Is the season / tourney still in memory? The save (0x124E20) serializes it into the job's buffer
+ * (0x193590 season or playoffs, 0x1938C0 tourney) only when it is; otherwise those return at once and
+ * the job writes its buffer anyway, with the checksum dword left at 0xFFFFFFFF, a file LOAD SEASON
+ * refuses. That happened when the main menu came back (the season is gone by then). The serializers'
+ * own tests: season 0x4B4FB8, or the bracket 0x4B4F64 when its kind 0x4B4F68 is 1 (playoffs); a
+ * tourney is the bracket with kind 0. */
+#define VA_SEASON     0x004B4FB8u
+#define VA_BRACKET    0x004B4F64u
+#define VA_BRACKET_K  0x004B4F68u
+static int progress_live(int type)
+{
+    if (type == 1) return G32(VA_SEASON) || (G32(VA_BRACKET_K) == 1 && G32(VA_BRACKET));
+    if (type == 2) return !G32(VA_BRACKET_K) && G32(VA_BRACKET);
+    return 1;
+}
+
 /* the season / tourney being played, if any: its save type, and its file (assigned now if new) */
 void hitz_autosave_progress(const char *why)
 {
@@ -133,6 +152,21 @@ void hitz_autosave_progress(const char *why)
     if (mode == 2 && (slot == 1 || slot == 3)) { type = 1; container = "SEASONS"; prefix = slot == 3 ? "PLAYOFF" : "SEASON"; }
     else if (mode == 4 && slot == 5) { type = 2; container = "TOURNEYS"; prefix = "TOURNEY"; }
     else return;
+    if (!progress_live(type)) {
+        fprintf(stderr, "[AUTOSAVE] %s: no %s in memory, nothing to save\n", why, type_name(type));
+        return;
+    }
+    if (cur[0] && !strchr(cur, '.')) { /* the slot screen leaves "SEASON A" after a load: its file is "SEASON A.<n>" */
+        static uint8_t probe[16];
+        char full[48];
+        for (k = 1; k <= 3; k++) {
+            snprintf(full, sizeof full, "%s.%d", cur, k);
+            if (hitz_save_read(container, full, probe, (int)sizeof probe) >= 0) break;
+        }
+        if (k > 3) snprintf(full, sizeof full, "%s.%d", cur, cur[strlen(cur) - 1] - 'A' + 1);
+        fprintf(stderr, "[AUTOSAVE] %s: current file \"%s\" is \"%s\"\n", why, cur, full);
+        strcpy(cur, full);
+    }
     if (!cur[0]) {                     /* a new season / tourney: the first free slot, as the slot screen names it */
         used = hitz_save_slots_used(container);
         for (k = 0; k < 3 && used >= 0 && (used & (1 << k)); k++) ;
@@ -181,7 +215,6 @@ static int write_start(int type, const char *name, int fresh)
 #define FR_SLOT  0xE04u
 #define FR_MAX   5
 #define VA_GAMEDB 0x004B4F9Cu
-extern int hitz_save_read(const char *container, const char *file, void *buf, int cap);   /* kernel_path.c */
 extern void sub_001948F0(void);   /* the franchise loader: list emptied, slots added */
 static int s_fr_synced;          /* the file has been loaded into the game (or there was none) */
 static int s_fr_count = -1;      /* franchise teams in memory, as last seen */
@@ -291,6 +324,11 @@ static int start(const Item *it)
         }
         return 1;
     }
+    if (!progress_live(it->type)) {     /* gone while queued: writing now would store an unloadable file */
+        fprintf(stderr, "[AUTOSAVE] %s \"%s\" not saved: no longer in memory%c", type_name(it->type), it->name, 10);
+        G8(VA_IO_BUSY) = s_io_flag;
+        return 0;
+    }
     if (!write_start(it->type, it->name, it->fresh)) { G8(VA_IO_BUSY) = s_io_flag; return 0; }
     return 1;
 }
@@ -302,6 +340,7 @@ static void pop(void)
 
 /* once a frame on the game thread (the XInputGetState wrapper, recomp_manual.c) */
 void hitz_autosave_progress(const char *why);
+static void cs_pump(void);
 void hitz_autosave_pump(void)
 {
     DWORD now;
@@ -310,6 +349,7 @@ void hitz_autosave_pump(void)
         hitz_autosave_progress(s_progress_why);
     }
     franchise_watch();
+    cs_pump();
     if (!s_qn && !s_busy) return;
     now = GetTickCount();
     if (!s_busy) {
@@ -405,6 +445,283 @@ void hitz_franchise_nav_after(uint32_t self, int how)
     fe_post_to("BUTTON_UNHIGHLIGHT", G32(self + 0x108u + (how == 1 ? 0u : 8u)));
 }
 
+/* ---------------------------------------------------------------- Choose Season: the saved seasons */
+/* chooseseason.fng as patched (hitz_fe_patch.c, patch_choose_season): NEW SEASON, then the three slot
+ * rows ("LOAD SEASON", "SEASON ROW 2", "SEASON ROW 3") showing the SEASONS files SEASON x.1 .. .3. The
+ * package hands Up / Down / X / A on a row to the code (RECOMP SEASON ...), seen in every screen's message
+ * handler (0xCDF90, recomp_manual.c); this code keeps the cursor, posts RECOMP SEASON FOCUS n to move
+ * the package's focus, loads a picked season itself (the file read from disk, checked, then the
+ * game's own unpacker 0x194A40, as loadseason.fng does) and goes straight to Season / Playoff Central.
+ * X asks the overlay "DELETE SEASON?" (backend_d3d11.c) and removes the file. With three seasons saved
+ * NEW SEASON is stepped over: one has to go first. */
+extern void sub_000CE180(void);   /* screen: find an object by name (thiscall, name) */
+extern void sub_0017F6C0(void);   /* text: set from ASCII (thiscall on object +0x54, string) */
+extern void sub_00194A40(void);   /* season / playoffs unpacker (thiscall on [0x4B4F9C], block) */
+extern int hitz_save_list(const char *container, int max, char names[][64], long long *mtimes);   /* kernel_path.c */
+extern int hitz_save_delete(const char *container, const char *file);
+extern void sub_000CD070(void);   /* screen: inputs over to a pop-up (thiscall, 1) */
+extern void sub_000CD800(void);   /* screen: the pop-up's text (thiscall, kind, string) */
+#define CS_FILE   0x3607Cu          /* a season file: 0x18 header + the block */
+#define CS_BLOCK  0x36064u
+#define CS_HEAD   0x18u
+static const char *const CS_ROW[4] = { "NEW SEASON", "LOAD SEASON", "SEASON ROW 2", "SEASON ROW 3" };
+static int s_cs_open;               /* chooseseason.fng is the screen */
+static uint32_t s_cs_screen;        /* its screen object, once a message showed it */
+static int s_cs_focus;              /* 0 NEW SEASON, 1..3 the rows */
+static char s_cs_names[3][64];      /* the file in each slot, "" free */
+static int s_cs_playoffs[3];
+static uint32_t s_cs_g;             /* guest scratch: a name at +0, the row texts at +0x40 * (1 + row) */
+static DWORD s_cs_focus_due;        /* tick: put the cursor right once the package has set its own */
+static int s_cs_load;               /* row to load (1..3) at the next pump; -1 asking to delete */
+static int s_cs_del_row;
+static int s_cs_del_answer;         /* the pop-up: 1 yes (OVERLAY_PAD_ACCEPT), 2 no */
+static DWORD s_cs_central_due;      /* tick: the link to the central screen after the slide-off */
+static int s_cs_central_playoffs;
+
+static uint32_t cs_obj(int i)
+{
+    uint32_t r;
+    if (!s_cs_screen || !s_cs_g) return 0;
+    strcpy(GSTR(s_cs_g), CS_ROW[i]);
+    {
+        REGS_SAVE;
+        g_ecx = s_cs_screen; push(s_cs_g); push(0x000CE180u); sub_000CE180();
+        r = g_eax;
+        REGS_RESTORE;
+    }
+    return r;
+}
+static void cs_text(int i, const char *text)
+{
+    uint32_t o = cs_obj(i), s = s_cs_g + 0x40u * (uint32_t)(i + 1);
+    if (!o) return;
+    strncpy(GSTR(s), text, 0x3F); GSTR(s)[0x3F] = 0;
+    {
+        REGS_SAVE;
+        g_ecx = o + 0x54u; push(s); push(0x0017F6C0u); sub_0017F6C0();
+        REGS_RESTORE;
+    }
+}
+static int cs_used(int row) { return row >= 1 && row <= 3 && s_cs_names[row - 1][0]; }
+static int cs_full(void) { return cs_used(1) && cs_used(2) && cs_used(3); }
+
+/* a row's line: the season's name and the day it was last saved ("SEASON A  DEC 12"), or PLAYOFFS.
+ * Not a team: a season can have several (user, 2026-12-12). */
+static void cs_row_text(int slot, long long mtime, char *out, size_t cap)
+{
+    static uint8_t b[CS_HEAD + 0x80];
+    static const char *const mon[12] = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
+    char name[64];
+    char *dot;
+    time_t t = (time_t)mtime;
+    struct tm tmv;
+    snprintf(name, sizeof name, "%s", s_cs_names[slot]);
+    if ((dot = strrchr(name, '.')) != NULL) *dot = 0;
+    s_cs_playoffs[slot] = hitz_save_read("SEASONS", s_cs_names[slot], b, (int)sizeof b) == (int)sizeof b &&
+                          *(const uint16_t *)(b + CS_HEAD + 0x48) != 0;
+    if (s_cs_playoffs[slot]) snprintf(out, cap, "%s  PLAYOFFS", name);
+    else if (mtime && localtime_s(&tmv, &t) == 0) snprintf(out, cap, "%s  %s %d", name, mon[tmv.tm_mon], tmv.tm_mday);
+    else snprintf(out, cap, "%s", name);
+}
+static void cs_fill(void)
+{
+    long long mt[3];
+    int i;
+    hitz_save_list("SEASONS", 3, s_cs_names, mt);
+    for (i = 0; i < 3; i++) {
+        char line[64];
+        if (s_cs_names[i][0]) cs_row_text(i, mt[i], line, sizeof line);
+        else snprintf(line, sizeof line, "-EMPTY-");
+        cs_text(i + 1, line);
+        fprintf(stderr, "[SEASONS] row %d: %s%s%s\n", i + 1, line, s_cs_names[i][0] ? " = " : "", s_cs_names[i]);
+    }
+    fflush(stderr);
+}
+static void cs_focus(int to)
+{
+    char nm[32];
+    if (to == s_cs_focus) return;
+    fe_post_to("Button_UnHighlight", cs_obj(s_cs_focus));
+    snprintf(nm, sizeof nm, "RECOMP SEASON FOCUS %d", to);
+    fe_post(nm);
+    fe_post_to("Button_Highlight", cs_obj(to));
+    s_cs_focus = to;
+}
+/* where the cursor may rest: NEW unless full, the used rows */
+static int cs_can(int i) { return i == 0 ? !cs_full() : cs_used(i); }
+static int cs_home(void)
+{
+    int i;
+    for (i = 0; i < 4; i++) if (cs_can(i)) return i;
+    return 0;
+}
+
+/* every FE screen opened (hitz_autosave_screen) */
+static void cs_screen(const char *name)
+{
+    int was = s_cs_open;
+    if (!_strnicmp(name, "OVERLAY_", 8)) return;      /* its own yes / no pop-up comes and goes over it */
+    s_cs_open = !_stricmp(name, "chooseseason.fng");
+    if (s_cs_open || was) { s_cs_screen = 0; s_cs_focus = 0; s_cs_load = 0; s_cs_focus_due = 0; }
+}
+
+/* every message to every screen (0xCDF90's entry; game thread). *msg may be rewritten: 0 = nothing */
+static uint32_t H_DOWN, H_UP, H_DEL, H_ACCEPT, H_LOAD[3], H_DOWNLIM, H_UPLIM, H_AT[4], H_OV_YES, H_OV_NO;
+void hitz_season_msg(uint32_t screen, uint32_t *msg)
+{
+    uint32_t m = *msg;
+    int i;
+    if (!s_cs_open) return;
+    if (!H_DOWN) {
+        H_DOWN = hitz_fehash("RECOMP SEASON DOWN"); H_UP = hitz_fehash("RECOMP SEASON UP");
+        H_DEL = hitz_fehash("RECOMP SEASON DELETE"); H_ACCEPT = hitz_fehash("accept");
+        H_OV_YES = hitz_fehash("OVERLAY_PAD_ACCEPT"); H_OV_NO = hitz_fehash("OVERLAY_PAD_BACK");
+        H_LOAD[0] = hitz_fehash("RECOMP SEASON LOAD 1"); H_LOAD[1] = hitz_fehash("RECOMP SEASON LOAD 2");
+        H_LOAD[2] = hitz_fehash("RECOMP SEASON LOAD 3");
+        H_DOWNLIM = hitz_fehash("MENU AT DOWN LIMIT"); H_UPLIM = hitz_fehash("MENU AT UP LIMIT");
+        for (i = 0; i < 4; i++) { char nm[32]; snprintf(nm, sizeof nm, "RECOMP SEASON AT %d", i); H_AT[i] = hitz_fehash(nm); }
+    }
+    if (!s_cs_screen) {                /* which screen is Choose Season: the one holding the slot rows */
+        uint32_t keep = s_cs_screen;
+        if (!s_cs_g) { s_cs_g = xbox_HeapAlloc(0x200, 16); if (!s_cs_g) return; }
+        s_cs_screen = screen;
+        if (!cs_obj(2)) { s_cs_screen = keep; return; }
+        fprintf(stderr, "[SEASONS] Choose Season is screen %08X (handler %08X)\n", screen, G32(G32(screen) + 8));
+        cs_fill();
+        s_cs_focus_due = GetTickCount() + 150;
+        if (!s_cs_focus_due) s_cs_focus_due = 1;
+    }
+    if (screen != s_cs_screen) return;
+    /* The cursor is the game's own (its focus moves on the pad by itself): a lit button tells where it
+     * is. Lit on a row it may not rest on (empty; NEW SEASON when full), it goes on in the same
+     * direction, or back where it was. */
+    for (i = 0; i < 4; i++)
+        if (m == H_AT[i]) {
+            int prev = s_cs_focus, to = i;
+            *msg = 0;
+            s_cs_focus = i;
+            if (!cs_can(i)) {
+                int d = i > prev ? 1 : -1;
+                for (to = i + d; to >= 0 && to <= 3 && !cs_can(to); to += d) { }
+                if (to < 0 || to > 3) to = cs_can(prev) ? prev : cs_home();
+                if (to != i) {
+                    char nm[32];
+                    snprintf(nm, sizeof nm, "RECOMP SEASON FOCUS %d", to);
+                    fe_post(nm);
+                }
+            }
+            fprintf(stderr, "[SEASONS] lit %d (was %d)%s%d\n", i, prev, to != i ? ", on to " : "", to != i ? to : i);
+            return;
+        }
+    if (m == H_DOWN || m == H_UP) { *msg = 0; return; }   /* the game moves the cursor itself */
+    if (s_cs_load == -1 && (m == H_OV_YES || m == H_OV_NO)) {   /* the pop-up's answer */
+        s_cs_del_answer = m == H_OV_YES ? 1 : 2;
+        return;
+    }
+    if (m == H_DEL) {                /* asked as Choose Franchise asks: the game's yes / no pop-up */
+        static const char ask[] = "DELETE THIS SEASON?\r\nTHIS CANNOT BE UNDONE.";
+        *msg = 0;
+        if (s_cs_load > 0 || !cs_used(s_cs_focus)) return;
+        s_cs_del_row = s_cs_focus;
+        s_cs_load = -1;
+        s_cs_del_answer = 0;
+        memcpy(GSTR(s_cs_g + 0x140u), ask, sizeof ask);
+        {
+            REGS_SAVE;
+            g_ecx = s_cs_screen; push(1); push(0x000CD070u); sub_000CD070();
+            REGS_RESTORE;
+        }
+        fe_post("Show Warning Overlay");
+        {
+            REGS_SAVE;
+            g_ecx = s_cs_screen; push(s_cs_g + 0x140u); push(0); push(0x000CD800u); sub_000CD800();
+            REGS_RESTORE;
+        }
+        fprintf(stderr, "[SEASONS] delete %s? asked\n", s_cs_names[s_cs_del_row - 1]);
+        return;
+    }
+    if (m == H_ACCEPT && s_cs_focus >= 1) {          /* a row: the screen's code must not act on NEW SEASON */
+        *msg = 0;
+        if (!s_cs_load && cs_used(s_cs_focus)) {
+            fe_post_to("Button_Pressed", cs_obj(s_cs_focus));
+            s_cs_load = s_cs_focus;
+        }
+        return;
+    }
+    for (i = 0; i < 3; i++)
+        if (m == H_LOAD[i]) { *msg = 0; if (!s_cs_load && cs_used(i + 1)) s_cs_load = i + 1; return; }
+}
+
+/* the picked season into the game (pump, game thread, outside the message handlers) */
+static int cs_load_now(int row)
+{
+    static uint8_t file[CS_FILE + 16];
+    static uint32_t gbuf;
+    const char *name = s_cs_names[row - 1];
+    uint32_t sum = 0, i, *k;
+    int got = hitz_save_read("SEASONS", name, file, (int)sizeof file);
+    if (got < (int)CS_FILE) { fprintf(stderr, "[SEASONS] %s: read %d bytes, not a season\n", name, got); return 0; }
+    k = (uint32_t *)(file + CS_HEAD);
+    for (i = 1; i <= 0xD818u; i++) sum += k[i];
+    if (sum != k[0]) { fprintf(stderr, "[SEASONS] %s: checksum %08X, the file says %08X\n", name, sum, k[0]); return 0; }
+    if (!gbuf && !(gbuf = xbox_HeapAlloc((CS_BLOCK + 0xFFFu) & ~0xFFFu, 16))) return 0;
+    memcpy(GSTR(gbuf), file + CS_HEAD, CS_BLOCK);
+    G32(VA_SLOT_MODE) = 0;                           /* as loadseason.fng's "load season" */
+    {
+        REGS_SAVE;
+        g_ecx = G32(VA_GAMEDB); push(gbuf); push(0x00194A40u); sub_00194A40();
+        REGS_RESTORE;
+    }
+    if (!progress_live(1)) { fprintf(stderr, "[SEASONS] %s: the game did not take it\n", name); return 0; }
+    strncpy(GSTR(VA_SLOT_NAME), name, 0x3F);
+    s_cs_central_playoffs = *(uint16_t *)(file + CS_HEAD + 0x48) != 0;
+    fprintf(stderr, "[SEASONS] %s loaded (%s)\n", name, s_cs_central_playoffs ? "playoffs" : "season");
+    return 1;
+}
+static void cs_pump(void)
+{
+    if (s_cs_central_due && (int)(GetTickCount() - s_cs_central_due) >= 0) {
+        s_cs_central_due = 0;
+        fe_post(s_cs_central_playoffs ? "Go To Playoff Central" : "Go To Season Central");
+        return;
+    }
+    if (!s_cs_open || !s_cs_screen) return;
+    if (s_cs_focus_due && (int)(GetTickCount() - s_cs_focus_due) >= 0) {
+        s_cs_focus_due = 0;
+        if (!cs_can(s_cs_focus)) { int h = cs_home(); s_cs_focus = 0; fe_post_to("Button_UnHighlight", cs_obj(0)); if (h) { char nm[32]; snprintf(nm, sizeof nm, "RECOMP SEASON FOCUS %d", h); fe_post(nm); fe_post_to("Button_Highlight", cs_obj(h)); s_cs_focus = h; } }
+    }
+    if (s_cs_load == -1) {                          /* the pop-up's answer */
+        int a = s_cs_del_answer;
+        if (!a) return;
+        s_cs_del_answer = 0;
+        fprintf(stderr, "[SEASONS] delete %s: %s\n", s_cs_names[s_cs_del_row - 1], a == 1 ? "yes" : "no");
+        if (a == 1 && hitz_save_delete("SEASONS", s_cs_names[s_cs_del_row - 1])) {
+            cs_fill();
+            if (!cs_can(s_cs_focus)) {
+                int to = s_cs_focus;
+                while (to > 0 && !cs_can(to)) to--;
+                if (!cs_can(to)) to = cs_home();
+                cs_focus(to);
+            }
+        }
+        s_cs_load = 0;
+        return;
+    }
+    if (s_cs_load > 0) {
+        int row = s_cs_load;
+        if (cs_load_now(row)) {
+            fe_post("LEAVE ALL");
+            fe_post("SEND SLIDER");
+            s_cs_central_due = GetTickCount() + 450;
+            if (!s_cs_central_due) s_cs_central_due = 1;
+            s_cs_open = 0;
+        } else {
+            fe_post("Enable Inputs");
+            s_cs_load = 0;
+        }
+    }
+}
+
 static int s_skip_trivia = -1;
 void hitz_autosave_set_skip_trivia(int on) { s_skip_trivia = on ? 1 : 0; }
 static int skip_trivia(void)
@@ -467,6 +784,7 @@ void hitz_autosave_screen(const char *name)
     static unsigned ticks_seen;
     static int in_options, played;
     if (g_hitz_match_ticks != ticks_seen) { ticks_seen = g_hitz_match_ticks; played = 1; }
+    if (_stricmp(name, "bg.fng") && _stricmp(name, "savesettings.fng")) cs_screen(name);
     if (is_options(name)) { in_options = 1; return; }
     if (!_stricmp(name, "mainmenu.fng")) {
         if (in_options) { hitz_autosave_settings(); fprintf(stderr, "[AUTOSAVE] left Options\n"); }
@@ -497,6 +815,37 @@ void hitz_autosave_screen(const char *name)
         played = 0;
     }
 }
+/* every yes/no pop-up (hitz_popup_trace, hitz_pads.c; game thread). On a season / tourney hub that is
+ * how it is left ("DO YOU WANT TO LEAVE THIS SEASON?"): save while it is still in memory, since the
+ * main menu comes back only after it has been torn down. Any other pop-up there just saves once more. */
+void hitz_autosave_popup(void)
+{
+    if (s_central[0] && GSTR(VA_SLOT_NAME)[0]) hitz_autosave_progress("leave prompt");
+}
+
+/* Pop-up texts reworded (hitz_popup_trace hands over the text as it logs it, line breaks as " / ";
+ * the answer is a guest string the pop-up shows instead). Removing a franchise team deletes it from
+ * FRANCHISE.db at once (autosave), so the game's "remove" says DELETE (user, 2026-12-12). */
+uint32_t hitz_popup_text(const char *shown)
+{
+    static const char *map[][2] = {
+        { "ARE YOU SURE YOU WANT / TO REMOVE THIS TEAM?", "DELETE THIS FRANCHISE?\r\nTHIS CANNOT BE UNDONE." },
+    };
+    static uint32_t va[sizeof map / sizeof map[0]];
+    size_t i;
+    for (i = 0; i < sizeof map / sizeof map[0]; i++) {
+        if (strcmp(shown, map[i][0])) continue;
+        if (!va[i]) {
+            size_t n = strlen(map[i][1]) + 1;
+            va[i] = xbox_HeapAlloc((uint32_t)((n + 15) & ~15u), 16);
+            if (!va[i]) return 0;
+            memcpy(GSTR(va[i]), map[i][1], n);
+        }
+        return va[i];
+    }
+    return 0;
+}
+
 /* RECOMP_AUTOSAVE_TEST, on the main menu's first message (the save path without a match):
  *   settings      save the settings;
  *   <name>        save the season in memory as a new file of that name ("ZTEST C.3");
@@ -524,5 +873,8 @@ void hitz_autosave_pump(void) { }
 void hitz_autosave_screen(const char *name) { (void)name; }
 void hitz_autosave_trivia(uint32_t self) { (void)self; }
 void hitz_autosave_test(void) { }
+void hitz_autosave_popup(void) { }
+void hitz_season_msg(uint32_t screen, uint32_t *msg) { (void)screen; (void)msg; }
+uint32_t hitz_popup_text(const char *shown) { (void)shown; return 0; }
 int hitz_autosave_active(void) { return 0; }
 #endif

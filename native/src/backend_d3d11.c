@@ -815,7 +815,7 @@ static int s_gm_page;                        /* 0 top, 1 advanced, 2 controls (i
 #define GM_ITEMS (s_gm_page == 1 ? GM_ADV : GM_TOP)
 #define GM_COUNT (s_gm_page == 1 ? (int)(sizeof GM_ADV / sizeof GM_ADV[0]) : (int)(sizeof GM_TOP / sizeof GM_TOP[0]))
 #define GM_MAX ((int)(sizeof GM_ADV / sizeof GM_ADV[0]))
-static int s_q_mode;                         /* the confirm prompt: 0 exit game, 1 clear progress */
+static int s_q_mode;                         /* the confirm prompt: 0 exit game, 1 clear progress, 2 restart */
 
 /* PRESENTATION presets: every setting that changes the look (fullscreen and vsync are the display's
  * business and stay). Original: the game as it shipped, at its own resolution. Enhanced: the

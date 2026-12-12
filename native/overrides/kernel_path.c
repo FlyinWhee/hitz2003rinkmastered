@@ -651,6 +651,93 @@ int hitz_save_read(const char *container, const char *file, void *buf, int cap)
     return result;
 }
 
+/* Choose Season (native/src/hitz_autosave.c): the folder of a save container, found by its SaveMeta
+ * name as above. 1 when found. */
+static int save_container_dir(const char *container, WCHAR out[MAX_PATH])
+{
+    WCHAR top[MAX_PATH], pat[MAX_PATH], sub[MAX_PATH], want[64], meta[256];
+    WIN32_FIND_DATAW fd, fe;
+    HANDLE h, he, hm;
+    DWORD got;
+    int found = 0;
+    if (!s_initialized) return 0;
+    swprintf_s(want, 64, L"Name=%S", container);
+    swprintf_s(top, MAX_PATH, L"%s\\UDATA", s_user_dir);
+    swprintf_s(pat, MAX_PATH, L"%s\\*", top);
+    h = FindFirstFileW(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do {
+        WCHAR title[MAX_PATH];
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.') continue;
+        swprintf_s(title, MAX_PATH, L"%s\\%s", top, fd.cFileName);
+        swprintf_s(pat, MAX_PATH, L"%s\\*", title);
+        he = FindFirstFileW(pat, &fe);
+        if (he == INVALID_HANDLE_VALUE) continue;
+        do {
+            const WCHAR *m;
+            size_t wl;
+            if (!(fe.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fe.cFileName[0] == L'.') continue;
+            swprintf_s(sub, MAX_PATH, L"%s\\%s\\SaveMeta.xbx", title, fe.cFileName);
+            hm = CreateFileW(sub, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+            if (hm == INVALID_HANDLE_VALUE) continue;
+            got = 0;
+            memset(meta, 0, sizeof meta);
+            ReadFile(hm, meta, sizeof meta - sizeof(WCHAR), &got, NULL);
+            CloseHandle(hm);
+            m = meta[0] == 0xFEFF ? meta + 1 : meta;
+            wl = wcslen(want);
+            if (wcsncmp(m, want, wl) || (m[wl] && m[wl] != L'\r' && m[wl] != L'\n')) continue;
+            swprintf_s(out, MAX_PATH, L"%s\\%s", title, fe.cFileName);
+            found = 1;
+        } while (!found && FindNextFileW(he, &fe));
+        FindClose(he);
+    } while (!found && FindNextFileW(h, &fd));
+    FindClose(h);
+    return found;
+}
+
+/* The numbered files of a container ("SEASON A.1" ...): for slot n (1..max) its name (names[n-1],
+ * "" when free) and its last write time (unix seconds). Returns how many there are. */
+int hitz_save_list(const char *container, int max, char names[][64], long long *mtimes)
+{
+    WCHAR dir[MAX_PATH], pat[MAX_PATH];
+    WIN32_FIND_DATAW ff;
+    HANDLE hf;
+    int n = 0, i;
+    for (i = 0; i < max; i++) { names[i][0] = 0; mtimes[i] = 0; }
+    if (!save_container_dir(container, dir)) return 0;
+    swprintf_s(pat, MAX_PATH, L"%s\\*", dir);
+    hf = FindFirstFileW(pat, &ff);
+    if (hf == INVALID_HANDLE_VALUE) return 0;
+    do {
+        const WCHAR *dot = wcsrchr(ff.cFileName, L'.');
+        int slot;
+        if (ff.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        if (!dot || dot[1] < L'1' || dot[1] > L'9' || dot[2]) continue;
+        slot = dot[1] - L'1';
+        if (slot >= max || names[slot][0]) continue;
+        WideCharToMultiByte(CP_ACP, 0, ff.cFileName, -1, names[slot], 64, NULL, NULL);
+        mtimes[slot] = (long long)((((unsigned long long)ff.ftLastWriteTime.dwHighDateTime << 32) |
+                                    ff.ftLastWriteTime.dwLowDateTime) / 10000000ULL) - 11644473600LL;
+        n++;
+    } while (FindNextFileW(hf, &ff));
+    FindClose(hf);
+    return n;
+}
+
+/* Delete one file of a container. 1 when it is gone. */
+int hitz_save_delete(const char *container, const char *file)
+{
+    WCHAR dir[MAX_PATH], path[MAX_PATH];
+    int ok;
+    if (!file[0] || strchr(file, '\\') || strchr(file, '/') || !save_container_dir(container, dir)) return 0;
+    swprintf_s(path, MAX_PATH, L"%s\\%S", dir, file);
+    ok = DeleteFileW(path) != 0;
+    fprintf(stderr, "[SAVE] %s \"%s\" %s\n", container, file, ok ? "deleted" : "NOT deleted");
+    fflush(stderr);
+    return ok;
+}
+
 /* Directory opens need real filesystem handles for enumeration and relative
  * child opens, while raw device opens use the memory-only disk. */
 void hitz_disk_directory(unsigned part, WCHAR out[MAX_PATH])
