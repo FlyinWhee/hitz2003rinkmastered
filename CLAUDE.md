@@ -51,6 +51,8 @@ Toward 1.0 (user, 2026-12-11): fewer new features; experience polish and the imp
 Planned (state 2026-12-12; the installer and Linux are high priority but come last):
 1. Widescreen front-end menus: DONE (user-tested 16:9 and 16:10, 2026-12-12). Some screens have no
    wide art and stay 4:3 (franchise's globe backdrop, maybe others): accepted for 1.0, new assets later.
+   21:9 dropped (user, 2026-12-12): widescreen Auto = 16:9 or 16:10, the widest that fits; Render
+   Scale Auto = the display's lines up to 1080 (2.25x), the Enhanced preset's choice. User-checked.
 2. Load Season screen: DONE (user-tested 2026-12-12). Choose Season lists the saved seasons, loads one
    directly, X deletes with the game's own pop-up (docs/SAVES.md "Choose Season"). Left: NEW SEASON
    greyed (it is skipped) when full. Choose Tourney done the same way (screen seen; a tourney load/delete

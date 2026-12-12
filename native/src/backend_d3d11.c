@@ -230,7 +230,7 @@ static int s_q_cw, s_q_ch, s_q_ox, s_q_oy; /* what was last drawn */
  *   vsync, anisotropy (1, 2, 4, 8, 16), fullscreen (see want_fullscreen_at_start) */
 static int s_scale = 1;           /* internal resolution: 1..5 x the Xbox's 640x480 */
 static int s_scale_applied = 1;   /* the scale the render targets in g.rt were made at */
-static float s_scale_f = 1.0f;    /* the factor that setting gives (Match display: display height / 480) */
+static float s_scale_f = 1.0f;    /* the factor that setting gives (Auto: display height / 480, at most 1080 / 480) */
 static int s_aniso = 1;           /* anisotropic filtering: 1 (off), 2, 4, 8, 16 */
 static int s_set_active, s_set_sel, s_set_armed;
 static int s_set_style;                      /* 0: the F1 menu, 1: the in-game screen (hitz_menu.c) */
@@ -327,7 +327,9 @@ static void video_log_state(const char *event);
  * published here, which widens the horizontal view (Hor+) without changing the vertical one.
  * The renderer then makes the 4:3-shaped display surfaces wider by the same factor, so the
  * horizontally squeezed image comes back at full resolution. 2D (HUD, menus) is handled separately.
- * settings.ini [display] widescreen: 0 off (4:3), 1 auto (the monitor's shape), 2 16:9, 3 16:10, 4 21:9. */
+ * settings.ini [display] widescreen: 0 off (4:3), 1 auto (the widest of 16:9 / 16:10 that fits the
+ * monitor), 2 16:9, 3 16:10. Wider shapes (21:9) were dropped for 1.0 (user, 2026-12-12): a 21:9
+ * monitor gets 16:9 with bars; an old saved 4 reads as auto. */
 static int s_wide = 1;
 /* HUD at the edges, settings.ini [display] hud_edges (0 off: the HUD stays in the 4:3 middle). In wide
  * match frames the team boxes and boost meters keep their 4:3 distance from the screen edges. */
@@ -371,11 +373,12 @@ static float ws_target_aspect(void)
     case 0: return 4.0f / 3.0f;
     case 2: a = 16.0f / 9.0f; break;
     case 3: a = 16.0f / 10.0f; break;
-    case 4: a = 64.0f / 27.0f; break;
-    default: a = ws_monitor_aspect(); break;
+    default:                                          /* auto: the widest supported shape that fits */
+        a = ws_monitor_aspect();
+        if (a >= 16.0f / 9.0f - 0.01f) return 16.0f / 9.0f;
+        if (a >= 16.0f / 10.0f - 0.01f) return 16.0f / 10.0f;
+        return 4.0f / 3.0f;                           /* 4:3, 5:4 and anything between: no widening */
     }
-    if (a < 4.0f / 3.0f + 0.01f) return 4.0f / 3.0f;     /* a 4:3 (or narrower) display needs no widening */
-    if (a > 32.0f / 9.0f) a = 32.0f / 9.0f;
     return a;
 }
 
@@ -402,8 +405,9 @@ static volatile LONG s_ws_init;
 static void ws_init_once(void)
 {
     if (InterlockedCompareExchange(&s_ws_init, 1, 0) != 0) return;
-    s_wide = clampi(cfg_get("widescreen", 1), 0, 4);
-    if (getenv("RECOMP_WIDESCREEN")) s_wide = clampi(atoi(getenv("RECOMP_WIDESCREEN")), 0, 4);
+    s_wide = cfg_get("widescreen", 1);
+    if (getenv("RECOMP_WIDESCREEN")) s_wide = atoi(getenv("RECOMP_WIDESCREEN"));
+    s_wide = s_wide == 4 ? 1 : clampi(s_wide, 0, 3);   /* 4 was 21:9 (dropped): auto */
     ws_update();
     s_ws_aspect = s_wsx_want > 1.0f ? (4.0f / 3.0f) * s_wsx_want : 0.0f;
 }
@@ -482,8 +486,10 @@ static void ws_swoop_pass(int pass, float *sq, float *off, float *a, float *b)
 #define DEFAULT_HIRES 0   /* the 4x pack is an AI upscale; the original art is the default */
 #endif
 
-/* Render Scale "Match display" (the default): render exactly as many lines as the monitor has,
- * so the picture maps 1:1 to the screen (1200 lines on a 1920x1200 panel: a factor of 2.5). */
+/* Render Scale "Auto" (the default): render as many lines as the monitor has, so the picture maps
+ * 1:1 to the screen, up to 1080 lines (a factor of 2.25; user, 2026-12-12): a 1440p or 4K panel
+ * scales a 1080-line image up. 1x-5x stay available for more. */
+#define AUTO_SCALE_MAX_LINES 1080
 static float match_display_factor(void)
 {
     MONITORINFO mi;
@@ -495,6 +501,7 @@ static float match_display_factor(void)
     mi.cbSize = sizeof mi;
     if (!m || !GetMonitorInfoA(m, &mi)) return 2.0f;
     h = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    if (h > AUTO_SCALE_MAX_LINES) h = AUTO_SCALE_MAX_LINES;
     return h > 480 ? (float)h / 480.0f : 1.0f;
 }
 static float scale_target(void) { return s_scale > 0 ? (float)s_scale : match_display_factor(); }
@@ -503,7 +510,7 @@ static void settings_load(void)
 {
     const char *e = getenv("RECOMP_D3D11_SCALE");
     int a;
-    s_scale = clampi(cfg_get("resolution_scale", 0), 0, 5);   /* smart default: 0 = Match display */
+    s_scale = clampi(cfg_get("resolution_scale", 0), 0, 5);   /* smart default: 0 = Auto */
     if (e && *e) s_scale = clampi(atoi(e), 0, 5);
     s_scale_f = scale_target();
     s_scale_applied = s_scale;
@@ -558,7 +565,7 @@ static void settings_load(void)
 static const char *const SET_LABEL[SET_ITEMS] = {
     "Render Scale", "Fullscreen", "Widescreen", "Stretch image", "VSync", "Frame Rate", "Anti-aliasing", "Anisotropic filter", "Ice", "Post-AA (FXAA)", "Sharpening", "Color", "Ambient occlusion", "Bloom", "Arena haze", "Ice sheen", "Ice scratches", "Reflections", "Hi-res textures", "Fast boot screens", "HUD at the edges", "Skip trivia", "Sleeve numbers", "Close menu", "Quit game" };
 static const char *const SET_RES[6] = {
-    "Match display", "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440",
+    "Auto", "1x  640x480 (Native)", "2x  1280x960", "3x  1920x1440",
     "4x  2560x1920", "5x  3200x2400" };
 static const char *const SET_OFFON[2] = { "Off", "On" };
 static const char *const SET_ANISO[5] = { "Off", "2x", "4x", "8x", "16x" };
@@ -566,7 +573,7 @@ static const char *const SET_STRETCH[2] = { "Off (4:3)", "On (fills window)" };
 static const char *const SET_SHARP[4] = { "Off", "Low", "Medium", "High" };
 static const char *const SET_COLOR[2] = { "Original", "Vivid" };
 static const char *const SET_ICE[2] = { "Original", "Enhanced" };
-static const char *const SET_WIDE[5] = { "Off (4:3)", "Auto (display)", "16:9", "16:10", "21:9" };
+static const char *const SET_WIDE[4] = { "Off (4:3)", "Auto (display)", "16:9", "16:10" };
 static const char *const SET_FPS[6] = { "30", "60 (original)", "120", "144", "240", "Uncapped" };
 static const char *const SET_AA[4] = { "Off", "2x MSAA", "4x MSAA", "8x MSAA" };
 
@@ -580,7 +587,8 @@ static int set_count(int i)
 {
     switch (i) {
     case IT_RES: return 6;
-    case IT_ANISO: case IT_WIDE: return 5;
+    case IT_ANISO: return 5;
+    case IT_WIDE: return 4;
     case IT_FPS: return 6;
     case IT_AA: return 4;
     case IT_FS: case IT_STRETCH: case IT_VSYNC: case IT_PAA: case IT_COLOR: case IT_ICE: case IT_HUD: case IT_TRIVIA: case IT_SLEEVE: return 2;
@@ -630,7 +638,7 @@ static const char *set_text(int i)
     int v = set_get(i);
     switch (i) {
     case IT_RES:
-        if (v == 0) { static char md[48]; snprintf(md, sizeof md, "Match display (%u lines)", rt_phys_h(480)); return md; }
+        if (v == 0) { static char md[48]; snprintf(md, sizeof md, "Auto (%u lines)", rt_phys_h(480)); return md; }
         return SET_RES[v];
     case IT_WIDE: return SET_WIDE[v];
     case IT_PAA: return SET_OFFON[v];
@@ -821,7 +829,7 @@ static int s_q_mode;                         /* the confirm prompt: 0 exit game,
  * business and stay). Original: the game as it shipped, at its own resolution. Enhanced: the
  * recomp's look (the user's picks, 2026-12-11). Anything else shows as Custom. */
 static const struct { int it, orig, enh; } PRESETS[] = {
-    { IT_RES, 1, 2 }, { IT_WIDE, 0, 1 }, { IT_STRETCH, 0, 0 }, { IT_FPS, 1, 1 }, { IT_AA, 0, 1 },
+    { IT_RES, 1, 0 }, { IT_WIDE, 0, 1 }, { IT_STRETCH, 0, 0 }, { IT_FPS, 1, 1 }, { IT_AA, 0, 1 },
     { IT_ANISO, 0, 1 }, { IT_PAA, 0, 1 }, { IT_SHARP, 0, 1 }, { IT_COLOR, 0, 0 }, { IT_SSAO, 0, 1 },
     { IT_BLOOM, 0, 0 }, { IT_HAZE, 0, 1 }, { IT_SHEEN, 0, 1 }, { IT_SCRATCH, 0, 1 }, { IT_WEAR, 0, 1 }, { IT_RBLUR, 0, 3 },
     { IT_ICE, 0, 0 }, { IT_HIRES, 0, 0 }, { IT_INTRO, 0, 2 }, { IT_HUD, 0, 1 }, { IT_SLEEVE, 0, 1 },
@@ -884,7 +892,7 @@ static const char *gm_label(int it)
 static const char *gm_help(int it)
 {
     switch (it) {
-    case IT_RES: return "SHARPER PICTURE. MATCH DISPLAY FITS YOUR SCREEN";
+    case IT_RES: return "SHARPER PICTURE. AUTO FITS YOUR SCREEN, UP TO 1080P";
     case IT_WIDE: return "WIDER VIEW OF THE ICE IN GAMES. MENUS STAY 4:3";
     case IT_FS: return "FILL THE SCREEN OR PLAY IN A WINDOW";
     case IT_STRETCH: return "STRETCH THE 4:3 PICTURE TO THE WINDOW SHAPE";
@@ -930,10 +938,10 @@ static void gm_value(int it, char *out, size_t n)
     if (it == IT_PRESET) { int p = preset_get(); snprintf(out, n, "%s", p == 0 ? "ORIGINAL" : p == 1 ? "ENHANCED" : "CUSTOM"); return; }
     switch (it) {
     case IT_RES:
-        if (v == 0) snprintf(out, n, "MATCH DISPLAY");
+        if (v == 0) snprintf(out, n, "AUTO  (%uP)", rt_phys_h(480));
         else snprintf(out, n, "%dX  (%dP)", v, 480 * v);
         return;
-    case IT_WIDE: { static const char *const w[5] = { "OFF", "AUTO", "16:9", "16:10", "21:9" }; snprintf(out, n, "%s", w[v]); return; }
+    case IT_WIDE: { static const char *const w[4] = { "OFF", "AUTO", "16:9", "16:10" }; snprintf(out, n, "%s", w[v]); return; }
     case IT_STRETCH: snprintf(out, n, "%s", v ? "ON" : "OFF"); return;
     case IT_FPS: { static const char *const f[6] = { "30", "60", "120", "144", "240", "UNCAPPED" }; snprintf(out, n, "%s", f[v]); return; }
     case IT_AA: { static const char *const a[4] = { "OFF", "2X", "4X", "8X" }; snprintf(out, n, "%s", a[v]); return; }

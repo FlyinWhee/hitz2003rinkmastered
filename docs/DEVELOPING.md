@@ -51,8 +51,8 @@ at the end ("Keeping the docs current").
 
 | Key | Values |
 |---|---|
-| `[display] resolution_scale` | 0 Match display (default), 1-5 = 1x-5x internal resolution |
-| `[display] widescreen` | 0 off, 1 auto (default), 2 16:9, 3 16:10, 4 21:9 |
+| `[display] resolution_scale` | 0 Auto (default: the display's lines, at most 1080), 1-5 = 1x-5x internal resolution |
+| `[display] widescreen` | 0 off, 1 auto (default: 16:9 or 16:10, the widest that fits the display), 2 16:9, 3 16:10 (21:9 dropped; an old 4 reads as auto) |
 | `[display] fullscreen` | 1 (default) / 0 windowed |
 | `[display] stretch` | 0 (default) / 1 stretch 4:3 to the window |
 | `[controls] vibration1`..`vibration8` | 1 (default) / 0: the rumble the game asks for is dropped for that pad (the controls screen's VIBRATION) |
@@ -94,7 +94,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 
 | Variable | Effect |
 |---|---|
-| `RECOMP_WIDESCREEN=<0-4>` | overrides `[display] widescreen` |
+| `RECOMP_WIDESCREEN=<0-3>` | overrides `[display] widescreen` |
 | `RECOMP_WS_TRACE=<file>` | when the file appears, the next frame's draws are logged once (`[DLOG]`) |
 | `RECOMP_FAST_INTRO=<factor>` | boot fast-forward clock factor (0/1 off) |
 | `RECOMP_NATIVE_PADS=0/1` | overrides `[input] native_pads` |
