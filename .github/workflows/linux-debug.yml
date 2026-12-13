@@ -1,0 +1,39 @@
+# Starts the Linux game program on a GitHub Linux machine (no GPU, no game data) and traces it: for startup
+# problems that happen before the game reads its data. The program comes from the draft release linux-test.
+name: Linux debug
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: The game program
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download linux-test --repo "$GITHUB_REPOSITORY" --pattern rinkmastered-linux-test.tar.gz --dir "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/rinkmastered-linux-test.tar.gz" -C "$RUNNER_TEMP"
+          sudo apt-get install -y -qq strace libsdl3-0 > /dev/null 2>&1 || sudo apt-get install -y -qq strace > /dev/null
+      - name: Lay it out like the app's install (game/ + data-dir.txt, empty game_files)
+        run: |
+          inst="$RUNNER_TEMP/inst"; mkdir -p "$inst/game/game_files" "$inst/NHLHitz2003"
+          cp "$RUNNER_TEMP/rinkmastered-linux-test/nhl_hitz_2003" "$inst/game/"
+          cp "$RUNNER_TEMP"/rinkmastered-linux-test/lib/* "$inst/game/"
+          printf '..\n' > "$inst/game/data-dir.txt"
+          ls -la "$inst/game"
+      - name: Run it, traced
+        run: |
+          cd "$RUNNER_TEMP/inst/game"
+          set +e
+          LD_LIBRARY_PATH=. timeout -s KILL 30 strace -f -o "$RUNNER_TEMP/trace.txt" ./nhl_hitz_2003
+          echo "exit code $?"
+          echo "--- data folder"; ls -la "$RUNNER_TEMP/inst/NHLHitz2003" "$RUNNER_TEMP/inst/game"
+          echo "--- last_run.log"; cat "$RUNNER_TEMP/inst/NHLHitz2003/last_run.log" 2>/dev/null | tail -60
+          echo "--- trace: files, exits, signals"
+          grep -E 'open|mkdir|chdir|exit|kill|SIG|readlink|execve|clone|write\(2|write\(1' "$RUNNER_TEMP/trace.txt" | grep -v ENOENT.*\\.so | tail -150
+          echo "--- trace tail"; tail -40 "$RUNNER_TEMP/trace.txt"
