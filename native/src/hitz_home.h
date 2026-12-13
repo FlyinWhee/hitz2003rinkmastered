@@ -37,6 +37,9 @@ static DWORD hitz_base_w(WCHAR *out, DWORD n)
                     if (line[0] && MultiByteToWideChar(CP_UTF8, 0, line, -1, rel, MAX_PATH)) {
                         WCHAR joined[MAX_PATH];
                         int absolute = (rel[0] && rel[1] == L':') || (rel[0] == L'\\' && rel[1] == L'\\');
+#ifdef HITZ_LINUX
+                        if (rel[0] == L'/') absolute = 1;   /* a Linux absolute path */
+#endif
                         if (absolute) wcscpy_s(joined, MAX_PATH, rel);
                         else swprintf_s(joined, MAX_PATH, L"%s\\%s", exe, rel);
                         len = GetFullPathNameW(joined, MAX_PATH, buf, NULL);

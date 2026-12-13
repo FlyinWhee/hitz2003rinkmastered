@@ -10,7 +10,7 @@ SDL3. The flags are check.py's (HITZ_LINUX, the windows.h stand-in, the shipped 
 Shared libraries to link against come from LINUX_SDK (default ../linux-sdk): DXVK-native's from its
 release (dxvk/usr/lib), the others (SDL3, vkd3d-utils for D3DCompile) as link stubs made from the
 symbols the objects use (stubs/), since only their names are needed to link; the real ones load at run
-time. Object files are rebuilt when the source or any flag changes (a hash of both).
+time. Object files are rebuilt when the source, a header it read or any flag changes.
 """
 import argparse, concurrent.futures as cf, hashlib, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -100,22 +100,43 @@ def flags(opt, gen=False):
 def obj_path(src):
     return os.path.join(OUT, 'obj', re.sub(r'[\\/:]', '_', src) + '.o')
 
+def deps_of(o):
+    """The headers the last compile of this object read (clang's -MD file)."""
+    try:
+        txt = open(o + '.d', encoding='utf-8', errors='replace').read()
+    except OSError:
+        return None
+    txt = txt.replace('\\\r\n', ' ').replace('\\\n', ' ')
+    if ': ' not in txt:
+        return []
+    # "obj.o: a.c b.h ..."; spaces inside a path are escaped as "\ "
+    return [os.path.join(ROOT, t.replace('\\ ', ' '))     # relative ones: to ROOT, the compile's cwd
+            for t in re.findall(r'(?:\\ |\S)+', txt.split(': ', 1)[1])]
+
+def key_of(src, fl, deps):
+    h = hashlib.sha1((' '.join(fl)).encode())
+    h.update(open(os.path.join(ROOT, src), 'rb').read())
+    for d in deps:
+        try:
+            h.update(open(d, 'rb').read())
+        except OSError:
+            h.update(b'missing:' + d.encode())
+    return h.hexdigest()
+
 def compile_one(src, fl):
     o = obj_path(src)
     path = os.path.join(ROOT, src)
-    h = hashlib.sha1((' '.join(fl)).encode())
-    h.update(open(path, 'rb').read())
-    for inc in ('native/linux-dxvk/include/hitz_linux.h', 'native/linux-dxvk/include/hitz_linux_win.h'):
-        h.update(open(os.path.join(ROOT, inc), 'rb').read())
     stamp = o + '.hash'
-    if os.path.exists(o) and os.path.exists(stamp) and open(stamp).read() == h.hexdigest():
+    deps = deps_of(o)
+    if deps is not None and os.path.exists(o) and os.path.exists(stamp) \
+            and open(stamp).read() == key_of(src, fl, deps):
         return src, 0, []
-    cmd = [sys.executable, '-m', 'ziglang', 'cc'] + fl + [path, '-o', o]
-    p = subprocess.run(cmd, capture_output=True, text=True, errors='replace')
+    cmd = [sys.executable, '-m', 'ziglang', 'cc'] + fl + ['-MD', '-MF', o + '.d', path, '-o', o]
+    p = subprocess.run(cmd, capture_output=True, text=True, errors='replace', cwd=ROOT)
     errs = [l.replace(ROOT, '').lstrip('\\/') for l in p.stderr.splitlines()
             if (': error:' in l or 'fatal error:' in l or 'error:' in l[:12]) and 'failed to rename' not in l]
     if p.returncode == 0 and os.path.exists(o):
-        open(stamp, 'w').write(h.hexdigest())
+        open(stamp, 'w').write(key_of(src, fl, deps_of(o) or []))
         return src, 0, []
     return src, max(1, len(errs)), errs or p.stderr.splitlines()[-5:]
 

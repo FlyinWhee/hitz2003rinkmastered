@@ -77,8 +77,9 @@ Planned (state 2026-12-12; the installer and Linux are high priority but come la
    mods, Add to Steam, the Studio inside it and alone (--studio), repair / uninstall, signed self-update (off until
    a key and a feed address exist). Tested on Windows; Linux AppImage untested. Data folder via hitz_home.h
    (NHLHITZ_BASE, data-dir.txt). Website first pass in site/ (static; images from scripts/site_media.py, not in
-   git). Linux port on branch linux/dxvk-native: game-side files compile for Linux (native/linux-dxvk/README.md);
-   the renderer's window / GDI / WIC and the kernel path type remain.
+   git). Linux port on branch linux/dxvk-native: the whole game cross-compiles from Windows and links for Linux
+   (DXVK-native + SDL3; native/linux-dxvk/README.md); a test package for the user's Bazzite PC is made by
+   package_linux.py. Never run yet; then the AppImage and Linux in the tool.
 Mod Studio refactor: DONE, accepted for 1.0 (user, 2026-12-12). Team-centred layout: Teams / Import /
    Tools / Mod; each team's tabs Overview (name, city, abbreviation, arena), Players, Logo, Uniforms;
    saved per team. Remaining Studio items are to be rediscussed with the user. Tunable import step 1 DONE (2026-12-11): ratings from a model
