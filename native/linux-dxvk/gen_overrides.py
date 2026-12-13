@@ -51,6 +51,14 @@ def main():
             if n != 1:
                 sys.exit('gen_overrides: %s: expected one match, found %d for %r' % (rel, n, old[:60]))
             text = text.replace(old, new)
+        if rel == 'platform/win32_compat.c':
+            # a failed open hands back INVALID_HANDLE_VALUE (-1); Windows answers calls on it with an
+            # error, the file lookups here read through it (the crash on z:\textures.xbt's first run)
+            for fn in ('int w32_handle_fd(HANDLE h)', 'const char *w32_handle_path(HANDLE h)',
+                       'void w32_handle_set_path(HANDLE h, const char *host_path)'):
+                head = fn + '\n{\n    w32_object *o = (w32_object *)h;\n'
+                if text.count(head) != 1: sys.exit('gen_overrides: win32_compat.c: %s not found' % fn)
+                text = text.replace(head, fn + '\n{\n    w32_object *o = (h == INVALID_HANDLE_VALUE) ? NULL : (w32_object *)h;\n')
         if rel == 'kernel/kernel_file.c':
             # the project's memory-only raw disk devices (\\Device\\Harddisk0\\PartitionN), as
             # native/overrides/kernel_file.c adds them on Windows: without them the game finds no hard
