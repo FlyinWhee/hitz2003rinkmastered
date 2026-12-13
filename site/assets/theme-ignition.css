@@ -124,3 +124,4 @@
 [data-theme="ignition"] .pill.on { color: var(--heat-hot); border-color: rgba(255,179,64,.4); }
 
 @media (prefers-reduced-motion: reduce) { [data-theme="ignition"] .reel .title::after { animation: none; } }
+[data-theme="ignition"] .lockup-word { filter: drop-shadow(0 4px 0 #2a0800) drop-shadow(0 0 26px rgba(255,90,31,.5)); }

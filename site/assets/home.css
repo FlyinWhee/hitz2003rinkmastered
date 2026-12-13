@@ -79,7 +79,15 @@
   .facts li:nth-child(n+4) { display: none; }
 }
 
-/* the game's logo over the name, as on the title screen */
-.reel-logo { display: block; width: clamp(160px, 18vw, 290px); height: auto; margin: 0 0 14px -6px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.7)); }
-.reel .eyebrow { margin: 18px 0 0; }
-.home .top .mark-logo { display: none; }   /* the home page shows the logo big in the reel */
+/* the lockup: the game's logo with RINKMASTERED as our edition's wordmark, set to the logo's width and
+   slant, the logo's red rule between them (theme files colour the gradients) */
+.lockup { width: clamp(300px, 38vw, 580px); margin: 0 0 6px; font-size: 0; line-height: 0; }
+.lockup-logo { display: block; width: 100%; height: auto; filter: drop-shadow(0 8px 22px rgba(0,0,0,.75)); }
+.lockup-word { display: block; width: 92%; height: auto; margin: -1.5% 0 0 3%; overflow: visible;
+  transform: skewX(-11deg); filter: drop-shadow(0 4px 0 rgba(0,0,0,.55)) drop-shadow(0 10px 24px rgba(0,0,0,.6)); }
+.lockup-word text { font: 900 150px/1 "Big Shoulders Display", var(--display); letter-spacing: 0; }
+.lw-rink { fill: url(#lw-a); } .lw-mastered { fill: url(#lw-b); }
+.lw-rule { fill: #d4141f; }
+.lw-a0 { stop-color: #fff; } .lw-a1 { stop-color: #dfe8f2; } .lw-a2 { stop-color: #7d8da3; } .lw-a3 { stop-color: #f4f8fc; }
+.lw-b0 { stop-color: var(--heat-hot); } .lw-b1 { stop-color: var(--heat); }
+.reel .eyebrow { margin: 24px 0 0; }
