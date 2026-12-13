@@ -49,6 +49,7 @@ typedef struct {
     SDL_Gamepad *pad;
     XINPUT_STATE st;
     WORD rumble[2], sent[2];
+    unsigned char dead[4], checked;   /* stick axes pinned at an extreme when the pad connected */
 } Slot;
 
 static Slot s_slot[SDL3_PADS_MAX];
@@ -132,10 +133,29 @@ static void read_pad(Slot *s)
         if (S.GetGamepadButton(s->pad, map[i].b)) g.wButtons |= map[i].x;
     g.bLeftTrigger = (BYTE)(S.GetGamepadAxis(s->pad, A_LT) >> 7);    /* 0..32767 -> 0..255 */
     g.bRightTrigger = (BYTE)(S.GetGamepadAxis(s->pad, A_RT) >> 7);
-    g.sThumbLX = S.GetGamepadAxis(s->pad, A_LX);
-    g.sThumbLY = flip(S.GetGamepadAxis(s->pad, A_LY));
-    g.sThumbRX = S.GetGamepadAxis(s->pad, A_RX);
-    g.sThumbRY = flip(S.GetGamepadAxis(s->pad, A_RY));
+    {   /* A device SDL takes for a gamepad without a real mapping (a "USB Device") can report a stick
+         * axis fully pushed all the time: the menus then scroll on their own. A stick axis that sits
+         * at an extreme when the pad connects is ignored for that pad (a real stick rests near 0). */
+        static const int ax[4] = { A_LX, A_LY, A_RX, A_RY };
+        static const char *nm[4] = { "left X", "left Y", "right X", "right Y" };
+        short v[4];
+        int a;
+        for (a = 0; a < 4; a++) v[a] = S.GetGamepadAxis(s->pad, ax[a]);
+        if (s->checked < 30) {   /* the first readings, while the driver settles */
+            s->checked++;
+            for (a = 0; a < 4; a++)
+                if ((v[a] < -30000 || v[a] > 30000) && !s->dead[a]) {
+                    s->dead[a] = 1;
+                    fprintf(stderr, "[SDL3] pad %d: %s axis rests at %d: ignored\n",
+                            (int)(s - s_slot) + 1, nm[a], v[a]);
+                }
+        }
+        for (a = 0; a < 4; a++) if (s->dead[a]) v[a] = 0;
+        g.sThumbLX = v[0];
+        g.sThumbLY = s->dead[1] ? 0 : flip(v[1]);
+        g.sThumbRX = v[2];
+        g.sThumbRY = s->dead[3] ? 0 : flip(v[3]);
+    }
     EnterCriticalSection(&s_lock);
     if (memcmp(&g, &s->st.Gamepad, sizeof g)) { s->st.Gamepad = g; s->st.dwPacketNumber++; }
     LeaveCriticalSection(&s_lock);

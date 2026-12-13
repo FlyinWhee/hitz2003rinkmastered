@@ -1499,23 +1499,27 @@ static void gm_open_poll(void)
     if (!s_set_style) set_draw();                 /* fell back to the plain menu */
 }
 
-/* Back on controller 1: the settings menu (like F1). Called once per frame while no
- * overlay is open. The game never sees Back (usb_gamepad.c hides it; its menus never used it). */
+/* Back on any controller: the settings menu (like F1). Called once per frame while no
+ * overlay is open. The game never sees Back (usb_gamepad.c hides it; its menus never used it).
+ * Any pad, not only the first: which pad is "1" depends on the order the host found them. */
 static void pad_open_poll(void)
 {
-    static WORD prev;
+    static WORD prev[8];
     NhlPadState st;
     WORD b;
+    DWORD k;
     if (s_q_active) return;
-    if (XInputGetState(0, &st) != 0) { prev = 0; return; }
-    b = st.buttons;
-    if ((b & 0x0020) && !(prev & 0x0020)) {          /* Back */
-        prev = b;
-        s_set_style = hm_ready() ? 1 : 0;
-        set_open();
-        return;
+    for (k = 0; k < 8; k++) {
+        if (XInputGetState(k, &st) != 0) { prev[k] = 0; continue; }
+        b = st.buttons;
+        if ((b & 0x0020) && !(prev[k] & 0x0020)) {   /* Back */
+            prev[k] = b;
+            s_set_style = hm_ready() ? 1 : 0;
+            set_open();
+            return;
+        }
+        prev[k] = b;
     }
-    prev = b;
 }
 
 /* Per frame: follow the game window when it moves or is resized. */
