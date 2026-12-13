@@ -349,6 +349,10 @@ body { overflow-x: hidden; }
 .mark { display: inline-flex; align-items: center; gap: 12px; }
 .mark-logo { height: 46px; width: auto; filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
 footer .mark-logo { height: 40px; }
+/* the mark: lockup V2 at header size (home.css draws the tab; the word shows in the one tab, which is in front) */
+.lockup.mark-lockup { --lw: 118px; --tab-shadow: .6; display: inline-block; vertical-align: middle; }
+.lockup.mark-lockup .ed-tab .ed-word { visibility: visible; }
+footer .lockup.mark-lockup { --lw: 104px; }
 
 /* scrolled: the header comes back fixed and solid (the themes float it over the page at the top) */
 html .top.stuck { position: fixed; top: 0; left: 0; right: 0; z-index: 50; background: rgba(7, 9, 13, .94);

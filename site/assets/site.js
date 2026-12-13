@@ -12,7 +12,11 @@
     ['releases.html', 'Releases']
   ];
   // The game's own logo (media/, not in git); the words NHL Hitz when it is missing
-  var LOGO = '<img class="mark-logo" src="media/hitz_logo_small.webp" alt="NHL Hitz 2003" onerror="this.outerHTML=\'<span class=nhl>NHL Hitz</span>\'">';
+  // The site's mark: the logo with the edition tab beside NHL (lockup V2, drawn live so it takes each theme's colours);
+  // the words when the logo (media/, not in git) is missing
+  var LOGO = '<span class="lockup lockup--nhl mark-lockup"><img class="lockup-logo" src="media/hitz_logo_small.webp" alt="NHL Hitz 2003 Rinkmastered"' +
+    ' onerror="this.parentNode.outerHTML=\'<span>Rink<b>mastered</b></span>\'">' +
+    '<span class="ed-tab"><span><span class="ed-word"><span class="ed-rink">Rink</span><span class="ed-gap"></span><span class="ed-mastered">mastered</span></span></span></span></span>';
   var here = location.pathname.split('/').pop() || 'index.html';
 
   function header() {
@@ -22,7 +26,7 @@
       return '<a href="' + p[0] + '"' + (p[0] === here ? ' aria-current="page"' : '') + '>' + p[1] + '</a>';
     }).join('');
     el.innerHTML = '<div class="wrap">' +
-      '<a class="mark" href="index.html">' + LOGO + '<span>Rink<b>mastered</b></span></a>' +
+      '<a class="mark" href="index.html">' + LOGO + '</a>' +
       '<button class="menu-btn" aria-label="Menu">≡</button>' +
       '<nav>' + links + '</nav></div>';
     el.querySelector('.menu-btn').onclick = function () { el.querySelector('nav').classList.toggle('open'); };
@@ -32,7 +36,7 @@
     var el = document.querySelector('footer');
     if (!el) return;
     el.innerHTML = '<div class="wrap">' +
-      '<div><div class="mark">' + LOGO + '<span>Rink<b>mastered</b></span></div>' +
+      '<div><div class="mark">' + LOGO + '</div>' +
       '<p>A fan-made recompilation and modernization of NHL Hitz 2003.<br>' +
       'Unofficial. Not affiliated with or endorsed by the NHL, the NHLPA, Midway or Warner Bros.<br>' +
       'You need your own copy of the original game.</p></div>' +
@@ -170,7 +174,7 @@
   function stickyHeader() {
     var top = document.querySelector('header.top');
     if (!top) return;
-    var lock = document.querySelector('.lockup'), stuck = null, away = null;
+    var lock = document.querySelector('.reel .lockup'), stuck = null, away = null;
     function check() {
       var s = window.scrollY > 140;
       if (s !== stuck) { stuck = s; top.classList.toggle('stuck', s); }
@@ -185,10 +189,13 @@
   // Home lockup: the gap in RINK | MASTERED sits under the logo's puck (its centre at 48.75% of the logo); the
   // front copy of the word (over the puck) follows the plate
   function lockupTab() {
-    var lock = document.querySelector('.lockup'), tabs = lock ? lock.querySelectorAll('.ed-tab') : [];
+    document.querySelectorAll('.lockup').forEach(setup);
+  }
+  function setup(lock) {
+    var tabs = lock.querySelectorAll('.ed-tab');
     if (!tabs.length) return;
     var tab = tabs[0], gap = tab.querySelector('.ed-gap');
-    if (/[?&]lockup=nhl\b/.test(location.search)) lock.classList.add('lockup--nhl');   /* version 2, to compare */
+    if (lock.closest('.reel') && /[?&]lockup=nhl\b/.test(location.search)) lock.classList.add('lockup--nhl');   /* version 2 in the hero, to compare */
     function place() {
       var w = lock.clientWidth;
       if (!w) return;
@@ -233,7 +240,7 @@
       x.globalCompositeOperation = 'destination-out'; x.drawImage(img, 0, 0, w, ih); x.globalCompositeOperation = 'source-over';
     }
     place();
-    window.rmLockupPlace = place;   /* tune-lockup.html calls it after each change */
+    if (!lock.classList.contains('mark-lockup')) window.rmLockupPlace = place;   /* tune-lockup.html calls it after each change */
     addEventListener('resize', place);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
     if (img && !img.complete) img.addEventListener('load', place);
