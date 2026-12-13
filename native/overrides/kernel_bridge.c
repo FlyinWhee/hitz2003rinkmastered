@@ -5359,12 +5359,10 @@ static void bridge_NtDeviceIoControlFile(void)
         size.QuadPart = 0;
         if (h && h != INVALID_HANDLE_VALUE)
         {
-#ifdef _WIN32
+            /* the memory-only raw disks (hitz_virtual_disk.h, both Windows and the
+             * Linux build): a plain file size would read 0 and the title quits */
             extern BOOL hitz_disk_size(HANDLE, PLARGE_INTEGER);
             if (!hitz_disk_size(h, &size)) GetFileSizeEx(h, &size);
-#else
-            GetFileSizeEx(h, &size);
-#endif
         }
         BRIDGE_MEM32(out_va +  0) = 0;                       /* StartingOffset */
         BRIDGE_MEM32(out_va +  4) = 0;
