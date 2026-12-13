@@ -153,11 +153,11 @@
     });
   }
 
-  // The reel: a video, paused while scrolled out of view (and for reduced motion)
+  // The reel: a video, paused while scrolled out of view. It plays even with reduced motion (Windows'
+  // animation effects off): it is the page's content, as the old animated picture was; only decoration stops.
   function reel() {
     var v = document.querySelector('video.reel-media');
     if (!v) return;
-    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); v.pause(); return; }
     if (!('IntersectionObserver' in window)) return;
     new IntersectionObserver(function (es) {
       es.forEach(function (e) { if (e.isIntersecting) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } else v.pause(); });
