@@ -4,11 +4,18 @@ Every method returns plain JSON-able values; errors come back as {"error": "..."
 them in words. Long work (setup, an update download) runs on a thread and is read through job().
 """
 import json
+import os
+import sys
 import threading
 import traceback
 import webbrowser
 from pathlib import Path
 
+if sys.platform.startswith('linux'):
+    # Linux: the Qt web view, bundled in the AppImage (nothing needed on the system). Chromium's sandbox
+    # cannot start from an AppImage's read-only mount.
+    os.environ.setdefault('PYWEBVIEW_GUI', 'qt')
+    os.environ.setdefault('QTWEBENGINE_DISABLE_SANDBOX', '1')
 import webview
 
 from . import install as inst, mods, paths, play, steam, studio, update
@@ -257,4 +264,4 @@ def run(studio_only=False, debug=False):
     else:
         api._window = webview.create_window(TITLE, str(ui), js_api=api, width=1120, height=720, min_size=(860, 600),
                                             background_color='#0d1015')
-    webview.start(debug=debug, private_mode=False)
+    webview.start(debug=debug, private_mode=False, gui='qt' if sys.platform.startswith('linux') else None)

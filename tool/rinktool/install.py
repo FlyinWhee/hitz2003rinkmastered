@@ -30,7 +30,9 @@ def payload_dir():
     return None
 
 
-PAYLOAD_FILES = ('nhl_hitz_2003.exe', 'SDL3.dll', 'nhl_hitz_2003', 'libSDL3.so.0', 'libdxvk_d3d11.so', 'libdxvk_dxgi.so')
+PAYLOAD_FILES = ('nhl_hitz_2003.exe', 'SDL3.dll', 'nhl_hitz_2003', 'libSDL3.so.0', 'libdxvk_d3d11.so.0',
+                 'libdxvk_dxgi.so.0')
+SHADER_SEED = 'shadercache-seed'    # Linux: shaders compiled on Windows (same cache keys), so few compile here
 
 
 def payload_files(src):
@@ -74,6 +76,14 @@ def copy_player(install, job):
         if not paths.WINDOWS:
             os.chmod(gd / f.name, 0o755)
     (gd / 'data-dir.txt').write_text('..\n')
+    seed = src / SHADER_SEED
+    if seed.is_dir():         # never overwrite what the game has stored itself
+        job.stage = 'Copying the shader cache'
+        cache = paths.data_dir(install) / 'shadercache'
+        cache.mkdir(parents=True, exist_ok=True)
+        for f in seed.iterdir():
+            if f.is_file() and not (cache / f.name).exists():
+                shutil.copy2(f, cache / f.name)
     return [f.name for f in files]
 
 

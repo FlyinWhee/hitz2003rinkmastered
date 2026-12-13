@@ -39,13 +39,18 @@ def stage_payload(src, dst):
     if dst.exists():
         shutil.rmtree(dst)
     dst.mkdir(parents=True)
-    names = ('nhl_hitz_2003.exe', 'SDL3.dll') if WIN else ('nhl_hitz_2003', 'libSDL3.so.0', 'libdxvk_d3d11.so',
-                                                           'libdxvk_dxgi.so')
+    names = ('nhl_hitz_2003.exe', 'SDL3.dll') if WIN else ('nhl_hitz_2003', 'libSDL3.so.0', 'libdxvk_d3d11.so.0',
+                                                           'libdxvk_dxgi.so.0')
     got = []
     for n in names:
-        if (src / n).is_file():
-            shutil.copy2(src / n, dst / n)
-            got.append(n)
+        for f in (src / n, src / 'lib' / n):      # the Linux test package keeps the libraries in lib/
+            if f.is_file():
+                shutil.copy2(f, dst / n)
+                got.append(n)
+                break
+    if not WIN and (src / 'shadercache-seed').is_dir():
+        shutil.copytree(src / 'shadercache-seed', dst / 'shadercache-seed')
+        got.append('shadercache-seed/')
     if not got or got[0] not in ('nhl_hitz_2003.exe', 'nhl_hitz_2003'):
         sys.exit('No game program in %s: build the release player first.' % src)
     return got
@@ -74,7 +79,9 @@ def main():
     art = HERE / 'art' / 'steam'
     if art.is_dir():
         datas.append((art, 'steam-art'))
-    cmd = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onefile', '--name', 'Rinkmastered',
+    onedir = a.appimage and not WIN       # an AppImage is already one file: no unpacking at every start
+    cmd = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir' if onedir else '--onefile',
+           '--name', 'Rinkmastered',
            '--distpath', str(a.out), '--workpath', str(work / 'pyi'), '--specpath', str(work),
            '--paths', str(HERE), '--paths', str(stage / 'studio' / 'modstudio'), '--paths', str(stage / 'studio' / 'mods'),
            '--paths', str(stage / 'studio' / 'speech')]
@@ -89,19 +96,24 @@ def main():
               'webview', 'http.server', 'wave', 'csv', 'statistics', 'unicodedata', 'concurrent.futures', 'filecmp', 'glob', 'base64', 'zipfile', 'datetime', 'collections',
               'math', 'warnings', 'webbrowser', 'argparse', 'json', 'struct', 'io', 'urllib.request', 'urllib.parse'):
         cmd += ['--hidden-import', m]
+    if not WIN:      # the Qt web view (app.py); pyinstaller-hooks-contrib brings QtWebEngine's process and data
+        for m in ('webview.platforms.qt', 'qtpy', 'PyQt6.QtWebEngineWidgets', 'PyQt6.QtWebEngineCore',
+                  'PyQt6.QtWebChannel', 'PyQt6.QtNetwork'):
+            cmd += ['--hidden-import', m]
     for m in HEAVY:
         cmd += ['--exclude-module', m]
     cmd.append(str(HERE / 'rinkmastered.py'))
     print(' '.join(cmd[:6]), '...')
     subprocess.run(cmd, check=True, cwd=HERE)
+    if onedir:
+        appimage(a.out / 'Rinkmastered', a.out)
+        return
     exe = a.out / ('Rinkmastered.exe' if WIN else 'Rinkmastered')
     print('built', exe, '%.1f MB' % (exe.stat().st_size / 1e6))
-    if a.appimage and not WIN:
-        appimage(exe, a.out)
 
 
-def appimage(exe, out):
-    """the one-file program in an AppDir, packed by appimagetool"""
+def appimage(folder, out):
+    """the program's folder (PyInstaller --onedir) in an AppDir, packed by appimagetool"""
     cache = HERE / '.cache'
     cache.mkdir(exist_ok=True)
     tool = shutil.which('appimagetool') or str(cache / 'appimagetool-x86_64.AppImage')
@@ -113,9 +125,9 @@ def appimage(exe, out):
     appdir = HERE / 'build' / 'Rinkmastered.AppDir'
     if appdir.exists():
         shutil.rmtree(appdir)
-    (appdir / 'usr' / 'bin').mkdir(parents=True)
-    shutil.copy2(exe, appdir / 'usr' / 'bin' / 'Rinkmastered')
-    (appdir / 'AppRun').write_text('#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/bin/Rinkmastered" "$@"\n')
+    (appdir / 'usr').mkdir(parents=True)
+    shutil.copytree(folder, appdir / 'usr' / 'rinkmastered', symlinks=True)
+    (appdir / 'AppRun').write_text('#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/rinkmastered/Rinkmastered" "$@"\n')
     os.chmod(appdir / 'AppRun', 0o755)
     (appdir / 'rinkmastered.desktop').write_text(
         '[Desktop Entry]\nType=Application\nName=Rinkmastered\nComment=NHL Hitz 2003 Rinkmastered: setup, play, mods\n'
