@@ -139,6 +139,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_FRANCHISE_ROUNDS=<1..7>` | franchise testing: the current team's first n rounds count as won when the globe opens (`RECOMP_FRANCHISE_BOOST=1`: level 16, 9999 points); docs/MOD_FORMATS.md "Franchise" |
 | `RECOMP_HEXDUMP=<va>[*]:<n>,...` | every 2 s, print guest bytes that changed (`*` follows a pointer first); research tool in `hitz_pads.c` |
 | `RECOMP_P8_TRACE=1` | 6-player research: log each human-to-position assignment and the team's controller bindings (`hitz_pads.c`) |
+| `RECOMP_SITE_PAIR=<flag file>` | website before / after pairs: when the file appears (its line names the pair), the frame is written with the Original preset and the next six with Enhanced 16:9 (`<name>_orig.bmp`, `<name>_enh_1..6.bmp`); use a throwaway `NHLHITZ_BASE`, see `scripts/site_media.py` |
 | `RECOMP_DEBUG_HIDE=<file>` | live draw hiding (re-read file of draw keys) — find which draw is what |
 
 Upstream variables we lean on for testing: `RECOMP_PAD_LIVE`, `RECOMP_PAD_PRESS`,

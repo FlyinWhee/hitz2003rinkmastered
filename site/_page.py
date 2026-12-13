@@ -11,8 +11,15 @@ HEAD = '''<!DOCTYPE html>
 <meta name="description" content="{desc}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,600;1,700;1,800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Russo+One&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,600;1,700;1,800&family=Inter:wght@400;500;600;700&family=Graduate&family=VT323&family=Bebas+Neue&family=Bungee&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/theme-overtime.css">
+<link rel="stylesheet" href="assets/theme-rink.css">
+<link rel="stylesheet" href="assets/theme-arcade.css">
+<link rel="stylesheet" href="assets/theme-broadcast.css">
+<script>/* theme before first paint: ?theme=overtime|rink|arcade|broadcast|clean, then the last pick, then overtime */
+(function(){{var q=(location.search.match(/theme=(\\w+)/)||[])[1],t=q||localStorage.getItem('rm-theme')||'overtime';
+if(q)localStorage.setItem('rm-theme',q);document.documentElement.setAttribute('data-theme',t);}})();</script>
 </head>
 <body>
 <header class="top"></header>
@@ -54,7 +61,7 @@ PAGES['visuals.html'] = ('Visuals', 'Widescreen, high resolution and a post-proc
   sec(feature('Widescreen', 'Hor+, the right way', 'Matches see more of the rink to the sides instead of cropping the top and bottom. The crowd is drawn out to the new edges, the HUD moves out with the screen, and the menus spread across it too.',
       ['16:9 and 16:10, or Auto for the widest that fits your screen', 'Team boxes and boost meters at the screen edges; the clock stays centred',
        'Menus with the arc backdrop go wide; the rest stay 4:3 rather than stretch', 'The title screen fills the screen (and mods can replace it)'],
-      compare('title', 'The title screen, Original against widescreen.'), id='wide')) +
+      '<div class="stack">' + compare('rink', 'Same frame, Original against widescreen: the rink keeps its height and gains the sides.') + compare('menu', 'The main menu: the backdrop runs to the edges.') + '</div>', id='wide')) +
   sec(feature('Resolution', 'Up to 5× the pixels', 'The game drew 480 lines on an Xbox. Rinkmastered renders at a multiple of that, with the textures filtered properly.',
       ['Render scale Auto: your screen\'s lines, up to 1080 (2.25×)', '1× to 5× for big screens and supersampling',
        'MSAA anti-aliasing and up to 16× anisotropic filtering', 'FXAA and a light sharpen on the final picture', 'Frame rate cap and VSync options'],
@@ -62,12 +69,12 @@ PAGES['visuals.html'] = ('Visuals', 'Widescreen, high resolution and a post-proc
   sec(feature('Post suite', 'Light the arena', 'A set of 3D effects applied before the HUD, tuned to sit inside the 2003 look rather than over it.',
       ['Ambient occlusion: contact shadows under skaters, on the boards and in the crowd', 'Arena haze in the lights over the rink',
        'A low bloom on the brightest lights', 'Colour, kept close to the original grade'],
-      compare('arena', 'The arena intro: haze and ambient occlusion, sharper crowd and boards.'), id='post')) +
+      compare('crowd', 'The arena from above: haze over the stands, sharper crowd and boards, and the wider view.'), id='post')) +
   sec(feature('The ice', 'Ice that lives', 'The ice was a flat white sheet. Now it reacts to the game.',
       ['Ice sheen: glints of the arena\'s light banks', 'Soft reflections of the players, from sharp to contact shadows',
        'Ice scratches: a web of skate marks that builds through the game', 'Ice wear: fresh cuts behind every skate, snow from hard stops, scuffed creases',
        'Fresh ice again at every intermission'],
-      compare('rink', 'Attract mode, same camera: sheen, reflections and scratches on the ice.'), flip=True, id='ice'), alt=True) +
+      compare('zone', 'Same frame of play: sheen, reflections and scratches on the ice.'), flip=True, id='ice'), alt=True) +
   sec('<div class="head"><div><span class="kicker">Reference</span><h2>Every setting</h2></div><p class="muted" style="max-width:420px">All in Rinkmastered Options, in game. Change one and the preset shows Custom.</p></div>' +
       table([('Widescreen', 'Off, Auto, 16:9 or 16:10', 'Auto'), ('Wide menus', 'Menus spread across a wide screen', ON),
              ('HUD at edges', 'Team boxes and meters at the screen edges', ON), ('Render scale', 'Auto (up to 1080 lines) or 1× to 5×', 'Auto'),

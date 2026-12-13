@@ -1,0 +1,134 @@
+/* "Broadcast": the page as a 2003 hockey telecast. Hitz presents itself like TV (score bug, replays,
+   announcers), so: headlines are lower-third banners on glossy chrome bars, the header is the score bug,
+   numbers sit in stat graphics, the comparison is an instant replay with a REPLAY bug and scanlines.
+   Glossy, but cut with the same slants as the box art. Scoped to html[data-theme="broadcast"]. */
+
+[data-theme="broadcast"] {
+  --ink: #020814;
+  --ink-2: #061229;
+  --ink-3: #0b1d40;
+  --line: #20406f;
+  --text: #f1f6ff;
+  --muted: #9db2d6;
+  --ice: #57c8ff;
+  --ice-deep: #1466e0;
+  --heat: #ff8a00;
+  --heat-hot: #ffcc00;
+  --gloss: linear-gradient(180deg, #4f86e6 0%, #1f4fb0 48%, #123a8c 52%, #1b4aa6 100%);
+  --silver: linear-gradient(180deg, #ffffff 0%, #d9e2ee 48%, #a9b8cc 52%, #e9eef5 100%);
+  --amber: linear-gradient(180deg, #ffe066 0%, #ffb300 48%, #ff8a00 52%, #ffb84d 100%);
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+}
+
+/* a studio set: deep blue, a lit centre, faint broadcast scanlines */
+[data-theme="broadcast"] body {
+  background:
+    repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse 80% 50% at 50% 0%, #10306e 0%, transparent 70%),
+    var(--ink);
+  background-attachment: fixed;
+}
+
+[data-theme="broadcast"] h1, [data-theme="broadcast"] h2, [data-theme="broadcast"] h3, [data-theme="broadcast"] .display {
+  font-family: var(--display); font-style: italic; font-weight: 800; letter-spacing: .01em; line-height: .98;
+}
+[data-theme="broadcast"] h1 { font-size: clamp(54px, 8vw, 110px); }
+[data-theme="broadcast"] h1.chrome, [data-theme="broadcast"] .chrome {
+  background: var(--silver); background-size: 100% 1lh; -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 3px 0 #061229) drop-shadow(0 8px 18px rgba(0,0,0,.6));
+}
+[data-theme="broadcast"] .hero h1 b { background: var(--amber); background-size: 100% 1lh; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent !important; }
+
+/* h2 = a lower third: a slanted glossy blue bar with an amber tab and silver text */
+[data-theme="broadcast"] h2 {
+  display: block; width: fit-content; margin-top: 14px !important; font-size: clamp(30px, 3.8vw, 50px); color: #fff; padding: 12px 34px 10px 30px;
+  background: var(--gloss); position: relative; text-shadow: 0 2px 0 #071a45;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5);
+  border-left: 12px solid var(--heat);
+}
+[data-theme="broadcast"] .kicker {
+  font: italic 700 15px/1 var(--display); letter-spacing: .2em; color: #061229;
+  background: var(--silver); padding: 6px 18px 6px 12px; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+[data-theme="broadcast"] .kicker::before { width: 10px; height: 10px; border-radius: 50%; background: #e3191f; transform: none; box-shadow: 0 0 8px #e3191f; }
+[data-theme="broadcast"] .head h2, [data-theme="broadcast"] .feature h2 { margin-top: 0 !important; }
+[data-theme="broadcast"] .lead { color: #d3e0f7; }
+
+/* header: the score bug */
+[data-theme="broadcast"] .top { background: linear-gradient(180deg, #0b1d40, #061229); border-bottom: 3px solid var(--heat); }
+[data-theme="broadcast"] .top .mark { background: var(--gloss); padding: 8px 18px; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); font-size: 24px; }
+[data-theme="broadcast"] .mark { font-family: var(--display); font-style: italic; font-weight: 800; }
+[data-theme="broadcast"] .mark b { color: var(--heat-hot); }
+[data-theme="broadcast"] .mark .nhl { color: #cfe0ff; }
+[data-theme="broadcast"] .top nav a { font: italic 700 17px/1 var(--display); letter-spacing: .08em; color: #c3d3ef; }
+[data-theme="broadcast"] .top nav a[aria-current] { color: #fff; box-shadow: inset 0 -3px 0 var(--heat-hot); }
+
+[data-theme="broadcast"] .btn {
+  font: italic 800 20px/1 var(--display); letter-spacing: .08em; padding: 15px 32px; color: #2a1500;
+  background: var(--amber); box-shadow: inset 0 1px 0 rgba(255,255,255,.7);
+}
+[data-theme="broadcast"] .btn:hover { color: #000; }
+[data-theme="broadcast"] .btn.ghost, [data-theme="broadcast"] .btn.ice { background: var(--gloss); color: #fff; text-shadow: 0 1px 0 #071a45; }
+
+/* the comparison as an instant replay */
+[data-theme="broadcast"] .hero::before { background: radial-gradient(ellipse at 72% 40%, rgba(20,102,224,.45), transparent 55%), radial-gradient(ellipse at 0% 100%, rgba(255,138,0,.18), transparent 50%); }
+[data-theme="broadcast"] .compare { clip-path: none; border: 3px solid #a9b8cc; box-shadow: 0 0 0 6px #061229, 0 0 0 8px #3a5b8f, 0 26px 60px rgba(0,0,0,.7); }
+[data-theme="broadcast"] .compare::after {
+  content: "REPLAY"; position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%) skewX(-12deg); z-index: 2;
+  font: italic 800 18px/1 var(--display); letter-spacing: .2em; color: #fff; padding: 6px 18px;
+  background: linear-gradient(180deg, #ff4d4d, #c4060e); box-shadow: 0 0 0 2px #fff; pointer-events: none;
+}
+[data-theme="broadcast"] .compare .handle { background: var(--heat-hot); width: 4px; box-shadow: 0 0 14px var(--heat); }
+[data-theme="broadcast"] .compare .handle::after { content: "◀ ▶"; background: var(--gloss); border: 2px solid #fff; transform: translate(-50%, -50%) skewX(-12deg); }
+[data-theme="broadcast"] .compare .tag { font: italic 800 15px/1 var(--display); letter-spacing: .14em; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); padding: 7px 18px 7px 12px; }
+[data-theme="broadcast"] .compare .tag.l { background: var(--silver); color: #061229; }
+[data-theme="broadcast"] .compare .tag.r { background: var(--amber); color: #2a1500; }
+[data-theme="broadcast"] .compare-tabs button { font: italic 700 16px/1 var(--display); letter-spacing: .08em; background: var(--ink-3); color: #c3d3ef; border: 1px solid var(--line); clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); padding: 9px 20px 9px 14px; }
+[data-theme="broadcast"] .compare-tabs button[aria-pressed="true"] { background: var(--gloss); color: #fff; border-color: transparent; }
+
+/* ticker: the score crawl at the foot of the screen */
+[data-theme="broadcast"] .ticker { background: linear-gradient(180deg, #0d2552, #061229); border-block: 3px solid var(--heat); }
+[data-theme="broadcast"] .ticker span { font: italic 700 22px/1 var(--display); letter-spacing: .1em; color: #fff !important; }
+[data-theme="broadcast"] .ticker span::before { content: "■ "; color: var(--heat-hot); font-size: .6em; vertical-align: .2em; }
+
+/* stats: stat graphics, silver label strip over a glossy number */
+[data-theme="broadcast"] .stats { border: 0; gap: 12px; }
+[data-theme="broadcast"] .stats div { padding: 0; border: 0; background: var(--ink-3); box-shadow: 0 12px 30px rgba(0,0,0,.5); overflow: hidden; }
+[data-theme="broadcast"] .stats strong { background: var(--gloss); color: #fff; font: italic 800 54px/1 var(--display); padding: 16px 20px 12px; text-shadow: 0 2px 0 #071a45; text-transform: uppercase; }
+[data-theme="broadcast"] .stats span { display: block; background: var(--silver); color: #061229; font: italic 700 16px/1.25 var(--display); letter-spacing: .06em; padding: 8px 20px; text-transform: uppercase; }
+
+[data-theme="broadcast"] section.alt { background: linear-gradient(180deg, rgba(11,29,64,.9), rgba(6,18,41,.9)); border-color: var(--line); }
+
+/* cards: player graphics, a glossy name bar over the panel */
+[data-theme="broadcast"] .card { background: linear-gradient(180deg, #0f2550, #091733); border: 1px solid var(--line); clip-path: none; padding: 0 0 22px; overflow: hidden; }
+[data-theme="broadcast"] .card::before { display: none; }
+[data-theme="broadcast"] .card h3 { background: var(--gloss); margin: 0 0 14px; padding: 14px 22px 12px; font-size: 26px; color: #fff; text-shadow: 0 2px 0 #071a45; border-left: 8px solid var(--heat); }
+[data-theme="broadcast"] .card .num { position: absolute; right: 0; top: 0; z-index: 1; background: var(--amber); color: #2a1500; font: italic 800 18px/1 var(--display); padding: 17px 14px 15px; }
+[data-theme="broadcast"] .card p, [data-theme="broadcast"] .card .more { margin-left: 22px; margin-right: 22px; }
+[data-theme="broadcast"] .card p { color: #c9d7ef; }
+[data-theme="broadcast"] .card .more { font: italic 700 17px/1 var(--display); letter-spacing: .08em; color: var(--heat-hot); }
+[data-theme="broadcast"] .card:hover { border-color: var(--heat); }
+
+[data-theme="broadcast"] .presets { border: 0; gap: 0; box-shadow: 0 16px 36px rgba(0,0,0,.55); }
+[data-theme="broadcast"] .presets div:first-child { background: #1a2333; }
+[data-theme="broadcast"] .presets div + div { border-left: 0; background: var(--gloss); }
+[data-theme="broadcast"] .presets div + div h3 { color: var(--heat-hot) !important; }
+[data-theme="broadcast"] .presets div + div .muted { color: #e7efff; }
+
+[data-theme="broadcast"] .step { border-top: 0; }
+[data-theme="broadcast"] .step::before { content: counter(s); display: inline-block; font: italic 800 30px/1 var(--display); background: var(--amber); color: #2a1500; padding: 8px 16px 6px 12px; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+[data-theme="broadcast"] .step h3 { font-size: 26px; }
+[data-theme="broadcast"] .step p { color: #c9d7ef; }
+
+[data-theme="broadcast"] .page-hero { background: radial-gradient(ellipse at 80% 0%, rgba(20,102,224,.5), transparent 60%); border-bottom: 3px solid var(--heat); }
+[data-theme="broadcast"] .toc a { font: italic 700 16px/1 var(--display); background: var(--ink-3); clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); border: 0; color: #c3d3ef; padding: 9px 20px 9px 14px; }
+[data-theme="broadcast"] .toc a:hover { background: var(--gloss); color: #fff; }
+[data-theme="broadcast"] .feature li::before { background: var(--heat-hot); }
+[data-theme="broadcast"] .panel { background: var(--gloss); border: 0; clip-path: none; }
+[data-theme="broadcast"] .spec th { color: var(--heat-hot); font-style: italic; }
+[data-theme="broadcast"] .pill.on { background: var(--amber); color: #2a1500; border-color: transparent; }
+[data-theme="broadcast"] summary { font: italic 800 24px/1.2 var(--display); }
+[data-theme="broadcast"] summary::after { color: var(--heat-hot); }
+[data-theme="broadcast"] .legal { border-left-color: var(--heat); background: var(--ink-2); }
+[data-theme="broadcast"] footer { background: #01040b; border-top: 3px solid var(--heat); }

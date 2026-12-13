@@ -33,8 +33,14 @@
       '<p>A fan-made recompilation and modernization of NHL Hitz 2003.<br>' +
       'Unofficial. Not affiliated with or endorsed by the NHL, the NHLPA, Midway or Warner Bros.<br>' +
       'You need your own copy of the original game.</p></div>' +
-      '<div>' + PAGES.map(function (p) { return '<a href="' + p[0] + '">' + p[1] + '</a>'; }).join(' &nbsp;·&nbsp; ') + '</div>' +
+      '<div>' + PAGES.map(function (p) { return '<a href="' + p[0] + '">' + p[1] + '</a>'; }).join(' &nbsp;·&nbsp; ') +
+      '<div class="theme-switch">Theme: <button data-t="overtime">Overtime</button><button data-t="rink">Center Ice</button><button data-t="arcade">Arcade</button><button data-t="broadcast">Broadcast</button><button data-t="clean">Clean</button></div></div>' +
       '</div>';
+    var cur = document.documentElement.getAttribute('data-theme');
+    el.querySelectorAll('.theme-switch button').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.dataset.t === cur);
+      b.onclick = function () { localStorage.setItem('rm-theme', b.dataset.t); location.reload(); };
+    });
   }
 
   // <div class="compare" data-shots="title,rink"> ... a range input moves the split.

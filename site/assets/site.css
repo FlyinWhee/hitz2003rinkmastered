@@ -256,3 +256,6 @@ footer .mark { font-size: 22px; color: #fff; }
 /* grid children may shrink below their content (long words, the ticker) */
 .hero .wrap > *, .feature > *, .grid > *, .steps > * { min-width: 0; }
 body { overflow-x: hidden; }
+
+/* two sliders in one column */
+.stack { display: grid; gap: 28px; }

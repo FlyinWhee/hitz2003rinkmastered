@@ -1,32 +1,54 @@
-"""Make the website's before/after images from two renderer frame-dump runs.
+"""Make the website's before/after images from same-moment pairs written by the game.
 
-Run the game twice with RECOMP_FB_DUMP (once with the Original preset, once with
-Enhanced; see docs/DEVELOPING.md), then:
+1. Run the game with a throwaway data folder (no mods, settings you do not mind losing) and the
+   pair hook, from native/ so it finds game\\default.xbe:
+       set NHLHITZ_BASE=<empty folder>
+       set RECOMP_SITE_PAIR=<shots folder>\\pair.txt
+       set RECOMP_PAD_LIVE=<pad file>        (only to reach the menus: append "start", "a", ...)
+       build\\Release\\nhl_hitz_2003.exe
+2. Let the title screen run into attract mode (the CPU plays a demo game), and write a name into
+   pair.txt whenever the picture is worth keeping. The game writes <name>_orig.bmp with the Original
+   preset, switches to Enhanced (16:9) and writes the next six frames <name>_enh_1..6.bmp, then goes back:
+   the same moment of play under both looks (backend_d3d11.c, site_pair_frame).
+3. python scripts/site_media.py <shots folder>
 
-    python scripts/site_media.py <original dump dir> <enhanced dump dir>
-
-The attract mode plays the same camera path in both runs, so frame N of one run
-matches frame N of the other (the teams it picks can differ). The images are game
-screenshots: they go to site/media/, which git ignores. The owner approves them
-before anything is published.
+SHOTS below maps each website picture to a pair. The images are game screenshots: they go to
+site/media/, which git ignores, and the owner approves them before anything is published.
 """
 import os
 import sys
 
 from PIL import Image
 
-# name: frame index in both runs
-PAIRS = {'title': 50, 'arena': 57, 'rink': 61, 'goalie': 67}
+# website name: (pair name, Enhanced frame to use). Gameplay is already wide on the first Enhanced
+# frame (1: the closest moment to the Original one); the menus finish widening a frame later (2).
+SHOTS = {
+    'faceoff': ('play13', 1),
+    'rink':    ('play16', 1),
+    'boards':  ('play12', 1),
+    'zone':    ('play20', 1),
+    'goalie':  ('play03', 1),
+    'crowd':   ('play07', 1),
+    'intro':   ('play01', 1),
+    'menu':    ('menu_main', 2),
+    'teams':   ('menu_teams', 2),
+}
 
-def main(orig, enh):
+
+def main(shots):
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'site', 'media')
     os.makedirs(out, exist_ok=True)
-    for name, i in PAIRS.items():
-        a = Image.open(os.path.join(orig, 'fd3d_%05d.bmp' % i)).convert('RGB')
-        b = Image.open(os.path.join(enh, 'fd3d_%05d.bmp' % i)).convert('RGB')
+    for name, (pair, k) in SHOTS.items():
+        a = Image.open(os.path.join(shots, pair + '_orig.bmp')).convert('RGB')
+        b = Image.open(os.path.join(shots, '%s_enh_%d.bmp' % (pair, k))).convert('RGB')
         a.resize((640, 480), Image.NEAREST).save(os.path.join(out, name + '_before.png'))
-        b.resize((1920, 1080), Image.LANCZOS).save(os.path.join(out, name + '_after.jpg'), quality=90)
-        print(name, a.size, b.size)
+        if b.size != (1920, 1080):
+            b = b.resize((1920, 1080), Image.LANCZOS)
+        b.save(os.path.join(out, name + '_after.jpg'), quality=90)
+        print(name, pair, a.size, b.size)
+
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(sys.argv[1])

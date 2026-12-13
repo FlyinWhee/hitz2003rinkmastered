@@ -8425,6 +8425,63 @@ static void save_icon_frame(RenderTarget *best)
 }
 
 static uint32_t s_dump_burst_until;   /* RECOMP_FB_DUMP_BURST */
+
+/* RECOMP_SITE_PAIR=<flag file>: before / after pairs for the website (scripts/site_media.py). When the
+ * flag file appears (checked every 10 frames; its first line names the pair), this frame is written with
+ * the Original preset as <dir>\<name>_orig.bmp, the Enhanced preset (16:9) is switched on, and the next six
+ * frames are written as <name>_enh_1..6.bmp before going back to Original: the same moment of play under
+ * both looks. It changes settings.ini: run it with NHLHITZ_BASE on a throwaway folder. */
+static void site_pair_frame(RenderTarget *best)
+{
+    static const char *flag = (const char *)-1;
+    static int st;
+    static uint32_t t0;
+    static char stem[MAX_PATH];
+    char path[MAX_PATH + 32];
+    const char *keep;
+    if (flag == (const char *)-1) flag = getenv("RECOMP_SITE_PAIR");
+    if (!flag || !*flag || !best) return;
+    if (st == 0) {
+        FILE *f;
+        char name[64] = {0}, *sl;
+        size_t k;
+        if ((g.flips % 10u) || GetFileAttributesA(flag) == INVALID_FILE_ATTRIBUTES) return;
+        f = fopen(flag, "rb");
+        if (f) { if (!fgets(name, sizeof name, f)) name[0] = 0; fclose(f); }
+        DeleteFileA(flag);
+        for (k = strlen(name); k && (name[k - 1] == '\n' || name[k - 1] == '\r' || name[k - 1] == ' '); k--) name[k - 1] = 0;
+        if (!name[0]) snprintf(name, sizeof name, "pair%u", (unsigned)g.flips);
+        snprintf(stem, sizeof stem, "%s", flag);
+        sl = strrchr(stem, '\\');
+        if (!sl) sl = strrchr(stem, '/');
+        if (sl) sl[1] = 0; else stem[0] = 0;
+        strncat(stem, name, sizeof stem - strlen(stem) - 1);
+        if (preset_get() != 0) preset_put(0);
+        st = 1; t0 = g.flips;                       /* let Original settle (render targets follow a frame later) */
+        return;
+    }
+    keep = g.dump_prefix; g.dump_prefix = "";
+    if (st == 1 && g.flips - t0 >= 6) {
+        snprintf(path, sizeof path, "%s_orig", stem);
+        dump_tex(best->tex, path, 0);
+        preset_put(1);
+        set_put(IT_WIDE, 2);                        /* the website shows 16:9 */
+        st = 2; t0 = g.flips;
+    } else if (st == 2) {
+        uint32_t k = g.flips - t0;
+        if (k >= 1 && k <= 6) {
+            snprintf(path, sizeof path, "%s_enh_%u", stem, (unsigned)k);
+            dump_tex(best->tex, path, 0);
+        }
+        if (k >= 6) {
+            preset_put(0);
+            fprintf(stderr, "[SITE] pair %s written (flip %u)\n", stem, (unsigned)g.flips);
+            st = 0;
+        }
+    }
+    g.dump_prefix = keep;
+}
+
 static void be_flip(void)
 {
     RenderTarget *best = NULL;
@@ -8465,6 +8522,7 @@ static void be_flip(void)
     }
     rt_resolve(best);
     capture_requested_frame(best);
+    site_pair_frame(best);
     bugcap_frame(best);
 #ifdef XRDBG
     if (best) {                          /* DEL-mark screenshots of the game image (bmp, beside the log) */

@@ -1,0 +1,152 @@
+/* "Arcade": the playful theme. Hitz is a cartoon of hockey (on-fire pucks, 300-pound hits, "HE'S ON
+   FIRE"), so this page plays like the cabinet: halftone dots, chunky 3D lettering, sticker cards that
+   wobble, arcade buttons that press in, a "PRESS START" blink. Scoped to html[data-theme="arcade"]. */
+
+[data-theme="arcade"] {
+  --ink: #12002e;
+  --ink-2: #1c0447;
+  --ink-3: #2a0a63;
+  --line: #4b1fa0;
+  --text: #fff8e8;
+  --muted: #c9b8f2;
+  --ice: #2ef2ff;
+  --ice-deep: #1aa9ff;
+  --heat: #ff2e88;
+  --heat-hot: #ffe600;
+  --lime: #8cff2e;
+  --chrome: linear-gradient(180deg, #fff, #fff);
+  --fireice: linear-gradient(90deg, var(--heat-hot), var(--heat), var(--ice));
+  --display: "Bungee", "Arial Black", sans-serif;
+}
+
+/* halftone dots over a purple arena glow */
+[data-theme="arcade"] body {
+  background:
+    radial-gradient(circle, rgba(46,242,255,.13) 1.5px, transparent 2px) 0 0 / 18px 18px,
+    radial-gradient(ellipse 70% 50% at 15% 0%, rgba(255,46,136,.35), transparent 60%),
+    radial-gradient(ellipse 70% 50% at 90% 30%, rgba(46,242,255,.22), transparent 60%),
+    var(--ink);
+  background-attachment: fixed;
+}
+
+/* chunky 3D lettering: yellow face, pink then black extrusion */
+[data-theme="arcade"] h1, [data-theme="arcade"] h2, [data-theme="arcade"] h3, [data-theme="arcade"] .display {
+  font-family: var(--display); font-style: normal; font-weight: 400; letter-spacing: .01em; line-height: 1.05; text-transform: uppercase;
+}
+[data-theme="arcade"] h1 { font-size: clamp(44px, 6.6vw, 90px); }
+[data-theme="arcade"] h2 { font-size: clamp(30px, 4vw, 52px); }
+[data-theme="arcade"] h3 { font-size: 22px; }
+[data-theme="arcade"] .chrome, [data-theme="arcade"] h1, [data-theme="arcade"] h2 {
+  background: none; color: var(--heat-hot); -webkit-text-fill-color: var(--heat-hot);
+  text-shadow: 3px 3px 0 var(--heat), 6px 6px 0 #000, 7px 7px 0 #000;
+}
+[data-theme="arcade"] .hero h1 b { -webkit-text-fill-color: var(--ice) !important; color: var(--ice); }
+[data-theme="arcade"] .hero h1 .line2 { display: inline-block; transform: rotate(-3deg); }
+[data-theme="arcade"] .kicker {
+  font: 400 14px/1 var(--display); letter-spacing: .08em; color: #000; background: var(--lime);
+  padding: 7px 12px; border-radius: 999px; border: 3px solid #000; box-shadow: 3px 3px 0 #000; transform: rotate(-2deg);
+}
+[data-theme="arcade"] .kicker::before { display: none; }
+[data-theme="arcade"] .lead { color: #efe4ff; }
+
+[data-theme="arcade"] .mark { font-family: var(--display); font-style: normal; font-weight: 400; color: #fff; text-shadow: 2px 2px 0 var(--heat); }
+[data-theme="arcade"] .mark b { color: var(--heat-hot); font-weight: 400; }
+[data-theme="arcade"] .mark .nhl { color: var(--ice); text-shadow: none; }
+[data-theme="arcade"] .top { background: rgba(18,0,46,.9); border-bottom: 4px solid #000; box-shadow: 0 4px 0 var(--heat); }
+[data-theme="arcade"] .top nav a { font: 400 14px/1 var(--display); color: var(--muted); }
+[data-theme="arcade"] .top nav a:hover { color: var(--heat-hot); }
+[data-theme="arcade"] .top nav a[aria-current] { color: #fff; box-shadow: inset 0 -4px 0 var(--heat-hot); }
+
+/* arcade buttons: round-cornered, a thick base that the face presses into */
+[data-theme="arcade"] .btn {
+  font: 400 18px/1 var(--display); letter-spacing: .04em; padding: 16px 28px; color: #000; clip-path: none;
+  background: var(--heat-hot); border: 4px solid #000; border-radius: 16px; box-shadow: 0 7px 0 #000, inset 0 -6px 0 rgba(0,0,0,.18);
+}
+[data-theme="arcade"] .btn:hover { color: #000; transform: translateY(-2px) rotate(-1.5deg); box-shadow: 0 9px 0 #000, inset 0 -6px 0 rgba(0,0,0,.18); filter: none; }
+[data-theme="arcade"] .btn:active { transform: translateY(6px); box-shadow: 0 1px 0 #000, inset 0 -2px 0 rgba(0,0,0,.18); }
+[data-theme="arcade"] .btn.ghost, [data-theme="arcade"] .btn.ice { background: var(--ice); }
+
+/* hero: the picture as a sticker slapped on at an angle, "press start" blinking under the buttons */
+[data-theme="arcade"] .hero::before { background: radial-gradient(circle at 78% 45%, rgba(255,46,136,.35), transparent 40%); }
+[data-theme="arcade"] .hero .note::before { content: "PRESS START"; display: block; font: 400 16px/1 var(--display); color: var(--heat-hot); margin-bottom: 10px; animation: ar-blink 1.1s steps(1) infinite; }
+@keyframes ar-blink { 50% { opacity: 0; } }
+[data-theme="arcade"] .compare {
+  clip-path: none; border: 6px solid #fff; border-radius: 18px; transform: rotate(-2deg);
+  box-shadow: 0 0 0 5px #000, 12px 14px 0 5px var(--heat);
+}
+[data-theme="arcade"] .compare .handle { background: var(--heat-hot); width: 6px; margin-left: -3px; }
+[data-theme="arcade"] .compare .handle::after { content: "◀ ▶"; background: var(--heat-hot); color: #000; border: 4px solid #000; border-radius: 999px; padding: 10px 14px; transform: translate(-50%, -50%); font: 400 13px/1 var(--display); }
+[data-theme="arcade"] .compare .tag { font: 400 13px/1 var(--display); border-radius: 999px; border: 3px solid #000; }
+[data-theme="arcade"] .compare .tag.l { background: #fff; color: #000; }
+[data-theme="arcade"] .compare .tag.r { background: var(--lime); color: #000; }
+[data-theme="arcade"] .compare-tabs button { font: 400 13px/1 var(--display); border-radius: 999px; border: 3px solid #000; background: #fff; color: #000; box-shadow: 3px 3px 0 #000; }
+[data-theme="arcade"] .compare-tabs button:nth-child(3n+2) { transform: rotate(2deg); }
+[data-theme="arcade"] .compare-tabs button:nth-child(3n) { transform: rotate(-2deg); }
+[data-theme="arcade"] .compare-tabs button[aria-pressed="true"] { background: var(--heat); color: #fff; }
+.burst { display: none; }
+[data-theme="arcade"] .burst {
+  display: grid; place-items: center; position: absolute; z-index: 3; right: -40px; top: -48px; width: 112px; height: 112px;
+  border-radius: 50%; background: var(--lime); border: 4px solid #000; box-shadow: 4px 4px 0 #000; color: #000;
+  font: 400 15px/1 var(--display); text-align: center; transform: rotate(14deg); animation: ar-bob 2.4s ease-in-out infinite;
+}
+@keyframes ar-bob { 50% { transform: rotate(8deg) translateY(-6px); } }
+[data-theme="arcade"] .compare { overflow: visible; }
+[data-theme="arcade"] .compare img { border-radius: 12px; }
+
+/* ticker: a candy stripe */
+[data-theme="arcade"] .ticker { background: repeating-linear-gradient(-45deg, var(--heat) 0 22px, #ff57a0 22px 44px); border-block: 4px solid #000; }
+[data-theme="arcade"] .ticker span { font: 400 26px/1 var(--display); color: #fff !important; text-shadow: 3px 3px 0 #000; }
+
+[data-theme="arcade"] section.alt { background: rgba(28,4,71,.75); border-color: #000; border-width: 4px; }
+
+/* stats: coin-op counters */
+[data-theme="arcade"] .stats { border: 0; gap: 16px; }
+[data-theme="arcade"] .stats div { background: var(--ink-3); border: 4px solid #000; border-radius: 20px; box-shadow: 6px 6px 0 #000; text-align: center; }
+[data-theme="arcade"] .stats div:nth-child(odd) { transform: rotate(-1.5deg); }
+[data-theme="arcade"] .stats div:nth-child(even) { transform: rotate(1.5deg); }
+[data-theme="arcade"] .stats strong { font: 400 52px/1.05 var(--display); color: var(--ice); text-shadow: 3px 3px 0 #000; text-transform: uppercase; }
+[data-theme="arcade"] .stats span { color: #efe4ff; font-weight: 600; }
+
+/* cards: stickers in different colours that wobble on hover */
+[data-theme="arcade"] .card { border: 4px solid #000; border-radius: 22px; clip-path: none; box-shadow: 7px 7px 0 #000; background: #fff; color: #1a0638; }
+[data-theme="arcade"] .grid > .card:nth-child(6n+1) { background: var(--heat-hot); transform: rotate(-1.5deg); }
+[data-theme="arcade"] .grid > .card:nth-child(6n+2) { background: var(--ice); transform: rotate(1deg); }
+[data-theme="arcade"] .grid > .card:nth-child(6n+3) { background: var(--lime); transform: rotate(-.8deg); }
+[data-theme="arcade"] .grid > .card:nth-child(6n+4) { background: #ff8fc4; transform: rotate(1.4deg); }
+[data-theme="arcade"] .grid > .card:nth-child(6n+5) { background: #ffb02e; transform: rotate(-1.2deg); }
+[data-theme="arcade"] .grid > .card:nth-child(6n) { background: #b9a3ff; transform: rotate(.9deg); }
+[data-theme="arcade"] .card::before { display: none; }
+[data-theme="arcade"] .card:hover { animation: ar-wobble .45s ease-in-out; border-color: #000; }
+@keyframes ar-wobble { 25% { transform: rotate(3deg) scale(1.03); } 50% { transform: rotate(-3deg) scale(1.03); } 75% { transform: rotate(1.5deg) scale(1.02); } }
+[data-theme="arcade"] .card h3 { color: #000; text-shadow: none; -webkit-text-fill-color: #000; }
+[data-theme="arcade"] .card p { color: #1a0638; }
+[data-theme="arcade"] .card .num { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #000; color: #fff; font: 400 15px/1 var(--display); }
+[data-theme="arcade"] .card .more { font: 400 14px/1 var(--display); color: #000; text-decoration: underline 3px; }
+
+[data-theme="arcade"] .presets { border: 4px solid #000; border-radius: 22px; overflow: hidden; box-shadow: 7px 7px 0 #000; }
+[data-theme="arcade"] .presets div:first-child { background: #3a3550; filter: grayscale(1); }
+[data-theme="arcade"] .presets div + div { background: var(--ice); color: #000; border-left: 4px solid #000; }
+[data-theme="arcade"] .presets div + div h3, [data-theme="arcade"] .presets div + div .muted { color: #000 !important; -webkit-text-fill-color: #000; }
+
+[data-theme="arcade"] .step { border-top: 0; background: var(--ink-3); border: 4px solid #000; border-radius: 20px; padding: 18px; box-shadow: 6px 6px 0 #000; }
+[data-theme="arcade"] .step::before { font: 400 40px/1 var(--display); color: var(--heat-hot); text-shadow: 3px 3px 0 #000; content: counter(s) "UP"; }
+[data-theme="arcade"] .step p { color: #efe4ff; }
+
+[data-theme="arcade"] .page-hero { background: radial-gradient(ellipse at 80% 0%, rgba(255,46,136,.35), transparent 60%); border-bottom: 4px solid #000; }
+[data-theme="arcade"] .toc a { font: 400 13px/1 var(--display); border: 3px solid #000; border-radius: 999px; background: #fff; color: #000; box-shadow: 3px 3px 0 #000; }
+[data-theme="arcade"] .toc a:hover { background: var(--heat-hot); }
+[data-theme="arcade"] .feature li::before { background: var(--heat-hot); border-radius: 50%; width: 10px; height: 10px; top: 16px; transform: none; }
+[data-theme="arcade"] .panel { border: 4px solid #000; border-radius: 22px; box-shadow: 7px 7px 0 #000; clip-path: none; background: var(--ink-3); }
+[data-theme="arcade"] .spec th { font: 400 13px/1.2 var(--display); color: var(--heat-hot); }
+[data-theme="arcade"] .pill { border-radius: 999px; }
+[data-theme="arcade"] .pill.on { color: #000; background: var(--lime); border-color: #000; }
+
+[data-theme="arcade"] summary { font: 400 19px/1.2 var(--display); }
+[data-theme="arcade"] summary::after { color: var(--heat-hot); }
+[data-theme="arcade"] .legal { border: 4px solid #000; border-radius: 18px; box-shadow: 6px 6px 0 #000; background: var(--ink-3); }
+[data-theme="arcade"] footer { border-top: 4px solid #000; background: #0b001d; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="arcade"] .hero .note::before, [data-theme="arcade"] .burst, [data-theme="arcade"] .card:hover { animation: none; }
+}
+[data-theme="arcade"] .compare .tag.r { top: auto; bottom: 14px; }

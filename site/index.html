@@ -7,8 +7,15 @@
 <meta name="description" content="A fan-made PC recompilation of NHL Hitz 2003: widescreen, high resolution, 3-on-3 for six players, modern controllers, autosave and a full mod studio. Bring your own disc.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,600;1,700;1,800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Russo+One&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,600;1,700;1,800&family=Inter:wght@400;500;600;700&family=Graduate&family=VT323&family=Bebas+Neue&family=Bungee&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/theme-overtime.css">
+<link rel="stylesheet" href="assets/theme-rink.css">
+<link rel="stylesheet" href="assets/theme-arcade.css">
+<link rel="stylesheet" href="assets/theme-broadcast.css">
+<script>/* theme before first paint: ?theme=overtime|rink|arcade|broadcast|clean, then the last pick, then overtime */
+(function(){var q=(location.search.match(/theme=(\w+)/)||[])[1],t=q||localStorage.getItem('rm-theme')||'overtime';
+if(q)localStorage.setItem('rm-theme',q);document.documentElement.setAttribute('data-theme',t);})();</script>
 </head>
 <body>
 <header class="top"></header>
@@ -27,19 +34,22 @@
     </div>
     <div>
       <div class="compare">
-        <img class="after" src="media/rink_after.jpg" alt="Rinkmastered: widescreen, high resolution, ice sheen and reflections">
-        <img class="before" src="media/rink_before.png" alt="The original 640×480 picture">
+        <span class="burst"><span>SAME<br>FRAME!</span></span>
+        <img class="after" src="media/faceoff_after.jpg" alt="Rinkmastered: widescreen and high resolution">
+        <img class="before" src="media/faceoff_before.png" alt="The original 640×480 picture">
         <div class="handle"></div>
         <span class="tag l">Original</span><span class="tag r">Rinkmastered</span>
         <input type="range" min="0" max="100" value="50" aria-label="Move to compare">
       </div>
       <div class="compare-tabs">
-        <button data-shot="rink" aria-pressed="true" data-cap="Attract mode, same frame: 640×480 4:3 against 1080p 16:9 with the Enhanced preset.">Rink</button>
-        <button data-shot="arena" data-cap="The arena intro: lighting haze, sharper crowd and boards.">Arena</button>
-        <button data-shot="goalie" data-cap="Close-up: 2.25× resolution, anti-aliasing and ambient occlusion.">Close-up</button>
-        <button data-shot="title" data-cap="The title screen, now wide.">Title</button>
+        <button data-shot="faceoff" aria-pressed="true" data-cap="The same moment of a CPU demo game, 640×480 4:3 against 1080p 16:9: the wider view brings in the player on the right.">Faceoff</button>
+        <button data-shot="rink" data-cap="Hor+ widescreen: more rink to the sides, the boards and benches drawn out to the new edges.">Full rink</button>
+        <button data-shot="boards" data-cap="Same frame: the extra width shows the boards and the forward coming in on the right.">Boards</button>
+        <button data-shot="goalie" data-cap="Close-up: 2.25× the lines, anti-aliasing, filtering and ambient occlusion.">Close-up</button>
+        <button data-shot="menu" data-cap="The menus go wide too: the arc backdrop runs to the screen edges, the buttons stay where they were.">Main menu</button>
+        <button data-shot="teams" data-cap="Team select, wide: the backdrop fills the screen, nothing is stretched.">Team select</button>
       </div>
-      <p class="compare-cap">Attract mode, same frame: 640×480 4:3 against 1080p 16:9 with the Enhanced preset.</p>
+      <p class="compare-cap">The same moment of a CPU demo game, 640×480 4:3 against 1080p 16:9: the wider view brings in the player on the right.</p>
     </div>
   </div>
 </div>
