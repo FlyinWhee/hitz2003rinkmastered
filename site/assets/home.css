@@ -11,7 +11,6 @@
     linear-gradient(90deg, rgba(0,0,0,.82) 0%, rgba(0,0,0,.55) 38%, rgba(0,0,0,0) 68%),
     linear-gradient(0deg, rgba(0,0,0,.9) 0%, rgba(0,0,0,0) 45%);
 }
-.embers { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 .reel-copy { position: relative; width: 100%; }
 .reel .eyebrow { font: 600 14px/1 var(--body); letter-spacing: .2em; text-transform: uppercase; margin: 0 0 14px; opacity: .85; }
 .reel .title { font-size: clamp(56px, 8.6vw, 140px); line-height: .85; margin: 0; display: flex; flex-wrap: wrap; }

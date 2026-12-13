@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="frost">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,13 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,600;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="stylesheet" href="assets/home.css">
-<link rel="stylesheet" href="assets/theme-ignition.css">
 <link rel="stylesheet" href="assets/theme-frost.css">
-<link rel="stylesheet" href="assets/theme-grit.css">
-<script>/* theme before first paint: ?theme=ignition|frost|grit, then the last pick, then ignition */
-(function(){var q=(location.search.match(/theme=(\w+)/)||[])[1],t=q||localStorage.getItem('rm-theme')||'ignition';
-if(['ignition','frost','grit'].indexOf(t)<0)t='ignition';
-if(q)localStorage.setItem('rm-theme',t);document.documentElement.setAttribute('data-theme',t);})();</script>
 </head>
 <body class="home">
 <header class="top"></header>
@@ -25,7 +19,6 @@ if(q)localStorage.setItem('rm-theme',t);document.documentElement.setAttribute('d
 <section class="reel">
   <video class="reel-media" src="media/hero.webm" poster="media/hero_poster.jpg" autoplay muted loop playsinline preload="auto" aria-label="NHL Hitz 2003 Rinkmastered gameplay"></video>
   <div class="reel-shade"></div>
-  <canvas class="embers" aria-hidden="true"></canvas>
   <div class="wrap reel-copy">
     <h1 class="lockup-img"><img data-lockup="v1" alt="NHL Hitz 2003 Rinkmastered" onerror="this.outerHTML='Rink&lt;b&gt;mastered&lt;/b&gt;'"></h1>
     <p class="eyebrow">NHL Hitz 2003 · recompiled for PC &amp; Steam Deck</p>

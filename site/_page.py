@@ -3,7 +3,7 @@
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 HEAD = '''<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="frost">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,13 +13,7 @@ HEAD = '''<!DOCTYPE html>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,600;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/site.css">
-<link rel="stylesheet" href="assets/theme-ignition.css">
 <link rel="stylesheet" href="assets/theme-frost.css">
-<link rel="stylesheet" href="assets/theme-grit.css">
-<script>/* theme before first paint: ?theme=ignition|frost|grit, then the last pick, then ignition */
-(function(){{var q=(location.search.match(/theme=(\\w+)/)||[])[1],t=q||localStorage.getItem('rm-theme')||'ignition';
-if(['ignition','frost','grit'].indexOf(t)<0)t='ignition';
-if(q)localStorage.setItem('rm-theme',t);document.documentElement.setAttribute('data-theme',t);}})();</script>
 </head>
 <body>
 <header class="top"></header>

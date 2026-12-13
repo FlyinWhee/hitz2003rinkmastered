@@ -11,9 +11,7 @@
 <link rel="stylesheet" href="assets/site.css">
 <link rel="stylesheet" href="assets/home.css">
 <link rel="stylesheet" href="assets/lockup.css">
-<link rel="stylesheet" href="assets/theme-ignition.css">
 <link rel="stylesheet" href="assets/theme-frost.css">
-<link rel="stylesheet" href="assets/theme-grit.css">
 <style>
   html, body { margin: 0; height: 100%; }
   body { display: grid; grid-template-columns: 1fr 360px; background: #000; overflow: hidden; }
@@ -59,7 +57,7 @@
   <h2>View</h2>
   <div class="bar">
     <select id="ver"><option value="v1">V1 · under the puck</option><option value="nhl">V2 · by NHL</option></select>
-    <select id="theme"><option value="frost">Frost</option><option value="ignition">Ignition</option><option value="grit">Grit</option></select>
+    <select id="theme" hidden><option value="frost">Frost</option></select>
     <select id="bg"><option value="bg-poster">Gameplay</option><option value="">Black</option><option value="bg-grey">Grey</option><option value="bg-white">White</option></select>
     <label><input type="checkbox" id="guides"> puck line</label>
     <label><input type="checkbox" id="nofront"> hide front word</label>

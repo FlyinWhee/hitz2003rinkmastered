@@ -9,9 +9,8 @@ Plain static HTML, CSS and JS: open `index.html` in a browser, or serve the fold
 - `assets/site.js`: the shared header and footer, the before/after sliders, scroll reveal.
 - `index.html` + `assets/home.css`: the home page, value first (the game playing at once as `media/hero.webm`, made by `scripts/site_webm/`; the
   same-frame comparison right under it, picture tiles, install).
-- `assets/theme-*.css`: candidate themes, picked with `?theme=` or the footer switch (remembered):
-  `ignition` (the title screen brought forward: smoke, grain, embers, lit metal), `frost` (the rink
-  under arena lights), `grit` (boards, rubber, stick tape). Scoped to `html[data-theme=...]`.
+- `assets/theme-frost.css`: the site's theme (chosen 2026-12-13 over Ignition and Grit, which are in git history):
+  the rink under arena lights. Scoped to `html[data-theme="frost"]`, set on every page.
 - `media/`: the before/after pictures. The game writes each pair from one run (Original frame, then
   Enhanced from the next frame; `RECOMP_SITE_PAIR`, see `scripts/site_media.py`), mostly in attract
   mode. They are game screenshots, so git ignores them; the owner approves each one before

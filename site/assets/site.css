@@ -357,8 +357,6 @@ footer .mark-img { height: 49px; }
 html .top.stuck { position: fixed; top: 0; left: 0; right: 0; z-index: 50; background: rgba(7, 9, 13, .94);
   border-bottom: 1px solid rgba(255,255,255,.08); box-shadow: 0 6px 24px rgba(0,0,0,.45); animation: top-in .22s ease-out; }
 @keyframes top-in { from { transform: translateY(-100%); } to { transform: none; } }
-html[data-theme="ignition"] .top.stuck { background: rgba(16,13,11,.95); }
-html[data-theme="grit"] .top.stuck { background: rgba(12,12,12,.96); border-bottom: 3px solid var(--heat); }
 /* home: no branding in the header until the reel's lockup has gone off screen (it would only repeat it) */
 .home .top .mark { opacity: 0; visibility: hidden; transform: translateY(-6px); transition: opacity .3s ease, transform .3s ease, visibility 0s .3s; }
 .home.logo-away .top .mark { opacity: 1; visibility: visible; transform: none; transition: opacity .3s ease, transform .3s ease; }

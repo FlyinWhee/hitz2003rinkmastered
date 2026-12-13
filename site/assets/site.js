@@ -12,9 +12,9 @@
     ['releases.html', 'Releases']
   ];
   // The game's own logo (media/, not in git); the words NHL Hitz when it is missing
-  // The site's mark: lockup V2 (the logo with the edition tab beside NHL), rendered once per theme to media/ (not in
+  // The site's mark: lockup V2 (the logo with the edition tab beside NHL), rendered to media/ (not in
   // git; tune-lockup.html is the tool that made them); the words when the image is missing
-  var THEME = document.documentElement.getAttribute('data-theme') || 'ignition';
+  var THEME = 'frost';   /* the site's theme (decided 2026-12-13); the pictures are named after it */
   var LOGO = '<img class="mark-img" src="media/lockup_v2_' + THEME + '.webp" alt="NHL Hitz 2003 Rinkmastered"' +
     ' onerror="this.outerHTML=\'<span>Rink<b>mastered</b></span>\'">';
   var here = location.pathname.split('/').pop() || 'index.html';
@@ -41,13 +41,7 @@
       'Unofficial. Not affiliated with or endorsed by the NHL, the NHLPA, Midway or Warner Bros.<br>' +
       'You need your own copy of the original game.</p></div>' +
       '<div>' + PAGES.map(function (p) { return '<a href="' + p[0] + '">' + p[1] + '</a>'; }).join(' &nbsp;·&nbsp; ') +
-      '<div class="theme-switch">Theme: <button data-t="ignition">Ignition</button><button data-t="frost">Frost</button><button data-t="grit">Grit</button></div></div>' +
-      '</div>';
-    var cur = document.documentElement.getAttribute('data-theme');
-    el.querySelectorAll('.theme-switch button').forEach(function (b) {
-      b.setAttribute('aria-pressed', b.dataset.t === cur);
-      b.onclick = function () { localStorage.setItem('rm-theme', b.dataset.t); location.search = '?theme=' + b.dataset.t; };
-    });
+      '</div></div>';
   }
 
   // <div class="compare" data-shots="title,rink"> ... a range input moves the split.
@@ -97,34 +91,6 @@
     });
   }
 
-  // Ignition: embers rising over the reel (a canvas; nothing when motion is reduced)
-  function embers() {
-    var c = document.querySelector('.embers');
-    if (!c || document.documentElement.getAttribute('data-theme') !== 'ignition') return;
-    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var x = c.getContext('2d'), w, h, ps = [], dpr = Math.min(2, window.devicePixelRatio || 1);
-    function size() { w = c.clientWidth; h = c.clientHeight; c.width = w * dpr; c.height = h * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); }
-    function spawn(y) {
-      return { x: Math.random() * w * 0.75, y: y === undefined ? h + 10 : y, r: 0.6 + Math.random() * 2.2,
-               vy: 0.4 + Math.random() * 1.3, vx: -0.2 + Math.random() * 0.6, life: 0, max: 220 + Math.random() * 260, ph: Math.random() * 6.28 };
-    }
-    size(); addEventListener('resize', size);
-    for (var i = 0; i < 70; i++) ps.push(spawn(Math.random() * h));
-    (function tick() {
-      x.clearRect(0, 0, w, h);
-      x.globalCompositeOperation = 'lighter';
-      ps.forEach(function (p, i) {
-        p.life++; p.y -= p.vy; p.x += p.vx + Math.sin((p.life + p.ph * 40) / 30) * 0.35;
-        var a = Math.max(0, 1 - p.life / p.max) * (0.5 + 0.5 * Math.sin(p.life / 6 + p.ph));
-        var g = x.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 4);
-        g.addColorStop(0, 'rgba(255,214,140,' + a + ')'); g.addColorStop(0.35, 'rgba(255,110,30,' + a * 0.6 + ')'); g.addColorStop(1, 'rgba(255,60,0,0)');
-        x.fillStyle = g; x.beginPath(); x.arc(p.x, p.y, p.r * 4, 0, 6.283); x.fill();
-        if (p.life > p.max || p.y < -20) ps[i] = spawn();
-      });
-      requestAnimationFrame(tick);
-    })();
-  }
-
   // Improvements ledger: filter by area and by words
   function ledger() {
     var box = document.querySelector('.ledger');
@@ -147,16 +113,6 @@
       apply();
     });
     tools.querySelector('input').addEventListener('input', function (e) { q = e.target.value.trim().toLowerCase(); apply(); });
-  }
-
-  // Carry the theme in every link between pages: opened from files, some browsers give each page its
-  // own storage, so the remembered pick alone is lost on the next page (only while themes are compared).
-  function keepTheme() {
-    var t = document.documentElement.getAttribute('data-theme');
-    document.querySelectorAll('a[href]').forEach(function (a) {
-      var h = a.getAttribute('href'), m = h.match(/^([\w-]+\.html)(#.*)?$/);
-      if (m) a.setAttribute('href', m[1] + '?theme=' + t + (m[2] || ''));
-    });
   }
 
   // The reel: a video, paused while scrolled out of view. It plays even with reduced motion (Windows'
@@ -256,5 +212,5 @@
     if (img && !img.complete) img.addEventListener('load', place);
   }
 
-  header(); footer(); keepTheme(); lockupImages(); stickyHeader(); lockupTab(); reel(); placeholders(); sliders(); reveal(); embers(); ledger();
+  header(); footer(); lockupImages(); stickyHeader(); lockupTab(); reel(); placeholders(); sliders(); reveal(); ledger();
 })();
