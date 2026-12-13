@@ -11,6 +11,8 @@
     ['install.html', 'Install'],
     ['releases.html', 'Releases']
   ];
+  // The game's own logo (media/, not in git); the words NHL Hitz when it is missing
+  var LOGO = '<img class="mark-logo" src="media/hitz_logo_small.png" alt="NHL Hitz 2003" onerror="this.outerHTML=\'<span class=nhl>NHL Hitz</span>\'">';
   var here = location.pathname.split('/').pop() || 'index.html';
 
   function header() {
@@ -20,7 +22,7 @@
       return '<a href="' + p[0] + '"' + (p[0] === here ? ' aria-current="page"' : '') + '>' + p[1] + '</a>';
     }).join('');
     el.innerHTML = '<div class="wrap">' +
-      '<a class="mark" href="index.html"><span class="nhl">NHL Hitz</span>Rink<b>mastered</b></a>' +
+      '<a class="mark" href="index.html">' + LOGO + '<span>Rink<b>mastered</b></span></a>' +
       '<button class="menu-btn" aria-label="Menu">≡</button>' +
       '<nav>' + links + '</nav></div>';
     el.querySelector('.menu-btn').onclick = function () { el.querySelector('nav').classList.toggle('open'); };
@@ -30,7 +32,7 @@
     var el = document.querySelector('footer');
     if (!el) return;
     el.innerHTML = '<div class="wrap">' +
-      '<div><div class="mark"><span class="nhl">NHL Hitz</span>Rink<b>mastered</b></div>' +
+      '<div><div class="mark">' + LOGO + '<span>Rink<b>mastered</b></span></div>' +
       '<p>A fan-made recompilation and modernization of NHL Hitz 2003.<br>' +
       'Unofficial. Not affiliated with or endorsed by the NHL, the NHLPA, Midway or Warner Bros.<br>' +
       'You need your own copy of the original game.</p></div>' +

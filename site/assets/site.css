@@ -344,3 +344,8 @@ body { overflow-x: hidden; }
 .qa details p { color: #b9c5d4; margin: 10px 0 0; max-width: 820px; }
 .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
 @media (max-width: 900px) { .duo, .cols2 { grid-template-columns: 1fr; } .duo.flip > :first-child { order: 0; } .ledger-tools input { margin-left: 0; } }
+
+/* the game's logo beside the name (header, footer) */
+.mark { display: inline-flex; align-items: center; gap: 12px; }
+.mark-logo { height: 46px; width: auto; filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
+footer .mark-logo { height: 40px; }

@@ -77,3 +77,7 @@
   .steps4 { grid-template-columns: 1fr; }
   .facts li:nth-child(n+4) { display: none; }
 }
+
+/* the game's logo over the name, as on the title screen */
+.reel-logo { width: clamp(220px, 26vw, 380px); height: auto; margin: 0 0 -6px -10px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.7)); }
+.reel .eyebrow { margin: 18px 0 0; }

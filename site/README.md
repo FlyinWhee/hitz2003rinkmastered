@@ -27,3 +27,9 @@ exists the page shows a "Screenshot to come" slot with that note. Take them in a
 Ctrl+F12 (a same-moment Original / Enhanced pair into `%LOCALAPPDATA%\NHLHitz2003\sitecap\`) and save
 the Enhanced frame under the slot's name. Open now: `controls_after` (Options > Controllers),
 `season_after` (Choose Season with saves), `studio_uniforms` (the Studio, on a fictional team).
+
+## The game's logo
+
+`media/hitz_logo.png` (hero) and `media/hitz_logo_small.png` (header, footer) are the game's own title
+logo (TITLE_SCREEN.tga, 256 px, drawn at the game's wider shape). Not in git, like all game art; without
+them the pages fall back to the words "NHL Hitz". Make them from `hitz_title_logo_game_shape.png`.
