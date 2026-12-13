@@ -65,6 +65,11 @@ Planned (state 2026-12-12; the installer and Linux are high priority but come la
 3. Rebrand "Reignited Edition" -> "Rinkmastered": DONE (user-tested 2026-12-12). Names in
    native/src/hitz_brand.h ("NHL Hitz 2003 Rinkmastered", RINKMASTERED OPTIONS); the options screen has
    no side bands now; the main menu help page laid out as a page over the wide main menu.
+3b. Title screen: DONE (user-tested 2026-12-12). RINKMASTERED under the logo by default; a mod sets its own
+   line, a full-screen 16:9 picture (covers the screen, sides cut on 16:10), its own HITZ logo, logo / puck /
+   fire on or off, and where the logo (fire following) and the line go: mod.ini (docs/MOD_FORMATS.md), edited
+   in the Studio's title screen editor (Mod page; sizes and font measured from captures). Not yet checked:
+   the puck's place, and the fire / puck with the logo scaled.
 4. Mod Studio as an .exe (pywebview + PyInstaller suggested over Electron; not decided).
 5. An installer: a Windows app that takes the user's own ISO and prepares a ready-to-play game.
 6. Linux / SteamOS made easy: the Windows build through Proton only (user, 2026-12-11: the native

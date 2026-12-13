@@ -197,11 +197,22 @@ export async function modPage(el, app) {
     <div class="card"><b>Identity</b> <span class="muted">— shown in the game's RINKMASTERED OPTIONS &gt; MODS... page and here. Saved as you type.</span>
       <div class="mfs">${fld('title', 'Title', state.mod)}${fld('author', 'Author', 'who made it')}${fld('version', 'Version', '1.0', '90px')}</div>
       <label class="mf"><span>Description</span><textarea id="mf_description" rows="2" placeholder="what it changes">${h(m.description || '')}</textarea></label></div>
-    <div class="card"><b>Title screen</b> <span class="muted">— a line under the logo, after the intro movie (the fire stays). Text in the game's font, or your own picture (a PNG with a transparent background; it takes the line's place).</span>
-      <div class="mfs">${fld('subtitle', m.has_image ? 'Subtitle (the picture shows instead)' : 'Subtitle', 'e.g. 2026-27 SEASON', '320px')}
-        <div class="mf"><span>Picture</span><div class="bar" style="margin:0">${m.has_image ? `<img class="msub" src="/api/mod/subtitle.png?mod=${e}&v=${Date.now()}">` : '<span class="muted">none</span>'}
-          <button id="mpic">${m.has_image ? 'Replace…' : 'Choose…'}</button>${m.has_image ? '<button id="mpicx">Remove</button>' : ''}</div></div></div>
-      <img id="mprev" class="mprev" src="/api/mod/title.png?mod=${e}&v=${Date.now()}"></div>
+    <div class="card"><b>Title screen</b> <span class="muted">— what shows after the intro movie. Drag the picture to frame it (the wheel zooms),
+      drag the logo and the line under it anywhere: the fire and the puck follow the logo. Sizes and text are measured from the game; the dashed lines are where narrower screens end
+      (a 16:10 screen shows the middle of the picture). The fire is a marker: the game makes its flames as it runs.</span>
+      <div class="bar" style="margin:4px 0"><span class="muted">Screen</span><button id="ta169" class="on">16:9</button><button id="ta1610">16:10</button></div>
+      <div class="tse-wrap"><canvas id="tse" width="960" height="540"></canvas></div>
+      <div class="mfs">
+        <div class="mf"><span>Picture (16:9, fills the screen)</span><div class="bar" style="margin:0"><button id="tbg">${m.has_title_image ? 'Replace…' : 'Choose…'}</button>${m.has_title_image ? '<button id="tbgx">Remove</button>' : '<span class="muted">none: black</span>'}</div></div>
+        <div class="mf"><span>Logo</span><div class="bar" style="margin:0"><button id="tlg">${m.has_logo_image ? 'Replace…' : 'Your own…'}</button>${m.has_logo_image ? '<button id="tlgx">The game\'s logo</button>' : '<span class="muted">the game\'s</span>'}</div></div>
+        <label class="mf"><span>Logo size <b id="tscv"></b></span><input id="tsc" type="range" min="0.3" max="2" step="0.01" style="width:160px"></label>
+        <div class="mf"><span>Show</span><div class="bar" style="margin:0">
+          <label><input type="checkbox" id="tsl"> logo</label><label><input type="checkbox" id="tsp"> puck</label><label><input type="checkbox" id="tsf"> fire</label>
+          <button id="trs">Reset positions</button></div></div>
+      </div>
+      <div class="mfs">${fld('subtitle', m.has_image ? 'Line under the logo (the picture shows instead)' : 'Line under the logo', m.has_title_image ? 'none' : 'RINKMASTERED', '320px')}
+        <div class="mf"><span>Line as a picture</span><div class="bar" style="margin:0">${m.has_image ? `<img class="msub" src="/api/mod/subtitle.png?mod=${e}&v=${Date.now()}">` : '<span class="muted">none</span>'}
+          <button id="mpic">${m.has_image ? 'Replace…' : 'Choose…'}</button>${m.has_image ? '<button id="mpicx">Remove</button>' : ''}</div></div></div></div>
     <div class="card"><b>Package</b> <span class="muted">— the whole mod as one file (.hitzmod): rosters, logos, uniforms, art, this page, and the Studio's sources,
       so whoever gets it can play it and keep editing it here. To install one, drop it in the game's mods folder (the game unpacks it at start-up) or open it here.
       Unsaved team changes are not in it.</span>
@@ -209,21 +220,127 @@ export async function modPage(el, app) {
         <button id="mimp">Open a package…</button>${m.from_package ? '<span class="tag">installed from a package</span>' : ''}<span class="status" id="mst"></span></div></div>
     <input type="file" id="mfile" accept="image/png" style="display:none"></div>`;
   const $ = s => el.querySelector(s);
-  const prev = () => { clearTimeout(window._mp); window._mp = setTimeout(() => {
-    $('#mprev').src = `/api/mod/title.png?mod=${e}&subtitle=${enc($('#mf_subtitle').value)}&v=${Date.now()}`; }, 250); };
+  const prev = titleEditor(el, m, app);
   const save = () => { clearTimeout(window._ms); window._ms = setTimeout(async () => {
     const fields = {}; ['title', 'author', 'version', 'subtitle', 'description'].forEach(k => fields[k] = $('#mf_' + k).value);
     try { await api('/api/mod/info', { mod: state.mod, fields }); $('#mst').textContent = 'Saved.';
       if (fields.title) app.retitle(fields.title); }
     catch (x) { $('#mst').textContent = x.message; } }, 500); };
-  el.querySelectorAll('.mf input, .mf textarea').forEach(i => i.oninput = () => { save(); if (i.id === 'mf_subtitle') prev(); });
+  el.querySelectorAll('.mf input[id^="mf_"], .mf textarea').forEach(i => i.oninput = () => { save(); if (i.id === 'mf_subtitle') prev(); });
   $('#mpic').onclick = () => { const f = $('#mfile'); f.value = '';
     f.onchange = () => { const rd = new FileReader(); rd.onload = async () => {
       try { await api('/api/mod/subtitle_image', { mod: state.mod, data: rd.result }); modPage(el, app); } catch (x) { alert(x.message); } };
       rd.readAsDataURL(f.files[0]); }; f.click(); };
   if ($('#mpicx')) $('#mpicx').onclick = async () => { await api('/api/mod/subtitle_image', { mod: state.mod, data: '' }); modPage(el, app); };
+  const upload = (url, accept) => { const f = $('#mfile'); f.value = ''; f.accept = accept;
+    f.onchange = () => { const rd = new FileReader(); rd.onload = async () => {
+      try { await api(url, { mod: state.mod, data: rd.result }); modPage(el, app); } catch (x) { alert(x.message); } };
+      rd.readAsDataURL(f.files[0]); }; f.click(); };
+  $('#tbg').onclick = () => upload('/api/mod/title_image', 'image/png,image/jpeg');
+  if ($('#tbgx')) $('#tbgx').onclick = async () => { await api('/api/mod/title_image', { mod: state.mod, data: '' }); modPage(el, app); };
+  $('#tlg').onclick = () => upload('/api/mod/title_logo', 'image/png');
+  if ($('#tlgx')) $('#tlgx').onclick = async () => { await api('/api/mod/title_logo', { mod: state.mod, data: '' }); modPage(el, app); };
   $('#mimp').onclick = () => importPkg(app);
   return {};
+}
+
+// The title screen editor: a 16:9 canvas in the game's screen units (480 high, 0 at the centre; a 16:9
+// screen is 853 wide). What it places, and how the game reads it (hitz_fe_patch.c patch_title):
+//   the picture: title/source.png panned (title_crop x y, in 1920x1080 pixels) and zoomed (1: covers), cut by
+//     the Studio into title/title.png (title_image);
+//   the logo: title_logo_x / _y move the logo group (FIRE GROUP, pivot -1, 32.5) and title_logo_scale scales
+//     it there; the logo quad is 420 x 245 at (4, 0), the puck 104 at (-3, 39), the fire 250 at (-2, 52),
+//     all seen at 0.82 (the game's capture);
+//   the line: subtitle_x / _y, its centre (0, 112); PRESS START stays at (0, 140).
+function titleEditor(el, m, app) {
+  // Every size here is measured from the game (F12 captures, 2026-12-12): the logo fills its 420 x 245 quad,
+  // the title text is MED_ITAL_15 (PRESS START BUTTON at scale 1, the line at 0.8, at most 520 wide) with
+  // its cell centred 1.5 units below the object's y; the flames rise from 8 to 98 units above the fire object.
+  const cv = el.querySelector('#tse'), g = cv.getContext('2d'), e = enc(state.mod), $ = s => el.querySelector(s);
+  const H = cv.height, U = H / 480, PAD = 8;
+  let A = 16 / 9, W = cv.width;
+  const num = (v, d) => (v === '' || v == null || isNaN(+v)) ? d : +v;
+  const L = { x: num(m.title_logo_x, 0), y: num(m.title_logo_y, 0), s: num(m.title_logo_scale, 1), sx: num(m.subtitle_x, 0), sy: num(m.subtitle_y, 112),
+    logo: m.title_logo !== '0', puck: m.title_puck !== '0', fire: m.title_fire !== '0' };
+  let crop = (m.title_crop || '0 0 1').split(' ').map(Number); if (crop.length < 3 || crop.some(isNaN)) crop = [0, 0, 1];
+  const img = src => { const i = new Image(); i.onload = draw; i.src = src; return i; };
+  const v = Date.now(), I = { logo: img(`/api/mod/title_asset?mod=${e}&what=logo&v=${v}`),
+    puck: img(`/api/mod/title_asset?mod=${e}&what=puck`), bg: m.has_title_image ? img(`/api/mod/title_asset?mod=${e}&what=bg&v=${v}`) : null,
+    sub: m.has_image ? img(`/api/mod/subtitle.png?mod=${e}&v=${v}`) : null,
+    press: img(`/api/mod/title_asset?mod=${e}&what=text&t=PRESS%20START%20BUTTON`) };
+  const texts = {};
+  const textImg = t => texts[t] || (texts[t] = img(`/api/mod/title_asset?mod=${e}&what=text&t=${encodeURIComponent(t)}`));
+  const X = x => (x + 240 * A) * U, Y = y => (y + 240) * U;
+  const grp = () => ({ x: -1 + L.x, y: 32.5 + L.y });
+  const at = (rx, ry) => { const G = grp(); return { x: G.x + rx * L.s, y: G.y + ry * L.s }; };
+  const logoBox = () => { const c = at(5, -32.5), w = 420 * L.s, h = 245 * L.s; return { x: c.x - w / 2, y: c.y - h / 2, w, h }; };
+  const lineText = () => ($('#mf_subtitle').value.trim() || (m.has_title_image ? '' : 'RINKMASTERED')).toUpperCase();
+  const lineBox = () => {
+    if (I.sub && I.sub.naturalWidth) { let h = 34, w = h * I.sub.naturalWidth / I.sub.naturalHeight; if (w > 420) { h *= 420 / w; w = 420; } return { x: L.sx - w / 2, y: L.sy - h / 2, w, h, pic: 1 }; }
+    const t = lineText(); if (!t) return null;
+    const ti = textImg(t); if (!ti.naturalWidth) return null;
+    const tw = ti.naturalWidth - 2 * PAD, sc = Math.min(0.8, 520 / tw), w = ti.naturalWidth * sc, h = ti.naturalHeight * sc;
+    return { x: L.sx - w / 2, y: L.sy + 1.5 * sc - h / 2, w, h, ti };
+  };
+  // the font's pixels times a colour (a left to right gradient when c2 is given)
+  const tinted = (im, c1, c2) => { const o = document.createElement('canvas'); o.width = im.naturalWidth; o.height = im.naturalHeight;
+    const q = o.getContext('2d'); q.drawImage(im, 0, 0); q.globalCompositeOperation = 'multiply';
+    if (c2) { const gr = q.createLinearGradient(0, 0, o.width, 0); gr.addColorStop(0, c1); gr.addColorStop(1, c2); q.fillStyle = gr; } else q.fillStyle = c1;
+    q.fillRect(0, 0, o.width, o.height); q.globalCompositeOperation = 'destination-in'; q.drawImage(im, 0, 0); return o; };
+  function draw() {
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    if (I.bg && I.bg.naturalWidth) {      // the picture is 1920 x 1080 (16:9): narrower screens show its middle
+      const cover = Math.max(1920 / I.bg.naturalWidth, 1080 / I.bg.naturalHeight) * crop[2], k = H / 1080, ox = (W - 1920 * k) / 2;
+      const w = I.bg.naturalWidth * cover, h = I.bg.naturalHeight * cover;
+      g.drawImage(I.bg, ox + ((1920 - w) / 2 + crop[0]) * k, ((1080 - h) / 2 + crop[1]) * k, w * k, h * k);
+    }
+    if (L.puck && I.puck.naturalWidth) { const c = at(-2, 6.5), sz = 104 * L.s; g.drawImage(I.puck, X(c.x - sz / 2), Y(c.y - sz / 2), sz * U, sz * U); }
+    if (L.logo && I.logo.naturalWidth) { const b = logoBox(); g.drawImage(I.logo, X(b.x), Y(b.y), b.w * U, b.h * U); }
+    if (L.fire) {                         // a marker where the flames rise
+      const c = at(-1, 19.5), cx = X(c.x + 2 * L.s), top = Y(c.y - 98 * L.s), bot = Y(c.y - 8 * L.s), rw = 28 * L.s * U;
+      const gr = g.createLinearGradient(0, bot, 0, top); gr.addColorStop(0, 'rgba(255,190,40,.85)'); gr.addColorStop(.6, 'rgba(255,120,20,.5)'); gr.addColorStop(1, 'rgba(255,60,0,0)');
+      g.save(); g.fillStyle = gr; g.beginPath(); g.ellipse(cx, (top + bot) / 2, rw, (bot - top) / 2, 0, 0, Math.PI * 2); g.fill(); g.restore();
+    }
+    const lb = lineBox();
+    if (lb && lb.pic) g.drawImage(I.sub, X(lb.x), Y(lb.y), lb.w * U, lb.h * U);
+    else if (lb) g.drawImage(tinted(lb.ti, '#e1e1e1'), X(lb.x), Y(lb.y), lb.w * U, lb.h * U);
+    if (I.press.naturalWidth) { const w = I.press.naturalWidth, h = I.press.naturalHeight;
+      g.save(); g.globalAlpha = 0.8; g.drawImage(tinted(I.press, '#ff3030', '#5060ff'), X(-w / 2), Y(141.5 - h / 2), w * U, h * U); g.restore(); }
+    g.save(); g.setLineDash([6, 5]); g.strokeStyle = 'rgba(255,255,255,.35)';
+    [A > 1.7 ? 384 : 0, 320].filter(Boolean).forEach(hw => g.strokeRect(X(-hw), 1, hw * 2 * U, H - 2)); g.restore();
+    if (drag && drag.what !== 'bg') { const b = drag.what === 'logo' ? logoBox() : lineBox(); if (b) { g.strokeStyle = '#ffd400'; g.strokeRect(X(b.x), Y(b.y), b.w * U, b.h * U); } }
+  }
+  const aspect = (a, btn) => { A = a; W = cv.width = Math.round(H * a); el.querySelectorAll('#ta169,#ta1610').forEach(b => b.classList.toggle('on', b === btn)); draw(); };
+  $('#ta169').onclick = ev => aspect(16 / 9, ev.target); $('#ta1610').onclick = ev => aspect(16 / 10, ev.target);
+  const save = () => { clearTimeout(window._tsl); window._tsl = setTimeout(() => {
+    const r = n => String(Math.round(n * 10) / 10);
+    api('/api/mod/info', { mod: state.mod, fields: {
+      title_logo_x: L.x ? r(L.x) : '', title_logo_y: L.y ? r(L.y) : '', title_logo_scale: L.s !== 1 ? String(Math.round(L.s * 100) / 100) : '',
+      subtitle_x: L.sx ? r(L.sx) : '', subtitle_y: L.sy !== 112 ? r(L.sy) : '',
+      title_logo: L.logo ? '' : '0', title_puck: L.puck ? '' : '0', title_fire: L.fire ? '' : '0' } }).catch(x => alert(x.message)); }, 300); };
+  const saveCrop = () => { clearTimeout(window._tsc); window._tsc = setTimeout(() =>
+    api('/api/mod/title_crop', { mod: state.mod, x: crop[0], y: crop[1], z: crop[2] }).catch(x => alert(x.message)), 400); };
+  let drag = null;
+  const pt = ev => { const r = cv.getBoundingClientRect(); return { x: (ev.clientX - r.left) * W / r.width / U - 240 * A, y: (ev.clientY - r.top) * H / r.height / U - 240 }; };
+  const inside = (p, b) => b && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+  cv.onpointerdown = ev => { const p = pt(ev);
+    drag = inside(p, lineBox()) ? { what: 'line', p, o: { x: L.sx, y: L.sy } } : L.logo && inside(p, logoBox()) ? { what: 'logo', p, o: { x: L.x, y: L.y } }
+      : I.bg ? { what: 'bg', p, o: { x: crop[0], y: crop[1] } } : null;
+    if (drag) { cv.setPointerCapture(ev.pointerId); draw(); } };
+  cv.onpointermove = ev => { if (!drag) { const p = pt(ev); cv.style.cursor = inside(p, lineBox()) || (L.logo && inside(p, logoBox())) ? 'move' : I.bg ? 'grab' : 'default'; return; }
+    const p = pt(ev), dx = p.x - drag.p.x, dy = p.y - drag.p.y;
+    if (drag.what === 'line') { L.sx = drag.o.x + dx; L.sy = drag.o.y + dy; }
+    else if (drag.what === 'logo') { L.x = drag.o.x + dx; L.y = drag.o.y + dy; }
+    else { crop[0] = drag.o.x + dx * 2.25; crop[1] = drag.o.y + dy * 2.25; }
+    draw(); };
+  cv.onpointerup = () => { if (!drag) return; const w = drag.what; drag = null; draw(); if (w === 'bg') saveCrop(); else save(); };
+  cv.onwheel = ev => { if (!I.bg) return; ev.preventDefault(); crop[2] = Math.max(1, Math.min(6, crop[2] * (ev.deltaY < 0 ? 1.06 : 1 / 1.06))); draw(); saveCrop(); };
+  const sc = $('#tsc'); sc.value = L.s; $('#tscv').textContent = Math.round(L.s * 100) + '%';
+  sc.oninput = () => { L.s = +sc.value; $('#tscv').textContent = Math.round(L.s * 100) + '%'; draw(); save(); };
+  [['#tsl', 'logo'], ['#tsp', 'puck'], ['#tsf', 'fire']].forEach(([id, k]) => { const c = $(id); c.checked = L[k]; c.onchange = () => { L[k] = c.checked; draw(); save(); }; });
+  $('#trs').onclick = () => { Object.assign(L, { x: 0, y: 0, s: 1, sx: 0, sy: 112 }); sc.value = 1; $('#tscv').textContent = '100%'; draw(); save(); };
+  draw();
+  return draw;     // the line's text changed: redraw
 }
 
 // open a .hitzmod: unpacked into the mods folder (a mod of the same name made here is only replaced on request)

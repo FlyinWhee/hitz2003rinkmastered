@@ -26,7 +26,14 @@ import zipfile
 
 import hitzdata
 
-FIELDS = ('title', 'subtitle', 'subtitle_image', 'author', 'version', 'description')
+FIELDS = ('title', 'subtitle', 'subtitle_image', 'author', 'version', 'description',
+          # the title screen (hitz_fe_patch.c patch_title; kernel_path.c mod_init reads them)
+          'title_image', 'title_logo_image', 'title_fire', 'title_logo', 'title_puck',
+          'title_logo_x', 'title_logo_y', 'title_logo_scale', 'subtitle_x', 'subtitle_y',
+          'title_crop')       # the Studio's own: the background's pan and zoom (x y zoom) over title/source.png
+TITLE_PNG, TITLE_SRC = 'title/title.png', 'title/source.png'       # the screen (1920x1080) and what it is cut from
+LOGO_PNG, LOGO_SRC = 'title/logo.png', 'title/logo_source.png'     # the logo as the game draws it (420:245) and as given
+TITLE_W, TITLE_H = 1920, 1080
 EXT = '.hitzmod'
 SUBTITLE_PNG = 'title/subtitle.png'
 SUBTITLE_KEYS = ('B6FA7ED2CD786FBF', 'ED76EDEEEAB80935')   # title_puck_ps2.tga (8888: linear, swizzled)
@@ -52,6 +59,8 @@ def info(mod):
     out['title'] = out['title'] or mod
     out['from_package'] = os.path.exists(os.path.join(_dir(mod), '.package'))
     out['has_image'] = bool(out['subtitle_image']) and os.path.exists(os.path.join(_dir(mod), out['subtitle_image']))
+    out['has_title_image'] = os.path.exists(os.path.join(_dir(mod), *TITLE_SRC.split('/')))
+    out['has_logo_image'] = os.path.exists(os.path.join(_dir(mod), *LOGO_SRC.split('/')))
     return out
 
 
@@ -233,11 +242,186 @@ def unpack_drops():
 
 
 # ------------------------------------------------------------------ the title screen, previewed
-def _title_logo():
-    """the game's title logo (FE/asynch.cmn title_screen.tga), cached"""
+# ------------------------------------------------------------------ the title screen editor
+def _crop(mod):
+    """the background's pan (x, y: its centre's offset in screen units at 1920x1080) and zoom (1: covers the screen)"""
+    try:
+        x, y, z = (float(v) for v in (info(mod)['title_crop'] or '0 0 1').split())
+        return x, y, max(1.0, z)
+    except ValueError:
+        return 0.0, 0.0, 1.0
+
+
+def _render_title(mod):
+    """title/title.png (1920x1080) cut from title/source.png by the pan and zoom"""
+    from PIL import Image
+    d = _dir(mod)
+    src = Image.open(os.path.join(d, *TITLE_SRC.split('/'))).convert('RGB')
+    x, y, z = _crop(mod)
+    cover = max(TITLE_W / src.width, TITLE_H / src.height) * z
+    w, h = max(1, round(src.width * cover)), max(1, round(src.height * cover))
+    big = src.resize((w, h), Image.LANCZOS)
+    out = Image.new('RGB', (TITLE_W, TITLE_H), (0, 0, 0))
+    out.paste(big, (round((TITLE_W - w) / 2 + x), round((TITLE_H - h) / 2 + y)))
+    out.save(os.path.join(d, *TITLE_PNG.split('/')))
+
+
+def set_title_image(mod, png):
+    """the title screen's picture: PNG/JPEG bytes (kept as title/source.png), or None to remove it"""
+    from PIL import Image
+    d = _dir(mod)
+    os.makedirs(os.path.join(d, 'title'), exist_ok=True)
+    for f in (TITLE_PNG, TITLE_SRC):
+        p = os.path.join(d, *f.split('/'))
+        if os.path.exists(p):
+            os.remove(p)
+    if not png:
+        return set_info(mod, {'title_image': '', 'title_crop': ''})
+    Image.open(io.BytesIO(png)).convert('RGB').save(os.path.join(d, *TITLE_SRC.split('/')))
+    set_info(mod, {'title_crop': '0 0 1'})
+    _render_title(mod)
+    return set_info(mod, {'title_image': TITLE_PNG})
+
+
+def set_title_crop(mod, x, y, z):
+    set_info(mod, {'title_crop': '%.1f %.1f %.4f' % (float(x), float(y), max(1.0, float(z)))})
+    if info(mod)['has_title_image']:
+        _render_title(mod)
+    return info(mod)
+
+
+def set_title_logo(mod, png):
+    """the HITZ logo: a PNG with a transparent background (kept as title/logo_source.png), made into the
+    shape the game draws the logo at (420 x 245: title/logo.png, 1260 x 735), or None for the game's own.
+    A square PNG is taken as drawn on the game's square texture and stretched like it; any other shape
+    keeps its proportions"""
+    from PIL import Image
+    d = _dir(mod)
+    os.makedirs(os.path.join(d, 'title'), exist_ok=True)
+    for f in (LOGO_PNG, LOGO_SRC):
+        p = os.path.join(d, *f.split('/'))
+        if os.path.exists(p):
+            os.remove(p)
+    if not png:
+        return set_info(mod, {'title_logo_image': ''})
+    im = Image.open(io.BytesIO(png)).convert('RGBA')
+    im.save(os.path.join(d, *LOGO_SRC.split('/')))
+    W, H = 1260, 735
+    if abs(im.width - im.height) <= 2:
+        # a square picture is laid out like the game's own logo texture (256 x 256, squeezed sideways;
+        # the game stretches it to 420 x 245): stretch it the same way, untrimmed
+        out = im.resize((W, H), Image.LANCZOS)
+    else:
+        # any other shape is the logo as it should look: trim it (near-invisible specks, alpha < 16,
+        # don't count) and fit it in without changing its proportions
+        bb = im.getchannel('A').point(lambda a: 255 if a >= 16 else 0).getbbox()
+        if bb:
+            im = im.crop(bb)
+        k = min(W * 0.96 / im.width, H * 0.96 / im.height)
+        im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+        out = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+        out.alpha_composite(im, ((W - im.width) // 2, (H - im.height) // 2))
+    out.save(os.path.join(d, *LOGO_PNG.split('/')))
+    return set_info(mod, {'title_logo_image': LOGO_PNG})
+
+
+def title_asset(mod, what, text=''):
+    """PNG bytes for the editor: bg (the source picture), logo (the mod's, else the game's), fire (the
+    flames of the game's flaming title puck, without the puck), puck (the game's plain title puck), text
+    (`text` in the title screen's font, MED_ITAL_15, white, at the font's own size with FONT_PAD around)"""
+    from PIL import Image
+    import numpy as np
+    d = _dir(mod)
+    if what == 'bg':
+        p = os.path.join(d, *TITLE_SRC.split('/'))
+        return open(p, 'rb').read() if os.path.exists(p) else None
+    if what == 'logo':
+        p = os.path.join(d, *LOGO_PNG.split('/'))
+        if os.path.exists(p):
+            return open(p, 'rb').read()
+        im = _fe_tex('title_screen.tga')
+    elif what == 'fire':
+        a = np.array(_fe_tex('title_puck.tga'))
+        puck = np.array(_fe_tex('title_puck_no_fire.tga'))[..., 3]
+        a[..., 3] = (a[..., 3] * (1 - puck / 255.0)).astype(np.uint8)
+        im = Image.fromarray(a)
+    elif what == 'puck':
+        im = _fe_tex('title_puck_no_fire.tga')
+    elif what == 'text':
+        im = _font_text(text[:64])
+    else:
+        return None
+    b = io.BytesIO()
+    im.save(b, 'PNG')
+    return b.getvalue()
+
+
+FONT_PAD = 8
+_FONT = {}
+
+
+def _font(name='med_ital_15.tga'):
+    """a font of FE/fonts.cmn: (atlas RGBA array, {code: (x, y, w, h, adv, xo, yo)}), as hitz_menu.c reads it"""
+    if name not in _FONT:
+        import struct
+        import gc_textures
+        import img_chunks
+        import logos
+        import lzss
+        import texcodec
+        buf = open(os.path.join(logos.XBOX, 'FE', 'fonts.cmn'), 'rb').read()
+        for h, o, u, p in lzss.entries(buf, 'little'):
+            d = lzss.decompress(buf[o:o + p], u) if p else buf[o:o + u]
+            tex = None
+            for c in img_chunks.chunks(d):
+                if c['name'].lower().endswith(name):
+                    b, c2 = gc_textures._rebase(d, c)
+                    tex = texcodec.xb_decode(b, c2)
+            if tex is None:
+                continue
+            for q in range(0, len(d) - 16, 4):
+                if struct.unpack_from('<I', d, q)[0] == 0x80015011 and struct.unpack_from('<I', d, q + 8)[0] == 0x00015010:
+                    ml = struct.unpack_from('<I', d, q + 12)[0]
+                    m = q + 16
+                    g = {}
+                    for i in range(struct.unpack_from('<I', d, m + 4)[0]):
+                        if 20 + 32 * (i + 1) > ml:
+                            break
+                        k = m + 20 + 32 * i
+                        g[struct.unpack_from('<I', d, k)[0] & 0xFFFF] = struct.unpack_from('<7f', d, k + 4)
+                    _FONT[name] = (tex, g)
+                    break
+            if name in _FONT:
+                break
+    return _FONT[name]
+
+
+def _font_text(t):
+    """the text laid out like the game (hitz_menu.c text()): pen advances, glyphs at pen + xo"""
+    from PIL import Image
+    tex, G = _font()
+    atlas = Image.fromarray(tex)
+    t = ''.join(c if ord(c) in G else (c.upper() if ord(c.upper()) in G else ' ') for c in t)
+    w = sum(G[ord(c)][4] for c in t if ord(c) in G)
+    line = max(v[3] for v in G.values())
+    out = Image.new('RGBA', (int(w) + 2 * FONT_PAD, int(line) + 2 * FONT_PAD), (0, 0, 0, 0))
+    pen = FONT_PAD
+    for c in t:
+        if ord(c) not in G:
+            continue
+        x, y, gw, gh, adv, xo, yo = G[ord(c)]
+        if gw > 0 and gh > 0:
+            cell = atlas.crop((int(x), int(y), int(x + gw), int(y + gh)))
+            out.alpha_composite(cell, (int(round(pen + xo)), FONT_PAD + int(round(yo))))
+        pen += adv
+    return out
+
+
+def _fe_tex(name):
+    """one of the game's FE/asynch.cmn textures, cached as PNG"""
     import jerseys
     from PIL import Image
-    f = os.path.join(jerseys.CACHE, 'title_screen.png')
+    f = os.path.join(jerseys.CACHE, name.replace('.tga', '.png'))
     if not os.path.exists(f):
         import gc_textures
         import img_chunks
@@ -248,55 +432,8 @@ def _title_logo():
         for h, o, u, p in lzss.entries(buf, 'little'):
             d = lzss.decompress(buf[o:o + p], u) if p else buf[o:o + u]
             for c in img_chunks.chunks(d):
-                if c['name'].lower().endswith('title_screen.tga'):
+                if c['name'].lower().endswith(name):
                     b, c2 = gc_textures._rebase(d, c)
                     os.makedirs(jerseys.CACHE, exist_ok=True)
                     Image.fromarray(texcodec.xb_decode(b, c2)).save(f)
     return Image.open(f).convert('RGBA')
-
-
-def _ital(text, size, fill, W):
-    """text in a heavy italic (close to the game's MED_ITAL_15), centred on a W-wide strip"""
-    from PIL import Image, ImageDraw, ImageFont
-    f = ImageFont.truetype(os.path.join(os.environ.get('WINDIR', r'C:' + chr(92) + 'Windows'), 'Fonts', 'bahnschrift.ttf'), size)
-    try:
-        f.set_variation_by_name('Bold')
-    except Exception:       # noqa: BLE001
-        pass
-    tw = int(ImageDraw.Draw(Image.new('L', (1, 1))).textlength(text, font=f)) + size
-    im = Image.new('RGBA', (tw, int(size * 1.4)), (0, 0, 0, 0))
-    ImageDraw.Draw(im).text((size // 2, 0), text, font=f, fill=fill)
-    im = im.transform(im.size, Image.AFFINE, (1, 0.22, -0.22 * im.height / 2, 0, 1, 0), Image.BICUBIC)   # slanted
-    if im.width > W:
-        im = im.resize((W, max(1, im.height * W // im.width)), Image.LANCZOS)
-    return im
-
-
-def title_preview(mod, subtitle=None):
-    """the title screen as the game lays it out (640x480 units; the logo's foot at +95, the subtitle
-    line at +112, PRESS START at +140), at 2x; subtitle: the text to show (None: the mod's own)"""
-    from PIL import Image
-    S = 2
-    W, H = 640 * S, 300 * S
-    out = Image.new('RGBA', (W, H), (0, 0, 0, 255))
-    cy = 130 * S                                    # the screen's centre (the picture: -130 .. +170)
-    logo = _title_logo().resize((346 * S, 201 * S), Image.LANCZOS)   # its quad (420 x 245, seen at 0.82)
-    out.alpha_composite(logo, ((W - logo.width) // 2, cy - 3 * S - logo.height // 2))
-    inf = info(mod)
-    text = inf['subtitle'] if subtitle is None else subtitle
-    if inf['has_image']:                            # a picture takes the line's place, as in the game
-        pic = Image.open(os.path.join(_dir(mod), inf['subtitle_image'])).convert('RGBA')
-        hh = 34 * S
-        ww = pic.width * hh // max(1, pic.height)
-        if ww > 420 * S:
-            hh, ww = hh * 420 * S // ww, 420 * S
-        pic = pic.resize((max(1, ww), max(1, hh)), Image.LANCZOS)
-        out.alpha_composite(pic, ((W - pic.width) // 2, cy + 112 * S - pic.height // 2))
-    elif text:
-        t = _ital(' '.join(text.upper().split()), 15 * S, (225, 225, 225, 255), 520 * S)
-        out.alpha_composite(t, ((W - t.width) // 2, cy + 112 * S - t.height // 2))
-    t = _ital('PRESS START BUTTON', 19 * S, (220, 0, 0, 255), 600 * S)
-    out.alpha_composite(t, ((W - t.width) // 2, cy + 140 * S - t.height // 2))
-    b = io.BytesIO()
-    out.convert('RGB').save(b, 'PNG')
-    return b.getvalue()

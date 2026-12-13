@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FE_PATCH_VERSION 21  /* 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 22  /* 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -636,16 +636,33 @@ const char *hitz_fe_patch_subtitle(void) { return s_subtitle; }
 static int s_sub_w, s_sub_h;
 void hitz_fe_patch_set_subtitle_image(int w, int h) { s_sub_w = w > 0 && h > 0 ? w : 0; s_sub_h = w > 0 && h > 0 ? h : 0; }
 
-static int title_image(Pkg *pk, int after)
+/* A mod's whole title screen (mod.ini title_image=): an Image object over BACK BLACK showing 256_128.tga
+ * (a placeholder in the FE bundles that no screen draws), which the renderer replaces with the mod's
+ * picture (backend_d3d11.c, pack_init: key HITZ_TITLE_TEX_KEY). 640 x 480: it fills the screen, wide
+ * screens too (a full-width draw is stretched to the edges), so the picture is made 16:9. title_fire=0,
+ * title_logo=0 and title_puck=0 hide the fire, the logo and the puck under its year over it; title_logo_image=
+ * replaces the logo (backend_d3d11.c). */
+#define TITLE_TEX "\\project\\Hitz2003\\Art\\FE\\Asynch\\256_128.tga"
+static int s_title_full, s_title_nofire, s_title_nologo, s_title_nopuck;
+void hitz_fe_patch_set_title(int full, int fire, int logo, int puck) { s_title_full = full; s_title_nofire = !fire; s_title_nologo = !logo; s_title_nopuck = !puck; }
+/* where the logo goes (title_logo_x / _y: its centre's move in screen units, + right / down; title_logo_scale)
+ * and where the line under it goes (subtitle_x / _y: the line's centre; default 0, 112). The fire and the
+ * puck follow the logo: they are FIRE GROUP's children, and OVER HITZ (the logo's top layer) moves with it. */
+static float s_logo_dx, s_logo_dy, s_logo_sc = 1.0f, s_sub_x = 0.0f, s_sub_y = 112.0f;
+void hitz_fe_patch_set_title_layout(float lx, float ly, float ls, float sx, float sy)
 {
-    int bi = find_obj(pk, "BACK BLACK"), res, i, j, scripts = 0;
-    float hh = 34.0f, ww = hh * (float)s_sub_w / (float)s_sub_h, y = 112.0f, z = 100.0f;
+    s_logo_dx = lx; s_logo_dy = ly; s_logo_sc = ls > 0.05f && ls < 8.0f ? ls : 1.0f; s_sub_x = sx; s_sub_y = sy;
+}
+
+/* an Image object (a copy of BACK BLACK: its Init only, white) showing resource res, centred at (x, y, z),
+ * size w x h, inserted after object `after` */
+static int image_obj(Pkg *pk, int after, uint32_t guid, const char *name, int res, float x, float y, float z, float ww, float hh)
+{
+    int bi = find_obj(pk, "BACK BLACK"), i, j, scripts = 0;
     Buf b = { 0 }, out = { 0 };
     Flds fs;
-    if (bi < 0) return 0;
-    if (ww > 420.0f) { hh *= 420.0f / ww; ww = 420.0f; }
-    res = add_resource(pk, SUBTITLE_TEX, 1);
-    if (res < 0 || !clone_object(&pk->objs.v[bi].d, &b, GUID_BASE + 0x41, "MOD SUBTITLE IMAGE", NULL, 0.0f, 0.0f, res) ||
+    if (bi < 0 || res < 0) return 0;
+    if (!clone_object(&pk->objs.v[bi].d, &b, guid, name, NULL, 0.0f, 0.0f, res) ||
         !f_parse(b.p, b.n, &fs)) { b_free(&b); return 0; }
     for (i = 0; i < fs.n; i++) {
         const Fld *f = &fs.f[i];
@@ -664,7 +681,7 @@ static int title_image(Pkg *pk, int after)
                     b_put(&kv, g->v, g->n);
                     kd++;
                     if (kd == 1 && kv.n >= 20) { wr32(kv.p + 4, 255); wr32(kv.p + 8, 255); wr32(kv.p + 12, 255); wr32(kv.p + 16, 255); }
-                    if (kd == 3 && kv.n >= 16) { float x = 0.0f; memcpy(kv.p + 4, &x, 4); memcpy(kv.p + 8, &y, 4); memcpy(kv.p + 12, &z, 4); }
+                    if (kd == 3 && kv.n >= 16) { memcpy(kv.p + 4, &x, 4); memcpy(kv.p + 8, &y, 4); memcpy(kv.p + 12, &z, 4); }
                     if (kd == 5 && kv.n >= 16) { float d = 0.0f; memcpy(kv.p + 4, &ww, 4); memcpy(kv.p + 8, &hh, 4); memcpy(kv.p + 12, &d, 4); }
                     f_put(&v, g, kv.p, (uint32_t)kv.n);
                     b_free(&kv);
@@ -681,17 +698,131 @@ static int title_image(Pkg *pk, int after)
     return 1;
 }
 
+static int patch_title_line(Pkg *pk);
+static int title_image(Pkg *pk, int after)
+{
+    float hh = 34.0f, ww = hh * (float)s_sub_w / (float)s_sub_h;
+    if (ww > 420.0f) { hh *= 420.0f / ww; ww = 420.0f; }
+    return image_obj(pk, after, GUID_BASE + 0x41, "MOD SUBTITLE IMAGE", add_resource(pk, SUBTITLE_TEX, 1), s_sub_x, s_sub_y, 100.0f, ww, hh);
+}
+
+/* an object made invisible: alpha 0 in every key of every script's colour track (the first track) */
+static void hide_obj(Pkg *pk, const char *name)
+{
+    int oi = find_obj(pk, name), i, j;
+    Buf out = { 0 };
+    Flds fs;
+    if (oi < 0 || !f_parse(pk->objs.v[oi].d.p, pk->objs.v[oi].d.n, &fs)) return;
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        if (f_is(f, "Scrp")) {
+            Flds sf;
+            Buf v = { 0 };
+            int fi = 0;
+            f_parse(f->v, f->n, &sf);
+            for (j = 0; j < sf.n; j++) {
+                const Fld *g = &sf.f[j];
+                if (f_is(g, "FI")) fi++;
+                if (f_is(g, "Kd") && fi == 1 && g->n >= 20) {   /* keys of 20 bytes: time, B G R A (later keys: changes) */
+                    Buf kv = { 0 };
+                    size_t k;
+                    b_put(&kv, g->v, g->n);
+                    for (k = 16; k + 4 <= kv.n; k += 20) wr32(kv.p + k, 0);
+                    f_put(&v, g, kv.p, (uint32_t)kv.n);
+                    b_free(&kv);
+                } else f_put(&v, g, g->v, g->n);
+            }
+            free(sf.f);
+            f_put(&out, f, v.p, (uint32_t)v.n);
+            b_free(&v);
+        } else f_put(&out, f, f->v, f->n);
+    }
+    free(fs.f);
+    b_free(&pk->objs.v[oi].d);
+    pk->objs.v[oi].d = out;
+}
+
+/* An object moved and scaled about a pivot, in every script: the position track's first key (the rest
+ * are changes from it) becomes pivot + d + (pos - pivot) * sc, the size track's keys are scaled. Tracks
+ * by order: colour, (pivot), position, rotation, size. */
+static void place_obj(Pkg *pk, const char *name, float px, float py, float dx, float dy, float sc)
+{
+    int oi = find_obj(pk, name), i, j;
+    Buf out = { 0 };
+    Flds fs;
+    if (oi < 0 || !f_parse(pk->objs.v[oi].d.p, pk->objs.v[oi].d.n, &fs)) return;
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        if (f_is(f, "Scrp")) {
+            Flds sf;
+            Buf v = { 0 };
+            int fi = 0;
+            f_parse(f->v, f->n, &sf);
+            for (j = 0; j < sf.n; j++) {
+                const Fld *g = &sf.f[j];
+                if (f_is(g, "FI")) fi++;
+                if (f_is(g, "Kd") && (fi == 3 || fi == 5) && g->n >= 16) {
+                    Buf kv = { 0 };
+                    float x, y;
+                    size_t k;
+                    b_put(&kv, g->v, g->n);
+                    if (fi == 3) {                                  /* position: the first key */
+                        memcpy(&x, kv.p + 4, 4); memcpy(&y, kv.p + 8, 4);
+                        x = px + dx + (x - px) * sc; y = py + dy + (y - py) * sc;
+                        memcpy(kv.p + 4, &x, 4); memcpy(kv.p + 8, &y, 4);
+                    } else                                          /* size: every key (16 bytes: time, x y z) */
+                        for (k = 0; k + 16 <= kv.n; k += 16) {
+                            memcpy(&x, kv.p + k + 4, 4); memcpy(&y, kv.p + k + 8, 4);
+                            x *= sc; y *= sc;
+                            memcpy(kv.p + k + 4, &x, 4); memcpy(kv.p + k + 8, &y, 4);
+                        }
+                    f_put(&v, g, kv.p, (uint32_t)kv.n);
+                    b_free(&kv);
+                } else f_put(&v, g, g->v, g->n);
+            }
+            free(sf.f);
+            f_put(&out, f, v.p, (uint32_t)v.n);
+            b_free(&v);
+        } else f_put(&out, f, f->v, f->n);
+    }
+    free(fs.f);
+    b_free(&pk->objs.v[oi].d);
+    pk->objs.v[oi].d = out;
+}
+
+/* The title screen: the mod's whole picture (title_image), the fire and logo hidden (title_fire=0,
+ * title_logo=0), and the line under the logo: the mod's text or picture, else the edition's name
+ * (none over a mod's whole picture) */
 static int patch_title(Pkg *pk)
 {
+    int bi = find_obj(pk, "BACK BLACK");
+    if (s_title_full && bi >= 0 && !image_obj(pk, bi, GUID_BASE + 0x42, "MOD TITLE IMAGE", add_resource(pk, TITLE_TEX, 1),
+                                              0.0f, 0.0f, 1100.0f, 640.0f, 480.0f))
+        return 0;
+    if (s_logo_dx != 0.0f || s_logo_dy != 0.0f || s_logo_sc != 1.0f) {
+        /* FIRE GROUP sits at (-1, 32.5) (its children: the pucks, the fire, the logo's under layer); OVER HITZ
+         * is scaled about the same point so the two layers stay together */
+        place_obj(pk, "FIRE GROUP", -1.0f, 32.5f, s_logo_dx, s_logo_dy, s_logo_sc);
+        place_obj(pk, "OVER HITZ", -1.0f, 32.5f, s_logo_dx, s_logo_dy, s_logo_sc);
+    }
+    if (s_title_nofire) hide_obj(pk, "FE_Flame_Puck(24)");
+    if (s_title_nologo) { hide_obj(pk, "OVER HITZ"); hide_obj(pk, "UNDER HITZ"); }
+    if (s_title_nopuck) { hide_obj(pk, "puck"); hide_obj(pk, "under puck"); }
+    return patch_title_line(pk);
+}
+
+static int patch_title_line(Pkg *pk)
+{
     int si = find_obj(pk, "START"), i, j, scripts = 0;
-    float scale = 0.8f, w = ital_width(s_subtitle, 1.0f);
+    const char *line = s_subtitle[0] ? s_subtitle : s_title_full ? "" : hitz_caps(HITZ_EDITION);
+    float scale = 0.8f, w = ital_width(line, 1.0f);
     Buf b = { 0 }, out = { 0 };
     Flds fs;
-    if (si < 0) return !s_subtitle[0] && !s_sub_w;
+    if (si < 0) return 0;
     if (s_sub_w) return title_image(pk, si);           /* a picture takes the line's place */
-    if (!s_subtitle[0]) return 1;
+    if (!line[0]) return 1;
     if (w * scale > 520.0f) scale = 520.0f / w;
-    if (!clone_object(&pk->objs.v[si].d, &b, GUID_BASE + 0x40, "MOD SUBTITLE", s_subtitle, 0.0f, -28.0f, -1) ||
+    if (!clone_object(&pk->objs.v[si].d, &b, GUID_BASE + 0x40, "MOD SUBTITLE", line, s_sub_x, s_sub_y - 140.0f, -1) ||
         !f_parse(b.p, b.n, &fs)) { b_free(&b); return 0; }
     for (i = 0; i < fs.n; i++) {
         const Fld *f = &fs.f[i];
@@ -1648,8 +1779,9 @@ int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, cons
         fprintf(stderr, "[PATCH] menus: %S not found; original menus\n", src);
         return 0;
     }
-    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s%s|%s|%dx%d\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
-             HITZ_FULL_NAME, HITZ_OPTIONS_NAME, controls_poc() ? " controls-poc" : "", s_subtitle, s_sub_w, s_sub_h, src,
+    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s%s|%s|%dx%d|title %d%d%d%d %.1f %.1f %.3f %.1f %.1f\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
+             HITZ_FULL_NAME, HITZ_OPTIONS_NAME, controls_poc() ? " controls-poc" : "", s_subtitle, s_sub_w, s_sub_h,
+             s_title_full, s_title_nofire, s_title_nologo, s_title_nopuck, s_logo_dx, s_logo_dy, s_logo_sc, s_sub_x, s_sub_y, src,
              fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
     old = read_all(stamp_path, &hn);
     if (old && hn < sizeof have) { memcpy(have, old, hn); have[hn] = 0; } else have[0] = 0;
@@ -1865,6 +1997,8 @@ int main(int argc, char **argv)
     uint8_t *in, *out;
     size_t on;
     if (argc < 3 || !(f = fopen(argv[1], "rb"))) return 2;
+    if (argc > 3) hitz_fe_patch_set_title(1, 0, 0, 0);    /* a third argument: a mod's whole title picture, no fire, no logo */
+    if (argc > 4) hitz_fe_patch_set_title_layout(-200.0f, 30.0f, 0.7f, 150.0f, 180.0f);   /* a fourth: logo and line moved */
     fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
     in = (uint8_t *)malloc((size_t)n);
     fread(in, 1, (size_t)n, f); fclose(f);

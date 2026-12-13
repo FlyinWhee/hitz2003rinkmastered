@@ -2724,6 +2724,8 @@ typedef struct { uint64_t hash; uint8_t cat, ice; char path[MAX_PATH]; } PackFil
 static PackFile *s_pack;
 static int s_npack, s_pack_init, s_nmodtex;
 
+#define HITZ_TITLE_TEX_KEY 0x857CD32F93618DB1ull   /* 256_128.tga (FE placeholder): a mod's title picture */
+#define HITZ_TITLE_LOGO_KEY 0xF1D422F84530A325ull  /* TITLE_SCREEN.tga: the HITZ logo (a mod's title_logo_image) */
 static void pack_map_build(void);
 static int *s_pack_map;
 static uint32_t s_pack_map_mask;
@@ -2973,6 +2975,32 @@ static void pack_init(void)
             WideCharToMultiByte(CP_UTF8, 0, mod, -1, name, sizeof name, NULL, NULL);
             snprintf(dir + strlen(dir), sizeof dir - strlen(dir), "\\NHLHitz2003\\mods\\%s\\textures", name);
             pack_scan(dir, 1, 5);
+            {   /* mod.ini pictures named by key rather than by texture hash (hitz_fe_patch.c patch_title):
+                 * title_image= the whole title screen, in place of 256_128.tga (drawn full screen there);
+                 * title_logo_image= the HITZ logo, in place of TITLE_SCREEN.tga (a 420 x 245 quad: the
+                 * picture is made that shape, the Studio fits it) */
+                static const struct { const char *ini; uint64_t key; } K[2] = {
+                    { "title_image", HITZ_TITLE_TEX_KEY }, { "title_logo_image", HITZ_TITLE_LOGO_KEY } };
+                extern void hitz_mod_info(const WCHAR *mod_dir, const char *key, char *out, size_t n);
+                extern const WCHAR *hitz_mod_dir(void);
+                const WCHAR *md = hitz_mod_dir();
+                int q;
+                for (q = 0; q < 2 && md; q++) {
+                    char ti[96], *k, full[MAX_PATH];
+                    ti[0] = 0;
+                    hitz_mod_info(md, K[q].ini, ti, sizeof ti);
+                    if (!ti[0] || strstr(ti, "..") || strchr(ti, ':')) continue;
+                    snprintf(full, sizeof full, "%.*s\\%s", (int)(strlen(dir) - 9), dir, ti);   /* dir ends in \textures */
+                    for (k = full; *k; k++) if (*k == '/') *k = '\\';
+                    if (GetFileAttributesA(full) == INVALID_FILE_ATTRIBUTES) { fprintf(stderr, "[MOD] %s %s not found\n", K[q].ini, full); continue; }
+                    if ((s_npack & 255) == 0) s_pack = (PackFile *)realloc(s_pack, sizeof(PackFile) * (size_t)(s_npack + 256));
+                    if (!s_pack) { s_npack = 0; break; }
+                    s_pack[s_npack].hash = K[q].key; s_pack[s_npack].cat = 5; s_pack[s_npack].ice = 0;
+                    snprintf(s_pack[s_npack].path, MAX_PATH, "%s", full);
+                    s_npack++;
+                    fprintf(stderr, "[MOD] %s: %s\n", K[q].ini, full);
+                }
+            }
             s_nmodtex = s_npack - before;
             if (s_nmodtex) fprintf(stderr, "[MOD] %d replacement texture(s) from %s\n", s_nmodtex, dir);
         }
@@ -4235,12 +4263,25 @@ static float ws_menu_place(const RenderTarget *r, const Nv2aBatch *b, const Nv2a
     return sq;
 }
 
+/* the frame holds a mod's title picture (ws_squeeze): the present keeps its sides */
+static uint32_t s_ws_title_flip;
+static int s_ws_title_seen;
+
 static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *off)
 {
     float lo = 1e30f, hi = -1e30f, ylo = 1e30f, yhi = -1e30f, sq;
     int textured, rt_src;
     *off = 0.0f;
     s_ws_ysc = 0.0f; s_ws_yoff = 0.0f;
+    {   /* a mod's title picture (hitz_fe_patch.c patch_title, a full-screen quad): it is 16:9, so it keeps
+           its shape and covers the screen; a narrower screen (16:10, 4:3) shows its middle */
+        const Nv2aTexture *tt = (x && x->tex_valid[0]) ? &x->tex[0] : b->texture;
+        if (tt && tt->width == 256 && tt->height == 128 && tt->color == 0x0E && mod_tex_key(tt) == HITZ_TITLE_TEX_KEY) {
+            float c = (16.0f / 9.0f) / ws_present_aspect();
+            s_ws_title_flip = g.flips; s_ws_title_seen = 1;   /* the frame is presented whole, not as 4:3 */
+            return c > 1.0f ? c : 1.0f;
+        }
+    }
     if (s_wsx_applied <= 1.0f || rt_phys_w(r->w, r->h) == (UINT)((float)r->w * s_scale_f + 0.5f)) return 1.0f;
     sq = 1.0f / s_wsx_applied;
     if (!ws_wide_frame()) {   /* a menu frame: no widened camera, the whole picture is 4:3 */
@@ -7406,7 +7447,7 @@ static int present_aspect(RenderTarget *r)
     vp.Width = (float)vw; vp.Height = (float)vh;
     vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
     bind_viewports(g.ctx, 1, &vp);
-    if (s_wsx_applied > 1.0f && !ws_wide_frame() && !ws_menu_on()) {
+    if (s_wsx_applied > 1.0f && !ws_wide_frame() && !ws_menu_on() && !(s_ws_title_seen && g.flips - s_ws_title_flip <= 1u)) {
         /* Widescreen menu frame: the game drew a 4:3 picture in the middle of the wide surface
          * and does not clear it, so the sides may still hold an older wide frame (the pause
          * menu showed the previous gameplay image there). Present only the middle 4:3. */

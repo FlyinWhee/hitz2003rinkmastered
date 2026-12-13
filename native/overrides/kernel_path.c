@@ -398,6 +398,8 @@ static WCHAR s_patch_dir[MAX_PATH];
 extern int hitz_fe_patch_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 extern void hitz_fe_patch_set_subtitle(const char *s);                  /* hitz_fe_patch.c */
 extern void hitz_fe_patch_set_subtitle_image(int w, int h);
+extern void hitz_fe_patch_set_title(int full, int fire, int logo, int puck);
+extern void hitz_fe_patch_set_title_layout(float lx, float ly, float ls, float sx, float sy);
 extern int hitz_mods_unpack(const WCHAR *mods_dir);                      /* hitz_mods.c */
 extern void hitz_mod_info(const WCHAR *mod_dir, const char *key, char *out, size_t n);
 extern int hitz_rings_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
@@ -453,6 +455,27 @@ static void mod_init(void)
                 fclose(f);
             }
         }
+    }
+    if (s_mod_dir[0]) {   /* the title screen: a whole picture, the fire and the logo (hitz_fe_patch.c patch_title) */
+        char ti[96], fi[8], lo[8], pu[8];
+        hitz_mod_info(s_mod_dir, "title_image", ti, sizeof ti);
+        hitz_mod_info(s_mod_dir, "title_fire", fi, sizeof fi);
+        hitz_mod_info(s_mod_dir, "title_logo", lo, sizeof lo);
+        hitz_mod_info(s_mod_dir, "title_puck", pu, sizeof pu);
+        hitz_fe_patch_set_title(ti[0] != 0, fi[0] != '0', lo[0] != '0', pu[0] != '0');
+        {   /* where the logo (with its fire) and the line go: screen units from the centre, + right / down */
+            static const char *const key[5] = { "title_logo_x", "title_logo_y", "title_logo_scale", "subtitle_x", "subtitle_y" };
+            float v[5] = { 0.0f, 0.0f, 1.0f, 0.0f, 112.0f };
+            char t[32];
+            int k;
+            for (k = 0; k < 5; k++) { hitz_mod_info(s_mod_dir, key[k], t, sizeof t); if (t[0]) v[k] = (float)atof(t); }
+            hitz_fe_patch_set_title_layout(v[0], v[1], v[2], v[3], v[4]);
+            if (v[0] != 0.0f || v[1] != 0.0f || v[2] != 1.0f || v[3] != 0.0f || v[4] != 112.0f)
+                fprintf(stderr, "[MOD] title layout: logo %+.0f %+.0f x%.2f, line at %.0f %.0f\n", v[0], v[1], v[2], v[3], v[4]);
+        }
+        if (ti[0] || fi[0] == '0' || lo[0] == '0' || pu[0] == '0')
+            fprintf(stderr, "[MOD] title screen: picture %s, fire %s, logo %s, puck %s\n", ti[0] ? ti : "-",
+                    fi[0] == '0' ? "off" : "on", lo[0] == '0' ? "off" : "on", pu[0] == '0' ? "off" : "on");
     }
     if (!getenv("RECOMP_NO_PATCHES")) {
         swprintf_s(s_patch_dir, MAX_PATH, L"%s\\NHLHitz2003", base);

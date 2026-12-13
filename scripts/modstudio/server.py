@@ -195,8 +195,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, ratings.load_settings(safe_mod(q['mod'])))
             elif u.path == '/api/mod/info':             # mod.ini [mod]: the mod's identity
                 self._send(200, modpkg.info(safe_mod(q['mod'])))
-            elif u.path == '/api/mod/title.png':        # the title screen with the mod's subtitle
-                self._send(200, modpkg.title_preview(safe_mod(q['mod']), q.get('subtitle')), 'image/png')
+            elif u.path == '/api/mod/title_asset':      # the title screen editor's pictures (bg, logo, fire, puck)
+                b = modpkg.title_asset(safe_mod(q['mod']), q.get('what', ''), q.get('t', ''))
+                if b:
+                    self._send(200, b, 'image/png')
+                else:
+                    self._send(404, {'error': 'no picture'})
             elif u.path == '/api/mod/subtitle.png':
                 f = os.path.join(hitzdata.MODS, safe_mod(q['mod']), *modpkg.SUBTITLE_PNG.split('/'))
                 if os.path.exists(f):
@@ -410,6 +414,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, dict(textures=n, log=lines))
             elif u.path == '/api/mod/info':
                 self._send(200, modpkg.set_info(safe_mod(body['mod']), body.get('fields', {})))
+            elif u.path in ('/api/mod/title_image', '/api/mod/title_logo'):   # the screen's picture / the logo (data URL), or none
+                b64 = (body.get('data') or '').partition(',')[2]
+                fn = modpkg.set_title_image if u.path.endswith('image') else modpkg.set_title_logo
+                self._send(200, fn(safe_mod(body['mod']), __import__('base64').b64decode(b64) if b64 else None))
+            elif u.path == '/api/mod/title_crop':      # the picture's pan and zoom
+                self._send(200, modpkg.set_title_crop(safe_mod(body['mod']), body.get('x', 0), body.get('y', 0), body.get('z', 1)))
             elif u.path == '/api/mod/subtitle_image':   # a picture for the title screen (data URL), or none
                 b64 = (body.get('data') or '').partition(',')[2]
                 self._send(200, modpkg.set_subtitle_image(safe_mod(body['mod']),
