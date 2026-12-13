@@ -93,9 +93,9 @@
   --plate-h: .082;        /* the plate's height, share of the logo width (letters centred in it) */
   --pad-t: .04; --pad-b: 0; --pad-l: .317; --pad-r: .317;   /* plate padding around the word, em */
   --tab-size: .05;        /* letter size, as a share of the logo width */
-  --track: .07;           /* letter spacing, em */
+  --track: .06;           /* letter spacing, em */
   --stretch: 108;         /* letter width, % (Archivo 100-125) */
-  --word-sy: 1.41;        /* letter height: stretches the letters up and down */
+  --word-sy: 1.12;        /* letter height: stretches the letters up and down */
   --bevel: 0;             /* NHL-style depth on the letters, share of the logo width (about .004); colour --bevel-c */
   --slash-n: 2; --slash-w: .396; --slash-gap: .099; --slash-pad: .158;   /* slashes at the right end (0-2), em: inner width, gap, space from the plate */
   --slash-w2: .297;       /* outer slash width, em (the NHL tab's outer slash is narrower) */
