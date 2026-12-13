@@ -166,5 +166,21 @@
     }, { threshold: 0.05 }).observe(v);
   }
 
-  header(); footer(); keepTheme(); reel(); placeholders(); sliders(); reveal(); embers(); ledger();
+  // Scrolled down: the header sticks (solid); on the home page its logo shows once the reel's logo is out of view
+  function stickyHeader() {
+    var top = document.querySelector('header.top');
+    if (!top) return;
+    var lock = document.querySelector('.lockup'), stuck = null, away = null;
+    function check() {
+      var s = window.scrollY > 140;
+      if (s !== stuck) { stuck = s; top.classList.toggle('stuck', s); }
+      var a = !lock || lock.getBoundingClientRect().bottom < 64;      // the reel's logo has gone under the header
+      if (a !== away) { away = a; document.body.classList.toggle('logo-away', a); }
+    }
+    addEventListener('scroll', check, { passive: true });
+    addEventListener('resize', check);
+    check();
+  }
+
+  header(); footer(); keepTheme(); stickyHeader(); reel(); placeholders(); sliders(); reveal(); embers(); ledger();
 })();

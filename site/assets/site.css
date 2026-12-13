@@ -349,3 +349,14 @@ body { overflow-x: hidden; }
 .mark { display: inline-flex; align-items: center; gap: 12px; }
 .mark-logo { height: 46px; width: auto; filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
 footer .mark-logo { height: 40px; }
+
+/* scrolled: the header comes back fixed and solid (the themes float it over the page at the top) */
+html .top.stuck { position: fixed; top: 0; left: 0; right: 0; z-index: 50; background: rgba(7, 9, 13, .94);
+  border-bottom: 1px solid rgba(255,255,255,.08); box-shadow: 0 6px 24px rgba(0,0,0,.45); animation: top-in .22s ease-out; }
+@keyframes top-in { from { transform: translateY(-100%); } to { transform: none; } }
+html[data-theme="ignition"] .top.stuck { background: rgba(16,13,11,.95); }
+html[data-theme="grit"] .top.stuck { background: rgba(12,12,12,.96); border-bottom: 3px solid var(--heat); }
+/* home: the header logo appears once the big one in the reel has gone off screen */
+.home .top .mark-logo { max-width: 0; opacity: 0; margin-right: -12px; transition: max-width .3s ease, opacity .3s ease, margin .3s ease; }
+.home.logo-away .top .mark-logo { max-width: 120px; opacity: 1; margin-right: 0; }
+@media (prefers-reduced-motion: reduce) { html .top.stuck { animation: none; } .home .top .mark-logo { transition: none; } }
