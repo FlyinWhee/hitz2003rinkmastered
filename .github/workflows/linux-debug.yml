@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   trace:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     steps:
       - name: The game program
         env:
@@ -18,19 +18,26 @@ jobs:
         run: |
           gh release download linux-test --repo "$GITHUB_REPOSITORY" --pattern rinkmastered-linux-test.tar.gz --dir "$RUNNER_TEMP"
           tar -xzf "$RUNNER_TEMP/rinkmastered-linux-test.tar.gz" -C "$RUNNER_TEMP"
-          sudo apt-get install -y -qq strace libsdl3-0 > /dev/null 2>&1 || sudo apt-get install -y -qq strace > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq strace xvfb mesa-vulkan-drivers libvulkan1 > /dev/null
+      - uses: actions/cache/restore@v4       # the SDL3 the Linux app workflow built (same key)
+        with:
+          path: ${{ runner.temp }}/sdl3-out
+          key: sdl3-3.4.22-ubuntu-22.04
+          fail-on-cache-miss: true
       - name: Lay it out like the app's install (game/ + data-dir.txt, empty game_files)
         run: |
           inst="$RUNNER_TEMP/inst"; mkdir -p "$inst/game/game_files" "$inst/NHLHitz2003"
           cp "$RUNNER_TEMP/rinkmastered-linux-test/nhl_hitz_2003" "$inst/game/"
           cp "$RUNNER_TEMP"/rinkmastered-linux-test/lib/* "$inst/game/"
+          cp "$RUNNER_TEMP/sdl3-out/libSDL3.so.0" "$inst/game/"
           printf '..\n' > "$inst/game/data-dir.txt"
           ls -la "$inst/game"
       - name: Run it, traced
         run: |
           cd "$RUNNER_TEMP/inst/game"
           set +e
-          LD_LIBRARY_PATH=. timeout -s KILL 30 strace -f -o "$RUNNER_TEMP/trace.txt" ./nhl_hitz_2003
+          LD_LIBRARY_PATH=. timeout -s KILL 30 xvfb-run -a strace -f -o "$RUNNER_TEMP/trace.txt" ./nhl_hitz_2003
           echo "exit code $?"
           echo "--- data folder"; ls -la "$RUNNER_TEMP/inst/NHLHitz2003" "$RUNNER_TEMP/inst/game"
           echo "--- last_run.log"; cat "$RUNNER_TEMP/inst/NHLHitz2003/last_run.log" 2>/dev/null | tail -60
