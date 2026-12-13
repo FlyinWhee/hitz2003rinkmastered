@@ -83,6 +83,9 @@ Planned (state 2026-12-12; the installer and Linux are high priority but come la
    git). Linux port on branch linux/dxvk-native: the whole game cross-compiles from Windows and links for Linux
    (DXVK-native + SDL3; native/linux-dxvk/README.md); a test package for the user's Bazzite PC is made by
    package_linux.py. Never run yet; then the AppImage and Linux in the tool.
+   Distribution (user, 2026-12-13): the pre-built game in the tool is for PRIVATE testing only (Linux AppImage on the
+   draft release linux-test, .github/workflows/linux-app.yml). Before any public release, move to the Def Jam
+   recomp's model: the public app has no game code and builds the game on the player's PC from their disc.
 Mod Studio refactor: DONE, accepted for 1.0 (user, 2026-12-12). Team-centred layout: Teams / Import /
    Tools / Mod; each team's tabs Overview (name, city, abbreviation, arena), Players, Logo, Uniforms;
    saved per team. Remaining Studio items are to be rediscussed with the user. Tunable import step 1 DONE (2026-12-11): ratings from a model
