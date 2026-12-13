@@ -155,8 +155,12 @@ SYSTEM_LIBS = ('libstdc++.so', 'libgcc_s.so', 'libEGL.so', 'libEGL_mesa', 'libGL
 
 
 def prune_system_libs(root):
+    """only plain system copies: a wheel's vendored libraries (pillow.libs/libfreetype-57f805ba.so...) are linked by
+    their exact hashed names and stay, and so do Qt's plugins"""
     removed = []
     for f in sorted(root.rglob('*.so*')):
+        if any(p.endswith('.libs') or p == 'plugins' for p in f.parent.parts) or re.search(r'-[0-9a-f]{8}\.so', f.name):
+            continue
         if f.name.startswith(SYSTEM_LIBS) and (f.is_file() or f.is_symlink()):
             f.unlink()
             removed.append(f.name)
