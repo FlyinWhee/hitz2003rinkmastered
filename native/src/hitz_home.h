@@ -16,6 +16,11 @@
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
+#ifdef HITZ_LINUX
+#include <limits.h>
+#include <stdlib.h>
+#include <unistd.h>
+#endif
 
 static DWORD hitz_base_w(WCHAR *out, DWORD n)
 {
@@ -23,6 +28,38 @@ static DWORD hitz_base_w(WCHAR *out, DWORD n)
     DWORD len = GetEnvironmentVariableW(L"NHLHITZ_BASE", buf, MAX_PATH);
     if (!len || len >= MAX_PATH) {
         len = 0;
+#ifdef HITZ_LINUX
+        {   /* Linux: the same rule with POSIX paths. The Windows branch below built its path with
+             * wide-string calls that came out as "<exe dir>/data-dir.txt/NHLHitz2003" here. */
+            char exe8[PATH_MAX], line[PATH_MAX], joined8[PATH_MAX], res[PATH_MAX], *sl, *c;
+            ssize_t k = readlink("/proc/self/exe", exe8, sizeof exe8 - 1);
+            (void)slash;
+            if (k > 0) {
+                exe8[k] = 0;
+                if ((sl = strrchr(exe8, '/')) != NULL) {
+                    FILE *f;
+                    *sl = 0;
+                    snprintf(joined8, sizeof joined8, "%s/data-dir.txt", exe8);
+                    f = fopen(joined8, "rb");
+                    if (f) {
+                        if (fgets(line, sizeof line, f)) {
+                            size_t m = strlen(line);
+                            while (m && (line[m - 1] == '\n' || line[m - 1] == '\r' || line[m - 1] == ' ')) line[--m] = 0;
+                            if (line[0]) {
+                                if (line[0] == '/') snprintf(joined8, sizeof joined8, "%s", line);
+                                else snprintf(joined8, sizeof joined8, "%s/%s", exe8, line);
+                                if (!realpath(joined8, res)) snprintf(res, sizeof res, "%s", joined8);
+                                for (c = res; *c; c++) if (*c == '/') *c = '\\';   /* the game's own separators */
+                                len = (DWORD)MultiByteToWideChar(CP_UTF8, 0, res, -1, buf, MAX_PATH);
+                                if (len) len--;
+                            }
+                        }
+                        fclose(f);
+                    }
+                }
+            }
+        }
+#else
         if (GetModuleFileNameW(NULL, exe, MAX_PATH) && (slash = wcsrchr(exe, L'\\')) != NULL) {
             WCHAR txt[MAX_PATH];
             FILE *f;
@@ -49,6 +86,7 @@ static DWORD hitz_base_w(WCHAR *out, DWORD n)
                 fclose(f);
             }
         }
+#endif
         if (!len) len = GetEnvironmentVariableW(L"LOCALAPPDATA", buf, MAX_PATH);
         if (!len || len >= MAX_PATH) return 0;
     }
