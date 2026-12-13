@@ -3,7 +3,7 @@
 
 /* ---- 1. the reel ---- */
 .reel { position: relative; min-height: clamp(600px, 56.25vw, 92vh); overflow: hidden; background: #000; isolation: isolate;
-  display: flex; flex-direction: column; justify-content: flex-end; padding: 112px 0 clamp(28px, 5vw, 64px); }   /* 112px: clear of the header */
+  display: flex; flex-direction: column; justify-content: flex-end; padding: 76px 0 clamp(28px, 5vw, 64px); }   /* 76px: clear of the header's links (no branding there on the home page) */
 .reel-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -3; }
 .reel-shade {
   position: absolute; inset: 0; z-index: -2;
@@ -81,18 +81,20 @@
 
 /* the lockup: the game's logo with an edition tab at its bottom right, the mirror of the logo's own NHL tab
    (white rim, plate, inner line; theme files colour the plate, line and word) */
-.lockup { position: relative; isolation: isolate; width: clamp(260px, 27vw, 420px); margin: 0; font-size: 0; line-height: 0; }
+.lockup { position: relative; isolation: isolate; width: clamp(280px, 31vw, 470px); margin: 0; font-size: 0; line-height: 0; }
 .lockup-logo { position: relative; z-index: 1; display: block; width: 100%; height: auto; filter: drop-shadow(0 8px 22px rgba(0,0,0,.75)); }
-/* in front, hung just under the logo (its puck rim touching the tab); the logo's two slashes mirrored on its right, in the tab's line colour */
+/* directly under the 20 03 band, behind the logo: the puck drops over the tab into a gap left in the word (RINK, puck,
+   MASTERED, like 20, puck, 03); site.js lines the gap up with the puck. The logo's two slashes mirrored on the right. */
 .ed-tab { --rim: #fff; --plate: #0b0b0d; --line: #d4141f; --rink: #fff; --mastered: #fff;
-  position: absolute; z-index: 2; right: -4%; top: 90.5%; display: flex; align-items: stretch; gap: .16em; padding: 3px .2em 3px 3px;
-  font-size: clamp(15px, 1.8vw, 27px); background: var(--rim); transform: skewX(-18deg); filter: drop-shadow(0 6px 14px rgba(0,0,0,.6)); }
+  position: absolute; z-index: 0; left: 6%; top: 88.6%; display: flex; align-items: stretch; gap: .16em; padding: 3px .2em 3px 3px;
+  font-size: clamp(16px, 2.05vw, 30px); background: var(--rim); transform: skewX(-18deg); filter: drop-shadow(0 6px 14px rgba(0,0,0,.6)); }
 .ed-tab > span { display: block; background: var(--plate); padding: .34em .5em .2em; box-shadow: inset 0 0 0 2px var(--line); }
 .ed-tab::after { content: ""; width: .62em; margin: 3px 0;
   background: repeating-linear-gradient(90deg, var(--slash, var(--line)) 0 .2em, transparent .2em .31em); }
 /* the logo's own lettering: heavy, wide, slanted (Archivo Black Expanded) */
 .ed-word { display: inline-block; transform: skewX(6deg); font: italic 900 1em/1 "Archivo", var(--display); font-stretch: 125%;
   text-transform: uppercase; letter-spacing: .01em; white-space: nowrap; }
+.ed-gap { display: inline-block; width: var(--gap, 2.6em); }
 .ed-rink { color: var(--rink); background: var(--rink-bg, none); -webkit-background-clip: text; background-clip: text; }
 .ed-mastered { color: var(--mastered); background: var(--mastered-bg, none); -webkit-background-clip: text; background-clip: text; }
 .reel .lockup + .eyebrow { margin-top: clamp(44px, 4.8vw, 68px); }   /* room for the tab, which hangs below the logo */

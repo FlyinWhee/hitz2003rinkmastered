@@ -356,7 +356,7 @@ html .top.stuck { position: fixed; top: 0; left: 0; right: 0; z-index: 50; backg
 @keyframes top-in { from { transform: translateY(-100%); } to { transform: none; } }
 html[data-theme="ignition"] .top.stuck { background: rgba(16,13,11,.95); }
 html[data-theme="grit"] .top.stuck { background: rgba(12,12,12,.96); border-bottom: 3px solid var(--heat); }
-/* home: the header logo appears once the big one in the reel has gone off screen */
-.home .top .mark-logo { max-width: 0; opacity: 0; margin-right: -12px; transition: max-width .3s ease, opacity .3s ease, margin .3s ease; }
-.home.logo-away .top .mark-logo { max-width: 120px; opacity: 1; margin-right: 0; }
-@media (prefers-reduced-motion: reduce) { html .top.stuck { animation: none; } .home .top .mark-logo { transition: none; } }
+/* home: no branding in the header until the reel's lockup has gone off screen (it would only repeat it) */
+.home .top .mark { opacity: 0; visibility: hidden; transform: translateY(-6px); transition: opacity .3s ease, transform .3s ease, visibility 0s .3s; }
+.home.logo-away .top .mark { opacity: 1; visibility: visible; transform: none; transition: opacity .3s ease, transform .3s ease; }
+@media (prefers-reduced-motion: reduce) { html .top.stuck { animation: none; } .home .top .mark { transition: none; } }

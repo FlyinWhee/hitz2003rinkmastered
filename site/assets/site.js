@@ -182,5 +182,26 @@
     check();
   }
 
-  header(); footer(); keepTheme(); stickyHeader(); reel(); placeholders(); sliders(); reveal(); embers(); ledger();
+  // Home lockup: the gap in RINK | MASTERED sits under the logo's puck (its centre at 48.75% of the logo, 19% wide)
+  function lockupTab() {
+    var lock = document.querySelector('.lockup'), tab = lock && lock.querySelector('.ed-tab'), gap = tab && tab.querySelector('.ed-gap');
+    if (!gap) return;
+    function place() {
+      var w = lock.clientWidth;
+      if (!w) return;
+      tab.style.setProperty('--gap', (w * 0.19) + 'px');
+      for (var i = 0; i < 2; i++) {
+        var L = lock.getBoundingClientRect(), g = gap.getBoundingClientRect();
+        var off = (L.left + w * 0.4875) - (g.left + g.width / 2);
+        tab.style.left = (tab.offsetLeft + off) + 'px';
+      }
+    }
+    place();
+    addEventListener('resize', place);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
+    var img = lock.querySelector('img');
+    if (img && !img.complete) img.addEventListener('load', place);
+  }
+
+  header(); footer(); keepTheme(); stickyHeader(); lockupTab(); reel(); placeholders(); sliders(); reveal(); embers(); ledger();
 })();
