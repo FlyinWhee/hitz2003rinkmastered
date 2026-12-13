@@ -40,7 +40,7 @@
 [data-theme="grit"] .top nav a[aria-current] { box-shadow: inset 0 -3px 0 var(--heat); }
 
 /* the reel: a hard, contrasty grade; the title stamped on in white with a red block behind "mastered" */
-[data-theme="grit"] .reel .title { font-size: clamp(70px, 11vw, 168px); }
+[data-theme="grit"] .reel .title { font-size: clamp(60px, 9.4vw, 152px); }
 [data-theme="grit"] .reel .title span:first-child { color: #fff; text-shadow: 0 4px 0 rgba(0,0,0,.6); }
 [data-theme="grit"] .reel .title .hot { color: #fff; background: var(--heat); padding: 0 .08em; margin-left: .05em; box-shadow: 6px 6px 0 #000; transform: rotate(-1.5deg); display: inline-block; }
 [data-theme="grit"] .reel .eyebrow { color: #fff; }

@@ -2,7 +2,8 @@
    features, install. Neutral here; the themes (theme-*.css) give it its surfaces. */
 
 /* ---- 1. the reel ---- */
-.reel { position: relative; height: clamp(560px, 56.25vw, 92vh); overflow: hidden; background: #000; isolation: isolate; }
+.reel { position: relative; min-height: clamp(600px, 56.25vw, 92vh); overflow: hidden; background: #000; isolation: isolate;
+  display: flex; flex-direction: column; justify-content: flex-end; padding: 112px 0 clamp(28px, 5vw, 64px); }   /* 112px: clear of the header */
 .reel-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -3; }
 .reel-shade {
   position: absolute; inset: 0; z-index: -2;
@@ -11,9 +12,9 @@
     linear-gradient(0deg, rgba(0,0,0,.9) 0%, rgba(0,0,0,0) 45%);
 }
 .embers { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
-.reel-copy { position: absolute; left: 0; right: 0; bottom: clamp(28px, 5vw, 64px); }
+.reel-copy { position: relative; width: 100%; }
 .reel .eyebrow { font: 600 14px/1 var(--body); letter-spacing: .2em; text-transform: uppercase; margin: 0 0 14px; opacity: .85; }
-.reel .title { font-size: clamp(64px, 10vw, 150px); line-height: .85; margin: 0; display: flex; flex-wrap: wrap; }
+.reel .title { font-size: clamp(56px, 8.6vw, 140px); line-height: .85; margin: 0; display: flex; flex-wrap: wrap; }
 .reel .pitch { font-size: clamp(17px, 1.5vw, 21px); max-width: 560px; margin: 18px 0 26px; color: #e9eef6; text-shadow: 0 2px 12px rgba(0,0,0,.8); }
 .reel .ctas { display: flex; gap: 14px; flex-wrap: wrap; }
 .facts { list-style: none; padding: 0; margin: 30px 0 0; display: flex; flex-wrap: wrap; gap: 10px; }
@@ -79,5 +80,6 @@
 }
 
 /* the game's logo over the name, as on the title screen */
-.reel-logo { width: clamp(220px, 26vw, 380px); height: auto; margin: 0 0 -6px -10px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.7)); }
+.reel-logo { display: block; width: clamp(160px, 18vw, 290px); height: auto; margin: 0 0 14px -6px; filter: drop-shadow(0 6px 18px rgba(0,0,0,.7)); }
 .reel .eyebrow { margin: 18px 0 0; }
+.home .top .mark-logo { display: none; }   /* the home page shows the logo big in the reel */
