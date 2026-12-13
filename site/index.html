@@ -7,10 +7,9 @@
 <meta name="description" content="A fan-made PC recompilation of NHL Hitz 2003: widescreen, high resolution, 3-on-3 for six players, modern controllers, autosave and a full mod studio. Bring your own disc.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,600;1,700;1,800&family=Inter:wght@400;500;600;700&family=Archivo:ital,wdth,wght@1,100..125,900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,600;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/site.css">
 <link rel="stylesheet" href="assets/home.css">
-<link rel="stylesheet" href="assets/lockup.css">
 <link rel="stylesheet" href="assets/theme-ignition.css">
 <link rel="stylesheet" href="assets/theme-frost.css">
 <link rel="stylesheet" href="assets/theme-grit.css">
@@ -28,11 +27,7 @@ if(q)localStorage.setItem('rm-theme',t);document.documentElement.setAttribute('d
   <div class="reel-shade"></div>
   <canvas class="embers" aria-hidden="true"></canvas>
   <div class="wrap reel-copy">
-    <h1 class="lockup">
-      <img class="lockup-logo" src="media/hitz_logo.webp" alt="NHL Hitz 2003" onerror="this.remove()">
-      <span class="ed-tab"><span><span class="ed-word"><span class="ed-rink">Rink</span><span class="ed-gap"></span><span class="ed-mastered">mastered</span></span></span></span>
-      <span class="ed-tab ed-front" aria-hidden="true"><span><span class="ed-word"><span class="ed-rink">Rink</span><span class="ed-gap"></span><span class="ed-mastered">mastered</span></span></span></span>
-    </h1>
+    <h1 class="lockup-img"><img data-lockup="v1" alt="NHL Hitz 2003 Rinkmastered" onerror="this.outerHTML='Rink&lt;b&gt;mastered&lt;/b&gt;'"></h1>
     <p class="eyebrow">NHL Hitz 2003 · recompiled for PC &amp; Steam Deck</p>
     <p class="pitch">The 2003 arcade hockey classic, running natively. Widescreen, sharp at any resolution, six on the couch, and a studio to make it yours.</p>
     <div class="ctas">

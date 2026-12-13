@@ -12,11 +12,11 @@
     ['releases.html', 'Releases']
   ];
   // The game's own logo (media/, not in git); the words NHL Hitz when it is missing
-  // The site's mark: the logo with the edition tab beside NHL (lockup V2, drawn live so it takes each theme's colours);
-  // the words when the logo (media/, not in git) is missing
-  var LOGO = '<span class="lockup lockup--nhl mark-lockup"><img class="lockup-logo" src="media/hitz_logo_small.webp" alt="NHL Hitz 2003 Rinkmastered"' +
-    ' onerror="this.parentNode.outerHTML=\'<span>Rink<b>mastered</b></span>\'">' +
-    '<span class="ed-tab"><span><span class="ed-word"><span class="ed-rink">Rink</span><span class="ed-gap"></span><span class="ed-mastered">mastered</span></span></span></span></span>';
+  // The site's mark: lockup V2 (the logo with the edition tab beside NHL), rendered once per theme to media/ (not in
+  // git; tune-lockup.html is the tool that made them); the words when the image is missing
+  var THEME = document.documentElement.getAttribute('data-theme') || 'ignition';
+  var LOGO = '<img class="mark-img" src="media/lockup_v2_' + THEME + '.webp" alt="NHL Hitz 2003 Rinkmastered"' +
+    ' onerror="this.outerHTML=\'<span>Rink<b>mastered</b></span>\'">';
   var here = location.pathname.split('/').pop() || 'index.html';
 
   function header() {
@@ -174,7 +174,7 @@
   function stickyHeader() {
     var top = document.querySelector('header.top');
     if (!top) return;
-    var lock = document.querySelector('.reel .lockup'), stuck = null, away = null;
+    var lock = document.querySelector('.reel .lockup-img'), stuck = null, away = null;
     function check() {
       var s = window.scrollY > 140;
       if (s !== stuck) { stuck = s; top.classList.toggle('stuck', s); }
@@ -188,6 +188,16 @@
 
   // Home lockup: the gap in RINK | MASTERED sits under the logo's puck (its centre at 48.75% of the logo); the
   // front copy of the word (over the puck) follows the plate
+  // The hero's lockup: V1 as a picture for the theme (?lockup=nhl shows V2 there, to compare)
+  function lockupImages() {
+    document.querySelectorAll('img[data-lockup]').forEach(function (img) {
+      var v = /[?&]lockup=nhl\b/.test(location.search) ? 'v2' : img.dataset.lockup;
+      img.classList.toggle('is-v2', v === 'v2');
+      img.src = 'media/lockup_' + v + '_' + THEME + '.webp';
+    });
+  }
+
+  // The live lockup (tune-lockup.html): places the tab of every .lockup on the page
   function lockupTab() {
     document.querySelectorAll('.lockup').forEach(setup);
   }
@@ -246,5 +256,5 @@
     if (img && !img.complete) img.addEventListener('load', place);
   }
 
-  header(); footer(); keepTheme(); stickyHeader(); lockupTab(); reel(); placeholders(); sliders(); reveal(); embers(); ledger();
+  header(); footer(); keepTheme(); lockupImages(); stickyHeader(); lockupTab(); reel(); placeholders(); sliders(); reveal(); embers(); ledger();
 })();

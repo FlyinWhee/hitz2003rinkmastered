@@ -35,7 +35,14 @@ logo (TITLE_SCREEN.tga, at the game's wider shape), from the owner's 1472 x 699 
 transparent edge (`hitz_title_logo_upscaled.png` next to the game folder; the small one is it at 400 px wide).
 Not in git, like all game art; without them the pages fall back to the words "NHL Hitz".
 
-## Lockup tuner
+## Lockup (locked 2026-12-13)
 
-`tune-lockup.html` is a design tool, not a page of the site: sliders drive the home lockup's variables
-(`.lockup` in `assets/home.css`, colours per theme on `.ed-tab`) and print the changed values to paste back.
+The logo with the RINKMASTERED edition tab comes in two versions, both final: V1 (tab under the 20 03 band, the
+puck dropping into it) in the home hero, V2 (tab beside NHL) as the mark in the header and footer. The site shows
+them as pictures, one per theme: `media/lockup_v1_<theme>.webp` (1000 px) and `media/lockup_v2_<theme>.webp`
+(header size, 2.5x). Full-size transparent PNGs sit next to the game folder (`rinkmastered_logo_v1*.png`, `_v2*`).
+`?lockup=nhl` on the home page shows V2 in the hero.
+
+`tune-lockup.html` is the design tool that made them, kept for changes: sliders drive the live lockup's variables
+(`assets/lockup.css`, colours per theme on `.ed-tab`) and print the changed values; after a change the pictures are
+rendered again from it at the logo's full size (headless Edge, transparent background).

@@ -82,5 +82,10 @@
 /* the lockup: the game's logo with an edition tab at its bottom right, the mirror of the logo's own NHL tab
    (white rim, plate, inner line; theme files colour the plate, line and word) */
 .reel .lockup + .eyebrow { margin-top: clamp(44px, 4.8vw, 68px); }   /* room for the tab, which hangs below the logo */
+/* the hero's lockup: the V1 picture (its tab included), as wide as the logo was */
+.lockup-img { margin: 0; line-height: 0; font: italic 900 clamp(40px, 6vw, 72px)/1 var(--display); text-transform: uppercase; }
+.lockup-img img { display: block; width: clamp(280px, 31vw, 470px); height: auto; filter: drop-shadow(0 8px 22px rgba(0,0,0,.75)); }
+.lockup-img img.is-v2 { width: calc(clamp(280px, 31vw, 470px) * 1554 / 1472); }   /* V2's tab reaches past the logo */
+.reel .lockup-img + .eyebrow { margin-top: 24px; }
 .reel .lockup--nhl + .eyebrow { margin-top: 24px; }
 .reel .eyebrow { margin: 24px 0 0; }
