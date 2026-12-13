@@ -29,8 +29,8 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SOUND = os.path.normpath(os.path.join(HERE, '..', '..', 'extracted', 'Sound'))
-FE = os.path.normpath(os.path.join(HERE, '..', '..', 'extracted', 'FE'))
+SOUND = os.path.join(os.environ.get('NHLHITZ_GAME') or os.path.normpath(os.path.join(HERE, '..', '..', 'extracted')), 'Sound')
+FE = os.path.join(os.environ.get('NHLHITZ_GAME') or os.path.normpath(os.path.join(HERE, '..', '..', 'extracted')), 'FE')
 LOOKUP_KIND = {0: 'player', 1: 'player', 2: 'team', 3: 'team', 4: 'team'}
 # what each name context sounds like (from the transcripts of BaSpeech, 2026-12-12); all play-by-play
 CONTEXTS = {

@@ -40,8 +40,8 @@ LINE_SLOTS = 4                          # three skaters, then the goalie
 LINE_POS = (1, 2, 3, 0)                 # the position each slot prefers: C, W, D, G (most of the game's own)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-XBOX_FE = os.path.normpath(os.path.join(HERE, '..', '..', 'extracted', 'FE'))
-MODS = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'NHLHitz2003', 'mods')
+XBOX_FE = os.path.join(os.environ.get('NHLHITZ_GAME') or os.path.normpath(os.path.join(HERE, '..', '..', 'extracted')), 'FE')
+MODS = os.path.join((os.environ.get('NHLHITZ_BASE') or os.environ.get('LOCALAPPDATA', '')), 'NHLHitz2003', 'mods')
 
 
 def name_key(first, last):

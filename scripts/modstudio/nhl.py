@@ -31,7 +31,7 @@ from PIL import Image
 import hitzdata
 
 API = 'https://api-web.nhle.com/v1'
-CACHE = os.path.join(os.environ.get('LOCALAPPDATA', '.'), 'NHLHitz2003', 'modstudio', 'cache')
+CACHE = os.path.join((os.environ.get('NHLHITZ_BASE') or os.environ.get('LOCALAPPDATA', '.')), 'NHLHitz2003', 'modstudio', 'cache')
 UA = 'HitzModStudio/1.0'
 
 # the game's 30 NHL slots, in teams.db order, and the NHL team that takes each one today

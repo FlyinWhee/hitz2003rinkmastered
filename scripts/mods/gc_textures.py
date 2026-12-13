@@ -238,7 +238,7 @@ def group_of(rel):
 
 
 def import_pack(gc, xbox, pack, mod, include_ice=False, log=print):
-    root = os.path.join(os.environ['LOCALAPPDATA'], 'NHLHitz2003', 'mods', mod)
+    root = os.path.join((os.environ.get('NHLHITZ_BASE') or os.environ['LOCALAPPDATA']), 'NHLHitz2003', 'mods', mod)
     dest = os.path.join(root, 'textures')
     orig_dir = os.path.join(root, 'studio', 'orig')
     os.makedirs(dest, exist_ok=True)

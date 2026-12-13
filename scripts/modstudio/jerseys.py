@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.join(HERE, '..', 'mods'))
 import logos  # noqa: E402
 
 BUNDLE = os.path.join(logos.XBOX, 'Jerseys', 'JerseysComp.cmn')
-CACHE = os.path.join(os.environ.get('LOCALAPPDATA', '.'), 'NHLHitz2003', 'modstudio', 'cache')
+CACHE = os.path.join((os.environ.get('NHLHITZ_BASE') or os.environ.get('LOCALAPPDATA', '.')), 'NHLHitz2003', 'modstudio', 'cache')
 WHITE = 0.93                                     # the base's flat white cloth
 W3 = np.array([0.299, 0.587, 0.114], np.float32)
 

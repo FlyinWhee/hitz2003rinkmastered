@@ -544,7 +544,7 @@ def style_pennant(logo, division):
 
 # ------------------------------------------------------------------ into a mod
 REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
-XBOX = os.path.join(REPO, 'extracted')
+XBOX = (os.environ.get('NHLHITZ_GAME') or os.path.join(REPO, 'extracted'))
 _INDEX = None
 
 

@@ -59,7 +59,7 @@ def _gmask(q, cols):
               goalie_mask_outline=q.get('lout') == '1', goalie_mask_size=float(q.get('lsz') or 1),
               goalie_mask_dx=float(q.get('ldx') or 0), goalie_mask_dy=float(q.get('ldy') or 0))
     return jerseys.mask_opts(q.get('mod'), q.get('abbr'), st, cols)
-SETTINGS = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'NHLHitz2003', 'settings.ini')
+SETTINGS = os.path.join((os.environ.get('NHLHITZ_BASE') or os.environ.get('LOCALAPPDATA', '')), 'NHLHitz2003', 'settings.ini')
 
 
 def safe_mod(name):

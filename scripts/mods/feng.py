@@ -15,7 +15,7 @@ import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-XBOX_FE = os.path.normpath(os.path.join(HERE, '..', '..', 'extracted', 'FE'))
+XBOX_FE = os.path.join(os.environ.get('NHLHITZ_GAME') or os.path.normpath(os.path.join(HERE, '..', '..', 'extracted')), 'FE')
 
 
 def fehash(s):

@@ -78,7 +78,7 @@ def main():
     a = ap.parse_args()
     if any(c in a.name for c in '\\/:*?"<>|') or '..' in a.name:
         sys.exit('mod name must be a plain folder name')
-    base = os.path.join(os.environ['LOCALAPPDATA'], 'NHLHitz2003')
+    base = os.path.join((os.environ.get('NHLHITZ_BASE') or os.environ['LOCALAPPDATA']), 'NHLHitz2003')
     dest = os.path.join(base, 'mods', a.name, 'FE')
 
     files = find_root_files(a.source)

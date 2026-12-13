@@ -34,7 +34,7 @@ ORDER = ('p078', 'p255', 'p080', 'p003', 'p090', 'p598', 'p177', 'p179', 'p178',
 NOTES = {'p066': 'May be a different voice (an arena announcer?): its voiceprint does not match the play-by-play man.'}
 REFERENCE = 333                    # Jaromir Jagr: the stand-in reference for players the announcer never called
 PACE, MATCH_TOL = 1.1, 0.10        # default Fish speed (its 1.0 reads slower than the announcer); length tolerance
-CFG = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'NHLHitz2003', 'studio', 'fish.json')
+CFG = os.path.join((os.environ.get('NHLHITZ_BASE') or os.environ.get('LOCALAPPDATA', '')), 'NHLHitz2003', 'studio', 'fish.json')
 _BANK, _LOCK, _REFLEN = None, threading.Lock(), {}
 
 

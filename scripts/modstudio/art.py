@@ -183,7 +183,7 @@ def guesses():
 
 def run_import(mod, gc, pack, include_ice=False):
     lines = []
-    stats = gc_textures.import_pack(gc, os.path.join(REPO, 'extracted'), pack, mod, include_ice, log=lines.append)
+    stats = gc_textures.import_pack(gc, (os.environ.get('NHLHITZ_GAME') or os.path.join(REPO, 'extracted')), pack, mod, include_ice, log=lines.append)
     m = manifest(mod)
     off = [i for i, e in enumerate(m['images']) if e['files'] and not e['group'].startswith(DEFAULT_ON)]
     toggle(mod, off, False)

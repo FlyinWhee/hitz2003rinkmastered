@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rinkmastered</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="nav">
+    <div class="brand" aria-label="Rinkmastered">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span class="brand__word">RINK<b>MASTERED</b></span>
+    </div>
+    <nav>
+      <button class="nav__item" data-page="play"><span class="ico ico-play"></span>Play</button>
+      <button class="nav__item" data-page="mods"><span class="ico ico-mods"></span>Mods</button>
+      <button class="nav__item" data-page="studio"><span class="ico ico-studio"></span>Studio</button>
+      <button class="nav__item" data-page="steam"><span class="ico ico-steam"></span>Steam</button>
+      <button class="nav__item" data-page="settings"><span class="ico ico-gear"></span>Settings</button>
+    </nav>
+    <div class="nav__foot"><span id="ver"></span></div>
+  </aside>
+
+  <main>
+    <!-- first run: setup -->
+    <section class="page" id="page-setup">
+      <header class="hero hero--setup">
+        <p class="eyebrow">Set up</p>
+        <h1>NHL Hitz 2003, <em>Rinkmastered</em></h1>
+        <p class="lede">Bring your own copy of the Xbox game. Rinkmastered checks it, takes the game's files from it
+          and sets everything up in one folder of your choice: the game, your saves and your mods.</p>
+      </header>
+      <ol class="steps">
+        <li class="step" id="step-dir">
+          <div class="step__n">1</div>
+          <div class="step__body">
+            <h2>Install folder</h2>
+            <p class="muted">Everything goes here, mods included. About 2.4 GB.</p>
+            <div class="field">
+              <input id="dir" type="text" spellcheck="false">
+              <button class="btn" id="dir-pick">Browse…</button>
+            </div>
+            <p class="note" id="dir-note"></p>
+          </div>
+        </li>
+        <li class="step" id="step-disc">
+          <div class="step__n">2</div>
+          <div class="step__body">
+            <h2>Your game disc</h2>
+            <p class="muted">NHL Hitz 2003 for the original Xbox, USA release: a disc image (.iso, .xiso) or the
+              disc's extracted folder.</p>
+            <div class="field">
+              <input id="disc" type="text" spellcheck="false" placeholder="No disc chosen">
+              <button class="btn" id="disc-file">Disc image…</button>
+              <button class="btn" id="disc-folder">Folder…</button>
+            </div>
+            <p class="note" id="disc-note"></p>
+          </div>
+        </li>
+        <li class="step" id="step-go">
+          <div class="step__n">3</div>
+          <div class="step__body">
+            <h2>Install</h2>
+            <p class="muted">Takes a minute or two. Nothing else is installed on your computer.</p>
+            <button class="btn btn--primary btn--big" id="setup-go" disabled>Install</button>
+          </div>
+        </li>
+      </ol>
+      <div class="progress" id="setup-progress" hidden>
+        <div class="progress__label" id="setup-stage"></div>
+        <div class="bar"><i id="setup-bar"></i></div>
+        <button class="btn btn--ghost" id="setup-cancel">Cancel</button>
+      </div>
+    </section>
+
+    <!-- play -->
+    <section class="page" id="page-play">
+      <header class="hero hero--play">
+        <div class="hero__art" aria-hidden="true"></div>
+        <p class="eyebrow">Ready</p>
+        <h1>NHL Hitz 2003</h1>
+        <p class="lede" id="play-mod">Original rosters</p>
+        <div class="row">
+          <button class="btn btn--primary btn--big" id="play-go"><span class="ico ico-play"></span>Play</button>
+          <span class="muted" id="play-state"></span>
+        </div>
+      </header>
+      <div class="cards">
+        <button class="card" data-goto="mods"><h3>Mods</h3><p id="card-mods">Rosters, uniforms, logos, title screens.</p></button>
+        <button class="card" data-goto="studio"><h3>Studio</h3><p>Make your own: teams, players, jerseys, announcer calls.</p></button>
+        <button class="card" data-goto="steam"><h3>Steam</h3><p id="card-steam">Play from Steam and Game Mode.</p></button>
+      </div>
+      <p class="tip">Switch mods in game too: <b>RINKMASTERED OPTIONS → MODS…</b> (press View / Back on the main menu).</p>
+    </section>
+
+    <!-- mods -->
+    <section class="page" id="page-mods">
+      <header class="head">
+        <h1>Mods</h1>
+        <div class="row">
+          <button class="btn btn--primary" id="mod-add">Add a mod…</button>
+          <button class="btn" id="mod-folder">Open mods folder</button>
+          <button class="btn btn--ghost" id="mod-refresh">Refresh</button>
+        </div>
+      </header>
+      <p class="muted">A mod is a plain folder in your install's <code>NHLHitz2003/mods</code>. Drop a
+        <code>.hitzmod</code> package in there or add it here. One mod is active at a time.</p>
+      <div class="list" id="mod-list"></div>
+    </section>
+
+    <!-- studio -->
+    <section class="page" id="page-studio">
+      <header class="head"><h1>Studio</h1></header>
+      <div class="panel">
+        <p>Make and edit mods: rosters from the NHL, team names and arenas, logos, uniforms and goalie gear, title
+          screens and the announcer's name calls. It edits the same mods folder the game reads, so a change is one
+          game restart away.</p>
+        <div class="row">
+          <button class="btn btn--primary btn--big" id="studio-go">Open the Studio</button>
+          <button class="btn" id="studio-browser">Open in my browser</button>
+        </div>
+        <p class="muted small">Using it a lot? Start it on its own: <code>Rinkmastered --studio</code>.</p>
+      </div>
+    </section>
+
+    <!-- steam -->
+    <section class="page" id="page-steam">
+      <header class="head"><h1>Steam</h1></header>
+      <div class="panel">
+        <p>Adds NHL Hitz 2003 Rinkmastered to your Steam library as a non-Steam game, so it starts from Steam and
+          from Game Mode on a Steam Deck. Steam has to close for a moment while the shortcut is written; it is
+          started again afterwards.</p>
+        <p class="note" id="steam-note"></p>
+        <div class="row">
+          <button class="btn btn--primary btn--big" id="steam-add">Add to Steam</button>
+          <button class="btn btn--ghost" id="steam-remove" hidden>Remove from Steam</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- settings -->
+    <section class="page" id="page-settings">
+      <header class="head"><h1>Settings</h1></header>
+      <div class="panel">
+        <h2>Install</h2>
+        <dl class="kv" id="inst-kv"></dl>
+        <div class="row">
+          <button class="btn" data-open="install">Open install folder</button>
+          <button class="btn" data-open="saves">Open saves</button>
+          <button class="btn" id="repair">Repair…</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Updates</h2>
+        <p class="muted" id="upd-state"></p>
+        <div class="field">
+          <input id="upd-feed" type="text" spellcheck="false" placeholder="Update address (set when releases are published)">
+          <button class="btn" id="upd-save">Save</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="upd-check">Check for updates</button>
+          <button class="btn btn--primary" id="upd-apply" hidden>Update now</button>
+        </div>
+        <div class="progress" id="upd-progress" hidden>
+          <div class="progress__label" id="upd-stage"></div>
+          <div class="bar"><i id="upd-bar"></i></div>
+        </div>
+      </div>
+      <div class="panel panel--danger">
+        <h2>Uninstall</h2>
+        <p class="muted">Removes the game program and the imported game files. Your saves, settings and mods
+          (the NHLHitz2003 folder) stay unless you tick the box.</p>
+        <label class="check"><input type="checkbox" id="un-data"> Also delete saves, settings and mods</label>
+        <button class="btn btn--danger" id="uninstall">Uninstall</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal__box">
+    <h2 id="modal-title"></h2>
+    <p id="modal-text"></p>
+    <div class="row row--end">
+      <button class="btn btn--ghost" id="modal-no">Cancel</button>
+      <button class="btn btn--primary" id="modal-yes">OK</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
