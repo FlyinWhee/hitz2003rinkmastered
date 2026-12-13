@@ -79,15 +79,16 @@
   .facts li:nth-child(n+4) { display: none; }
 }
 
-/* the lockup: the game's logo with RINKMASTERED as our edition's wordmark, set to the logo's width and
-   slant, the logo's red rule between them (theme files colour the gradients) */
-.lockup { width: clamp(300px, 38vw, 580px); margin: 0 0 6px; font-size: 0; line-height: 0; }
+/* the lockup: the game's logo with an edition tab at its bottom right, the mirror of the logo's own NHL tab
+   (white rim, plate, inner line; theme files colour the plate, line and word) */
+.lockup { position: relative; width: clamp(260px, 27vw, 420px); margin: 0; font-size: 0; line-height: 0; }
 .lockup-logo { display: block; width: 100%; height: auto; filter: drop-shadow(0 8px 22px rgba(0,0,0,.75)); }
-.lockup-word { display: block; width: 92%; height: auto; margin: -1.5% 0 0 3%; overflow: visible;
-  transform: skewX(-11deg); filter: drop-shadow(0 4px 0 rgba(0,0,0,.55)) drop-shadow(0 10px 24px rgba(0,0,0,.6)); }
-.lockup-word text { font: 900 150px/1 "Big Shoulders Display", var(--display); letter-spacing: 0; }
-.lw-rink { fill: url(#lw-a); } .lw-mastered { fill: url(#lw-b); }
-.lw-rule { fill: #d4141f; }
-.lw-a0 { stop-color: #fff; } .lw-a1 { stop-color: #dfe8f2; } .lw-a2 { stop-color: #7d8da3; } .lw-a3 { stop-color: #f4f8fc; }
-.lw-b0 { stop-color: var(--heat-hot); } .lw-b1 { stop-color: var(--heat); }
+.ed-tab { --rim: #fff; --plate: #0b0b0d; --line: #d4141f; --rink: #fff; --mastered: #fff;
+  position: absolute; right: -2%; top: 84%; display: block; padding: 3px; background: var(--rim); transform: skewX(-18deg);
+  filter: drop-shadow(0 6px 14px rgba(0,0,0,.6)); }
+.ed-tab > span { display: block; background: var(--plate); padding: .16em .55em .1em; box-shadow: inset 0 0 0 2px var(--line); font-size: clamp(20px, 2.6vw, 38px); }
+.ed-word { display: inline-block; transform: skewX(12deg); font: 900 1em/1 "Big Shoulders Display", var(--display); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.ed-rink { color: var(--rink); background: var(--rink-bg, none); -webkit-background-clip: text; background-clip: text; }
+.ed-mastered { color: var(--mastered); background: var(--mastered-bg, none); -webkit-background-clip: text; background-clip: text; }
+.reel .lockup + .eyebrow { margin-top: clamp(40px, 4.4vw, 62px); }   /* room for the tab, which hangs below the logo */
 .reel .eyebrow { margin: 24px 0 0; }

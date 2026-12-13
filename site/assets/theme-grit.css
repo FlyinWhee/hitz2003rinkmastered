@@ -125,5 +125,4 @@
 [data-theme="grit"] .step::before { color: var(--heat); }
 [data-theme="grit"] .spec th { color: var(--heat); font-style: normal; }
 [data-theme="grit"] .compare-cap { color: var(--muted); }
-[data-theme="grit"] .lw-b0, [data-theme="grit"] .lw-b1 { stop-color: #ffffff; }
-[data-theme="grit"] .lw-rule { fill: var(--heat); }
+[data-theme="grit"] .ed-tab { --plate: #d4141f; --line: #0b0b0d; }

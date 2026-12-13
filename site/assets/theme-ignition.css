@@ -124,4 +124,5 @@
 [data-theme="ignition"] .pill.on { color: var(--heat-hot); border-color: rgba(255,179,64,.4); }
 
 @media (prefers-reduced-motion: reduce) { [data-theme="ignition"] .reel .title::after { animation: none; } }
-[data-theme="ignition"] .lockup-word { filter: drop-shadow(0 4px 0 #2a0800) drop-shadow(0 0 26px rgba(255,90,31,.5)); }
+[data-theme="ignition"] .ed-tab { --line: #ff5c26; --rink: transparent; --rink-bg: linear-gradient(180deg, #fff 0, #e9e2da 47%, #8a7f74 52%, #faf6f2 100%);
+  --mastered: transparent; --mastered-bg: linear-gradient(180deg, #ffd34d, #ff7a1a 55%, #e3360f); }

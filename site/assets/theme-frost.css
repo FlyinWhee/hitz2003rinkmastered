@@ -103,5 +103,5 @@
 [data-theme="frost"] .feature li::before { background: var(--ice); }
 [data-theme="frost"] .step::before { color: var(--ice); }
 [data-theme="frost"] .spec th { color: var(--ice); font-style: normal; }
-[data-theme="frost"] .lw-b0 { stop-color: #ffffff; } [data-theme="frost"] .lw-b1 { stop-color: #8fdcff; }
-[data-theme="frost"] .lockup-word { filter: drop-shadow(0 4px 0 rgba(2,6,12,.7)) drop-shadow(0 0 22px rgba(143,220,255,.45)); }
+[data-theme="frost"] .ed-tab { --line: #4cc9ff; --rink: transparent; --rink-bg: linear-gradient(180deg, #fff 0, #dfe8f2 47%, #7d8da3 52%, #f4f8fc 100%);
+  --mastered: transparent; --mastered-bg: linear-gradient(180deg, #fff, #8fdcff 60%, #3fb2ff); }
