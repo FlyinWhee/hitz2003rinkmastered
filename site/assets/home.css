@@ -107,7 +107,7 @@
    puck, MASTERED, like 20, puck, 03); site.js lines the split up with the puck. The logo's two slashes mirrored on the
    right. The word is drawn again in an identical box in front of the logo, outlined, so its letters cross the puck. */
 .ed-tab { --rim-c: #fff; --plate: #0b0b0d; --line: #d4141f; --rink: #fff; --mastered: #fff;
-  position: absolute; z-index: 0; left: 10%; top: calc(var(--tab-top) * 1%); display: flex; align-items: stretch;
+  position: absolute; z-index: calc(var(--tab-front, 0) * 2); left: 10%; top: calc(var(--tab-top) * 1%); display: flex; align-items: stretch;
   gap: calc(var(--slash-pad) * 1em); padding: var(--rim) calc(var(--rim) + var(--slash-pad) * 1em) var(--rim) var(--rim);
   font-size: calc(var(--lw) * var(--tab-size)); background: var(--rim-c); transform: skewX(calc(var(--skew) * 1deg)); }
 .ed-tab > span { display: block; background: var(--plate);
@@ -138,6 +138,6 @@
 .reel .lockup + .eyebrow { margin-top: clamp(44px, 4.8vw, 68px); }   /* room for the tab, which hangs below the logo */
 /* Version 2 (?lockup=nhl): the same tab at the top right, coming out of the NHL tab the way NHL comes out of
    HITZ. Placed by --tab-left (share of the logo width) instead of the puck; no split. */
-.lockup--nhl { --tab-top: 1.3; --tab-left: .36; --split-w: 0; --tab-size: .052; }
+.lockup--nhl { --tab-top: 1.3; --tab-left: .38; --split-w: 0; --tab-size: .052; --tab-front: 1; }   /* in front: a second plate in the NHL tab's white, like NHL itself */
 .reel .lockup--nhl + .eyebrow { margin-top: 24px; }
 .reel .eyebrow { margin: 24px 0 0; }

@@ -77,12 +77,11 @@
   var lock = document.getElementById('lock'), stage = document.getElementById('stage'),
       tabs = lock.querySelectorAll('.ed-tab'), out = document.getElementById('out');
   // [var, label, min, max, step, unit shown]
-  var GROUPS = [
+  var GROUPS_V1 = [
     ['Size & place', [
       ['--lw', 'Logo width (px)', 240, 900, 1, 'preview only'],
       ['--tab-top', 'Tab top (% of logo)', 70, 100, .1],
       ['--tab-x', 'Tab left / right', -.2, .2, .001],
-      ['--tab-left', 'V2: tab start', .2, .7, .001],
       ['--tab-size', 'Letter size', .03, .1, .001],
       ['--skew', 'Tab slant (deg)', -35, 0, .5],
       ['--word-skew', 'Letter un-slant', -10, 20, .5],
@@ -111,6 +110,19 @@
       ['--shade-y', 'Drop', 0, .08, .001],
       ['--shade-blur', 'Softness', 0, .08, .001]]]
   ];
+  var SHARED = GROUPS_V1.slice(2);   // box, slashes, letters, shadow
+  var GROUPS_V2 = [
+    ['Place (V2)', [
+      ['--lw', 'Logo width (px)', 240, 900, 1],
+      ['--tab-top', 'Tab top (% of logo)', -10, 40, .1],
+      ['--tab-left', 'Tab start (share)', .2, .8, .001],
+      ['--tab-front', 'In front of logo (0 / 1)', 0, 1, 1],
+      ['--tab-size', 'Letter size', .03, .1, .001],
+      ['--skew', 'Tab slant (deg)', -35, 0, .5],
+      ['--word-skew', 'Letter un-slant', -10, 20, .5],
+      ['--track', 'Letter spacing (em)', -.06, .2, .005]]]
+  ].concat(SHARED);
+  function groupsFor(ver) { return ver === 'nhl' ? GROUPS_V2 : GROUPS_V1; }
   var COLORS = [
     ['--rim-c', 'White rim'], ['--plate', 'Plate'], ['--line', 'Inner line'], ['--slash', 'Slashes'],
     ['--rink', 'RINK (flat)'], ['--mastered', 'MASTERED (flat)']
@@ -122,13 +134,14 @@
     if (saved && saved.vs) state = saved; else if (saved && saved.n) state.vs.v1 = saved.n, state.c = saved.c || {};
   } catch (e) {}
   state.vs.v1 = state.vs.v1 || {}; state.vs.nhl = state.vs.nhl || {};
+  if (!state.v2b) { state.vs.nhl = {}; state.v2b = 1; }   // V2 values saved with the old shared controls were clamped to V1's ranges
   state.n = state.vs[state.ver];
   var DEFS = {}, defaults;
   function readDefaults(ver) {           // the stylesheet's values for a version, with no inline value set
     var keep = lock.getAttribute('style'); lock.removeAttribute('style');
     lock.classList.toggle('lockup--nhl', ver === 'nhl');
     var c = getComputedStyle(lock), d = {};
-    GROUPS.forEach(function (g) { g[1].forEach(function (x) { d[x[0]] = x[0] === '--lw' ? 560 : parseFloat(c.getPropertyValue(x[0])) || 0; }); });
+    groupsFor(ver).forEach(function (g) { g[1].forEach(function (x) { d[x[0]] = x[0] === '--lw' ? 560 : parseFloat(c.getPropertyValue(x[0])) || 0; }); });
     if (keep) lock.setAttribute('style', keep);
     return d;
   }
@@ -136,24 +149,29 @@
   lock.classList.toggle('lockup--nhl', state.ver === 'nhl');
   defaults = DEFS[state.ver];
 
-  var ctl = document.getElementById('ctl'), inputs = {};
-  GROUPS.forEach(function (g) {
-    var h = document.createElement('h2'); h.textContent = g[0]; ctl.appendChild(h);
-    g[1].forEach(function (d) {
-      var v = d[0];
-      var row = document.createElement('div'); row.className = 'row';
-      row.innerHTML = '<label title="' + v + '">' + d[1] + '</label><input type="range" min="' + d[2] + '" max="' + d[3] + '" step="' + d[4] + '"><input type="number" step="' + d[4] + '">';
-      var r = row.children[1], n = row.children[2];
-      function set(x) { r.value = x; n.value = x; }
-      ['v1', 'nhl'].forEach(function (k) { if (state.vs[k][v] === DEFS[k][v]) delete state.vs[k][v]; });
-      set(v in state.n ? state.n[v] : defaults[v]);
-      r.oninput = function () { n.value = r.value; change(v, r.value); };
-      n.oninput = function () { r.value = n.value; change(v, n.value); };
-      row.ondblclick = function (e) { if (e.target.tagName === 'LABEL') { set(defaults[v]); delete state.n[v]; apply(); } };
-      inputs[v] = { row: row, set: set };
-      ctl.appendChild(row);
+  var ctl = document.getElementById('ctl'), nums = document.createElement('div'), inputs = {};
+  ctl.appendChild(nums);
+  ['v1', 'nhl'].forEach(function (k) { Object.keys(state.vs[k]).forEach(function (v) { if (state.vs[k][v] === DEFS[k][v] || !(v in DEFS[k])) delete state.vs[k][v]; }); });
+  function build() {                       // the controls of the version shown (each version has its own set and ranges)
+    nums.innerHTML = ''; inputs = {};
+    groupsFor(state.ver).forEach(function (g) {
+      var h = document.createElement('h2'); h.textContent = g[0]; nums.appendChild(h);
+      g[1].forEach(function (d) {
+        var v = d[0];
+        var row = document.createElement('div'); row.className = 'row';
+        row.innerHTML = '<label title="' + v + '">' + d[1] + '</label><input type="range" min="' + d[2] + '" max="' + d[3] + '" step="' + d[4] + '"><input type="number" step="' + d[4] + '">';
+        var r = row.children[1], n = row.children[2];
+        function set(x) { r.value = x; n.value = x; }
+        set(v in state.n ? state.n[v] : defaults[v]);
+        r.oninput = function () { n.value = r.value; change(v, r.value); };
+        n.oninput = function () { r.value = n.value; change(v, n.value); };
+        row.ondblclick = function (e) { if (e.target.tagName === 'LABEL') { set(defaults[v]); delete state.n[v]; apply(); } };
+        inputs[v] = { row: row, set: set };
+        nums.appendChild(row);
+      });
     });
-  });
+  }
+  build();
   var h = document.createElement('h2'); h.textContent = 'Colours (this theme)'; ctl.appendChild(h);
   var cin = {};
   COLORS.forEach(function (d) {
@@ -228,7 +246,7 @@
   verSel.onchange = function () {
     state.ver = verSel.value; state.n = state.vs[state.ver]; defaults = DEFS[state.ver];
     lock.classList.toggle('lockup--nhl', state.ver === 'nhl');
-    Object.keys(inputs).forEach(function (v) { inputs[v].set(v in state.n ? state.n[v] : defaults[v]); });
+    build();
     apply();
   };
   document.getElementById('theme').onchange = function (e) { document.documentElement.setAttribute('data-theme', e.target.value); apply(); };
@@ -239,7 +257,7 @@
   document.getElementById('reset').onclick = function () {
     if (!confirm('Reset every value and colour?')) return;
     state = { ver: state.ver, vs: { v1: {}, nhl: {} }, c: {} }; state.n = state.vs[state.ver];
-    Object.keys(inputs).forEach(function (v) { inputs[v].set(defaults[v]); });
+    build();
     apply();
   };
   addEventListener('resize', apply);
