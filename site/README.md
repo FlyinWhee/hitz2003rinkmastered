@@ -2,7 +2,7 @@
 
 Plain static HTML, CSS and JS: open `index.html` in a browser, or serve the folder.
 
-- `index.html`: the home page. `visuals/gameplay/controls/mods/install.html` are written by
+- `index.html`: the home page. `visuals/gameplay/improvements/mods/install/releases.html` are written by
   `python site/_page.py` from the bodies in that script (edit there, then rerun).
 - `assets/site.css`: the identity (colours, type, angled cuts) and all layout. Its tokens at the
   top are meant to be shared with the app and a future modern in-game interface.
@@ -19,3 +19,11 @@ Plain static HTML, CSS and JS: open `index.html` in a browser, or serve the fold
 
 Rules: the site never offers, links or names the NHL mod; no NHL logos in the site's own branding;
 the disclaimer stays on every page (the footer).
+
+## Screenshot slots
+
+A `shot()` in `_page.py` names a picture (`media/<name>.jpg`) and the capture it needs. Until the file
+exists the page shows a "Screenshot to come" slot with that note. Take them in a normal run with
+Ctrl+F12 (a same-moment Original / Enhanced pair into `%LOCALAPPDATA%\NHLHitz2003\sitecap\`) and save
+the Enhanced frame under the slot's name. Open now: `controls_after` (Options > Controllers),
+`season_after` (Choose Season with saves), `studio_uniforms` (the Studio, on a fictional team).

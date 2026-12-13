@@ -6,9 +6,10 @@
     ['index.html', 'Home'],
     ['visuals.html', 'Visuals'],
     ['gameplay.html', 'Gameplay'],
-    ['controls.html', 'Controls'],
+    ['improvements.html', 'Improvements'],
     ['mods.html', 'Mods'],
-    ['install.html', 'Install']
+    ['install.html', 'Install'],
+    ['releases.html', 'Releases']
   ];
   var here = location.pathname.split('/').pop() || 'index.html';
 
@@ -73,8 +74,17 @@
     items.forEach(function (i) { io.observe(i); });
   }
 
-  // A missing picture (site/media is not in git) shows a labelled placeholder.
+  // A missing picture (site/media is not in git) shows a labelled placeholder; a .shot names the capture to take.
   function placeholders() {
+    document.querySelectorAll('.shot img').forEach(function (img) {
+      function slot() {
+        var d = document.createElement('div');
+        d.className = 'shot-todo';
+        d.innerHTML = '<div><b>Screenshot to come</b>' + (img.dataset.todo || img.alt) + '</div>';
+        img.replaceWith(d);
+      }
+      if (img.complete && !img.naturalWidth) slot(); else img.addEventListener('error', slot);
+    });
     document.querySelectorAll('.compare img').forEach(function (img) {
       img.addEventListener('error', function () { img.style.visibility = 'hidden'; img.parentElement.classList.add('no-media'); });
     });
@@ -108,5 +118,29 @@
     })();
   }
 
-  header(); footer(); placeholders(); sliders(); reveal(); embers();
+  // Improvements ledger: filter by area and by words
+  function ledger() {
+    var box = document.querySelector('.ledger');
+    if (!box) return;
+    var tools = document.querySelector('.ledger-tools'), area = 'all', q = '';
+    function apply() {
+      box.querySelectorAll('section').forEach(function (s) {
+        var shown = 0;
+        s.querySelectorAll('li').forEach(function (li) {
+          var ok = (area === 'all' || s.dataset.area === area) && (!q || li.textContent.toLowerCase().indexOf(q) >= 0);
+          li.hidden = !ok; if (ok) shown++;
+        });
+        s.hidden = !shown;
+      });
+    }
+    tools.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      area = b.dataset.area;
+      tools.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+      apply();
+    });
+    tools.querySelector('input').addEventListener('input', function (e) { q = e.target.value.trim().toLowerCase(); apply(); });
+  }
+
+  header(); footer(); placeholders(); sliders(); reveal(); embers(); ledger();
 })();
