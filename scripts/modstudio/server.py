@@ -436,6 +436,8 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/commentator/delete' and body.get('kind') == 'team':
                 commentator.team_delete(safe_mod(body['mod']), int(body['id']), body['ctx'])
                 self._send(200, {'ok': True})
+            elif u.path == '/api/commentator/context':   # one call across players: lines, takes, lengths
+                self._send(200, commentator.context(safe_mod(body['mod']) if body.get('mod') else '', body['ctx'], body.get('players', [])))
             elif u.path == '/api/commentator/generate':  # one take from the user's Fish model, into the mod
                 self._send(200, commentator.generate(safe_mod(body['mod']), int(body['id']), body['ctx'], body['text'],
                                                      body.get('spoken'), body.get('ref'), body.get('name')))

@@ -275,6 +275,25 @@ def player(mod, pid, first, last):
             'new_secs': {c: _secs(take_path(mod, pid, c)) for c in have}}
 
 
+def context(mod, ctx, players):
+    """one call across players (the one-call view): for each {id, first, last}, the spoken name, the saved
+    line (None: the default applies), whether a take exists, its length and speed, the original's player"""
+    if ctx not in ORDER:
+        raise ValueError('unknown context')
+    called = bank()['p078']
+    out = []
+    for p in players:
+        pid = int(p['id'])
+        d = _lines(mod, pid) if mod else {}
+        ref = pid if pid in called else REFERENCE
+        tp = os.path.join(_dir(mod, pid), ctx + '.wav') if mod else ''
+        has = bool(mod) and os.path.exists(tp)
+        out.append({'id': pid, 'spoken': d.get('spoken') or p.get('last', ''), 'line': d.get('lines', {}).get(ctx),
+                    'has': has, 'secs': _secs(tp) if has else None, 'speed': d.get('speeds', {}).get(ctx),
+                    'ref': ref, 'orig_secs': original_secs(ref, ctx)})
+    return {'ctx': ctx, 'players': out}
+
+
 def _secs(path):
     try:
         with wave.open(path, 'rb') as w:

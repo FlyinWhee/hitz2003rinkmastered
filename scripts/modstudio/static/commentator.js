@@ -4,7 +4,7 @@
 // Fish Audio voice model (text to speech only) and are saved in the mod (speech/players/<id>/).
 import { state, api, h, enc, POS } from './core.js';
 
-const st = { mode: localStorage.getItem('cm.mode') || 'players', tinfo: null, tf: 'changed', tid: null, info: null, q: '', f: 'roster', team: localStorage.getItem('cm.team') || '', pid: null, cur: null, busy: false, models: null };
+const st = { cctx: localStorage.getItem('cm.cctx') || 'p180', cf: 'all', mode: localStorage.getItem('cm.mode') || 'players', tinfo: null, tf: 'changed', tid: null, info: null, q: '', f: 'roster', team: localStorage.getItem('cm.team') || '', pid: null, cur: null, busy: false, models: null };
 let audio = null;
 
 function play(url, btn) {
@@ -35,10 +35,17 @@ export async function commentatorPage(el) {
   st.info = await api('/api/commentator/info' + (state.mod ? '?mod=' + enc(state.mod) : ''));
   const orig = new Set(st.info.original_ids), teams = teamOf();
   const draw = () => {
-    const f = st.info.fish, T = st.mode === 'teams';
-    const modeBar = `<div class="cm-mode"><button data-m="players" class="${T ? '' : 'on'}">Players</button><button data-m="teams" class="${T ? 'on' : ''}">Teams</button></div>`;
+    const f = st.info.fish, T = st.mode === 'teams', C = st.mode === 'call';
+    const modeBar = `<div class="cm-mode">${[['players', 'Players'], ['teams', 'Teams'], ['call', 'One call']].map(([m, n]) =>
+      `<button data-m="${m}" class="${st.mode === m ? 'on' : ''}" ${m === 'call' ? 'title="one call (say p180) for every player of a team, to fix it across the roster"' : ''}>${n}</button>`).join('')}</div>`;
     el.innerHTML = `<div class="cm">
-      <aside class="cm-rail card">${modeBar}${T ? `
+      <aside class="cm-rail card">${modeBar}${C ? `
+        <select id="ccx" title="the call">${st.info.contexts.map(c => `<option value="${c.ctx}" ${c.ctx === st.cctx ? 'selected' : ''}>${c.ctx} · ${h(c.sounds_like.replace(/^player: /, ''))}</option>`).join('')}</select>
+        <select id="cmt" title="one team's players"><option value="">All teams</option>${teamList().map(t =>
+          `<option value="${t.index}" ${String(t.index) === st.team ? 'selected' : ''}>${h(t.city)} ${h(t.name)}</option>`).join('')}</select>
+        <select id="ccf">${[['all', 'Every player'], ['new', 'Players the announcer never called'], ['takes', 'Players with this take'], ['custom', 'Line differs from the default']]
+          .map(([v, n]) => `<option value="${v}" ${st.cf === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        <div class="muted" id="ccn" style="font-size:12px;padding:2px 6px"></div>` : T ? `
         <select id="ctf">${[['changed', 'Renamed or new teams'], ['takes', 'Teams with new calls'], ['nhl', 'NHL teams'], ['all', 'Every team']]
           .map(([v, n]) => `<option value="${v}" ${st.tf === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <div class="cm-list" id="ctl"></div>` : `
@@ -61,7 +68,7 @@ export async function commentatorPage(el) {
             <label title="if a take comes back more than 10% longer or shorter than the original, make it once more at a corrected speed and keep the closer one">
               <input id="cmmatch" type="checkbox" ${f.match ? 'checked' : ''}> Match the original's length</label>
             <span class="status" id="cmfst">${f.model_id ? 'Model: ' + h(f.model_title || f.model_id) + ' · ' + h(f.tts_model) : ''}</span></div></div>
-        ${T ? `<div class="card cm-batch"><b>Team calls</b> <span class="muted">— every missing call, from each team's saved city, name and lines. The game has calls for every slot, so only renamed and new teams need them.</span>
+        ${C ? '' : T ? `<div class="card cm-batch"><b>Team calls</b> <span class="muted">— every missing call, from each team's saved city, name and lines. The game has calls for every slot, so only renamed and new teams need them.</span>
           <div class="bar" style="margin:8px 0 0">
             <select id="cmbs"><option value="changed">Every renamed or new team</option><option value="list">The teams listed on the left</option></select>
             <button class="primary" id="cmbgo" ${f.connected && f.model_id && state.mod ? '' : 'disabled'}>Make the teams' calls</button>
@@ -84,7 +91,7 @@ export async function commentatorPage(el) {
       if (st.mode === 'teams' && !st.tinfo && state.mod) st.tinfo = await api('/api/commentator/teams?mod=' + enc(state.mod));
       draw();
     });
-    if (!T) {
+    if (!T && !C) {
       $('#cmq').oninput = e => { st.q = e.target.value; list(); };
       $('#cmf').onchange = e => { st.f = e.target.value; list(); };
       $('#cmt').onchange = e => { st.team = e.target.value; localStorage.setItem('cm.team', st.team); $('#cmbs').value = st.team ? 'team' : 'roster'; list(); };
@@ -110,6 +117,7 @@ export async function commentatorPage(el) {
       $('#cmfst').textContent = 'Model: ' + (m.title || m.id) + ' · ' + st.info.fish.tts_model; draw();
     };
     if (T) { teamsView($); return; }
+    if (C) { callView($); return; }
     $('#cmbgo').onclick = async () => {
       const sc = $('#cmbs').value, tm = state.data.teams.find(t => String(t.index) === st.team);
       if (sc === 'team' && !tm) { $('#cmbst').textContent = 'Pick a team on the left first.'; return; }
@@ -143,6 +151,107 @@ export async function commentatorPage(el) {
       else { st.info = await api('/api/commentator/info' + (state.mod ? '?mod=' + enc(state.mod) : '')); list(); if (st.pid) pick(st.pid); }
     }
     if (b.running) st.seen = false;
+  };
+
+  // ---------------------------------------------------------------- one call across a team's (or every) players
+  const callView = $ => {
+    $('#ccx').onchange = e => { st.cctx = e.target.value; localStorage.setItem('cm.cctx', st.cctx); callLoad(); };
+    $('#cmt').onchange = e => { st.team = e.target.value; localStorage.setItem('cm.team', st.team); callLoad(); };
+    $('#ccf').onchange = e => { st.cf = e.target.value; callLoad(); };
+    callLoad();
+  };
+
+  const callLoad = async () => {
+    const box = el.querySelector('#cmp'), ctx = st.cctx, c = st.info.contexts.find(c => c.ctx === ctx);
+    if (!state.mod) { box.innerHTML = '<div class="card muted">Choose or create a mod first (top right).</div>'; return; }
+    const tm = st.team && state.data.teams.find(t => String(t.index) === st.team);
+    let ps = tm ? tm.roster.map(id => state.data.players.find(p => p.id === id)).filter(Boolean) : state.data.players.filter(p => teams[p.id]);
+    if (st.cf === 'new') ps = ps.filter(p => !orig.has(p.id));
+    ps.sort((a, b) => (tm ? 0 : (teams[a.id] || '').localeCompare(teams[b.id] || '')) || a.position - b.position || a.last.localeCompare(b.last));
+    box.innerHTML = '<div class="card muted">Loading…</div>';
+    const r = await api('/api/commentator/context', { mod: state.mod, ctx, players: ps.map(p => ({ id: p.id, first: p.first, last: p.last })) });
+    if (st.mode !== 'call' || st.cctx !== ctx) return;
+    const byId = Object.fromEntries(ps.map(p => [p.id, p]));
+    const def = x => c.line.replace('{L}', x.spoken).replace('{F}', byId[x.id].first);
+    let rows = r.players;
+    if (st.cf === 'takes') rows = rows.filter(x => x.has);
+    if (st.cf === 'custom') rows = rows.filter(x => x.line && x.line !== def(x));
+    const canGen = st.info.fish.connected && !!st.info.fish.model_id;
+    const secs = v => v == null ? '' : ` <span class="muted">${v.toFixed(2)} s</span>`;
+    el.querySelector('#ccn').textContent = `${rows.length} player(s) · ${rows.filter(x => x.has).length} with a take`;
+    box.innerHTML = `<div class="card cm-head">
+        <div class="cm-who"><b>${ctx}</b> <span class="muted">${h(c.sounds_like.replace(/^player: /, ''))}</span></div>
+        <div class="muted" style="margin-top:4px">Default line: <code>${h(c.line.replace('{L}', 'Name').replace('{F}', 'First'))}</code></div>
+        <div class="bar" style="margin:8px 0 0">
+          <button id="ccdef" title="put the default line in every row below (saved when the take is made)">Use the default line in all</button>
+          <span class="spacer"></span>
+          <button class="primary" id="ccredo" ${canGen ? '' : 'disabled'} title="remake this call for every player listed, from the line in his row">Redo all listed</button>
+          <button id="ccab">Play all A/B</button></div>
+        ${canGen ? '' : '<div class="muted" style="margin-top:6px">Save your Fish Audio key and choose your voice model above to make takes.</div>'}
+        <div class="status" id="ccst"></div></div>
+      <div class="cm-rows">${rows.map(x => { const p = byId[x.id];
+        return `<div class="cm-row card" data-id="${x.id}">
+          <div class="cm-ctx"><b>${h(p.first)} ${h(p.last)}</b> <span class="muted">${teams[p.id] || ''} ${POS[p.position]}</span>
+            ${orig.has(p.id) ? '<span class="tag" title="the announcer recorded his name">orig</span>' : ''}
+            ${x.line && x.line !== def(x) ? '<span class="tag cus" title="his saved line is not the current default (an older default, or edited by hand)">not default</span>' : ''}</div>
+          <div class="cm-ab">
+            <button class="cm-play" data-k="orig" title="the announcer's take${x.ref === x.id ? '' : ' (the reference player\'s)'}">▶ Original${secs(x.orig_secs)}</button>
+            <button class="cm-play" data-k="new" ${x.has ? '' : 'disabled'} title="${x.speed ? 'made at speed ' + x.speed : ''}">▶ New<span class="cm-ns">${secs(x.secs)}</span></button></div>
+          <input class="cm-line" value="${h(x.line || def(x))}">
+          <div class="cm-act"><button class="cm-gen" ${canGen ? '' : 'disabled'}>${x.has ? 'Redo' : 'Make'}</button>
+            <button class="cm-del ghost" ${x.has ? '' : 'disabled'} title="delete the new take">✕</button></div></div>`; }).join('') || '<div class="card muted">No players.</div>'}</div>`;
+    const q = s => box.querySelector(s), setSt = t => { q('#ccst').textContent = t; };
+    const X = Object.fromEntries(rows.map(x => [x.id, x]));
+    const origUrl = id => `/api/commentator/original.wav?id=${X[id].ref}&ctx=${ctx}`;
+    const newUrl = id => `/api/commentator/take.wav?mod=${enc(state.mod)}&id=${id}&ctx=${ctx}`;
+    const gen = async row => {
+      const id = +row.dataset.id, x = X[id], p = byId[id], text = row.querySelector('.cm-line').value.trim(); if (!text) return;
+      row.classList.add('busy'); setSt(`Making ${p.first} ${p.last}…`);
+      try {
+        const g = await api('/api/commentator/generate', { mod: state.mod, id, ctx, text, spoken: x.spoken, ref: x.ref, name: (p.first + ' ' + p.last).trim() });
+        x.has = true; x.line = text; x.secs = g.seconds;
+        row.querySelector('.cm-ns').innerHTML = secs(g.seconds);
+        row.querySelector('[data-k=new]').disabled = false; row.querySelector('.cm-del').disabled = false; row.querySelector('.cm-gen').textContent = 'Redo';
+        (st.info.takes[id] = st.info.takes[id] || []).includes(ctx) || st.info.takes[id].push(ctx);
+        setSt(`${p.first} ${p.last}: ${g.seconds} s` + (g.want ? ` (original ${g.want} s)` : '') + ` at speed ${g.speed}`);
+      } catch (e) { setSt(`${p.first} ${p.last}: ${e.message}`); throw e; }
+      finally { row.classList.remove('busy'); }
+    };
+    box.querySelectorAll('.cm-row[data-id]').forEach(row => {
+      const id = +row.dataset.id;
+      row.querySelector('[data-k=orig]').onclick = e => play(origUrl(id), e.currentTarget);
+      row.querySelector('[data-k=new]').onclick = e => play(newUrl(id), e.currentTarget);
+      row.querySelector('.cm-gen').onclick = () => gen(row).then(() => play(newUrl(id), row.querySelector('[data-k=new]'))).catch(() => {});
+      row.querySelector('.cm-del').onclick = async () => {
+        await api('/api/commentator/delete', { mod: state.mod, id, ctx });
+        X[id].has = false; row.querySelector('.cm-ns').innerHTML = '';
+        st.info.takes[id] = (st.info.takes[id] || []).filter(c => c !== ctx); if (!st.info.takes[id].length) delete st.info.takes[id];
+        row.querySelector('[data-k=new]').disabled = true; row.querySelector('.cm-del').disabled = true; row.querySelector('.cm-gen').textContent = 'Make';
+      };
+    });
+    q('#ccdef').onclick = () => { box.querySelectorAll('.cm-row[data-id]').forEach(row => { row.querySelector('.cm-line').value = def(X[+row.dataset.id]); });
+      setSt('Every row has the default line now: Redo a take (or Redo all listed) to make it.'); };
+    q('#ccredo').onclick = async () => {
+      if (st.busy) { st.stop = true; return; }
+      const all = [...box.querySelectorAll('.cm-row[data-id]')];
+      if (!all.length || !confirm(`Remake ${ctx} for ${all.length} player(s) (${all.length} or more Fish Audio calls on your account)?`)) return;
+      st.busy = true; st.stop = false; q('#ccredo').textContent = 'Stop';
+      let n = 0;
+      try { for (const row of all) { if (st.stop) break; try { await gen(row); n++; } catch (e) { if (/key|credit|auth|401|402/i.test(e.message)) break; } } }
+      finally { st.busy = false; q('#ccredo').textContent = 'Redo all listed'; setSt(`${st.stop ? 'Stopped' : 'Done'}: ${n} of ${all.length} remade.`); }
+    };
+    q('#ccab').onclick = async () => {
+      if (st.ab) { st.ab = false; if (audio) audio.pause(); return; }
+      st.ab = true; q('#ccab').textContent = 'Stop A/B';
+      for (const row of box.querySelectorAll('.cm-row[data-id]')) {
+        if (!st.ab) break;
+        const id = +row.dataset.id; row.classList.add('busy'); row.scrollIntoView({ block: 'nearest' });
+        await play(origUrl(id), row.querySelector('[data-k=orig]'));
+        if (st.ab && X[id].has) await play(newUrl(id), row.querySelector('[data-k=new]'));
+        row.classList.remove('busy');
+      }
+      st.ab = false; q('#ccab').textContent = 'Play all A/B';
+    };
   };
 
   // ---------------------------------------------------------------- teams: the city / name calls of a slot
