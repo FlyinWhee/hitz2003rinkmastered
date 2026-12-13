@@ -83,33 +83,37 @@
    (white rim, plate, inner line; theme files colour the plate, line and word) */
 /* The edition lockup. Every measure is a variable, so tune-lockup.html can drive it live and print the values. */
 .lockup { --lw: clamp(280px, 31vw, 470px);
-  --tab-top: 89.8;        /* % of the logo's height where the tab's top edge sits */
-  --tab-size: .059;       /* letter size, as a share of the logo width */
-  --split-x: .4815;       /* where the split between RINK and MASTERED lines up, share of the logo width (the puck) */
-  --split-w: .035;         /* split width, share of the logo width */
-  --tab-x: 0;             /* nudges the whole tab left / right after it is lined up with the puck, share of the logo width */
-  --skew: -26;            /* tab slant, degrees */
+  /* The tab's style: one package for both versions, fitted to the logo's NHL tab (measured on the 1000 px logo:
+     rim 18, plate 82, red lines 3-4, slashes 20 / 15 with gaps 5 and 8) and tuned by the owner (2026-12-13). */
+  --skew: -26;            /* tab slant, degrees (the NHL tab's) */
   --word-skew: 6;         /* extra slant undone on the letters, degrees */
-  --rim-w: 8;             /* white rim: px at a 470 px logo, scales with it */
-  --line-w: 2;            /* inner coloured line: px at a 470 px logo, scales with it */
-  /* --plate-h: .063;      optional: the plate's exact height, share of the logo width (unset = padding + letters) */
-  --pad-t: .27; --pad-b: .2; --pad-l: .5; --pad-r: .5;   /* plate padding around the word, em */
-  --track: .03;           /* letter spacing, em */
-  --stretch: 125;         /* letter width, % (Archivo 100-125) */
-  --word-sy: 1;           /* letter height: stretches the letters up and down */
-  --bevel: 0;             /* NHL-style depth on the letters, share of the logo width (about .004); colour --bevel-c */
-  --under: 0;             /* black stripe below the plate, share of the logo width; colour --under-c */
-  --slash-n: 2; --slash-w: .24; --slash-gap: .14; --slash-pad: .16;   /* slashes at the right end (0-2), em: inner width, gap, space from the plate */
-  --slash-w2: .24;        /* outer slash width, em (the NHL tab's outer slash is narrower) */
-  --slash-end: .16;       /* white after the outer slash, em, on top of the rim */
-  --slash-edge: 2;        /* outlined slashes' edge: px at a 470 px logo */
-  --slash-outlined: 0;    /* 1: plate-coloured slashes edged in the line colour, like the slashes by NHL */
+  --rim-w: 8.46;          /* white rim: px at a 470 px logo, scales with it */
   --rim-t: 1; --rim-l: 1; --rim-r: 1;   /* white top, left and right, share of the rim */
-  --rim-bl: 1; --rim-br: 1; --rim-cut: 1;   /* bottom white: left part, right part (share of the rim), where left ends (share of the tab) */
+  --line-w: 1.65;         /* inner coloured line: px at a 470 px logo, scales with it */
+  --plate-h: .082;        /* the plate's height, share of the logo width (letters centred in it) */
+  --pad-t: .04; --pad-b: 0; --pad-l: .317; --pad-r: .317;   /* plate padding around the word, em */
+  --tab-size: .05;        /* letter size, as a share of the logo width */
+  --track: .07;           /* letter spacing, em */
+  --stretch: 108;         /* letter width, % (Archivo 100-125) */
+  --word-sy: 1.41;        /* letter height: stretches the letters up and down */
+  --bevel: 0;             /* NHL-style depth on the letters, share of the logo width (about .004); colour --bevel-c */
+  --slash-n: 2; --slash-w: .396; --slash-gap: .099; --slash-pad: .158;   /* slashes at the right end (0-2), em: inner width, gap, space from the plate */
+  --slash-w2: .297;       /* outer slash width, em (the NHL tab's outer slash is narrower) */
+  --slash-end: 0;         /* white after the outer slash, em, on top of the rim */
+  --slash-edge: 2.1;      /* outlined slashes' edge: px at a 470 px logo */
+  --slash-outlined: 1;    /* 1: plate-coloured slashes edged in the line colour, like the slashes by NHL */
+  --outline: 3.5;         /* outline round the front letters, px */
+  --tab-shadow: .75;      /* drop shadow of logo + tab */
+  /* V1's place: under the 20 03 band, behind the logo; the puck drops into a split in the word */
+  --tab-top: 89;          /* % of the logo's height where the tab's top edge sits */
+  --split-x: .4815;       /* where the split between RINK and MASTERED lines up, share of the logo width (the puck) */
+  --split-w: .015;        /* split width, share of the logo width */
+  --tab-x: -.021;         /* nudges the whole tab left / right after it is lined up with the puck, share of the logo width */
+  --tab-front: 0;         /* 1: the tab in front of the logo */
+  --rim-bl: 1; --rim-br: 1; --rim-cut: 1;   /* bottom white: left part (share of the rim); right of --rim-cut a piece brings it to --rim-br */
   --cut-angle: 0; --cut-ext: 0;   /* the right part's left edge: lean in degrees (0 = upright, 26 = with the tab's slant); px it reaches down past the tab */
-  --outline: 3.5;           /* outline round the front letters, px */
-  --shade: 0; --shade-y: .02; --shade-blur: .025;   /* the logo's shadow cast on the tab and its letters (site.js draws it) */
-  --tab-shadow: .75;       /* tab drop shadow strength */
+  --under: 0;             /* black stripe below the plate, share of the logo width; colour --under-c */
+  --shade: .6; --shade-y: 0; --shade-blur: 0;   /* the logo's shadow cast on the tab and its letters (site.js draws it) */
   --rim: calc(var(--lw) * var(--rim-w) / 470);   /* the rim scales with the logo (8 at 470 = the NHL tab's own white edge) */
   --lnw: calc(var(--lw) * var(--line-w) / 470); --sedge: calc(var(--lw) * var(--slash-edge) / 470);
   position: relative; isolation: isolate; width: var(--lw); margin: 0; font-size: 0; line-height: 0;
@@ -170,10 +174,7 @@
 /* Fitted to the NHL tab, measured on the logo: same top, rim (18 px of 1000) and plate height (82), red-line weight; the
    left rim lies on the NHL tab's right white (the notch), the plate sits on HITZ's black, and the right end lands on
    HITZ's top-right corner, inside the logo. Slashes as NHL's: inner 20, outer 15, gaps 5 and 8, edges 4.5. */
-.lockup--nhl { --tab-top: 1.263; --tab-left: .3845; --split-w: 0; --tab-front: 1;
-  --rim-w: 8.46; --plate-h: .082; --line-w: 1.65; --tab-size: .0505; --stretch: 108; --track: 0;
-  --pad-l: .317; --pad-r: .317; --pad-t: .04; --pad-b: 0;
-  --slash-n: 2; --slash-w: .396; --slash-w2: .297; --slash-gap: .099; --slash-pad: .158; --slash-end: 0; --slash-edge: 2.1; --slash-outlined: 1;
-  --rim-bl: 0; --rim-br: 1; --rim-cut: 1; }
+.lockup--nhl { --tab-top: 1.263; --tab-left: .401; --tab-x: 0; --split-w: 0; --tab-front: 1;
+  --rim-bl: 0; --rim-br: 1; --rim-cut: .91; --under: .014; --shade: 0; }
 .reel .lockup--nhl + .eyebrow { margin-top: 24px; }
 .reel .eyebrow { margin: 24px 0 0; }
