@@ -6,7 +6,7 @@
 #ifndef SDL3_PADS_H
 #define SDL3_PADS_H
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 #include <windows.h>
 #include <xinput.h>
 

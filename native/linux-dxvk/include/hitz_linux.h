@@ -178,6 +178,77 @@ UINT  GetPrivateProfileIntA(LPCSTR sec, LPCSTR key, INT def, LPCSTR file);
 DWORD GetPrivateProfileStringA(LPCSTR sec, LPCSTR key, LPCSTR def, LPSTR out, DWORD n, LPCSTR file);
 BOOL  WritePrivateProfileStringA(LPCSTR sec, LPCSTR key, LPCSTR val, LPCSTR file);
 
+/* ---- handle-based file calls (the kernel's Win32 file side, kernel_file.c) ---------------- */
+#define FILE_BEGIN   0
+#define FILE_CURRENT 1
+#define FILE_END     2
+#ifndef DELETE
+#define DELETE                0x00010000u
+#endif
+#ifndef SYNCHRONIZE
+#define SYNCHRONIZE           0x00100000u
+#endif
+#define FILE_READ_DATA        0x0001u
+#define FILE_WRITE_DATA       0x0002u
+#define FILE_APPEND_DATA      0x0004u
+#define FILE_READ_ATTRIBUTES  0x0080u
+#define FILE_WRITE_ATTRIBUTES 0x0100u
+#define FILE_FLAG_NO_BUFFERING     0x20000000u
+#define FILE_FLAG_BACKUP_SEMANTICS 0x02000000u
+#define FILE_NAME_NORMALIZED 0x0u
+#define VOLUME_NAME_DOS      0x0u
+#define FOF_NO_UI (FOF_SILENT | FOF_NOCONFIRMATION | FOF_NOERRORUI)
+typedef struct _OVERLAPPED { ULONG_PTR Internal, InternalHigh; DWORD Offset, OffsetHigh; HANDLE hEvent; } OVERLAPPED, *LPOVERLAPPED;
+typedef struct _BY_HANDLE_FILE_INFORMATION {
+    DWORD dwFileAttributes; FILETIME ftCreationTime, ftLastAccessTime, ftLastWriteTime;
+    DWORD dwVolumeSerialNumber, nFileSizeHigh, nFileSizeLow, nNumberOfLinks, nFileIndexHigh, nFileIndexLow;
+} BY_HANDLE_FILE_INFORMATION, *LPBY_HANDLE_FILE_INFORMATION;
+typedef enum { FileBasicInfo = 0, FileRenameInfo = 3, FileDispositionInfo = 4, FileAllocationInfo = 5, FileEndOfFileInfo = 6 } FILE_INFO_BY_HANDLE_CLASS;
+typedef struct _FILE_RENAME_INFO { BOOL ReplaceIfExists; HANDLE RootDirectory; DWORD FileNameLength; WCHAR FileName[1]; } FILE_RENAME_INFO;
+typedef struct _FILE_DISPOSITION_INFO { BOOL DeleteFile; } FILE_DISPOSITION_INFO;
+typedef struct _FILE_ALLOCATION_INFO { LARGE_INTEGER AllocationSize; } FILE_ALLOCATION_INFO;
+BOOL  SetFilePointerEx(HANDLE h, LARGE_INTEGER dist, PLARGE_INTEGER newpos, DWORD method);
+BOOL  SetEndOfFile(HANDLE h);
+BOOL  GetFileInformationByHandle(HANDLE h, LPBY_HANDLE_FILE_INFORMATION fi);
+BOOL  SetFileInformationByHandle(HANDLE h, FILE_INFO_BY_HANDLE_CLASS cls, LPVOID info, DWORD size);
+DWORD GetFinalPathNameByHandleW(HANDLE h, LPWSTR out, DWORD n, DWORD flags);
+BOOL  SetFileTime(HANDLE h, const FILETIME *ct, const FILETIME *at, const FILETIME *wt);
+BOOL  GetDiskFreeSpaceExW(LPCWSTR dir, PULARGE_INTEGER freeToCaller, PULARGE_INTEGER total, PULARGE_INTEGER totalFree);
+HANDLE OpenProcess(DWORD access, BOOL inherit, DWORD pid);   /* a waitable "is it still running" handle */
+
+/* ---- process start-up (main.c) ------------------------------------------------------------- */
+#define _putenv_s(k, v) setenv((k), (v), 1)
+typedef intptr_t (*FARPROC)(void);
+#define SW_SHOW 5
+typedef char *LPCH;
+LPCH  GetEnvironmentStringsA(void);              /* "K=V\0K=V\0\0", from environ */
+BOOL  FreeEnvironmentStringsA(LPCH block);
+BOOL  SetCurrentDirectoryA(LPCSTR dir);
+BOOL  MoveFileExA(LPCSTR a, LPCSTR b, DWORD flags);
+LPSTR GetCommandLineA(void);
+HMODULE GetModuleHandleA(LPCSTR name);           /* NULL: the program; a .dll name: not loaded (NULL) */
+#define GetModuleHandle GetModuleHandleA
+HMODULE LoadLibraryA(LPCSTR name);               /* dlopen; "x.dll" is looked up as libx.so as well */
+FARPROC GetProcAddress(HMODULE m, LPCSTR name);  /* dlsym */
+BOOL    FreeLibrary(HMODULE m);
+/* paths written with '\' and the Windows null device, for the narrow CRT calls */
+FILE *hl_fopen8(const char *path, const char *mode);
+FILE *hl_freopen8(const char *path, const char *mode, FILE *f);
+#define fopen   hl_fopen8
+#define freopen hl_freopen8
+
+/* ---- XInput: no XInput on Linux; SDL3 drives the pads (sdl3_pads.c), these report no device -------- */
+#define XUSER_MAX_COUNT 4
+#define XINPUT_DEVTYPE_GAMEPAD 0x01
+#define XINPUT_DEVSUBTYPE_GAMEPAD 0x01
+#ifndef ERROR_DEVICE_NOT_CONNECTED
+#define ERROR_DEVICE_NOT_CONNECTED 1167
+#endif
+typedef struct _XINPUT_VIBRATION { WORD wLeftMotorSpeed, wRightMotorSpeed; } XINPUT_VIBRATION;
+typedef struct _XINPUT_CAPABILITIES { BYTE Type, SubType; WORD Flags; XINPUT_GAMEPAD Gamepad; XINPUT_VIBRATION Vibration; } XINPUT_CAPABILITIES;
+static inline DWORD XInputSetState(DWORD i, XINPUT_VIBRATION *v) { (void)i; (void)v; return ERROR_DEVICE_NOT_CONNECTED; }
+static inline DWORD XInputGetCapabilities(DWORD i, DWORD f, XINPUT_CAPABILITIES *c) { (void)i; (void)f; (void)c; return ERROR_DEVICE_NOT_CONNECTED; }
+
 #ifdef __cplusplus
 }
 #endif

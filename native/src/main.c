@@ -101,7 +101,9 @@ static int player_init(void)
     /* Kept for process lifetime: Setup/uninstall must not remove open game files. */
     if(!CreateMutexA(NULL,FALSE,"Local\\NHLHitz2003Player"))return 0;
     length=GetModuleFileNameA(NULL,exe,sizeof exe);
-    if(!length||length>=sizeof exe||(slash=strrchr(exe,'\\'))==NULL)return 0;
+    if(!length||length>=sizeof exe)return 0;
+    slash=strrchr(exe,'\\');if(!slash)slash=strrchr(exe,'/');   /* '/' on Linux */
+    if(!slash)return 0;
     *slash=0;if(!SetCurrentDirectoryA(exe))return 0;
 #ifndef XRDBG
     freopen("NUL","w",stdout);freopen("NUL","w",stderr);
@@ -337,6 +339,29 @@ static void dump_crash_guest_ram(void)
 
 #endif /* !HITZ_PLAYER_BUILD */
 
+#ifdef HITZ_LINUX
+#include <signal.h>
+/* Linux: trapped hardware registers (APU, USB OHCI) fault into the toolkit's decoder, as upstream's
+ * main_linux.c does; anything else falls through to the default action (a core dump). */
+extern int xbox_PosixMmioFault(void *, uintptr_t);
+static void linux_fault(int sig, siginfo_t *info, void *ctx)
+{
+    struct sigaction dfl;
+    if ((sig == SIGSEGV || sig == SIGBUS) && xbox_PosixMmioFault(ctx, (uintptr_t)info->si_addr)) return;
+    fprintf(stderr, "[CRASH] signal %d at %p\n", sig, info ? info->si_addr : NULL);
+    fflush(stderr);
+    memset(&dfl, 0, sizeof dfl); dfl.sa_handler = SIG_DFL; sigaction(sig, &dfl, NULL);
+    raise(sig);
+}
+static void install_fault_handler(void)
+{
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = linux_fault; sa.sa_flags = SA_SIGINFO;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGSEGV, &sa, NULL); sigaction(SIGBUS, &sa, NULL); sigaction(SIGILL, &sa, NULL); sigaction(SIGABRT, &sa, NULL);
+}
+#else
 static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
 {
     if (ep->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
@@ -394,6 +419,7 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
 
     return EXCEPTION_CONTINUE_SEARCH;
 }
+#endif /* HITZ_LINUX */
 
 #ifdef XRDBG
 /* xrdbg (hitz_debug.c), on a fatal exception: the guest registers and the
@@ -424,6 +450,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     (void)lpCmdLine;
     (void)nCmdShow;
 
+#ifndef HITZ_LINUX
     {   /* Per-monitor DPI awareness, before any window exists. Unaware, a 1920x1200 panel at 150%
          * scaling reported 1280x800: "fullscreen" was a 1280x800 image Windows stretched (soft),
          * and render-scale defaults were picked for the wrong height. Loaded at run time so the
@@ -434,6 +461,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         if (!set_ctx || !set_ctx((HANDLE)(intptr_t)-4 /* PER_MONITOR_AWARE_V2 */))
             SetProcessDPIAware();
     }
+#endif
 
 #ifdef NHL_RELEASE
     if(!player_init()){
@@ -496,7 +524,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     SymSetOptions(SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME);
     SymInitialize(GetCurrentProcess(), NULL, TRUE);
 #endif
+#ifdef HITZ_LINUX
+    install_fault_handler();
+#else
     AddVectoredExceptionHandler(1, veh_handler);
+#endif
 #ifndef HITZ_PLAYER_BUILD
     if (getenv("RECOMP_HANG_DUMP")) CreateThread(NULL, 0, hang_dump_thread, (LPVOID)(uintptr_t)atoi(getenv("RECOMP_HANG_DUMP")), 0, NULL);
 
@@ -670,6 +702,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
      *
      * Optional by design: if the allocation fails the search still works,
      * so a failure is worth one line and not a fatal error. */
+    extern int recomp_dispatch_init(void);
     if (!recomp_dispatch_init())
         fprintf(stderr, "[BOOT] flat dispatch unavailable; "
                         "indirect calls will use the binary search\n");

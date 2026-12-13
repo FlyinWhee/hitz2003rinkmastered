@@ -11,7 +11,7 @@
  * one). There is no SDL window, so background events are allowed: the game window, not SDL,
  * has the focus. Under Steam (Windows, or Proton on Linux), Steam Input's virtual pads appear
  * here like any other, and SDL hides the physical device behind each one. */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)   /* HITZ_LINUX: libSDL3.so through LoadLibraryA (hitz_linux.c) */
 #include "sdl3_pads.h"
 #include <stdio.h>
 #include <stdlib.h>

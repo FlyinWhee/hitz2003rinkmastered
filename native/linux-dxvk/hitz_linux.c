@@ -660,3 +660,195 @@ BOOL WritePrivateProfileStringW(LPCWSTR sec, LPCWSTR key, LPCWSTR val, LPCWSTR f
     if (val) to8(v, sizeof v, val, 0);
     return WritePrivateProfileStringA(s, key ? k : NULL, val ? v : NULL, f);
 }
+
+/* ---- handle-based file calls over the toolkit's fd-backed handles ---------------------------- */
+#include <sys/statvfs.h>
+#include <signal.h>
+#include <pthread.h>
+BOOL SetFilePointerEx(HANDLE h, LARGE_INTEGER dist, PLARGE_INTEGER newpos, DWORD method)
+{
+    int fd = w32_handle_fd(h);
+    off_t r;
+    if (fd < 0) { SetLastError(ERROR_INVALID_HANDLE); return FALSE; }
+    r = lseek(fd, (off_t)dist.QuadPart, method == FILE_END ? SEEK_END : method == FILE_CURRENT ? SEEK_CUR : SEEK_SET);
+    if (r < 0) return FALSE;
+    if (newpos) newpos->QuadPart = (LONGLONG)r;
+    return TRUE;
+}
+BOOL SetEndOfFile(HANDLE h)
+{
+    int fd = w32_handle_fd(h);
+    off_t cur;
+    if (fd < 0) return FALSE;
+    cur = lseek(fd, 0, SEEK_CUR);
+    return cur >= 0 && !ftruncate(fd, cur);
+}
+BOOL GetFileInformationByHandle(HANDLE h, LPBY_HANDLE_FILE_INFORMATION fi)
+{
+    int fd = w32_handle_fd(h);
+    struct stat st;
+    const char *p = w32_handle_path(h);
+    if (fd < 0 || fstat(fd, &st)) { SetLastError(ERROR_INVALID_HANDLE); return FALSE; }
+    memset(fi, 0, sizeof *fi);
+    fi->dwFileAttributes = attrs_of(&st, p ? (strrchr(p, '/') ? strrchr(p, '/') + 1 : p) : NULL);
+    to_filetime(st.st_ctime, &fi->ftCreationTime);
+    to_filetime(st.st_atime, &fi->ftLastAccessTime);
+    to_filetime(st.st_mtime, &fi->ftLastWriteTime);
+    fi->dwVolumeSerialNumber = (DWORD)st.st_dev;
+    fi->nFileSizeLow = (DWORD)st.st_size; fi->nFileSizeHigh = (DWORD)((unsigned long long)st.st_size >> 32);
+    fi->nNumberOfLinks = (DWORD)st.st_nlink;
+    fi->nFileIndexLow = (DWORD)st.st_ino; fi->nFileIndexHigh = (DWORD)((unsigned long long)st.st_ino >> 32);
+    return TRUE;
+}
+BOOL SetFileInformationByHandle(HANDLE h, FILE_INFO_BY_HANDLE_CLASS cls, LPVOID info, DWORD size)
+{
+    int fd = w32_handle_fd(h);
+    const char *path = w32_handle_path(h);
+    (void)size;
+    if (fd < 0) { SetLastError(ERROR_INVALID_HANDLE); return FALSE; }
+    if (cls == FileAllocationInfo || cls == FileEndOfFileInfo)
+        return !ftruncate(fd, (off_t)((FILE_ALLOCATION_INFO *)info)->AllocationSize.QuadPart);
+    if (cls == FileDispositionInfo)       /* Windows deletes at close; an open fd survives unlink here */
+        return !((FILE_DISPOSITION_INFO *)info)->DeleteFile || (path && !unlink(path));
+    if (cls == FileRenameInfo) {
+        FILE_RENAME_INFO *r = (FILE_RENAME_INFO *)info;
+        char to[PATH_MAX];
+        if (!path) return FALSE;
+        hl_path8(to, sizeof to, r->FileName);
+        if (!r->ReplaceIfExists && !access(to, F_OK)) { SetLastError(ERROR_ALREADY_EXISTS); return FALSE; }
+        if (rename(path, to)) return FALSE;
+        w32_handle_set_path(h, to);
+        return TRUE;
+    }
+    return FALSE;
+}
+DWORD GetFinalPathNameByHandleW(HANDLE h, LPWSTR out, DWORD n, DWORD flags)
+{
+    const char *p = w32_handle_path(h);
+    char full[PATH_MAX];
+    (void)flags;
+    if (!p) { SetLastError(ERROR_INVALID_HANDLE); return 0; }
+    if (!realpath(p, full)) snprintf(full, sizeof full, "%s", p);
+    hl_utf8_to16(out, n, full);
+    return (DWORD)hl_wcslen(out);
+}
+static time_t from_filetime(const FILETIME *ft)
+{
+    unsigned long long v = ((unsigned long long)ft->dwHighDateTime << 32) | ft->dwLowDateTime;
+    return (time_t)(v / 10000000ULL - 11644473600ULL);
+}
+BOOL SetFileTime(HANDLE h, const FILETIME *ct, const FILETIME *at, const FILETIME *wt)
+{
+    int fd = w32_handle_fd(h);
+    struct timespec ts[2];
+    (void)ct;
+    if (fd < 0) return FALSE;
+    ts[0].tv_nsec = at && (at->dwLowDateTime | at->dwHighDateTime) ? 0 : UTIME_OMIT;
+    ts[1].tv_nsec = wt && (wt->dwLowDateTime | wt->dwHighDateTime) ? 0 : UTIME_OMIT;
+    ts[0].tv_sec = ts[0].tv_nsec ? 0 : from_filetime(at);
+    ts[1].tv_sec = ts[1].tv_nsec ? 0 : from_filetime(wt);
+    return !futimens(fd, ts);
+}
+BOOL GetDiskFreeSpaceExW(LPCWSTR dir, PULARGE_INTEGER freeToCaller, PULARGE_INTEGER total, PULARGE_INTEGER totalFree)
+{
+    char p[PATH_MAX];
+    struct statvfs v;
+    if (dir) hl_path8(p, sizeof p, dir); else snprintf(p, sizeof p, ".");
+    if (statvfs(p, &v)) return FALSE;
+    if (freeToCaller) freeToCaller->QuadPart = (ULONGLONG)v.f_bavail * v.f_frsize;
+    if (total) total->QuadPart = (ULONGLONG)v.f_blocks * v.f_frsize;
+    if (totalFree) totalFree->QuadPart = (ULONGLONG)v.f_bfree * v.f_frsize;
+    return TRUE;
+}
+/* OpenProcess: an event the watcher thread sets once the process is gone (kill(pid, 0) fails). */
+struct hl_proc { DWORD pid; HANDLE ev; };
+static void *proc_watch(void *a)
+{
+    struct hl_proc *p = (struct hl_proc *)a;
+    while (!kill((pid_t)p->pid, 0) || errno == EPERM) usleep(50000);
+    SetEvent(p->ev);
+    free(p);
+    return NULL;
+}
+HANDLE OpenProcess(DWORD access, BOOL inherit, DWORD pid)
+{
+    struct hl_proc *p;
+    pthread_t t;
+    (void)access; (void)inherit;
+    if (kill((pid_t)pid, 0) && errno != EPERM) return NULL;
+    p = (struct hl_proc *)malloc(sizeof *p);
+    p->pid = pid;
+    p->ev = CreateEventA(NULL, TRUE, FALSE, NULL);
+    { HANDLE ev = p->ev;
+      if (pthread_create(&t, NULL, proc_watch, p)) { free(p); return ev; }
+      pthread_detach(t);
+      return ev; }
+}
+
+/* ---- process start-up: environment block, current folder, libraries ------------------------- */
+#include <dlfcn.h>
+extern char **environ;
+#undef fopen
+#undef freopen
+LPCH GetEnvironmentStringsA(void)
+{
+    size_t n = 1, o = 0; char **e; char *b;
+    for (e = environ; *e; e++) n += strlen(*e) + 1;
+    b = (char *)malloc(n);
+    if (!b) return NULL;
+    for (e = environ; *e; e++) { size_t k = strlen(*e) + 1; memcpy(b + o, *e, k); o += k; }
+    b[o] = 0;
+    return b;
+}
+BOOL FreeEnvironmentStringsA(LPCH block) { free(block); return TRUE; }
+static void slashes(char *out, size_t n, const char *in)
+{
+    size_t i;
+    snprintf(out, n, "%s", in);
+    for (i = 0; out[i]; i++) if (out[i] == '\\') out[i] = '/';
+}
+BOOL SetCurrentDirectoryA(LPCSTR dir) { char p[PATH_MAX]; slashes(p, sizeof p, dir); return !chdir(p); }
+BOOL MoveFileExA(LPCSTR a, LPCSTR b, DWORD flags)
+{
+    char x[PATH_MAX], y[PATH_MAX];
+    slashes(x, sizeof x, a); slashes(y, sizeof y, b);
+    if (!(flags & MOVEFILE_REPLACE_EXISTING) && !access(y, F_OK)) return FALSE;
+    return !rename(x, y);
+}
+LPSTR GetCommandLineA(void)
+{
+    static char line[8192];
+    if (!line[0]) to8(line, sizeof line, GetCommandLineW(), 0);
+    return line;
+}
+HMODULE GetModuleHandleA(LPCSTR name) { return name ? NULL : dlopen(NULL, RTLD_NOW); }
+HMODULE LoadLibraryA(LPCSTR name)
+{
+    void *h = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+    if (!h) {   /* "SDL3.dll" -> libSDL3.so.0 / libSDL3.so */
+        char base[256], try1[300]; const char *dot = strrchr(name, '.');
+        size_t k = dot && !strcasecmp(dot, ".dll") ? (size_t)(dot - name) : strlen(name);
+        snprintf(base, sizeof base, "%.*s", (int)k, name);
+        snprintf(try1, sizeof try1, "lib%s.so.0", base); h = dlopen(try1, RTLD_NOW | RTLD_LOCAL);
+        if (!h) { snprintf(try1, sizeof try1, "lib%s.so", base); h = dlopen(try1, RTLD_NOW | RTLD_LOCAL); }
+    }
+    return (HMODULE)h;
+}
+FARPROC GetProcAddress(HMODULE m, LPCSTR name) { return m ? (FARPROC)dlsym(m, name) : NULL; }
+BOOL FreeLibrary(HMODULE m) { return m && !dlclose(m); }
+FILE *hl_fopen8(const char *path, const char *mode)
+{
+    char p[PATH_MAX], m[16]; char *c;
+    if (!strcmp(path, "NUL")) path = "/dev/null";
+    slashes(p, sizeof p, path);
+    snprintf(m, sizeof m, "%s", mode);
+    while ((c = strchr(m, 't'))) memmove(c, c + 1, strlen(c));
+    return fopen(p, m);
+}
+FILE *hl_freopen8(const char *path, const char *mode, FILE *f)
+{
+    char p[PATH_MAX];
+    if (!strcmp(path, "NUL")) path = "/dev/null";
+    slashes(p, sizeof p, path);
+    return freopen(p, mode, f);
+}

@@ -12,13 +12,15 @@ SDK = os.environ.get('LINUX_SDK') or os.path.join(ROOT, '..', 'linux-sdk')
 FILES = ['native/src/' + f for f in ('hitz_autosave.c', 'hitz_teams.c', 'hitz_pads.c', 'hitz_mods.c', 'hitz_fe_patch.c',
          'hitz_menu.c', 'hitz_backs.c', 'hitz_jersey_patch.c', 'hitz_speech_patch.c', 'hitz_glyphs.c', 'recomp_manual.c',
          'main.c', 'backend_d3d11.c')] + ['native/overrides/kernel_path.c', 'native/overrides/keyboard.c',
-         'native/overrides/sdl3_pads.c', 'native/overrides/xinput_device.c', 'native/linux-dxvk/hitz_linux.c']
-INC = ['native/linux-dxvk/include', 'tools/xboxrecomp/src/platform', 'tools/xboxrecomp/include', 'tools/xboxrecomp/src',
+         'native/overrides/sdl3_pads.c', 'native/overrides/xinput_device.c', 'native/linux-dxvk/hitz_linux.c', 'native/linux-dxvk/gen/kernel_file.c', 'native/linux-dxvk/gen/win32_compat.c', 'native/linux-dxvk/hitz_png.c']
+INC = ['native/linux-dxvk/gen', 'native/linux-dxvk/include', 'tools/xboxrecomp/src/platform', 'tools/xboxrecomp/include', 'tools/xboxrecomp/src',
        'tools/xboxrecomp/src/kernel', 'tools/xboxrecomp/src/input', 'tools/xboxrecomp/src/d3d', 'native/src', 'native/overrides',
-       'native/src/recomp', 'tools/xboxrecomp/src/audio', 'tools/xboxrecomp/src/apu']
+       'native/src/recomp', 'native/src/recomp/gen'] + \
+      ['tools/xboxrecomp/src/' + d for d in sorted(os.listdir(os.path.join(ROOT, 'tools/xboxrecomp/src')))
+       if os.path.isdir(os.path.join(ROOT, 'tools/xboxrecomp/src', d))]
 def check(f, verbose):
     cmd = [sys.executable, '-m', 'ziglang', 'cc', '-target', 'x86_64-linux-gnu.2.35', '-fsyntax-only', '-fshort-wchar',
-           '-ferror-limit=0', '-w', '-DHITZ_LINUX=1', '-D_GNU_SOURCE',
+           '-ferror-limit=0', '-w', '-DHITZ_LINUX=1', '-D_GNU_SOURCE', '-DHITZ_PLAYER_BUILD=1', '-DNHL_RELEASE=1',  # the shipped build
            '-include', os.path.join(ROOT, 'native/linux-dxvk/include/hitz_linux.h')]
     cmd += ['-I' + os.path.join(ROOT, i) for i in INC]
     cmd += ['-isystem', os.path.join(SDK, 'dxvk-hitz/include')]

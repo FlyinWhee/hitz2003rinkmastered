@@ -11,7 +11,9 @@
  * maps them; L / R triggers -> LT / RT. RECOMP_ORIGINAL_GLYPHS=1 keeps the 2002 art (comparison only). */
 #define COBJMACROS
 #include <windows.h>
+#ifndef HITZ_LINUX
 #include <wincodec.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,6 +35,14 @@ int hitz_glyphs_on(void)
 }
 
 /* PNG bytes -> straight BGRA, with Windows Imaging Component */
+#ifdef HITZ_LINUX
+/* Linux (DXVK-native): no WIC; the same BGRA from native/linux-dxvk/hitz_png.c */
+uint32_t *hitz_png_decode(const unsigned char *png, size_t size, int *w, int *h);
+static uint32_t *decode_png(const unsigned char *png, unsigned size, int *w, int *h)
+{
+    return hitz_png_decode(png, size, w, h);
+}
+#else
 static uint32_t *decode_png(const unsigned char *png, unsigned size, int *w, int *h)
 {
     IWICImagingFactory *fac = NULL;
@@ -63,6 +73,7 @@ out:
     if (SUCCEEDED(co)) CoUninitialize();
     return px;
 }
+#endif
 
 const uint32_t *hitz_glyph_px(int id, int *w, int *h)
 {
