@@ -55,8 +55,17 @@ static HANDLE WINAPI hitz_disk_create(LPCWSTR path, DWORD access, DWORD share,
     const size_t n = (sizeof(prefix) / sizeof(prefix[0])) - 1;
     HANDLE h;
     HitzDiskOpen *v;
-    if (wcsncmp(path, prefix, n) || path[n] < L'0' || path[n] > L'9' || path[n+1])
+    if (wcsncmp(path, prefix, n) || path[n] < L'0' || path[n] > L'9' || path[n+1]) {
+#ifdef HITZ_LINUX
+        WCHAR fixed[MAX_PATH];   /* file names without letter case, as on Windows */
+        if (wcslen(path) < MAX_PATH) {
+            wcscpy_s(fixed, MAX_PATH, path);
+            hl_fix_case_w(fixed, MAX_PATH);
+            return CreateFileW(fixed, access, share, sa, disposition, flags, template_file);
+        }
+#endif
         return CreateFileW(path, access, share, sa, disposition, flags, template_file);
+    }
     if (flags & FILE_FLAG_BACKUP_SEMANTICS) {
         WCHAR directory[MAX_PATH];
         hitz_disk_directory(path[n] - L'0', directory);

@@ -90,6 +90,12 @@ def flags(opt, gen=False):
          '-DHITZ_PLAYER_BUILD=1', '-DNHL_RELEASE=1', '-DWIN32_LEAN_AND_MEAN', '-DNOMINMAX',
          '-fno-strict-aliasing', '-fwrapv', '-ffp-contract=off', '-fno-omit-frame-pointer', '-fPIC',
          '-O%d' % opt, '-ferror-limit=50', '-fno-autolink',   # no MSVC #pragma comment(lib)
+         # the compiler turns plain loops into calls to glibc's wcslen / wcscpy / wmemset..., which count
+         # 4-byte characters: with -fshort-wchar every such call measured half a string ("Rinkma")
+         '-fno-builtin-wcslen', '-fno-builtin-wcsnlen', '-fno-builtin-wcscpy', '-fno-builtin-wcsncpy',
+         '-fno-builtin-wcscmp', '-fno-builtin-wcsncmp', '-fno-builtin-wcschr', '-fno-builtin-wcsrchr',
+         '-fno-builtin-wmemcpy', '-fno-builtin-wmemmove', '-fno-builtin-wmemset', '-fno-builtin-wmemcmp',
+         '-fno-builtin-wmemchr',
          '-include', os.path.join(ROOT, 'native/linux-dxvk/include/hitz_linux.h'),
          '-include', os.path.join(ROOT, 'native/src/player_environment.h')]
     if gen: f += ['-g0']

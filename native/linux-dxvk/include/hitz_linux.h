@@ -82,6 +82,8 @@ errno_t  hl_wfopen_s(FILE **f, const wchar_t *path, const wchar_t *mode);
 
 /* UTF-16 <-> UTF-8, '\' -> '/' for paths (out is always terminated) */
 void hl_path8(char *out, size_t n, const wchar_t *w);
+void hl_fix_case_w(wchar_t *w, size_t n);   /* file names without letter case, as on Windows */
+void hl_fix_case8(char *p);
 void hl_utf8_to16(wchar_t *out, size_t n, const char *s);
 
 /* ---- narrow CRT names ---------------------------------------------------- */

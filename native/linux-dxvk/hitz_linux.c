@@ -114,6 +114,44 @@ static size_t to8(char *out, size_t n, const wchar_t *w, int path)
     return o;
 }
 void hl_path8(char *out, size_t n, const wchar_t *w) { to8(out, n, w, 1); }
+/* Windows ignores letter case in file names; the disc copy keeps the disc's own (FE\players.db asked
+ * for as fe\players.db). Each component that does not exist as written is looked up without case in
+ * its folder; a component that matches nothing (a file about to be made) is left as it is. */
+static void fix_case8(char *p)
+{
+    char *s = p + (p[0] == '/');
+    struct stat st;
+    if (!p[0] || !stat(p, &st)) return;
+    for (;;) {
+        char *e = strchr(s, '/'), keep = 0;
+        if (e) { keep = *e; *e = 0; }
+        if (*s && stat(p, &st)) {
+            DIR *d; struct dirent *de;
+            char *slash = s > p ? s - 1 : NULL;
+            if (slash) *slash = 0;
+            d = opendir(slash ? (p[0] ? p : "/") : ".");
+            if (slash) *slash = '/';
+            if (d) {
+                while ((de = readdir(d)))
+                    if (!strcasecmp(de->d_name, s) && strlen(de->d_name) == strlen(s)) { memcpy(s, de->d_name, strlen(s)); break; }
+                closedir(d);
+            }
+        }
+        if (!e) break;
+        *e = keep; s = e + 1;
+    }
+}
+void hl_fix_case_w(wchar_t *w, size_t n)
+{
+    char p[PATH_MAX];
+    size_t i;
+    if (!w || !w[0]) return;
+    to8(p, sizeof p, w, 1);
+    fix_case8(p);
+    hl_utf8_to16(w, n, p);
+    for (i = 0; w[i]; i++) if (w[i] == '/') w[i] = '\\';
+}
+void hl_fix_case8(char *p) { fix_case8(p); }
 void hl_utf8_to16(wchar_t *out, size_t n, const char *s)
 {
     size_t o = 0;

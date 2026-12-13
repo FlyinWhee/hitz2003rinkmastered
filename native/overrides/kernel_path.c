@@ -998,6 +998,9 @@ translate:
                     DWORD fa;
                     if (!layer[k][0]) continue;
                     swprintf_s(modded, MAX_PATH, L"%s\\%s", layer[k], remainder_wide);
+#ifdef HITZ_LINUX
+                    hl_fix_case_w(modded, MAX_PATH);
+#endif
                     fa = GetFileAttributesW(modded);
                     if (fa != INVALID_FILE_ATTRIBUTES && !(fa & FILE_ATTRIBUTE_DIRECTORY)) {
                         fprintf(stderr, "[%s] %s -> %S\n", k ? "MOD" : "PATCH", xbox_path, modded);
@@ -1019,6 +1022,9 @@ translate:
                 host_path_buf[--n] = L'\0';
         }
 
+#ifdef HITZ_LINUX
+        hl_fix_case_w(host_path_buf, buf_size);   /* d:\fe\players.db -> game_files/FE/players.db */
+#endif
         XBOX_TRACE(XBOX_LOG_PATH, "%s -> %S", xbox_path, host_path_buf);
         xbox_remember_host_path(host_path_buf);
         return TRUE;
