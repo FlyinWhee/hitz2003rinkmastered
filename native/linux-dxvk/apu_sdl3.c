@@ -90,6 +90,21 @@ int xa2_submit_samples(const int16_t *samples, int num_samples)
     }
     g_written++;
     g_queued_total += (uint64_t)num_samples;
+    {   /* bring-up: every 5 s, whether the game makes sound and whether it is played */
+        static int64_t last; static int peak; static int periods;
+        int i, v; int64_t t = now_ms();
+        for (i = 0; i < num_samples * A3_CHANNELS; i++) { v = samples[i] < 0 ? -samples[i] : samples[i]; if (v > peak) peak = v; }
+        periods++;
+        if (!last) last = t;
+        if (t - last >= 5000) {
+            SDL_AudioDeviceID dev = SDL_GetAudioStreamDevice(g_stream);
+            const char *nm = dev ? SDL_GetAudioDeviceName(dev) : NULL;
+            fprintf(stderr, "[SDL3] audio: %d periods in %lld ms, peak %d, queued %d bytes, gain %.2f, device %s%s\n",
+                    periods, (long long)(t - last), peak, SDL_GetAudioStreamQueued(g_stream), SDL_GetAudioStreamGain(g_stream),
+                    nm ? nm : "?", SDL_AudioDevicePaused(dev) ? " (paused)" : "");
+            last = t; peak = 0; periods = 0;
+        }
+    }
     return 1;
 }
 

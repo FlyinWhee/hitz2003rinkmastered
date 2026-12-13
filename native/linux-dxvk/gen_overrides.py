@@ -59,6 +59,10 @@ def main():
                 head = fn + '\n{\n    w32_object *o = (w32_object *)h;\n'
                 if text.count(head) != 1: sys.exit('gen_overrides: win32_compat.c: %s not found' % fn)
                 text = text.replace(head, fn + '\n{\n    w32_object *o = (h == INVALID_HANDLE_VALUE) ? NULL : (w32_object *)h;\n')
+            # Windows file names ignore letter case; the disc copy keeps the disc's (FE\\PACKAGES.CMN...)
+            old = '    xbox_path_normalize(norm);\n    int fd = open('
+            if text.count(old) != 1: sys.exit('gen_overrides: win32_compat.c: CreateFileA open not found')
+            text = text.replace(old, '    xbox_path_normalize(norm);\n    hl_fix_case8(norm);\n    int fd = open(')
         if rel == 'kernel/kernel_file.c':
             # the project's memory-only raw disk devices (\\Device\\Harddisk0\\PartitionN), as
             # native/overrides/kernel_file.c adds them on Windows: without them the game finds no hard
