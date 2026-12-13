@@ -182,18 +182,21 @@
     check();
   }
 
-  // Home lockup: the gap in RINK | MASTERED sits under the logo's puck (its centre at 48.75% of the logo, 19% wide)
+  // Home lockup: the gap in RINK | MASTERED sits under the logo's puck (its centre at 48.75% of the logo); the
+  // front copy of the word (over the puck) follows the plate
   function lockupTab() {
-    var lock = document.querySelector('.lockup'), tab = lock && lock.querySelector('.ed-tab'), gap = tab && tab.querySelector('.ed-gap');
-    if (!gap) return;
+    var lock = document.querySelector('.lockup'), tabs = lock ? lock.querySelectorAll('.ed-tab') : [];
+    if (!tabs.length) return;
+    var gap = tabs[0].querySelector('.ed-gap');
     function place() {
       var w = lock.clientWidth;
       if (!w) return;
-      tab.style.setProperty('--gap', (w * 0.19) + 'px');
-      for (var i = 0; i < 2; i++) {
+      tabs.forEach(function (t) { t.style.setProperty('--gap', (w * 0.07) + 'px'); });
+      var lead = parseFloat(getComputedStyle(gap.parentNode).paddingLeft) || 0;
+      for (var i = 0; i < 2; i++) {        // move the word inside the plate until the split is under the puck
         var L = lock.getBoundingClientRect(), g = gap.getBoundingClientRect();
-        var off = (L.left + w * 0.4875) - (g.left + g.width / 2);
-        tab.style.left = (tab.offsetLeft + off) + 'px';
+        lead = Math.max(0, lead + (L.left + w * 0.4875) - (g.left + g.width / 2));
+        tabs.forEach(function (t) { t.style.setProperty('--lead', lead + 'px'); });
       }
     }
     place();

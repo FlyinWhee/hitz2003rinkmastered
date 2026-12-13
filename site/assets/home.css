@@ -81,20 +81,27 @@
 
 /* the lockup: the game's logo with an edition tab at its bottom right, the mirror of the logo's own NHL tab
    (white rim, plate, inner line; theme files colour the plate, line and word) */
-.lockup { position: relative; isolation: isolate; width: clamp(280px, 31vw, 470px); margin: 0; font-size: 0; line-height: 0; }
+.lockup { --lw: clamp(280px, 31vw, 470px); position: relative; isolation: isolate; width: var(--lw); margin: 0; font-size: 0; line-height: 0; }
 .lockup-logo { position: relative; z-index: 1; display: block; width: 100%; height: auto; filter: drop-shadow(0 8px 22px rgba(0,0,0,.75)); }
-/* directly under the 20 03 band, behind the logo: the puck drops over the tab into a gap left in the word (RINK, puck,
-   MASTERED, like 20, puck, 03); site.js lines the gap up with the puck. The logo's two slashes mirrored on the right. */
+/* directly under the 20 03 band and as wide as it, behind the logo: the puck drops into the split between RINK and
+   MASTERED, as it does between 20 and 03 (site.js puts the split under the puck). The logo's NHL slashes on both
+   ends keep it balanced. The word is drawn again in front, outlined, so its letters cross the puck's edge. */
 .ed-tab { --rim: #fff; --plate: #0b0b0d; --line: #d4141f; --rink: #fff; --mastered: #fff;
-  position: absolute; z-index: 0; left: 6%; top: 88.6%; display: flex; align-items: stretch; gap: .16em; padding: 3px .2em 3px 3px;
-  font-size: clamp(16px, 2.05vw, 30px); background: var(--rim); transform: skewX(-18deg); filter: drop-shadow(0 6px 14px rgba(0,0,0,.6)); }
-.ed-tab > span { display: block; background: var(--plate); padding: .34em .5em .2em; box-shadow: inset 0 0 0 2px var(--line); }
-.ed-tab::after { content: ""; width: .62em; margin: 3px 0;
-  background: repeating-linear-gradient(90deg, var(--slash, var(--line)) 0 .2em, transparent .2em .31em); }
+  position: absolute; z-index: 0; left: 13%; width: 74%; top: 85.5%; display: flex; align-items: stretch; gap: .16em; padding: 3px .22em;
+  font-size: calc(var(--lw) * .056); background: var(--rim); transform: skewX(-18deg); filter: drop-shadow(0 6px 14px rgba(0,0,0,.6)); }
+.ed-tab > span { flex: 1; display: block; background: var(--plate); padding: .36em 0 .2em; box-shadow: inset 0 0 0 2px var(--line); }
+.ed-tab::before, .ed-tab::after { content: ""; flex: 0 0 .55em; margin: 3px 0;
+  background: repeating-linear-gradient(90deg, var(--slash, var(--line)) 0 .17em, transparent .17em .27em); }
+.ed-tab::before { order: -1; }
 /* the logo's own lettering: heavy, wide, slanted (Archivo Black Expanded) */
-.ed-word { display: inline-block; transform: skewX(6deg); font: italic 900 1em/1 "Archivo", var(--display); font-stretch: 125%;
+.ed-word { display: inline-block; padding-left: var(--lead, 1em); transform: skewX(6deg); font: italic 900 1em/1 "Archivo", var(--display); font-stretch: 125%;
   text-transform: uppercase; letter-spacing: .01em; white-space: nowrap; }
-.ed-gap { display: inline-block; width: var(--gap, 2.6em); }
+.ed-gap { display: inline-block; width: var(--gap, .9em); }
+.ed-tab:not(.ed-front) .ed-word { visibility: hidden; }
+.ed-front { z-index: 2; background: none; filter: none; pointer-events: none; }
+.ed-front > span { background: none; box-shadow: none; }
+.ed-front::before, .ed-front::after { visibility: hidden; }
+.ed-front .ed-word { filter: drop-shadow(2px 0 0 var(--plate)) drop-shadow(-2px 0 0 var(--plate)) drop-shadow(0 2px 0 var(--plate)) drop-shadow(0 -2px 0 var(--plate)); }
 .ed-rink { color: var(--rink); background: var(--rink-bg, none); -webkit-background-clip: text; background-clip: text; }
 .ed-mastered { color: var(--mastered); background: var(--mastered-bg, none); -webkit-background-clip: text; background-clip: text; }
 .reel .lockup + .eyebrow { margin-top: clamp(44px, 4.8vw, 68px); }   /* room for the tab, which hangs below the logo */
