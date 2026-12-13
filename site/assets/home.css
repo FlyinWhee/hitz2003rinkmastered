@@ -96,6 +96,9 @@
   --pad-t: .27; --pad-b: .2; --pad-l: .5; --pad-r: .5;   /* plate padding around the word, em */
   --track: .03;           /* letter spacing, em */
   --stretch: 125;         /* letter width, % (Archivo 100-125) */
+  --word-sy: 1;           /* letter height: stretches the letters up and down */
+  --bevel: 0;             /* NHL-style depth on the letters, share of the logo width (about .004); colour --bevel-c */
+  --under: 0;             /* black stripe below the plate, share of the logo width; colour --under-c */
   --slash-n: 2; --slash-w: .24; --slash-gap: .14; --slash-pad: .16;   /* slashes at the right end (0-2), em: inner width, gap, space from the plate */
   --slash-w2: .24;        /* outer slash width, em (the NHL tab's outer slash is narrower) */
   --slash-end: .16;       /* white after the outer slash, em, on top of the rim */
@@ -132,7 +135,7 @@
 .ed-tab > span { position: relative; display: flex; align-items: center; box-sizing: border-box; background: var(--plate);
   height: calc(var(--lw) * var(--plate-h));   /* unset: invalid, so auto */
   padding: calc(var(--pad-t) * 1em) calc(var(--pad-r) * 1em) calc(var(--pad-b) * 1em) calc(var(--pad-l) * 1em);
-  box-shadow: inset 0 0 0 var(--lnw) var(--line); }
+  box-shadow: inset 0 0 0 var(--lnw) var(--line), 0 calc(var(--lw) * var(--under, 0)) 0 0 var(--under-c, #000); }   /* --under: a black stripe below the plate, to fill in to HITZ's outline */
 /* up to two slashes, as tall as the plate, like the slashes by NHL: inner (by the plate) and outer widths apart */
 .ed-tab::after { content: ""; position: relative;
   --n1: clamp(0, var(--slash-n), 1); --n2: clamp(0, var(--slash-n) - 1, 1);
@@ -148,7 +151,7 @@
     linear-gradient(var(--sc), var(--sc)) 100% 100% / var(--w2) var(--se) no-repeat,
     linear-gradient(90deg, var(--sc) 0 var(--se), var(--sf) var(--se) calc(var(--w2) - var(--se)), var(--sc) calc(var(--w2) - var(--se))) 100% 0 / var(--w2) 100% no-repeat; }
 /* the logo's own lettering: heavy, wide, slanted (Archivo Black Expanded) */
-.ed-word { display: inline-block; transform: skewX(calc(var(--word-skew) * 1deg)); font: italic 900 1em/1 "Archivo", var(--display); font-stretch: calc(var(--stretch, 125) * 1%);
+.ed-word { display: inline-block; transform: skewX(calc(var(--word-skew) * 1deg)) scaleY(var(--word-sy, 1)); font: italic 900 1em/1 "Archivo", var(--display); font-stretch: calc(var(--stretch, 125) * 1%);
   text-transform: uppercase; letter-spacing: calc(var(--track) * 1em); white-space: nowrap; }
 .ed-gap { display: inline-block; width: var(--gap, 1em); }
 .ed-rink { color: var(--rink); background: var(--rink-bg, none); -webkit-background-clip: text; background-clip: text; }
@@ -159,7 +162,8 @@
 .ed-front::after, .ed-front::before { visibility: hidden; }
 .ed-shade { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; }
 .ed-front .ed-word { --o: calc(var(--outline) * 1px); --no: calc(var(--outline) * -1px);
-  filter: drop-shadow(var(--o) 0 0 var(--plate)) drop-shadow(var(--no) 0 0 var(--plate)) drop-shadow(0 var(--o) 0 var(--plate)) drop-shadow(0 var(--no) 0 var(--plate)); }
+  --bv: calc(var(--lw) * var(--bevel, 0));   /* NHL-style depth: a grey copy behind each letter, down and right */
+  filter: drop-shadow(var(--bv) var(--bv) 0 var(--bevel-c, #8b939d)) drop-shadow(var(--o) 0 0 var(--plate)) drop-shadow(var(--no) 0 0 var(--plate)) drop-shadow(0 var(--o) 0 var(--plate)) drop-shadow(0 var(--no) 0 var(--plate)); }
 .reel .lockup + .eyebrow { margin-top: clamp(44px, 4.8vw, 68px); }   /* room for the tab, which hangs below the logo */
 /* Version 2 (?lockup=nhl): the same tab at the top right, coming out of the NHL tab the way NHL comes out of
    HITZ. Placed by --tab-left (share of the logo width) instead of the puck; no split. */
