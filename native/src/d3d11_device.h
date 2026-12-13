@@ -9,6 +9,7 @@
 typedef struct { UINT HybridDiscrete : 1, HybridIntegrated : 1; } D3DKMT_ADAPTERTYPE;
 #endif
 #include <stdio.h>
+#include <stdint.h>
 #include <string.h>
 
 #define HITZ_GPU_LIMIT 32
@@ -67,6 +68,55 @@ static int hitz_hybrid_type(LUID luid, D3DKMT_ADAPTERTYPE *type)
 #else
 static int hitz_hybrid_type(LUID luid, D3DKMT_ADAPTERTYPE *type) { (void)luid; memset(type, 0, sizeof *type); return 0; }
 #endif
+#ifdef HITZ_LINUX
+/* DXVK-native is built with 4-byte wchar_t, the game with 2-byte WCHAR (-fshort-wchar): DXVK writes the
+ * adapter descriptions with Description[128] of 4-byte characters, twice the size the game's structs hold
+ * (it overran the stack: the crash right after "Adapter LUID"). Read them into DXVK's layout, then copy. */
+typedef struct {
+    uint32_t Description[128];
+    UINT VendorId, DeviceId, SubSysId, Revision;
+    SIZE_T DedicatedVideoMemory, DedicatedSystemMemory, SharedSystemMemory;
+    LUID AdapterLuid;
+    UINT Flags;
+} HitzDxvkAdapterDesc1;
+static void hitz_desc_name(WCHAR *to, const uint32_t *from)
+{
+    int i;
+    for (i = 0; i < 127 && from[i]; i++) to[i] = (WCHAR)(from[i] < 0x10000 ? from[i] : '?');
+    to[i] = 0;
+}
+static HRESULT hitz_adapter_desc1(IDXGIAdapter1 *adapter, DXGI_ADAPTER_DESC1 *out)
+{
+    HitzDxvkAdapterDesc1 d;
+    HRESULT hr;
+    memset(&d, 0, sizeof d);
+    hr = IDXGIAdapter1_GetDesc1(adapter, (DXGI_ADAPTER_DESC1 *)(void *)&d);
+    memset(out, 0, sizeof *out);
+    if (FAILED(hr)) return hr;
+    hitz_desc_name(out->Description, d.Description);
+    out->VendorId = d.VendorId; out->DeviceId = d.DeviceId; out->SubSysId = d.SubSysId; out->Revision = d.Revision;
+    out->DedicatedVideoMemory = d.DedicatedVideoMemory; out->DedicatedSystemMemory = d.DedicatedSystemMemory;
+    out->SharedSystemMemory = d.SharedSystemMemory; out->AdapterLuid = d.AdapterLuid; out->Flags = d.Flags;
+    return hr;
+}
+static HRESULT hitz_adapter_desc(IDXGIAdapter *adapter, DXGI_ADAPTER_DESC *out)
+{
+    HitzDxvkAdapterDesc1 d;   /* DXGI_ADAPTER_DESC is the same without Flags */
+    HRESULT hr;
+    memset(&d, 0, sizeof d);
+    hr = IDXGIAdapter_GetDesc(adapter, (DXGI_ADAPTER_DESC *)(void *)&d);
+    memset(out, 0, sizeof *out);
+    if (FAILED(hr)) return hr;
+    hitz_desc_name(out->Description, d.Description);
+    out->VendorId = d.VendorId; out->DeviceId = d.DeviceId; out->SubSysId = d.SubSysId; out->Revision = d.Revision;
+    out->DedicatedVideoMemory = d.DedicatedVideoMemory; out->DedicatedSystemMemory = d.DedicatedSystemMemory;
+    out->SharedSystemMemory = d.SharedSystemMemory; out->AdapterLuid = d.AdapterLuid;
+    return hr;
+}
+#else
+#define hitz_adapter_desc1(a, d) IDXGIAdapter1_GetDesc1((a), (d))
+#define hitz_adapter_desc(a, d)  IDXGIAdapter_GetDesc((a), (d))
+#endif
 static void hitz_gpu_name(const WCHAR *name, char out[512])
 {
     if (!WideCharToMultiByte(CP_UTF8,0,name,-1,out,512,NULL,NULL)) strcpy(out,"(unknown)");
@@ -79,7 +129,7 @@ static void hitz_add_gpu(HitzGpuCandidate *candidates, UINT *count, IDXGIAdapter
     UINT i;
     int known, priority;
     char name[512];
-    if (FAILED(IDXGIAdapter1_GetDesc1(adapter,&description))) goto reject;
+    if (FAILED(hitz_adapter_desc1(adapter,&description))) goto reject;
     for (i = 0; i < *count; ++i)
         if (description.AdapterLuid.HighPart == candidates[i].description.AdapterLuid.HighPart &&
             description.AdapterLuid.LowPart == candidates[i].description.AdapterLuid.LowPart) goto reject;
@@ -116,7 +166,7 @@ static void hitz_report_actual_gpu(ID3D11Device *device, FILE *report)
         hr = IDXGIDevice_GetAdapter(dxgi,&adapter);
         IDXGIDevice_Release(dxgi);
         if (SUCCEEDED(hr)) {
-            hr = IDXGIAdapter_GetDesc(adapter,&description);
+            hr = hitz_adapter_desc(adapter,&description);
             IDXGIAdapter_Release(adapter);
             if (SUCCEEDED(hr)) {
                 hitz_gpu_name(description.Description,name);

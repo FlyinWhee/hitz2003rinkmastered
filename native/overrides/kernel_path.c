@@ -881,7 +881,9 @@ void xbox_path_init(const char* game_dir, const char* save_dir)
             char a8[MAX_PATH * 3], b8[MAX_PATH * 3];
             WideCharToMultiByte(CP_UTF8, 0, s_save_dir, -1, a8, sizeof a8, NULL, NULL);
             WideCharToMultiByte(CP_UTF8, 0, s_user_dir, -1, b8, sizeof b8, NULL, NULL);
-            fprintf(stderr, "[PATH] save root %s, user root %s\n", a8, b8);
+            fprintf(stderr, "[PATH] save root %s, user root %s (lengths %u / %u, RECOMP_SAVE_DIR %s)\n", a8, b8,
+                    (unsigned)wcslen(s_save_dir), (unsigned)wcslen(s_user_dir),
+                    getenv("RECOMP_SAVE_DIR") ? getenv("RECOMP_SAVE_DIR") : "unset");
         }
 
         /* Saves still in the game dir stay there (s_user_in_game). */
