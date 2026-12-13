@@ -48,7 +48,7 @@
 <div class="stage bg-poster" id="stage">
   <div class="guide" id="g-split"></div>
   <h1 class="lockup" id="lock">
-    <img class="lockup-logo" src="media/hitz_logo.png" alt="NHL Hitz 2003">
+    <img class="lockup-logo" src="media/hitz_logo.webp" alt="NHL Hitz 2003">
     <span class="ed-tab"><span><span class="ed-word"><span class="ed-rink">Rink</span><span class="ed-gap"></span><span class="ed-mastered">mastered</span></span></span></span>
     <span class="ed-tab ed-front" aria-hidden="true"><span><span class="ed-word"><span class="ed-rink">Rink</span><span class="ed-gap"></span><span class="ed-mastered">mastered</span></span></span></span>
   </h1>
@@ -57,6 +57,7 @@
 <div class="tuner">
   <h2>View</h2>
   <div class="bar">
+    <select id="ver"><option value="v1">V1 · under the puck</option><option value="nhl">V2 · by NHL</option></select>
     <select id="theme"><option value="frost">Frost</option><option value="ignition">Ignition</option><option value="grit">Grit</option></select>
     <select id="bg"><option value="bg-poster">Gameplay</option><option value="">Black</option><option value="bg-grey">Grey</option><option value="bg-white">White</option></select>
     <label><input type="checkbox" id="guides"> puck line</label>
@@ -81,6 +82,7 @@
       ['--lw', 'Logo width (px)', 240, 900, 1, 'preview only'],
       ['--tab-top', 'Tab top (% of logo)', 70, 100, .1],
       ['--tab-x', 'Tab left / right', -.2, .2, .001],
+      ['--tab-left', 'V2: tab start', .2, .7, .001],
       ['--tab-size', 'Letter size', .03, .1, .001],
       ['--skew', 'Tab slant (deg)', -35, 0, .5],
       ['--word-skew', 'Letter un-slant', -10, 20, .5],
@@ -100,7 +102,8 @@
       ['--slash-n', 'Count', 0, 5, 1],
       ['--slash-w', 'Width (em)', .05, .5, .01],
       ['--slash-gap', 'Gap (em)', .02, .4, .01],
-      ['--slash-pad', 'Space before (em)', 0, .6, .01]]],
+      ['--slash-pad', 'Space before (em)', 0, .6, .01],
+      ['--slash-outlined', 'Outlined (0 / 1)', 0, 1, 1]]],
     ['Letters in front', [
       ['--outline', 'Outline (px)', 0, 6, .5]]],
     ['Logo shadow on the tab', [
@@ -112,26 +115,41 @@
     ['--rim-c', 'White rim'], ['--plate', 'Plate'], ['--line', 'Inner line'], ['--slash', 'Slashes'],
     ['--rink', 'RINK (flat)'], ['--mastered', 'MASTERED (flat)']
   ];
-  var KEY = 'rm-lockup-tuner', state = { n: {}, c: {} }, defaults = {};
-  try { var saved = JSON.parse(localStorage.getItem(KEY)); if (saved && saved.n) state = saved; } catch (e) {}
+  // two versions: v1 (under the puck) and nhl (top right, by the NHL tab); colours are shared
+  var KEY = 'rm-lockup-tuner', VERS = { v1: '.lockup', nhl: '.lockup--nhl' }, state = { ver: 'v1', vs: { v1: {}, nhl: {} }, c: {} };
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY));
+    if (saved && saved.vs) state = saved; else if (saved && saved.n) state.vs.v1 = saved.n, state.c = saved.c || {};
+  } catch (e) {}
+  state.vs.v1 = state.vs.v1 || {}; state.vs.nhl = state.vs.nhl || {};
+  state.n = state.vs[state.ver];
+  var DEFS = {}, defaults;
+  function readDefaults(ver) {           // the stylesheet's values for a version, with no inline value set
+    var keep = lock.getAttribute('style'); lock.removeAttribute('style');
+    lock.classList.toggle('lockup--nhl', ver === 'nhl');
+    var c = getComputedStyle(lock), d = {};
+    GROUPS.forEach(function (g) { g[1].forEach(function (x) { d[x[0]] = x[0] === '--lw' ? 560 : parseFloat(c.getPropertyValue(x[0])) || 0; }); });
+    if (keep) lock.setAttribute('style', keep);
+    return d;
+  }
+  DEFS.nhl = readDefaults('nhl'); DEFS.v1 = readDefaults('v1');
+  lock.classList.toggle('lockup--nhl', state.ver === 'nhl');
+  defaults = DEFS[state.ver];
 
   var ctl = document.getElementById('ctl'), inputs = {};
-  // read the stylesheet defaults before any inline value is set
-  var cs = getComputedStyle(lock);
   GROUPS.forEach(function (g) {
     var h = document.createElement('h2'); h.textContent = g[0]; ctl.appendChild(h);
     g[1].forEach(function (d) {
-      var v = d[0], def = d[0] === '--lw' ? 560 : parseFloat(cs.getPropertyValue(v));
-      defaults[v] = def;
+      var v = d[0];
       var row = document.createElement('div'); row.className = 'row';
       row.innerHTML = '<label title="' + v + '">' + d[1] + '</label><input type="range" min="' + d[2] + '" max="' + d[3] + '" step="' + d[4] + '"><input type="number" step="' + d[4] + '">';
       var r = row.children[1], n = row.children[2];
       function set(x) { r.value = x; n.value = x; }
-      if (state.n[v] === def) delete state.n[v];
-      set(v in state.n ? state.n[v] : def);
+      ['v1', 'nhl'].forEach(function (k) { if (state.vs[k][v] === DEFS[k][v]) delete state.vs[k][v]; });
+      set(v in state.n ? state.n[v] : defaults[v]);
       r.oninput = function () { n.value = r.value; change(v, r.value); };
       n.oninput = function () { r.value = n.value; change(v, n.value); };
-      row.ondblclick = function (e) { if (e.target.tagName === 'LABEL') { set(def); delete state.n[v]; apply(); } };
+      row.ondblclick = function (e) { if (e.target.tagName === 'LABEL') { set(defaults[v]); delete state.n[v]; apply(); } };
       inputs[v] = { row: row, set: set };
       ctl.appendChild(row);
     });
@@ -191,8 +209,11 @@
   }
 
   function write() {
-    var lines = [], n = Object.keys(state.n).filter(function (v) { return v !== '--lw'; });
-    if (n.length) lines.push('.lockup { ' + n.map(function (v) { return v + ': ' + state.n[v] + ';'; }).join(' ') + ' }');
+    var lines = [];
+    ['v1', 'nhl'].forEach(function (k) {
+      var o = state.vs[k], n = Object.keys(o).filter(function (v) { return v !== '--lw' && o[v] !== DEFS[k][v]; });
+      if (n.length) lines.push(VERS[k] + ' { ' + n.map(function (v) { return v + ': ' + o[v] + ';'; }).join(' ') + ' }');
+    });
     Object.keys(state.c).forEach(function (t) {
       var o = state.c[t], k = Object.keys(o); if (!k.length) return;
       var extra = [];
@@ -203,6 +224,13 @@
     out.value = lines.length ? lines.join('\n') : '/* nothing changed yet */';
   }
 
+  var verSel = document.getElementById('ver'); verSel.value = state.ver;
+  verSel.onchange = function () {
+    state.ver = verSel.value; state.n = state.vs[state.ver]; defaults = DEFS[state.ver];
+    lock.classList.toggle('lockup--nhl', state.ver === 'nhl');
+    Object.keys(inputs).forEach(function (v) { inputs[v].set(v in state.n ? state.n[v] : defaults[v]); });
+    apply();
+  };
   document.getElementById('theme').onchange = function (e) { document.documentElement.setAttribute('data-theme', e.target.value); apply(); };
   document.getElementById('bg').onchange = function (e) { stage.className = 'stage ' + e.target.value; };
   document.getElementById('guides').onchange = function (e) { stage.classList.toggle('show-guides', e.target.checked); };
@@ -210,7 +238,7 @@
   document.getElementById('copy').onclick = function () { out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { document.execCommand('copy'); } };
   document.getElementById('reset').onclick = function () {
     if (!confirm('Reset every value and colour?')) return;
-    state = { n: {}, c: {} };
+    state = { ver: state.ver, vs: { v1: {}, nhl: {} }, c: {} }; state.n = state.vs[state.ver];
     Object.keys(inputs).forEach(function (v) { inputs[v].set(defaults[v]); });
     apply();
   };

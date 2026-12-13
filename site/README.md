@@ -30,7 +30,7 @@ the Enhanced frame under the slot's name. Open now: `controls_after` (Options > 
 
 ## The game's logo
 
-`media/hitz_logo.png` (hero) and `media/hitz_logo_small.png` (header, footer) are the game's own title
+`media/hitz_logo.webp` (hero) and `media/hitz_logo_small.webp` (header, footer) are the game's own title
 logo (TITLE_SCREEN.tga, at the game's wider shape), from the owner's 1472 x 699 upscale with a clean
 transparent edge (`hitz_title_logo_upscaled.png` next to the game folder; the small one is it at 400 px wide).
 Not in git, like all game art; without them the pages fall back to the words "NHL Hitz".

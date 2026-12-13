@@ -12,7 +12,7 @@
     ['releases.html', 'Releases']
   ];
   // The game's own logo (media/, not in git); the words NHL Hitz when it is missing
-  var LOGO = '<img class="mark-logo" src="media/hitz_logo_small.png" alt="NHL Hitz 2003" onerror="this.outerHTML=\'<span class=nhl>NHL Hitz</span>\'">';
+  var LOGO = '<img class="mark-logo" src="media/hitz_logo_small.webp" alt="NHL Hitz 2003" onerror="this.outerHTML=\'<span class=nhl>NHL Hitz</span>\'">';
   var here = location.pathname.split('/').pop() || 'index.html';
 
   function header() {
@@ -188,6 +188,7 @@
     var lock = document.querySelector('.lockup'), tabs = lock ? lock.querySelectorAll('.ed-tab') : [];
     if (!tabs.length) return;
     var tab = tabs[0], gap = tab.querySelector('.ed-gap');
+    if (/[?&]lockup=nhl\b/.test(location.search)) lock.classList.add('lockup--nhl');   /* version 2, to compare */
     function place() {
       var w = lock.clientWidth;
       if (!w) return;
@@ -195,11 +196,13 @@
           sw = parseFloat(cs.getPropertyValue('--split-w'));
       if (isNaN(sw)) sw = 0.07;
       tabs.forEach(function (t) { t.style.setProperty('--gap', (w * sw) + 'px'); });
-      for (var i = 0; i < 2; i++) {
+      if (lock.classList.contains('lockup--nhl')) {
+        tab.style.left = ((parseFloat(cs.getPropertyValue('--tab-left')) || 0) + (parseFloat(cs.getPropertyValue('--tab-x')) || 0)) * w + 'px';
+      } else for (var i = 0; i < 2; i++) {
         var L = lock.getBoundingClientRect(), g = gap.getBoundingClientRect();
         tab.style.left = (tab.offsetLeft + (L.left + w * sx) - (g.left + g.width / 2)) + 'px';
       }
-      tab.style.left = (tab.offsetLeft + (parseFloat(cs.getPropertyValue('--tab-x')) || 0) * w) + 'px';
+      if (!lock.classList.contains('lockup--nhl')) tab.style.left = (tab.offsetLeft + (parseFloat(cs.getPropertyValue('--tab-x')) || 0) * w) + 'px';
       for (var j = 1; j < tabs.length; j++) tabs[j].style.left = tab.style.left;
       shade(cs, w);
     }
