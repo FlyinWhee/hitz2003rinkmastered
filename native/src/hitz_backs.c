@@ -46,6 +46,7 @@
  * RECOMP_BACKS_TRACE=1 logs the model materials and the arm vertices. */
 #ifdef _WIN32
 #include <windows.h>
+#include "hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -88,7 +89,7 @@ static int sleeves_on(void)
 {
     if (s_sleeves < 0) {
         char ini[MAX_PATH];
-        DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", ini, MAX_PATH);
+        DWORD n = hitz_base_a(ini, MAX_PATH);
         s_sleeves = 1;
         if (n && n < MAX_PATH - 40) {
             strcat(ini, "\\NHLHitz2003\\settings.ini");

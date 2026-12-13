@@ -17,6 +17,7 @@
  * would stay held for ever.
  */
 #include "keyboard.h"
+#include "../src/hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 #include "input_map.h"
 #include <stdlib.h>
 #include <string.h>
@@ -170,7 +171,7 @@ static void keymap_load(void)
     char base[MAX_PATH], path[MAX_PATH], key[48];
     int i;
 
-    if (!GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof base) || strlen(base) > MAX_PATH - 40)
+    if (!hitz_base_a(base, sizeof base) || strlen(base) > MAX_PATH - 40)
         return;
     snprintf(path, sizeof path, "%s\\NHLHitz2003\\keymap.ini", base);
     if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES)

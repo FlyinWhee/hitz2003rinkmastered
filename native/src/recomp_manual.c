@@ -19,6 +19,7 @@
  */
 
 #include <stdio.h>
+#include "hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 #include <stdint.h>
 #include <stddef.h>   /* ptrdiff_t */
 #include <string.h>
@@ -191,7 +192,7 @@ static void skip_intro(void)
     if (done) return;
     if (level < 0) {
         char ini[MAX_PATH];
-        DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", ini, MAX_PATH);
+        DWORD n = hitz_base_a(ini, MAX_PATH);
         level = 1;
         if (n && n < MAX_PATH - 40) {
             strcat(ini, "\\NHLHitz2003\\settings.ini");

@@ -23,6 +23,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include "hitz_menu.h"
+#include "hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 #include "hitz_glyphs.h"
 #include "hitz_brand.h"
 #include "hitz_pads.h"
@@ -282,7 +283,7 @@ static volatile LONG s_bugcap_req;          /* F12: a bug capture (bugcap_frame)
 static int cfg_path(char *out, size_t n)
 {
     char base[MAX_PATH];
-    if (!GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof base) || strlen(base) > MAX_PATH - 40)
+    if (!hitz_base_a(base, sizeof base) || strlen(base) > MAX_PATH - 40)
         return 0;
     snprintf(out, n, "%s\\NHLHitz2003", base);
     CreateDirectoryA(out, NULL);
@@ -757,7 +758,7 @@ static void mods_refresh(void)
     WCHAR base[MAX_PATH], dir[MAX_PATH];
     int k;
     s_mod_n = 0; s_mod_cur = 0;
-    if (GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) {
+    if (hitz_base_w(base, MAX_PATH)) {
         swprintf_s(dir, MAX_PATH, L"%s\\NHLHitz2003\\mods", base);
         s_mod_n = hitz_mods_list(dir, s_mods, (int)(sizeof s_mods / sizeof s_mods[0]));
     }
@@ -788,7 +789,7 @@ static const char *mod_help(int k)
     WCHAR base[MAX_PATH], dir[MAX_PATH];
     int i, o = 0;
     if (!k) return "THE GAME AS IT SHIPPED, NO MOD";
-    if (GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) {
+    if (hitz_base_w(base, MAX_PATH)) {
         swprintf_s(dir, MAX_PATH, L"%s\\NHLHitz2003\\mods\\%s", base, s_mods[k - 1].id);
         hitz_mod_info(dir, "author", a, sizeof a);
         hitz_mod_info(dir, "version", v, sizeof v);
@@ -1557,7 +1558,7 @@ static void clear_and_restart(void)
 static void mod_save_and_restart(void)
 {
     WCHAR base[MAX_PATH], ini[MAX_PATH];
-    if (GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) {
+    if (hitz_base_w(base, MAX_PATH)) {
         swprintf_s(ini, MAX_PATH, L"%s\\NHLHitz2003\\settings.ini", base);
         WritePrivateProfileStringW(L"mods", L"active", s_mod_pick ? s_mods[s_mod_pick - 1].id : L"", ini);
     }
@@ -1689,7 +1690,7 @@ static FILE *open_graphics_report(void)
 {
 #if defined(NHL_RELEASE) || defined(XRDBG)
     WCHAR path[MAX_PATH];
-    DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA",path,MAX_PATH);
+    DWORD length = hitz_base_w(path,MAX_PATH);
     if (!length || length > MAX_PATH - 40) return NULL;
     wcscat_s(path,MAX_PATH,L"\\NHLHitz2003");
     CreateDirectoryW(path,NULL);
@@ -2955,7 +2956,7 @@ static void pack_init(void)
     } else {
         /* The user's folder first (a file found there wins), then the pack the installer put
            next to the exe. */
-        if (GetEnvironmentVariableA("LOCALAPPDATA", dir, sizeof dir - 32)) {
+        if (hitz_base_a(dir, sizeof dir - 32)) {
             strcat(dir, "\\NHLHitz2003\\texture_pack");
             pack_scan(dir, 0, 4);
         }
@@ -2970,7 +2971,7 @@ static void pack_init(void)
         extern const WCHAR *hitz_active_mod(void);
         const WCHAR *mod = hitz_active_mod();
         int before = s_npack;
-        if (mod && GetEnvironmentVariableA("LOCALAPPDATA", dir, sizeof dir - 160)) {
+        if (mod && hitz_base_a(dir, sizeof dir - 160)) {
             char name[64];
             WideCharToMultiByte(CP_UTF8, 0, mod, -1, name, sizeof name, NULL, NULL);
             snprintf(dir + strlen(dir), sizeof dir - strlen(dir), "\\NHLHitz2003\\mods\\%s\\textures", name);
@@ -5900,7 +5901,7 @@ static void bugcap_frame(RenderTarget *best)
     if (at == -2) { const char *e = getenv("RECOMP_BUGCAP_AT"); at = e ? atoi(e) : -1; }
     if (at >= 0 && g.flips == (uint32_t)at) s_bugcap_req = 1;
     if (!InterlockedExchange(&s_bugcap_req, 0)) return;
-    if (!GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof base) || strlen(base) > MAX_PATH - 64) return;
+    if (!hitz_base_a(base, sizeof base) || strlen(base) > MAX_PATH - 64) return;
     GetLocalTime(&st);
     snprintf(path, sizeof path, "%s\\NHLHitz2003\\bugcap", base);
     CreateDirectoryA(path, NULL);
@@ -7096,7 +7097,7 @@ static void toggle_fullscreen(HWND h)
 static int settings_path(char *out, size_t n)
 {
     char base[MAX_PATH];
-    if (!GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof base) || strlen(base) > MAX_PATH - 40)
+    if (!hitz_base_a(base, sizeof base) || strlen(base) > MAX_PATH - 40)
         return 0;
     snprintf(out, n, "%s\\NHLHitz2003", base);
     CreateDirectoryA(out, NULL);

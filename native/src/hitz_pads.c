@@ -18,6 +18,7 @@
  * The slots here are HITZ_PADS_MAX wide; how many the game asks for is the game's business (4 until
  * its own loops are widened: docs/SIX_PLAYER.md). */
 #include "hitz_pads.h"
+#include "hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 
 #ifdef _WIN32
 #include <windows.h>
@@ -57,7 +58,7 @@ int hitz_pads_native(void)
         if (e) on = e[0] != '0';
         else {
             char ini[MAX_PATH];
-            DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", ini, MAX_PATH);
+            DWORD n = hitz_base_a(ini, MAX_PATH);
             on = 1;
             if (n && n < MAX_PATH - 40) {
                 strcat(ini, "\\NHLHitz2003\\settings.ini");
@@ -80,7 +81,7 @@ static unsigned player_cap(void)
         if (e && *e) cap = atoi(e);
         else {
             char ini[MAX_PATH];
-            DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", ini, MAX_PATH);
+            DWORD n = hitz_base_a(ini, MAX_PATH);
             if (n && n < MAX_PATH - 40) {
                 strcat(ini, "\\NHLHitz2003\\settings.ini");
                 cap = (int)GetPrivateProfileIntA("input", "players", 6, ini);
@@ -287,7 +288,7 @@ static int s_map_loaded;
 
 static void map_ini(char *ini)
 {
-    DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", ini, MAX_PATH);
+    DWORD n = hitz_base_a(ini, MAX_PATH);
     if (n && n < MAX_PATH - 40) strcat(ini, "\\NHLHitz2003\\settings.ini");
     else ini[0] = 0;
 }

@@ -31,6 +31,7 @@
  */
 
 #include <windows.h>
+#include "hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 #include <dbghelp.h>
 #include <stdio.h>
 #include <io.h>        /* _dup2, _fileno: console output -> last_run.log */
@@ -116,7 +117,7 @@ static int player_init(void)
 #else
     (void)inherited;(void)entry;
 #endif
-    length=GetEnvironmentVariableA("LOCALAPPDATA",base,sizeof base);
+    length=hitz_base_a(base,sizeof base);
     if(!length||length>MAX_PATH-64)return 0;
     strcat(base,"\\NHLHitz2003");
     if(!CreateDirectoryA(base,NULL)&&GetLastError()!=ERROR_ALREADY_EXISTS)return 0;
@@ -457,7 +458,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         HANDLE eh = GetStdHandle(STD_ERROR_HANDLE);
         DWORD ft = (eh && eh != INVALID_HANDLE_VALUE) ? GetFileType(eh) : FILE_TYPE_UNKNOWN;
         char lp[MAX_PATH];
-        DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", lp, sizeof lp);
+        DWORD n = hitz_base_a(lp, sizeof lp);
         if ((ft == FILE_TYPE_CHAR || ft == FILE_TYPE_UNKNOWN) && n && n < sizeof lp - 40) {
             strcat(lp, "\\NHLHitz2003");
             CreateDirectoryA(lp, NULL);
@@ -524,7 +525,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     if (!getenv("RECOMP_KEYBOARD")) _putenv_s("RECOMP_KEYBOARD", "1");
     if (!getenv("RECOMP_INPUT_BACKEND")) {   /* [input] backend = sdl (default: SDL3, up to 8 pads) | xinput */
         char ini[MAX_PATH], be[16];
-        DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", ini, MAX_PATH);
+        DWORD n = hitz_base_a(ini, MAX_PATH);
         if (n && n < MAX_PATH - 40) {
             strcat(ini, "\\NHLHitz2003\\settings.ini");
             GetPrivateProfileStringA("input", "backend", "sdl", be, sizeof be, ini);
@@ -695,7 +696,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         char ini[MAX_PATH], base[MAX_PATH];
         const char *e = getenv("RECOMP_FAST_INTRO");
         if (e && *e) k = atoi(e);
-        else if (GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof base) && strlen(base) < MAX_PATH - 40) {
+        else if (hitz_base_a(base, sizeof base) && strlen(base) < MAX_PATH - 40) {
             snprintf(ini, sizeof ini, "%s\\NHLHitz2003\\settings.ini", base);
             int lvl = (int)GetPrivateProfileIntA("startup", "fast_intro", 1, ini);
             if (!lvl) k = 0;

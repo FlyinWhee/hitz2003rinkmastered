@@ -13,6 +13,7 @@
  */
 
 #include "kernel.h"
+#include "../src/hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
@@ -427,7 +428,7 @@ static void mod_init(void)
             SetEnvironmentVariableA("RECOMP_RESTART_OF", NULL);
         }
     }
-    if (!GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH)) return;
+    if (!hitz_base_w(base, MAX_PATH)) return;
     {   /* packages dropped into mods\ (.hitzmod) are unpacked first, so the active one can be picked */
         WCHAR mods[MAX_PATH];
         swprintf_s(mods, MAX_PATH, L"%s\\NHLHitz2003\\mods", base);

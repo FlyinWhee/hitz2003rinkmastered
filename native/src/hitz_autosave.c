@@ -13,6 +13,7 @@
  *
  * The renderer shows a disk icon while hitz_autosave_active() (backend_d3d11.c). */
 #include <stdio.h>
+#include "hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -745,7 +746,7 @@ static int skip_trivia(void)
 {
     if (s_skip_trivia < 0) {
         char ini[MAX_PATH];
-        DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", ini, MAX_PATH);
+        DWORD n = hitz_base_a(ini, MAX_PATH);
         s_skip_trivia = 0;
         if (n && n < MAX_PATH - 40) {
             strcat(ini, "\\NHLHitz2003\\settings.ini");
