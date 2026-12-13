@@ -1,0 +1,48 @@
+# The website (site/) on GitHub Pages. The pictures and video come from the game, so they are not in git: they are
+# one zip attached to the release tagged `site-media` (made by scripts/site_pack.py --zip), unpacked here at deploy.
+# Setup once: Settings > Pages > Source: GitHub Actions; create the release:
+#   gh release create site-media build/site-media.zip --title "Website media" --notes "Pictures for the website"
+# Update the pictures: gh release upload site-media build/site-media.zip --clobber, then run this workflow.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/workflows/site.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: site
+      - name: Fetch the media
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download site-media --repo "$GITHUB_REPOSITORY" --pattern site-media.zip --dir "$RUNNER_TEMP"
+          mkdir -p site/media
+          unzip -o -q "$RUNNER_TEMP/site-media.zip" -d site/media
+      - name: Keep only what the site serves
+        run: |
+          rm -f site/_page.py site/README.md site/tune-lockup.html
+          touch site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

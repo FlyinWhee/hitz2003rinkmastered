@@ -45,3 +45,19 @@ them as pictures, one per theme: `media/lockup_v1_<theme>.webp` (1000 px) and `m
 `tune-lockup.html` is the design tool that made them, kept for changes: sliders drive the live lockup's variables
 (`assets/lockup.css`, colours per theme on `.ed-tab`) and print the changed values; after a change the pictures are
 rendered again from it at the logo's full size (headless Edge, transparent background).
+
+## Deploying (GitHub Pages)
+
+The pictures and video come from the game, so they never go into git. They travel as one zip attached to a GitHub
+Release tagged `site-media`; `.github/workflows/site.yml` downloads it, unpacks it into `site/media` and publishes
+the site (pushes to `main` that touch `site/`, or run it by hand). Dev files (`_page.py`, this README,
+`tune-lockup.html`) are left out of the published site.
+
+1. `python scripts/site_pack.py` lists what the pages use, what is missing and what is unused (`--prune` deletes
+   the unused, `--zip` writes `build/site-media.zip` with exactly the used files).
+2. First time: Settings > Pages > Source: GitHub Actions, then
+   `gh release create site-media build/site-media.zip --title "Website media" --notes "Pictures for the website"`.
+3. After changing pictures: `gh release upload site-media build/site-media.zip --clobber`, then run the workflow.
+
+GitHub Pages on a free account needs a public repository; the release's zip is public there too, as the pictures
+are on the live site anyway.
