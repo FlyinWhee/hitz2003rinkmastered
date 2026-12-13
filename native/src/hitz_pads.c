@@ -20,7 +20,7 @@
 #include "hitz_pads.h"
 #include "hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>

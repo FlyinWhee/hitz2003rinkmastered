@@ -3,3 +3,7 @@
  * from DXVK-native (see ../README.md). */
 #pragma once
 #include "win32_compat.h"
+/* COM and the D3D11 headers' Win32 types from DXVK-native (most of them are the same typedefs as the
+ * toolkit's: C11 allows a typedef to be repeated when the type is identical). */
+#include "windows_base.h"
+#include "unknwn.h"

@@ -374,7 +374,7 @@ int xbox_path_tree(const char *xbox_path)
     return XBOX_TREE_UNKNOWN;
 }
 
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(HITZ_LINUX)   /* HITZ_LINUX: the DXVK-native build */
 /* ======================================================================== */
 
 #include <shlobj.h>

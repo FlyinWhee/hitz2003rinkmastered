@@ -54,7 +54,7 @@ static void keyboard_merge(XBOX_INPUT_STATE *pState)
 }
 
 /* ======================================================================== */
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(HITZ_LINUX)   /* HITZ_LINUX: SDL3 (sdl3_pads.c) on the DXVK-native build */
 /* ====================  XInput backend  ================================== */
 /* ======================================================================== */
 

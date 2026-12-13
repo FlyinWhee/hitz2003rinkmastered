@@ -2,8 +2,12 @@
 #define HITZ_D3D11_DEVICE_H
 #include <d3d11.h>
 #include <dxgi1_6.h>
+#ifndef HITZ_LINUX   /* the Linux (DXVK-native) build has no D3DKMT: DXVK picks the GPU */
 #include <winternl.h>
 #include <d3dkmthk.h>
+#else
+typedef struct { UINT HybridDiscrete : 1, HybridIntegrated : 1; } D3DKMT_ADAPTERTYPE;
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -32,6 +36,7 @@ static void hitz_sort_gpus(HitzGpuCandidate *candidates, UINT count)
         candidates[j] = item; /* Stable DXGI preference order within a class. */
     }
 }
+#ifndef HITZ_LINUX
 static int hitz_hybrid_type(LUID luid, D3DKMT_ADAPTERTYPE *type)
 {
     HMODULE gdi = GetModuleHandleA("gdi32.dll");
@@ -59,6 +64,9 @@ static int hitz_hybrid_type(LUID luid, D3DKMT_ADAPTERTYPE *type)
     close_adapter(&closed);
     return status >= 0;
 }
+#else
+static int hitz_hybrid_type(LUID luid, D3DKMT_ADAPTERTYPE *type) { (void)luid; memset(type, 0, sizeof *type); return 0; }
+#endif
 static void hitz_gpu_name(const WCHAR *name, char out[512])
 {
     if (!WideCharToMultiByte(CP_UTF8,0,name,-1,out,512,NULL,NULL)) strcpy(out,"(unknown)");

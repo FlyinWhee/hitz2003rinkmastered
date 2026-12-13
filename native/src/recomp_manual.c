@@ -86,7 +86,7 @@ extern recomp_func_t recomp_lookup_kernel(uint32_t xbox_va);
  * its +0x28 field, the front end as a constant). Substituting a wider aspect on the stack keeps the
  * vertical view and widens the horizontal one; the renderer widens its display surfaces to match.
  * Only exact 4:3 requests change, so any other projection (render-to-texture) is left alone. */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 /* A match session: from the arena loading (or the first match update) until the front end
  * comes back. Pause, replays and intermissions stay inside it, so they stay wide. */
 static volatile LONG s_match_session;
@@ -478,7 +478,7 @@ void sub_000A61B0_enter(void)
 {
     static unsigned shown;
     g_hitz_match_ticks++;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
     s_match_session = 1;
 #endif
     if (shown++ < 3) fprintf(stderr, "[MATCH] update callback reached\n");
@@ -614,7 +614,7 @@ static void hitz_group_done(void)
 /* The name and number on a player's back (hitz_backs.c): the number (0x149A40) and the name (0x149B30)
  * pick each glyph's place, 0x149950 stamps it; the mod's backs.ini moves them per team. The model draws
  * (0x1CD90, 0x1C480) for the sleeve-number test (RECOMP_ARM_NUMBERS) and RECOMP_BACKS_TRACE. */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 void hitz_backs_number(uint32_t self, uint32_t esp);
 void hitz_backs_name(uint32_t self, uint32_t esp);
 void hitz_backs_stamp(uint32_t esp, uint32_t *ecx);

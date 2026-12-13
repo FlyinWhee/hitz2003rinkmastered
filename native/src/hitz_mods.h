@@ -8,7 +8,7 @@
 #ifndef HITZ_MODS_H
 #define HITZ_MODS_H
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)   /* HITZ_LINUX: the DXVK-native build */
 #include <wchar.h>
 
 /* unpack the new or changed packages in mods_dir; returns how many were unpacked */
