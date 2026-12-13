@@ -8430,13 +8430,15 @@ static uint32_t s_dump_burst_until;   /* RECOMP_FB_DUMP_BURST */
  * flag file appears (checked every 10 frames; its first line names the pair), this frame is written with
  * the Original preset as <dir>\<name>_orig.bmp, the Enhanced preset (16:9) is switched on, and the next six
  * frames are written as <name>_enh_1..6.bmp before going back to Original: the same moment of play under
- * both looks. It changes settings.ini: run it with NHLHITZ_BASE on a throwaway folder. */
+ * both looks. A line "clip <name> <frames>" instead records Enhanced frames every 2nd flip as
+ * <name>_0000.bmp... (a 30 fps clip). It changes settings.ini: run it with NHLHITZ_BASE on a throwaway folder. */
 static void site_pair_frame(RenderTarget *best)
 {
     static const char *flag = (const char *)-1;
     static int st;
     static uint32_t t0;
     static char stem[MAX_PATH];
+    static int clip_n, clip_i;
     char path[MAX_PATH + 32];
     const char *keep;
     if (flag == (const char *)-1) flag = getenv("RECOMP_SITE_PAIR");
@@ -8450,17 +8452,42 @@ static void site_pair_frame(RenderTarget *best)
         if (f) { if (!fgets(name, sizeof name, f)) name[0] = 0; fclose(f); }
         DeleteFileA(flag);
         for (k = strlen(name); k && (name[k - 1] == '\n' || name[k - 1] == '\r' || name[k - 1] == ' '); k--) name[k - 1] = 0;
+        clip_n = 0;
+        if (!strncmp(name, "clip ", 5)) {           /* "clip <name> <frames>": Enhanced frames, every 2nd flip */
+            char cn[48] = {0};
+            int n = 0;
+            if (sscanf(name + 5, "%47s %d", cn, &n) == 2 && n > 0 && n <= 1800) { clip_n = n; snprintf(name, sizeof name, "%s", cn); }
+        }
         if (!name[0]) snprintf(name, sizeof name, "pair%u", (unsigned)g.flips);
         snprintf(stem, sizeof stem, "%s", flag);
         sl = strrchr(stem, '\\');
         if (!sl) sl = strrchr(stem, '/');
         if (sl) sl[1] = 0; else stem[0] = 0;
         strncat(stem, name, sizeof stem - strlen(stem) - 1);
+        if (clip_n) {
+            preset_put(1);
+            set_put(IT_WIDE, 2);
+            st = 3; t0 = g.flips; clip_i = 0;
+            return;
+        }
         if (preset_get() != 0) preset_put(0);
         st = 1; t0 = g.flips;                       /* let Original settle (render targets follow a frame later) */
         return;
     }
     keep = g.dump_prefix; g.dump_prefix = "";
+    if (st == 3) {                                  /* a clip: settle 6 frames, then every 2nd frame (30 a second) */
+        uint32_t k = g.flips - t0;
+        if (k >= 6 && ((k - 6) & 1u) == 0) {
+            snprintf(path, sizeof path, "%s_%04d", stem, clip_i++);
+            dump_tex(best->tex, path, 0);
+        }
+        if (clip_i >= clip_n) {
+            fprintf(stderr, "[SITE] clip %s written (%d frames, flip %u)\n", stem, clip_i, (unsigned)g.flips);
+            st = 0;
+        }
+        g.dump_prefix = keep;
+        return;
+    }
     if (st == 1 && g.flips - t0 >= 6) {
         snprintf(path, sizeof path, "%s_orig", stem);
         dump_tex(best->tex, path, 0);

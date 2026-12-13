@@ -7,15 +7,15 @@
 <meta name="description" content="Set up Rinkmastered on Windows, Linux and Steam Deck.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Russo+One&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,600;1,700;1,800&family=Inter:wght@400;500;600;700&family=Graduate&family=VT323&family=Bebas+Neue&family=Bungee&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,600;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/site.css">
-<link rel="stylesheet" href="assets/theme-overtime.css">
-<link rel="stylesheet" href="assets/theme-rink.css">
-<link rel="stylesheet" href="assets/theme-arcade.css">
-<link rel="stylesheet" href="assets/theme-broadcast.css">
-<script>/* theme before first paint: ?theme=overtime|rink|arcade|broadcast|clean, then the last pick, then overtime */
-(function(){var q=(location.search.match(/theme=(\w+)/)||[])[1],t=q||localStorage.getItem('rm-theme')||'overtime';
-if(q)localStorage.setItem('rm-theme',q);document.documentElement.setAttribute('data-theme',t);})();</script>
+<link rel="stylesheet" href="assets/theme-ignition.css">
+<link rel="stylesheet" href="assets/theme-frost.css">
+<link rel="stylesheet" href="assets/theme-grit.css">
+<script>/* theme before first paint: ?theme=ignition|frost|grit, then the last pick, then ignition */
+(function(){var q=(location.search.match(/theme=(\w+)/)||[])[1],t=q||localStorage.getItem('rm-theme')||'ignition';
+if(['ignition','frost','grit'].indexOf(t)<0)t='ignition';
+if(q)localStorage.setItem('rm-theme',t);document.documentElement.setAttribute('data-theme',t);})();</script>
 </head>
 <body>
 <header class="top"></header>

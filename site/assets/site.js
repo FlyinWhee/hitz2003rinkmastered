@@ -34,7 +34,7 @@
       'Unofficial. Not affiliated with or endorsed by the NHL, the NHLPA, Midway or Warner Bros.<br>' +
       'You need your own copy of the original game.</p></div>' +
       '<div>' + PAGES.map(function (p) { return '<a href="' + p[0] + '">' + p[1] + '</a>'; }).join(' &nbsp;·&nbsp; ') +
-      '<div class="theme-switch">Theme: <button data-t="overtime">Overtime</button><button data-t="rink">Center Ice</button><button data-t="arcade">Arcade</button><button data-t="broadcast">Broadcast</button><button data-t="clean">Clean</button></div></div>' +
+      '<div class="theme-switch">Theme: <button data-t="ignition">Ignition</button><button data-t="frost">Frost</button><button data-t="grit">Grit</button></div></div>' +
       '</div>';
     var cur = document.documentElement.getAttribute('data-theme');
     el.querySelectorAll('.theme-switch button').forEach(function (b) {
@@ -80,5 +80,33 @@
     });
   }
 
-  header(); footer(); placeholders(); sliders(); reveal();
+  // Ignition: embers rising over the reel (a canvas; nothing when motion is reduced)
+  function embers() {
+    var c = document.querySelector('.embers');
+    if (!c || document.documentElement.getAttribute('data-theme') !== 'ignition') return;
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var x = c.getContext('2d'), w, h, ps = [], dpr = Math.min(2, window.devicePixelRatio || 1);
+    function size() { w = c.clientWidth; h = c.clientHeight; c.width = w * dpr; c.height = h * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    function spawn(y) {
+      return { x: Math.random() * w * 0.75, y: y === undefined ? h + 10 : y, r: 0.6 + Math.random() * 2.2,
+               vy: 0.4 + Math.random() * 1.3, vx: -0.2 + Math.random() * 0.6, life: 0, max: 220 + Math.random() * 260, ph: Math.random() * 6.28 };
+    }
+    size(); addEventListener('resize', size);
+    for (var i = 0; i < 70; i++) ps.push(spawn(Math.random() * h));
+    (function tick() {
+      x.clearRect(0, 0, w, h);
+      x.globalCompositeOperation = 'lighter';
+      ps.forEach(function (p, i) {
+        p.life++; p.y -= p.vy; p.x += p.vx + Math.sin((p.life + p.ph * 40) / 30) * 0.35;
+        var a = Math.max(0, 1 - p.life / p.max) * (0.5 + 0.5 * Math.sin(p.life / 6 + p.ph));
+        var g = x.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 4);
+        g.addColorStop(0, 'rgba(255,214,140,' + a + ')'); g.addColorStop(0.35, 'rgba(255,110,30,' + a * 0.6 + ')'); g.addColorStop(1, 'rgba(255,60,0,0)');
+        x.fillStyle = g; x.beginPath(); x.arc(p.x, p.y, p.r * 4, 0, 6.283); x.fill();
+        if (p.life > p.max || p.y < -20) ps[i] = spawn();
+      });
+      requestAnimationFrame(tick);
+    })();
+  }
+
+  header(); footer(); placeholders(); sliders(); reveal(); embers();
 })();

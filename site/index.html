@@ -3,132 +3,117 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NHL Hitz Rinkmastered: the 2003 arcade classic, rebuilt for today</title>
+<title>NHL Hitz 2003 Rinkmastered: the arcade classic, native on PC and Steam Deck</title>
 <meta name="description" content="A fan-made PC recompilation of NHL Hitz 2003: widescreen, high resolution, 3-on-3 for six players, modern controllers, autosave and a full mod studio. Bring your own disc.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Russo+One&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,600;1,700;1,800&family=Inter:wght@400;500;600;700&family=Graduate&family=VT323&family=Bebas+Neue&family=Bungee&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,600;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/site.css">
-<link rel="stylesheet" href="assets/theme-overtime.css">
-<link rel="stylesheet" href="assets/theme-rink.css">
-<link rel="stylesheet" href="assets/theme-arcade.css">
-<link rel="stylesheet" href="assets/theme-broadcast.css">
-<script>/* theme before first paint: ?theme=overtime|rink|arcade|broadcast|clean, then the last pick, then overtime */
-(function(){var q=(location.search.match(/theme=(\w+)/)||[])[1],t=q||localStorage.getItem('rm-theme')||'overtime';
-if(q)localStorage.setItem('rm-theme',q);document.documentElement.setAttribute('data-theme',t);})();</script>
+<link rel="stylesheet" href="assets/home.css">
+<link rel="stylesheet" href="assets/theme-ignition.css">
+<link rel="stylesheet" href="assets/theme-frost.css">
+<link rel="stylesheet" href="assets/theme-grit.css">
+<script>/* theme before first paint: ?theme=ignition|frost|grit, then the last pick, then ignition */
+(function(){var q=(location.search.match(/theme=(\w+)/)||[])[1],t=q||localStorage.getItem('rm-theme')||'ignition';
+if(['ignition','frost','grit'].indexOf(t)<0)t='ignition';
+if(q)localStorage.setItem('rm-theme',t);document.documentElement.setAttribute('data-theme',t);})();</script>
 </head>
 <body>
 <header class="top"></header>
 
-<div class="hero">
-  <div class="wrap">
-    <div>
-      <span class="kicker">The 2003 arcade classic</span>
-      <h1 class="chrome" style="margin-top:16px">Big hits.<span class="line2">Big <b style="-webkit-text-fill-color:var(--heat)">screens.</b></span></h1>
-      <p class="lead">NHL Hitz 2003, recompiled to run natively on PC and Steam Deck. Sharp at any resolution, wide on every screen, six players on one couch, and a studio to make it your own.</p>
-      <div class="ctas">
-        <a class="btn" href="install.html">Get Rinkmastered</a>
-        <a class="btn ghost" href="visuals.html">See what changed</a>
-      </div>
-      <p class="note">Free. Windows, Linux and Steam Deck. You need your own copy of the original game.</p>
+<!-- 1. The game, first. A loop of real play (Enhanced preset), the name and the offer on top of it. -->
+<section class="reel">
+  <img class="reel-media" src="media/hero.webp" alt="NHL Hitz 2003 Rinkmastered gameplay" onerror="this.onerror=null;this.src='media/rink_after.jpg'">
+  <div class="reel-shade"></div>
+  <canvas class="embers" aria-hidden="true"></canvas>
+  <div class="wrap reel-copy">
+    <p class="eyebrow">NHL Hitz 2003 · recompiled for PC &amp; Steam Deck</p>
+    <h1 class="title"><span>Rink</span><span class="hot">mastered</span></h1>
+    <p class="pitch">The 2003 arcade hockey classic, running natively. Widescreen, sharp at any resolution, six on the couch, and a studio to make it yours.</p>
+    <div class="ctas">
+      <a class="btn" href="install.html">Get it free</a>
+      <a class="btn ghost" href="#difference">See the difference</a>
     </div>
-    <div>
-      <div class="compare">
-        <span class="burst"><span>SAME<br>FRAME!</span></span>
-        <img class="after" src="media/faceoff_after.jpg" alt="Rinkmastered: widescreen and high resolution">
-        <img class="before" src="media/faceoff_before.png" alt="The original 640×480 picture">
-        <div class="handle"></div>
-        <span class="tag l">Original</span><span class="tag r">Rinkmastered</span>
-        <input type="range" min="0" max="100" value="50" aria-label="Move to compare">
-      </div>
-      <div class="compare-tabs">
-        <button data-shot="faceoff" aria-pressed="true" data-cap="The same moment of a CPU demo game, 640×480 4:3 against 1080p 16:9: the wider view brings in the player on the right.">Faceoff</button>
-        <button data-shot="rink" data-cap="Hor+ widescreen: more rink to the sides, the boards and benches drawn out to the new edges.">Full rink</button>
-        <button data-shot="boards" data-cap="Same frame: the extra width shows the boards and the forward coming in on the right.">Boards</button>
-        <button data-shot="goalie" data-cap="Close-up: 2.25× the lines, anti-aliasing, filtering and ambient occlusion.">Close-up</button>
-        <button data-shot="menu" data-cap="The menus go wide too: the arc backdrop runs to the screen edges, the buttons stay where they were.">Main menu</button>
-        <button data-shot="teams" data-cap="Team select, wide: the backdrop fills the screen, nothing is stretched.">Team select</button>
-      </div>
-      <p class="compare-cap">The same moment of a CPU demo game, 640×480 4:3 against 1080p 16:9: the wider view brings in the player on the right.</p>
-    </div>
+    <ul class="facts">
+      <li><b>16:9</b> wide, menus too</li>
+      <li><b>1080p+</b> up to 5× resolution</li>
+      <li><b>3 on 3</b> six players</li>
+      <li><b>Any pad</b> hot-plug, rumble</li>
+      <li><b>Mods</b> rosters to title screens</li>
+    </ul>
   </div>
-</div>
-
-<div class="ticker" aria-hidden="true"><div>
-  <span>Widescreen</span><span>3 on 3</span><span>Six players</span><span>Up to 5× resolution</span><span>Ice sheen</span><span>Autosave</span><span>Modern pads</span><span>Mod studio</span><span>Steam Deck</span><span>Original look in one click</span>
-  <span>Widescreen</span><span>3 on 3</span><span>Six players</span><span>Up to 5× resolution</span><span>Ice sheen</span><span>Autosave</span><span>Modern pads</span><span>Mod studio</span><span>Steam Deck</span><span>Original look in one click</span>
-</div></div>
-
-<section>
-  <div class="wrap">
-    <div class="stats reveal">
-      <div><strong>16:9</strong><span>and 16:10, menus and HUD included</span></div>
-      <div><strong>6</strong><span>players at once, 3 on 3</span></div>
-      <div><strong>60</strong><span>frames a second, native code</span></div>
-      <div><strong>1 click</strong><span>back to the original look</span></div>
-    </div>
-  </div>
+  <span class="reel-tag">Real gameplay · Enhanced preset</span>
 </section>
 
-<section class="alt">
+<!-- 2. The difference, right away: the same frame under both looks, picked from thumbnails. -->
+<section class="diff" id="difference">
   <div class="wrap">
-    <div class="head">
-      <div><span class="kicker">What's new</span><h2>Same game.<br>Every rough edge fixed.</h2></div>
-      <p class="muted" style="max-width:420px">Rinkmastered keeps the gameplay, art and sound of the original, and modernizes everything around them. Every change is a setting you can switch back.</p>
+    <div class="diff-head">
+      <h2>Same frame. <span class="hot">Two looks.</span></h2>
+      <p>Captured at the same moment of play: the Xbox's 640×480 against Rinkmastered at 1080p. Drag across.</p>
     </div>
-    <div class="grid">
-      <a class="card reveal" href="visuals.html"><span class="num">01</span><h3>Wide and sharp</h3><p>True widescreen for the rink, the HUD and the menus. Render at up to 5× the original resolution with anti-aliasing and texture filtering.</p><span class="more">Visuals →</span></a>
-      <a class="card reveal" href="visuals.html#post"><span class="num">02</span><h3>Ice that shines</h3><p>Ambient occlusion, arena haze, a sheen and scratches on the ice, soft reflections of the players. Subtle, built on the original art.</p><span class="more">The post suite →</span></a>
-      <a class="card reveal" href="gameplay.html"><span class="num">03</span><h3>Six on the couch</h3><p>3 on 3 with up to six human players. Seasons, tourneys and franchise save themselves, and load from a proper list.</p><span class="more">Gameplay →</span></a>
-      <a class="card reveal" href="controls.html"><span class="num">04</span><h3>Any pad, any button</h3><p>Xbox, PlayStation, Switch and generic pads, plugged in any time. Modern button glyphs, rumble, and remappable controls.</p><span class="more">Controls →</span></a>
-      <a class="card reveal" href="mods.html"><span class="num">05</span><h3>Make it yours</h3><p>Rosters, logos, uniforms, goalie gear, title screens and announcer calls, made in the Studio and switched on from the game's own menu.</p><span class="more">Mods →</span></a>
-      <a class="card reveal" href="install.html"><span class="num">06</span><h3>Built for the Deck</h3><p>One app sets it all up from your disc image, adds it to Steam, and keeps it updated. Play from Game Mode.</p><span class="more">Install →</span></a>
-    </div>
-  </div>
-</section>
-
-<section>
-  <div class="wrap">
-    <div class="feature reveal">
+    <div class="diff-body">
       <div>
-        <span class="kicker">Presets</span>
-        <h2 style="margin-top:12px">Original or Enhanced.<br>Your call.</h2>
-        <p class="lead" style="margin-top:18px">Two presets in the in-game Rinkmastered Options. Original is the game as it shipped, pixel for pixel. Enhanced turns on the modern look. Customize any single setting in between.</p>
+        <div class="compare">
+          <img class="after" src="media/faceoff_after.jpg" alt="Rinkmastered">
+          <img class="before" src="media/faceoff_before.png" alt="Original">
+          <div class="handle"></div>
+          <span class="tag l">2003</span><span class="tag r">Rinkmastered</span>
+          <input type="range" min="0" max="100" value="50" aria-label="Move to compare">
+        </div>
+        <p class="compare-cap">Faceoff: the wider view brings in the player on the right.</p>
       </div>
-      <div class="presets">
-        <div><h3>Original</h3><p class="muted">640×480, 4:3, no filtering, no post effects. Exactly what you remember.</p></div>
-        <div><h3 style="color:var(--ice)">Enhanced</h3><p class="muted">Widescreen, up to 1080p, MSAA, anisotropic filtering, FXAA, sharpening, ambient occlusion, haze, ice sheen and reflections.</p></div>
+      <div class="thumbs compare-tabs">
+        <button data-shot="faceoff" aria-pressed="true" data-cap="Faceoff: the wider view brings in the player on the right."><img src="media/faceoff_after.jpg" alt=""><span>Faceoff</span></button>
+        <button data-shot="rink" data-cap="Hor+: the rink keeps its height and gains the sides, boards and benches drawn out to the edges."><img src="media/rink_after.jpg" alt=""><span>Full rink</span></button>
+        <button data-shot="boards" data-cap="The extra width shows the boards and the forward coming in."><img src="media/boards_after.jpg" alt=""><span>Boards</span></button>
+        <button data-shot="goalie" data-cap="Close-up: 2.25× the lines, anti-aliasing, filtering, ambient occlusion."><img src="media/goalie_after.jpg" alt=""><span>Close-up</span></button>
+        <button data-shot="menu" data-cap="The menus go wide too; nothing is stretched."><img src="media/menu_after.jpg" alt=""><span>Main menu</span></button>
+        <button data-shot="teams" data-cap="Team select, wide."><img src="media/teams_after.jpg" alt=""><span>Team select</span></button>
       </div>
     </div>
   </div>
 </section>
 
-<section class="alt">
+<!-- 3. What you get: picture-led tiles, one line each. -->
+<section class="tiles-sec">
   <div class="wrap">
-    <div class="head"><div><span class="kicker">Setup</span><h2>Four steps.<br>No desktop gymnastics.</h2></div>
-      <a class="btn ice" href="install.html">Full install guide</a></div>
-    <div class="steps">
-      <div class="step reveal"><h3>Get the app</h3><p>Download Rinkmastered for Windows or Linux. On a Steam Deck, this is the only step in Desktop Mode.</p></div>
-      <div class="step reveal"><h3>Add your disc</h3><p>Point it at your own NHL Hitz 2003 Xbox disc image. It checks the image and sets the game up.</p></div>
-      <div class="step reveal"><h3>Add mods</h3><p>Optional: drop in any .hitzmod packages you have. Switch them on and off later in the game.</p></div>
-      <div class="step reveal"><h3>Add to Steam</h3><p>One click puts it in your library with artwork. Back to Game Mode, and play.</p></div>
+    <h2>Everything it was. <span class="hot">Everything it should be.</span></h2>
+    <div class="tiles">
+      <a class="tile big" href="visuals.html"><img src="media/rink_after.jpg" alt=""><div><h3>Wide and sharp</h3><p>Hor+ widescreen for the rink, HUD and menus. Up to 5× resolution, MSAA, 16× filtering.</p></div></a>
+      <a class="tile" href="visuals.html#ice"><img src="media/zone_after.jpg" alt=""><div><h3>Ice that lives</h3><p>Sheen, reflections, skate cuts that build all game.</p></div></a>
+      <a class="tile" href="visuals.html#post"><img src="media/crowd_after.jpg" alt=""><div><h3>Light the arena</h3><p>Ambient occlusion and haze, inside the 2003 look.</p></div></a>
+      <a class="tile" href="gameplay.html"><img src="media/faceoff_after.jpg" alt=""><div><h3>Six on the couch</h3><p>3 on 3 with up to six humans.</p></div></a>
+      <a class="tile" href="controls.html"><img src="media/teams_after.jpg" alt=""><div><h3>Any pad</h3><p>Xbox, PlayStation, Switch. Modern glyphs, remapping.</p></div></a>
+      <a class="tile" href="gameplay.html"><img src="media/menu_after.jpg" alt=""><div><h3>Saves itself</h3><p>Seasons, tourneys and franchise autosave and load from a list.</p></div></a>
+      <a class="tile wide" href="mods.html"><img src="media/intro_after.jpg" alt=""><div><h3>Make it yours</h3><p>Rosters, logos, uniforms, goalie gear, title screens, announcer calls: built in the Studio, switched on in the game.</p></div></a>
     </div>
+    <p class="switchback">Every change is a setting. <b>Original</b> puts it back exactly as it shipped, in one click.</p>
   </div>
 </section>
 
-<section>
+<!-- 4. Get playing. -->
+<section class="get">
   <div class="wrap">
-    <div class="head"><div><span class="kicker">Questions</span><h2>FAQ</h2></div></div>
-    <details><summary>Is this the whole game?</summary><p>No game data is included. Rinkmastered is a recompilation of the original program. The app reads the game's files from your own Xbox disc image, the same way an emulator would.</p></details>
-    <details><summary>Is it an emulator?</summary><p>No. The original Xbox code was translated into a native PC program, so it runs at full speed with very little overhead and can be extended in ways an emulator can't.</p></details>
-    <details><summary>Does it change the gameplay?</summary><p>Only where you ask it to. The physics, AI, players and rules are the original game's. The additions (3 on 3 for six, the extra modes in seasons, mods) are opt-in.</p></details>
-    <details><summary>Where do I get mods?</summary><p>Mods are made by the community with the Studio that comes with Rinkmastered. This site doesn't host or link any. See <a href="mods.html">Mods</a> for what they can change.</p></details>
-    <details><summary>Steam Deck and Linux?</summary><p>Linux builds run natively. On a Steam Deck you set it up once in Desktop Mode, then play from Game Mode like any other game. See <a href="install.html#deck">Install</a>.</p></details>
+    <h2>On the ice in <span class="hot">four steps.</span></h2>
+    <ol class="steps4">
+      <li><b>Get the app</b><span>Windows or Linux. On a Steam Deck, the only stop in Desktop Mode.</span></li>
+      <li><b>Add your disc</b><span>Your own NHL Hitz 2003 Xbox image. It is checked, then set up.</span></li>
+      <li><b>Drop in mods</b><span>Optional. Switch them on and off in the game.</span></li>
+      <li><b>Add to Steam</b><span>One click, with artwork. Play from Game Mode.</span></li>
+    </ol>
+    <div class="ctas"><a class="btn" href="install.html">Install guide</a></div>
   </div>
 </section>
 
-<section style="padding-top:0">
-  <div class="wrap"><div class="legal">NHL Hitz Rinkmastered is an unofficial fan project. It is not affiliated with, endorsed or sponsored by the National Hockey League, the NHL Players' Association, Midway Games or Warner Bros. Games. NHL Hitz is a trademark of its owners. No game files are distributed: you need a legitimately owned copy of NHL Hitz 2003 for the original Xbox.</div></div>
+<section class="faq">
+  <div class="wrap">
+    <details><summary>Is this the whole game?</summary><p>No game data is included. Rinkmastered is a recompilation of the original program; the app reads the game's files from your own Xbox disc image.</p></details>
+    <details><summary>Is it an emulator?</summary><p>No. The original Xbox code was translated into a native PC program, so it runs at full speed and can be extended in ways an emulator can't.</p></details>
+    <details><summary>Does it change the gameplay?</summary><p>Only where you ask it to. Physics, AI, players and rules are the original game's; 3 on 3 for six and mods are opt-in.</p></details>
+    <details><summary>Where do I get mods?</summary><p>Mods are made by the community with the Studio that comes with Rinkmastered. This site doesn't host or link any.</p></details>
+    <div class="legal">NHL Hitz Rinkmastered is an unofficial fan project, not affiliated with, endorsed or sponsored by the National Hockey League, the NHL Players' Association, Midway Games or Warner Bros. Games. NHL Hitz is a trademark of its owners. No game files are distributed: you need a legitimately owned copy of NHL Hitz 2003 for the original Xbox.</div>
+  </div>
 </section>
 
 <footer></footer>
