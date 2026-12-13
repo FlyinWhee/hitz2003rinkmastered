@@ -101,8 +101,9 @@
   --slash-end: .16;       /* white after the outer slash, em, on top of the rim */
   --slash-edge: 2;        /* outlined slashes' edge: px at a 470 px logo */
   --slash-outlined: 0;    /* 1: plate-coloured slashes edged in the line colour, like the slashes by NHL */
+  --rim-t: 1; --rim-l: 1; --rim-r: 1;   /* white top, left and right, share of the rim */
   --rim-bl: 1; --rim-br: 1; --rim-cut: 1;   /* bottom white: left part, right part (share of the rim), where left ends (share of the tab) */
-  --cut-angle: 0; --cut-ext: 0;   /* the right part's left edge: degrees from the tab's slant (26 = upright); px it reaches down past the tab */
+  --cut-angle: 0; --cut-ext: 0;   /* the right part's left edge: lean in degrees (0 = upright, 26 = with the tab's slant); px it reaches down past the tab */
   --outline: 3.5;           /* outline round the front letters, px */
   --shade: 0; --shade-y: .02; --shade-blur: .025;   /* the logo's shadow cast on the tab and its letters (site.js draws it) */
   --tab-shadow: .75;       /* tab drop shadow strength */
@@ -116,7 +117,7 @@
    right. The word is drawn again in an identical box in front of the logo, outlined, so its letters cross the puck. */
 .ed-tab { --rim-c: #fff; --plate: #0b0b0d; --line: #d4141f; --rink: #fff; --mastered: #fff;
   position: absolute; z-index: calc(var(--tab-front, 0) * 2); left: 10%; top: calc(var(--tab-top) * 1%); display: flex; align-items: stretch;
-  gap: calc(var(--slash-pad) * 1em); padding: var(--rim) calc(var(--rim) + var(--slash-end) * 1em) var(--rbl) var(--rim);
+  gap: calc(var(--slash-pad) * 1em); padding: calc(var(--rim) * var(--rim-t, 1)) calc(var(--rim) * var(--rim-r, 1) + var(--slash-end) * 1em) var(--rbl) calc(var(--rim) * var(--rim-l, 1));
   font-size: calc(var(--lw) * var(--tab-size)); transform: skewX(calc(var(--skew) * 1deg));
   /* the white: full on top and the sides; the bottom edge --rim-bl of the rim thick (0: the plate sits straight on
      the logo's black), and right of --rim-cut a piece below it brings it to --rim-br */
@@ -124,8 +125,10 @@
   background: var(--rim-c); }
 /* the bottom white's right part: its own piece, so its left edge can stand at another angle and reach down to hide the seam */
 .ed-tab::before { content: ""; position: absolute; right: 0; top: 100%; z-index: -1;
-  width: calc((1 - var(--rim-cut)) * 100%); height: calc(max(0px, var(--rbr) - var(--rbl)) + var(--cut-ext) * 1px); background: var(--rim-c);
-  transform-origin: 100% 0; transform: skewX(calc(var(--cut-angle) * 1deg)); }
+  --ph: calc(max(0px, var(--rbr) - var(--rbl)) + var(--cut-ext) * 1px);
+  width: calc((1 - var(--rim-cut)) * 100%); height: var(--ph); background: var(--rim-c);
+  /* the tab is slanted; the left edge is cut so it leans --cut-angle from upright on screen */
+  clip-path: polygon(0 0, 100% 0, 100% 100%, calc((tan(calc(var(--skew) * -1deg)) - tan(calc(var(--cut-angle) * 1deg))) * var(--ph)) 100%); }
 .ed-tab > span { position: relative; display: flex; align-items: center; box-sizing: border-box; background: var(--plate);
   height: calc(var(--lw) * var(--plate-h));   /* unset: invalid, so auto */
   padding: calc(var(--pad-t) * 1em) calc(var(--pad-r) * 1em) calc(var(--pad-b) * 1em) calc(var(--pad-l) * 1em);
