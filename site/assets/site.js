@@ -51,7 +51,8 @@
       function set(v) { box.style.setProperty('--pos', v + '%'); }
       input.addEventListener('input', function () { set(input.value); });
       set(input.value);
-      var tabs = box.parentElement.querySelector('.compare-tabs');
+      var scope = box.closest('.diff-body') || box.parentElement;   // the home page keeps its thumbnails beside the slider
+      var tabs = scope.querySelector('.compare-tabs');
       if (!tabs) return;
       tabs.addEventListener('click', function (e) {
         var b = e.target.closest('button');
@@ -59,7 +60,7 @@
         tabs.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
         box.querySelector('.before').src = 'media/' + b.dataset.shot + '_before.png';
         box.querySelector('.after').src = 'media/' + b.dataset.shot + '_after.jpg';
-        var cap = box.parentElement.querySelector('.compare-cap');
+        var cap = scope.querySelector('.compare-cap');
         if (cap && b.dataset.cap) cap.textContent = b.dataset.cap;
       });
     });
