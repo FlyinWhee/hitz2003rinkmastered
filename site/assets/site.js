@@ -187,17 +187,16 @@
   function lockupTab() {
     var lock = document.querySelector('.lockup'), tabs = lock ? lock.querySelectorAll('.ed-tab') : [];
     if (!tabs.length) return;
-    var gap = tabs[0].querySelector('.ed-gap');
+    var tab = tabs[0], gap = tab.querySelector('.ed-gap');
     function place() {
       var w = lock.clientWidth;
       if (!w) return;
       tabs.forEach(function (t) { t.style.setProperty('--gap', (w * 0.07) + 'px'); });
-      var lead = parseFloat(getComputedStyle(gap.parentNode).paddingLeft) || 0;
-      for (var i = 0; i < 2; i++) {        // move the word inside the plate until the split is under the puck
+      for (var i = 0; i < 2; i++) {
         var L = lock.getBoundingClientRect(), g = gap.getBoundingClientRect();
-        lead = Math.max(0, lead + (L.left + w * 0.4875) - (g.left + g.width / 2));
-        tabs.forEach(function (t) { t.style.setProperty('--lead', lead + 'px'); });
+        tab.style.left = (tab.offsetLeft + (L.left + w * 0.4875) - (g.left + g.width / 2)) + 'px';
       }
+      for (var j = 1; j < tabs.length; j++) tabs[j].style.left = tab.style.left;
     }
     place();
     addEventListener('resize', place);
