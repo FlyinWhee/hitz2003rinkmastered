@@ -70,11 +70,15 @@ Planned (state 2026-12-12; the installer and Linux are high priority but come la
    fire on or off, and where the logo (fire following) and the line go: mod.ini (docs/MOD_FORMATS.md), edited
    in the Studio's title screen editor (Mod page; sizes and font measured from captures). Not yet checked:
    the puck's place, and the fire / puck with the logo scaled.
-4. Mod Studio as an .exe (pywebview + PyInstaller suggested over Electron; not decided).
-5. An installer: a Windows app that takes the user's own ISO and prepares a ready-to-play game.
-6. Linux / SteamOS made easy: the Windows build through Proton only (user, 2026-12-11: the native
-   Linux renderer is to be dropped, not maintained); an "add to Steam" option, and mods that are
-   simple to install there (Flatpak sandboxing, where the mods folder lives under the Proton prefix).
+4-6. The Rinkmastered app, installer and Linux (user, 2026-12-12: one app like the Def Jam recomp's; portable
+   folders, mods stay a plain folder, no Flatpak; native Linux via DXVK-native preferred over Proton).
+   FIRST PASS (2026-12-13, branch rinkmaster-tool, not yet seen by the user): tool/ (pywebview + PyInstaller, one
+   exe): setup from the ISO (the prebuilt release player + the disc import, not a build on the machine), play,
+   mods, Add to Steam, the Studio inside it and alone (--studio), repair / uninstall, signed self-update (off until
+   a key and a feed address exist). Tested on Windows; Linux AppImage untested. Data folder via hitz_home.h
+   (NHLHITZ_BASE, data-dir.txt). Website first pass in site/ (static; images from scripts/site_media.py, not in
+   git). Linux port on branch linux/dxvk-native: game-side files compile for Linux (native/linux-dxvk/README.md);
+   the renderer's window / GDI / WIC and the kernel path type remain.
 Mod Studio refactor: DONE, accepted for 1.0 (user, 2026-12-12). Team-centred layout: Teams / Import /
    Tools / Mod; each team's tabs Overview (name, city, abbreviation, arena), Players, Logo, Uniforms;
    saved per team. Remaining Studio items are to be rediscussed with the user. Tunable import step 1 DONE (2026-12-11): ratings from a model
