@@ -87,7 +87,7 @@ Disk / 50000+ free blocks"), then "Are you sure you want to overwrite your setti
 Design agreed with the user: the slot screen appears once, right after a new season is set up (send
 `Save Season` when Season Central first opens with `0x44DA50` empty); afterwards every autosave
 writes back to that slot, with no screen. The game's own SAVE menu items go; RESET PROGRESS moves to
-Options' save entry (out of Reignited Options); a small disk icon shows while a save is written; the
+Options' save entry (out of Rinkmastered Options); a small disk icon shows while a save is written; the
 trivia "save your settings?" prompt is skipped (an option). Saves write only what is relevant: the
 settings always, the season / tourney / franchise only in that mode.
 

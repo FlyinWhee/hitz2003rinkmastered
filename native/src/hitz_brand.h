@@ -2,21 +2,20 @@
  * follows: the options screen, the menu prompts, the pause button, help text, the window title.
  * (The patched menus rebuild on their own: hitz_fe_patch.c stamps these names into its cache key.)
  *
- *   HITZ_EDITION       the edition's own name ("REIGNITED" in prompts and watermarks)
- *   HITZ_EDITION_FULL  the edition as a title ("Reignited Edition")
- *   HITZ_FULL_NAME     the whole game's name ("NHL Hitz 2003 Reignited Edition")
- *   HITZ_OPTIONS_NAME  the options screen ("Reignited Options")
+ *   HITZ_EDITION       the edition's own name ("RINKMASTERED" in prompts)
+ *   HITZ_FULL_NAME     the whole game's name ("NHL Hitz 2003 Rinkmastered")
+ *   HITZ_OPTIONS_NAME  the options screen ("Rinkmastered Options")
+ *
+ * Renamed from "Reignited Edition" (user, 2026-12-12; no "Edition" any more).
  *
  * Written in mixed case; menus in the game's fonts take hitz_caps(...) of them. */
 #ifndef HITZ_BRAND_H
 #define HITZ_BRAND_H
 
 #define HITZ_GAME_NAME     "NHL Hitz 2003"
-#define HITZ_EDITION       "Reignited"
-#define HITZ_EDITION_WORD  "Edition"
+#define HITZ_EDITION       "Rinkmastered"
 
-#define HITZ_EDITION_FULL  HITZ_EDITION " " HITZ_EDITION_WORD
-#define HITZ_FULL_NAME     HITZ_GAME_NAME " " HITZ_EDITION_FULL
+#define HITZ_FULL_NAME     HITZ_GAME_NAME " " HITZ_EDITION
 #define HITZ_OPTIONS_NAME  HITZ_EDITION " Options"
 
 #include <ctype.h>

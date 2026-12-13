@@ -194,7 +194,7 @@ export async function modPage(el, app) {
   const m = await api('/api/mod/info?mod=' + enc(state.mod)), e = enc(state.mod);
   const fld = (k, label, hint, w) => `<label class="mf"><span>${label}</span><input id="mf_${k}" value="${h(m[k] || '')}" placeholder="${hint}"${w ? ` style="width:${w}"` : ''}></label>`;
   el.innerHTML = `<div class="mod-page">
-    <div class="card"><b>Identity</b> <span class="muted">— shown in the game's REIGNITED OPTIONS &gt; MODS... page and here. Saved as you type.</span>
+    <div class="card"><b>Identity</b> <span class="muted">— shown in the game's RINKMASTERED OPTIONS &gt; MODS... page and here. Saved as you type.</span>
       <div class="mfs">${fld('title', 'Title', state.mod)}${fld('author', 'Author', 'who made it')}${fld('version', 'Version', '1.0', '90px')}</div>
       <label class="mf"><span>Description</span><textarea id="mf_description" rows="2" placeholder="what it changes">${h(m.description || '')}</textarea></label></div>
     <div class="card"><b>Title screen</b> <span class="muted">— a line under the logo, after the intro movie (the fire stays). Text in the game's font, or your own picture (a PNG with a transparent background; it takes the line's place).</span>

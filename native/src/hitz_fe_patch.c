@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FE_PATCH_VERSION 20  /* 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 21  /* 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -794,7 +794,8 @@ static int patch_help_main(Pkg *pk)
     char line[160];
     MainTarg t;
     if (wi < 0 || ci < 0) return 0;
-    snprintf(line, sizeof line, "%s - PRESS \x95 ANY TIME FOR DISPLAY AND GRAPHICS", hitz_caps(HITZ_OPTIONS_NAME));
+    /* short enough to end inside the frame (the page's longest line, EXHIBITION's, is 60 characters) */
+    snprintf(line, sizeof line, "%s - PRESS \x95 FOR GRAPHICS AND MODS", hitz_caps(HITZ_OPTIONS_NAME));
     memset(&t, 0, sizeof t);
     after = ci > wi ? ci : wi;
     if (!add_copy(pk, &t, wi, &after, GUID_BASE + 6, "RECOMP HELP LINE", line, 0.0f, 28.0f, -1) ||

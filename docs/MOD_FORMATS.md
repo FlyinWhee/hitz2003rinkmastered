@@ -18,7 +18,7 @@ replaced (the Studio asks first).
 | key | |
 |---|---|
 | `id` | the folder's name |
-| `title` | the name on REIGNITED OPTIONS > MODS... and in the Studio (capitals, 26 characters in game) |
+| `title` | the name on RINKMASTERED OPTIONS > MODS... and in the Studio (capitals, 26 characters in game) |
 | `subtitle` | the title screen's line under the logo: capitals, `' '`..`'Z'`, shrunk to fit 520 units |
 | `subtitle_image` | a PNG in the mod (`title/subtitle.png`) in the line's place, 34 units high, at most 420 wide; the Studio also writes it as `textures/title/<key>_subtitle.png` for `title_puck_ps2.tga` (keys `B6FA7ED2CD786FBF`, `ED76EDEEEAB80935`) |
 | `author`, `version`, `description` | shown in the Studio |

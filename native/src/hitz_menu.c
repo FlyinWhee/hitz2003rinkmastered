@@ -4,7 +4,7 @@
  * copy: the fonts in FE\fonts.cmn (TITLE_18, MED_BOLD_16, MED_ITAL_15: glyph tables + DXT3 atlases)
  * and the arrows and button icons in FE\images.cmn. The layout follows the game's in-game pause menu
  * (PauseMenu_SEASON.fng) in a 640x480 design space centred on the screen: a black panel of rounded,
- * outlined boxes (header, see-through strip, blue side panels, a dark centred list), labels in white,
+ * outlined boxes (header, see-through strip, a dark list across the panel), labels in white,
  * values in cyan between yellow arrows, the highlighted row in yellow, and A / B under the panel.
  *
  * Output is premultiplied BGRA (for UpdateLayeredWindow). No D3D, no game state: backend_d3d11.c
@@ -323,31 +323,6 @@ static void text(Canvas *c, int f, const char *t, float x, float y, float scale,
     }
 }
 
-/* the same, turned a quarter turn anticlockwise (reads bottom to top), centred on (x, y): the pause
- * menu's AWAY / HOME watermarks */
-static void text_up(Canvas *c, int f, const char *t, float x, float y, float scale, int r, int g, int b, int a)
-{
-    HmFont *ft = &s_font[f];
-    float pen = -text_width(f, t, scale) / 2, top, hmax = 0;
-    const char *q;
-    for (q = t; *q; q++)                                                         /* centre the letters' band */
-        if (ft->have[(unsigned char)toupper((unsigned char)*q)] && ft->g[(unsigned char)toupper((unsigned char)*q)].h > hmax)
-            hmax = ft->g[(unsigned char)toupper((unsigned char)*q)].h;
-    top = -hmax * scale / 2;
-    for (; *t; t++) {
-        unsigned ch = (unsigned char)*t;
-        HmGlyph *gl;
-        if (!ft->have[ch]) ch = ft->have[(unsigned char)toupper(ch)] ? (unsigned char)toupper(ch) : ' ';
-        if (!ft->have[ch]) continue;
-        gl = &ft->g[ch];
-        if (gl->w > 0 && gl->h > 0) {
-            float ox = pen + (gl->xo + gl->w / 2) * scale, oy = top + (gl->h / 2) * scale;
-            blit_rot(c, &ft->tex, gl->x, gl->y, gl->w, gl->h, x + oy, y - ox, gl->h * scale, gl->w * scale, 1, r, g, b, a);
-        }
-        pen += gl->adv * scale;
-    }
-}
-
 /* A rounded box like the pause menu's: (x0, y0)-(x1, y1) in design space, corner radius rad, a fill and
  * a thin light outline just inside the edge. Anti-aliased at any window size (the game's own frame
  * pieces are 16-pixel textures; drawn directly the boxes stay crisp at 4K). */
@@ -389,7 +364,6 @@ static void setup(Canvas *c, uint32_t *px, int cw, int ch)
 #define OUTLINE 175, 178, 184, 255
 #define PANEL_BLACK 0, 0, 0, 238      /* the frame between the boxes; opaque enough to hide the game's own
                                          Options screen when opened from Pause > Options */
-#define SIDE_BLUE 52, 52, 240, 160
 #define LIST_DARK 18, 18, 20, 200
 
 /* The panel: black, rounded, outlined; a header row (left / right text in the title font, where the
@@ -451,8 +425,8 @@ void hm_draw_confirm(uint32_t *px, int cw, int ch, const char *title, const char
 }
 
 /* The settings screen in the pause menu's layout: a black panel with the title in its header, the help
- * line in the strip below it, the rows in a centred list box between two blue side panels carrying
- * the edition's name as watermarks (hitz_brand.h; "REIGNITED" / "EDITION") (where the pause menu has AWAY / HOME), and A / B under it. Each row is
+ * line in the strip below it, the rows in a centred list box across the panel (the pause menu's
+ * AWAY / HOME side bands are left out: they carried nothing here), and A / B under it. Each row is
  * one centred line: the label (yellow when highlighted), then its value in cyan between yellow arrows. */
 void hm_draw(uint32_t *px, int cw, int ch, const HmScreen *sc)
 {
@@ -460,7 +434,7 @@ void hm_draw(uint32_t *px, int cw, int ch, const HmScreen *sc)
     int i, first, shown;
     const float X0 = -245, X1 = 245, Y0 = -172, Y1 = 142;          /* the panel */
     const float bt = Y0 + 58, bb = Y1 - 10;                         /* the body boxes */
-    const float side = 66, lx0 = X0 + 10 + side + 6, lx1 = X1 - 10 - side - 6;
+    const float lx0 = X0 + 10, lx1 = X1 - 10;                       /* the list, the panel's full width (no side bands) */
     const float row_h = sc->count <= 6 ? 30.0f : 25.0f, aw = 18, gap = 6;   /* short lists: the pause list's size */
     const int rows_max = 8;
     float y0;
@@ -469,14 +443,6 @@ void hm_draw(uint32_t *px, int cw, int ch, const HmScreen *sc)
     if (!hm_ready()) return;
 
     panel(&c, X0, Y0, X1, Y1, sc->title, sc->tag, sc->help ? sc->help : "");
-    for (i = 0; i < 2; i++) {                                                    /* the side panels */
-        const char *const mark[2] = { hitz_caps(HITZ_EDITION), hitz_caps(HITZ_EDITION_WORD) };
-        float cx = i ? X1 - 10 - side / 2 : X0 + 10 + side / 2, ms = 1.5f, mw = text_width(F_TITLE, mark[0], 1.0f);
-        if (text_width(F_TITLE, mark[1], 1.0f) > mw) mw = text_width(F_TITLE, mark[1], 1.0f);   /* the longer word */
-        if (mw * ms > bb - bt - 24) ms = (bb - bt - 24) / mw;                    /* both words the same size */
-        box(&c, cx - side / 2, bt, cx + side / 2, bb, 7, SIDE_BLUE, OUTLINE);
-        text_up(&c, F_TITLE, mark[i], cx, (bt + bb) / 2, ms, 14, 14, 92, 225);
-    }
     box(&c, lx0, bt, lx1, bb, 7, LIST_DARK, OUTLINE);                           /* the list */
 
     shown = sc->count < rows_max ? sc->count : rows_max;
@@ -629,7 +595,7 @@ void hm_controls_region(uint32_t *px, int pw, int ph, float s, float x0, float y
     controls_side(&c, side, cs);
 }
 
-/* the whole screen over the dimmed game, with the game's own "controllers" title (Reignited Options) */
+/* the whole screen over the dimmed game, with the game's own "controllers" title (Rinkmastered Options) */
 void hm_draw_controls(uint32_t *px, int cw, int ch, const HmControls *cs)
 {
     Canvas c;

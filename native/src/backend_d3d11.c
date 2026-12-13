@@ -4206,6 +4206,28 @@ static float ws_menu_place(const RenderTarget *r, const Nv2aBatch *b, const Nv2a
                 t ? t->width : 0, t ? t->height : 0, fe, ok2, lo, hi);
     }
     if (!ws_draw_x(b, x, gpu, &lo, &hi)) return ws_menu_model(sq, off);   /* 3D: the menu's model */
+    {   /* A help page (H_MAINMENU) over the main menu: its full-screen black panel (the main menu has none:
+         * its only polygon_black is 300 wide) starts it, and from there on in the frame its draws are laid
+         * out as a page: the frame's sides at the screen's edges, its top and bottom across the screen,
+         * the text centred as made for 4:3 (pushed to either edge it fell apart: a gap in the frame's
+         * top, lines and labels torn from each other). */
+        static uint32_t cnt_flip, ovl_flip;
+        static int cnt;
+        float e = (float)r->w * (24.0f / 640.0f);
+        int full = lo <= 1.0f && hi >= (float)r->w - 1.0f;
+        if (cnt_flip != g.flips) { cnt_flip = g.flips; cnt = 0; }
+        cnt++;
+        if (full && fe == WS_FE_BLACK && cnt > 1) ovl_flip = g.flips;
+        if (ovl_flip == g.flips) {
+            if (full || (lo <= e && hi >= (float)r->w - e)) return 1.0f;           /* the panel, the frame's top / bottom */
+            if (hi - lo <= e && (hi <= e || lo >= (float)r->w - e)) {               /* the frame's sides and corners */
+                *off = (lo + hi) * 0.5f >= WS_MENU_MID ? 1.0f - sq : -(1.0f - sq);
+                return sq;
+            }
+            *off = 0.0f;                                                            /* the page's text, centred */
+            return sq;
+        }
+    }
     if (lo <= 1.0f && hi >= (float)r->w - 1.0f && fe != WS_FE_SWOOP) return 1.0f;   /* full width: fills */
     if (hi <= 0.0f || lo >= (float)r->w) { *off = lo >= (float)r->w ? 4.0f : -4.0f; return sq; }   /* parked off the
                                                                   4:3 picture: kept off the wide screen too */
@@ -7707,7 +7729,7 @@ static uint32_t s_cc_wait_t, s_cc_note_t;
 static const char *s_cc_note;
 
 static void cc_note(const char *n) { s_cc_note = n; s_cc_note_t = g.flips; s_cc_dirty = 1; }
-static int s_cc_overlay;                        /* the page in Reignited Options (not the game's screen) */
+static int s_cc_overlay;                        /* the page in Rinkmastered Options (not the game's screen) */
 static uint32_t s_cc_mark_last;                 /* the last frame the old screen's bracket was drawn */
 
 /* the game sees B at most while the screen is up (it goes back with its own transition), nothing at all
@@ -7777,7 +7799,7 @@ static void cc_input(int p, const uint8_t *st, const uint8_t *pv)
         if (ed[4] || ed[1]) { s_cc_help = 0; s_cc_dirty = 1; }
         return;
     }
-    if (ed[1] && s_cc_overlay) {                 /* B on the Reignited Options page: back to its list */
+    if (ed[1] && s_cc_overlay) {                 /* B on the Rinkmastered Options page: back to its list */
         s_cc_overlay = 0; s_gm_page = 0; s_set_sel = 3; s_cc_dirty = 0;
         set_draw();
         return;
@@ -7829,7 +7851,7 @@ static void cc_input(int p, const uint8_t *st, const uint8_t *pv)
     }
 }
 
-/* Reignited Options > CONTROLLERS...: the same screen as a page of the overlay. The game is held while
+/* Rinkmastered Options > CONTROLLERS...: the same screen as a page of the overlay. The game is held while
  * the overlay is up, so the pads are read directly (hitz_pads_raw); B goes back to the list. Notes stay
  * until the next change (the game's frame counter is still while it is held). */
 static void cc_overlay_open(void)

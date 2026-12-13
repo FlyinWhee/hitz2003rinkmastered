@@ -36,16 +36,16 @@ Next, in order:
 1. 6-player support, 3v3: DONE and the default build (2026-12-01; docs/SIX_PLAYER.md). `[input]
    players=4` gives the original game; `HITZ_PLAYERS8=0` builds without the patches. Still to do:
    the user's test with 5-6 real pads at once (deferred by the user, 2026-12-12).
-2. Presets: DONE (2026-12-01): REIGNITED OPTIONS > PRESENTATION Original / Enhanced (Custom), every
+2. Presets: DONE (2026-12-01): RINKMASTERED OPTIONS > PRESENTATION Original / Enhanced (Custom), every
    option under CUSTOMIZE.... The menu now uses the pause menu's look.
 3. De-Xbox: DONE so far (2026-12-01, user-tested): modern gem button glyphs everywhere, the View
    prompt (main menu grid, pause), HUD at the edges, loading fade instead of the controls card, and
-   the remappable controls screen (Options, pause menu, Reignited Options; docs/ENHANCEMENTS.md).
+   the remappable controls screen (Options, pause menu, Rinkmastered Options; docs/ENHANCEMENTS.md).
    Choose-teams controller icons done too. Save flow: autosave DONE for settings, seasons and
    tourneys (2026-12-02, docs/SAVES.md; disk icon, no prompts, SAVE entries removed, Options >
    RESET PROGRESS, SKIP TRIVIA), franchise too; user-tested 2026-12-12 (after a match, during
    navigation, franchise). The edition's name lives in native/src/hitz_brand.h
-   (a rename is planned).
+   (renamed to "Rinkmastered" 2026-12-12).
 
 Toward 1.0 (user, 2026-12-11): fewer new features; experience polish and the important ones.
 Planned (state 2026-12-12; the installer and Linux are high priority but come last):
@@ -62,8 +62,9 @@ Planned (state 2026-12-12; the installer and Linux are high priority but come la
    swapped in through Choose User Teams' replace list, and added to the playoff and tourney pools.
    User-tested on the selection screens (2026-12-12); TO TEST: a real run past them (a season with a
    swapped-in team through Season Central / a game, playoffs and a tourney with Vegas / Seattle seeded).
-3. Rebrand "Reignited Edition" -> "Rinkmastered" (user, 2026-12-12): the select-button menu, the home
-   screen prompt and the home screen help (also fix that help's text layout); native/src/hitz_brand.h.
+3. Rebrand "Reignited Edition" -> "Rinkmastered": DONE (user-tested 2026-12-12). Names in
+   native/src/hitz_brand.h ("NHL Hitz 2003 Rinkmastered", RINKMASTERED OPTIONS); the options screen has
+   no side bands now; the main menu help page laid out as a page over the wide main menu.
 4. Mod Studio as an .exe (pywebview + PyInstaller suggested over Electron; not decided).
 5. An installer: a Windows app that takes the user's own ISO and prepares a ready-to-play game.
 6. Linux / SteamOS made easy: the Windows build through Proton only (user, 2026-12-11: the native

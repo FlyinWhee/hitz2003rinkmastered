@@ -460,7 +460,7 @@ uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)
 }
 
 /* port p read now, past the overlays' input block, in the same 22-byte form (the controls page in
- * Reignited Options: the game is held while it is up, so nothing is being read for it to peek at) */
+ * Rinkmastered Options: the game is held while it is up, so nothing is being read for it to peek at) */
 extern int usb_gamepad_report_raw(int pad, uint8_t *out, int max);
 int hitz_pads_raw(int p, uint8_t out[22])
 {

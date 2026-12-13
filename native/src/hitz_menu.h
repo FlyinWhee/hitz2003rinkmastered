@@ -42,7 +42,7 @@ int hm_ready(void);         /* the game's fonts and frame art loaded (once) */
  * premultiplied BGRA, transparent around the boxes) at s pixels per design unit, the buffer's top-left
  * at (x0, y0) in the 640x480 design space. The renderer slides these into the frame. */
 void hm_controls_region(uint32_t *px, int pw, int ph, float s, float x0, float y0, int side, const HmControls *c);
-/* the controls screen as a whole page over the dimmed game (Reignited Options > CONTROLLERS...) */
+/* the controls screen as a whole page over the dimmed game (Rinkmastered Options > CONTROLLERS...) */
 void hm_draw_controls(uint32_t *px, int cw, int ch, const HmControls *c);
 /* premultiplied BGRA, cw x ch, fully drawn (dimmed backdrop included) */
 void hm_draw(uint32_t *px, int cw, int ch, const HmScreen *sc);
