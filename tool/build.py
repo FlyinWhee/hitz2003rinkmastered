@@ -1,0 +1,146 @@
+"""Build the Rinkmastered tool as one file: Rinkmastered.exe on Windows, Rinkmastered-x86_64.AppImage on Linux.
+
+    .venv/Scripts/python tool/build.py [--player DIR] [--version X.Y.Z] [--appimage]
+
+It carries (PyInstaller, one file): the window (rinktool/ui), the supported-disc list, the Mod Studio
+(scripts/modstudio, mods, speech) and the game program built in release mode (the payload: on Windows
+native/build-release/Release: nhl_hitz_2003.exe + SDL3.dll; on Linux the DXVK-native build). No game data
+is ever bundled: the tool imports it from the player's own disc.
+
+On Linux, --appimage wraps the one-file program into an AppImage with appimagetool (downloaded once into
+tool/.cache when it is not on PATH).
+"""
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+WIN = sys.platform == 'win32'
+SEP = ';' if WIN else ':'
+HEAVY = ('torch', 'torchaudio', 'speechbrain', 'faster_whisper', 'ctranslate2', 'transformers', 'scipy',
+         'matplotlib', 'tkinter', 'IPython', 'pytest')
+
+
+def stage_studio(dst):
+    if dst.exists():
+        shutil.rmtree(dst)
+    ign = shutil.ignore_patterns('__pycache__', '*.pyc', 'cache', '*.log')
+    for sub in ('modstudio', 'mods', 'speech'):
+        shutil.copytree(ROOT / 'scripts' / sub, dst / sub, ignore=ign)
+
+
+def stage_payload(src, dst):
+    if dst.exists():
+        shutil.rmtree(dst)
+    dst.mkdir(parents=True)
+    names = ('nhl_hitz_2003.exe', 'SDL3.dll') if WIN else ('nhl_hitz_2003', 'libSDL3.so.0', 'libdxvk_d3d11.so',
+                                                           'libdxvk_dxgi.so')
+    got = []
+    for n in names:
+        if (src / n).is_file():
+            shutil.copy2(src / n, dst / n)
+            got.append(n)
+    if not got or got[0] not in ('nhl_hitz_2003.exe', 'nhl_hitz_2003'):
+        sys.exit('No game program in %s: build the release player first.' % src)
+    return got
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--player', type=Path, default=ROOT / 'native' / ('build-release/Release' if WIN else 'build-linux'))
+    ap.add_argument('--version', default='')
+    ap.add_argument('--appimage', action='store_true')
+    ap.add_argument('--out', type=Path, default=HERE / 'dist')
+    a = ap.parse_args()
+
+    if a.version:
+        p = HERE / 'rinktool' / 'install.py'
+        s = p.read_text(encoding='utf-8')
+        p.write_text(re.sub(r"VERSION = '[^']*'", "VERSION = '%s'" % a.version, s), encoding='utf-8')
+
+    work = HERE / 'build'
+    stage = work / 'stage'
+    stage_studio(stage / 'studio')
+    got = stage_payload(a.player, stage / 'payload')
+    print('payload:', ', '.join(got))
+    datas = [(HERE / 'rinktool' / 'ui', 'ui'), (HERE / 'rinktool' / 'supported-disc.json', '.'),
+             (stage / 'studio', 'studio'), (stage / 'payload', 'payload')]
+    art = HERE / 'art' / 'steam'
+    if art.is_dir():
+        datas.append((art, 'steam-art'))
+    cmd = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onefile', '--name', 'Rinkmastered',
+           '--distpath', str(a.out), '--workpath', str(work / 'pyi'), '--specpath', str(work),
+           '--paths', str(HERE), '--paths', str(stage / 'studio' / 'modstudio'), '--paths', str(stage / 'studio' / 'mods'),
+           '--paths', str(stage / 'studio' / 'speech')]
+    if WIN:
+        cmd.append('--windowed')
+    icon = HERE / 'art' / ('rinkmastered.ico' if WIN else 'rinkmastered.png')
+    if icon.is_file():
+        cmd += ['--icon', str(icon)]
+    for src, dst in datas:
+        cmd += ['--add-data', '%s%s%s' % (src, SEP, dst)]
+    for m in ('PIL', 'PIL.Image', 'PIL.ImageDraw', 'PIL.ImageFont', 'PIL.ImageFilter', 'numpy', 'xxhash', 'resvg_py',
+              'webview', 'http.server', 'wave', 'csv', 'statistics', 'unicodedata', 'concurrent.futures', 'filecmp', 'glob', 'base64', 'zipfile', 'datetime', 'collections',
+              'math', 'warnings', 'webbrowser', 'argparse', 'json', 'struct', 'io', 'urllib.request', 'urllib.parse'):
+        cmd += ['--hidden-import', m]
+    for m in HEAVY:
+        cmd += ['--exclude-module', m]
+    cmd.append(str(HERE / 'rinkmastered.py'))
+    print(' '.join(cmd[:6]), '...')
+    subprocess.run(cmd, check=True, cwd=HERE)
+    exe = a.out / ('Rinkmastered.exe' if WIN else 'Rinkmastered')
+    print('built', exe, '%.1f MB' % (exe.stat().st_size / 1e6))
+    if a.appimage and not WIN:
+        appimage(exe, a.out)
+
+
+def appimage(exe, out):
+    """the one-file program in an AppDir, packed by appimagetool"""
+    cache = HERE / '.cache'
+    cache.mkdir(exist_ok=True)
+    tool = shutil.which('appimagetool') or str(cache / 'appimagetool-x86_64.AppImage')
+    if not Path(tool).exists():
+        url = 'https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage'
+        print('downloading appimagetool')
+        urllib.request.urlretrieve(url, tool)
+        os.chmod(tool, 0o755)
+    appdir = HERE / 'build' / 'Rinkmastered.AppDir'
+    if appdir.exists():
+        shutil.rmtree(appdir)
+    (appdir / 'usr' / 'bin').mkdir(parents=True)
+    shutil.copy2(exe, appdir / 'usr' / 'bin' / 'Rinkmastered')
+    (appdir / 'AppRun').write_text('#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/bin/Rinkmastered" "$@"\n')
+    os.chmod(appdir / 'AppRun', 0o755)
+    (appdir / 'rinkmastered.desktop').write_text(
+        '[Desktop Entry]\nType=Application\nName=Rinkmastered\nComment=NHL Hitz 2003 Rinkmastered: setup, play, mods\n'
+        'Exec=Rinkmastered\nIcon=rinkmastered\nCategories=Game;\nTerminal=false\n')
+    icon = HERE / 'art' / 'rinkmastered.png'
+    if icon.is_file():
+        shutil.copy2(icon, appdir / 'rinkmastered.png')
+    else:      # appimagetool needs an icon file
+        (appdir / 'rinkmastered.png').write_bytes(_blank_png())
+    target = out / 'Rinkmastered-x86_64.AppImage'
+    env = dict(os.environ, ARCH='x86_64', APPIMAGE_EXTRACT_AND_RUN='1')
+    subprocess.run([tool, str(appdir), str(target)], check=True, env=env)
+    print('built', target, '%.1f MB' % (target.stat().st_size / 1e6))
+
+
+def _blank_png():
+    import struct
+    import zlib
+
+    def chunk(t, d):
+        return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xFFFFFFFF)
+    raw = b''.join(b'\0' + b'\x4c\xc9\xff' * 64 for _ in range(64))
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 64, 64, 8, 2, 0, 0, 0)) +
+            chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+
+
+if __name__ == '__main__':
+    main()

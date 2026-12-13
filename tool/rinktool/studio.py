@@ -73,3 +73,10 @@ def start(install, port=0):
     threading.Thread(target=_SERVER.serve_forever, daemon=True, name='studio').start()
     _URL = 'http://127.0.0.1:%d/' % port
     return _URL
+
+
+def wait():
+    """block while the Studio serves (--studio --serve)"""
+    import time
+    while _SERVER:
+        time.sleep(1)
