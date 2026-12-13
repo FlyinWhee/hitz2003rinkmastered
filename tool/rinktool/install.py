@@ -129,7 +129,10 @@ def setup(install, source, job, copy_tool=True):
         check_disc(source, lambda t: setattr(job, 'stage', t))
     elif not game_ok(install):
         raise ValueError('Choose your NHL Hitz 2003 disc image or game folder.')
-    free = shutil.disk_usage(install.anchor if install.anchor else install).free
+    probe = install            # the volume the install goes on: its nearest existing folder (not the path's root:
+    while not probe.exists() and probe != probe.parent:       # on Bazzite / SteamOS "/" is the read-only system
+        probe = probe.parent                                     # and home is another volume)
+    free = shutil.disk_usage(probe).free
     if source and free < 2_400_000_000:
         raise ValueError('Not enough free space: about 2.4 GB are needed.')
     install.mkdir(parents=True, exist_ok=True)
