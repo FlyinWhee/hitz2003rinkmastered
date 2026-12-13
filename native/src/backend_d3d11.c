@@ -284,6 +284,7 @@ static int msaa_effective(void)
 enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_TRIVIA, IT_SLEEVE, IT_CLOSE, IT_QUIT, IT_WEAR };
 
 static volatile LONG s_bugcap_req;          /* F12: a bug capture (bugcap_frame) */
+static volatile LONG s_site_req;            /* Ctrl+F12: a website pair (1); Ctrl+Shift+F12: start / stop a clip (2) */
 
 static int cfg_path(char *out, size_t n)
 {
@@ -1659,8 +1660,12 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
             if (!(l & (1L << 30))) { if (!s_q_active) { s_set_style = hm_ready() ? 1 : 0; set_open(); } else if (s_set_active) quit_close(); }
             return 0;
         }
-        if (w == VK_F12) {                 /* bug capture (bugcap_frame), written at the frame's end */
-            if (!(l & (1L << 30))) InterlockedExchange(&s_bugcap_req, 1);
+        if (w == VK_F12) {                 /* bug capture (bugcap_frame), written at the frame's end; with Ctrl,
+                                            * website captures (site_pair_frame) */
+            if (!(l & (1L << 30))) {
+                if (GetKeyState(VK_CONTROL) < 0) InterlockedExchange(&s_site_req, GetKeyState(VK_SHIFT) < 0 ? 2 : 1);
+                else InterlockedExchange(&s_bugcap_req, 1);
+            }
             return 0;
         }
         if (w == VK_F8) {                  /* dedicated hi-res toggle; ignore native 1x and repeats */
@@ -8426,48 +8431,76 @@ static void save_icon_frame(RenderTarget *best)
 
 static uint32_t s_dump_burst_until;   /* RECOMP_FB_DUMP_BURST */
 
-/* RECOMP_SITE_PAIR=<flag file>: before / after pairs for the website (scripts/site_media.py). When the
- * flag file appears (checked every 10 frames; its first line names the pair), this frame is written with
- * the Original preset as <dir>\<name>_orig.bmp, the Enhanced preset (16:9) is switched on, and the next six
- * frames are written as <name>_enh_1..6.bmp before going back to Original: the same moment of play under
- * both looks. A line "clip <name> <frames>" instead records Enhanced frames every 2nd flip as
- * <name>_0000.bmp... (a 30 fps clip). It changes settings.ini: run it with NHLHITZ_BASE on a throwaway folder. */
+/* Website captures (scripts/site_media.py), written on the render thread at the frame's end.
+ * - A pair: this frame with the Original preset as <name>_orig.bmp, then the Enhanced preset (16:9) and the
+ *   next six frames as <name>_enh_1..6.bmp: the same moment of play under both looks. The player's own
+ *   settings are put back afterwards.
+ * - A clip: every frame (the game draws 30 a second) as <name>_0000.bmp... , at most 900 (30 s, about 6 GB
+ *   of bitmaps at 1080p).
+ * Triggers: Ctrl+F12 takes a pair and Ctrl+Shift+F12 starts / stops a clip with the current settings, into
+ * <data>\NHLHitz2003\sitecap\ (shot_/clip_<time>). RECOMP_SITE_PAIR=<flag file>: when the file appears
+ * (checked every 10 frames) its line names a pair, or "clip <name> <frames>" records an Enhanced 16:9 clip,
+ * beside the flag file (for unattended runs, e.g. in attract mode). */
 static void site_pair_frame(RenderTarget *best)
 {
     static const char *flag = (const char *)-1;
-    static int st;
+    static int st, saved[PRESET_N + 1], have_saved;
     static uint32_t t0;
     static char stem[MAX_PATH];
-    static int clip_n, clip_i;
+    static int clip_n, clip_i, clip_free;
     char path[MAX_PATH + 32];
     const char *keep;
+    int k;
+    LONG req;
     if (flag == (const char *)-1) flag = getenv("RECOMP_SITE_PAIR");
-    if (!flag || !*flag || !best) return;
+    if (!best) return;
+    req = InterlockedExchange(&s_site_req, 0);
+    if (st == 3 && clip_free && req == 2) clip_n = clip_i;     /* the second Ctrl+Shift+F12 stops the clip */
     if (st == 0) {
-        FILE *f;
         char name[64] = {0}, *sl;
-        size_t k;
-        if ((g.flips % 10u) || GetFileAttributesA(flag) == INVALID_FILE_ATTRIBUTES) return;
-        f = fopen(flag, "rb");
-        if (f) { if (!fgets(name, sizeof name, f)) name[0] = 0; fclose(f); }
-        DeleteFileA(flag);
-        for (k = strlen(name); k && (name[k - 1] == '\n' || name[k - 1] == '\r' || name[k - 1] == ' '); k--) name[k - 1] = 0;
-        clip_n = 0;
-        if (!strncmp(name, "clip ", 5)) {           /* "clip <name> <frames>": Enhanced frames, every 2nd flip */
-            char cn[48] = {0};
-            int n = 0;
-            if (sscanf(name + 5, "%47s %d", cn, &n) == 2 && n > 0 && n <= 1800) { clip_n = n; snprintf(name, sizeof name, "%s", cn); }
+        int enhanced_clip = 0;
+        if (req) {                                  /* a hotkey: into <data>\NHLHitz2003\sitecap */
+            SYSTEMTIME tm;
+            char base[MAX_PATH];
+            if (!hitz_base_a(base, sizeof base) || strlen(base) > MAX_PATH - 80) return;
+            GetLocalTime(&tm);
+            snprintf(stem, sizeof stem, "%s\\NHLHitz2003\\sitecap", base);
+            CreateDirectoryA(stem, NULL);
+            snprintf(name, sizeof name, "%s_%02u%02u%02u", req == 2 ? "clip" : "shot", tm.wHour, tm.wMinute, tm.wSecond);
+            strncat(stem, "\\", sizeof stem - strlen(stem) - 1);
+            strncat(stem, name, sizeof stem - strlen(stem) - 1);
+            clip_n = req == 2 ? 900 : 0;
+            clip_free = req == 2;
+        } else {
+            FILE *f;
+            size_t n;
+            if (!flag || !*flag || (g.flips % 10u) || GetFileAttributesA(flag) == INVALID_FILE_ATTRIBUTES) return;
+            f = fopen(flag, "rb");
+            if (f) { if (!fgets(name, sizeof name, f)) name[0] = 0; fclose(f); }
+            DeleteFileA(flag);
+            for (n = strlen(name); n && (name[n - 1] == '\n' || name[n - 1] == '\r' || name[n - 1] == ' '); n--) name[n - 1] = 0;
+            clip_n = 0; clip_free = 0;
+            if (!strncmp(name, "clip ", 5)) {       /* "clip <name> <frames>": an Enhanced 16:9 clip */
+                char cn[48] = {0};
+                int c = 0;
+                if (sscanf(name + 5, "%47s %d", cn, &c) == 2 && c > 0 && c <= 1800) { clip_n = c; enhanced_clip = 1; snprintf(name, sizeof name, "%s", cn); }
+            }
+            if (!name[0]) snprintf(name, sizeof name, "pair%u", (unsigned)g.flips);
+            snprintf(stem, sizeof stem, "%s", flag);
+            sl = strrchr(stem, '\\');
+            if (!sl) sl = strrchr(stem, '/');
+            if (sl) sl[1] = 0; else stem[0] = 0;
+            strncat(stem, name, sizeof stem - strlen(stem) - 1);
         }
-        if (!name[0]) snprintf(name, sizeof name, "pair%u", (unsigned)g.flips);
-        snprintf(stem, sizeof stem, "%s", flag);
-        sl = strrchr(stem, '\\');
-        if (!sl) sl = strrchr(stem, '/');
-        if (sl) sl[1] = 0; else stem[0] = 0;
-        strncat(stem, name, sizeof stem - strlen(stem) - 1);
+        if (!clip_n || enhanced_clip) {             /* settings change: keep the player's to put back */
+            for (k = 0; k < PRESET_N; k++) saved[k] = set_get(PRESETS[k].it);
+            saved[PRESET_N] = set_get(IT_WIDE);
+            have_saved = 1;
+        }
         if (clip_n) {
-            preset_put(1);
-            set_put(IT_WIDE, 2);
+            if (enhanced_clip) { preset_put(1); set_put(IT_WIDE, 2); }
             st = 3; t0 = g.flips; clip_i = 0;
+            fprintf(stderr, "[SITE] clip %s started\n", stem);
             return;
         }
         if (preset_get() != 0) preset_put(0);
@@ -8475,36 +8508,40 @@ static void site_pair_frame(RenderTarget *best)
         return;
     }
     keep = g.dump_prefix; g.dump_prefix = "";
-    if (st == 3) {                                  /* a clip: settle 6 frames, then every 2nd frame (30 a second) */
-        uint32_t k = g.flips - t0;
-        if (k >= 6 && ((k - 6) & 1u) == 0) {
+    if (st == 3) {                                  /* a clip: settle 6 frames, then every frame */
+        uint32_t f = g.flips - t0;
+        if (f >= 6 && clip_i < clip_n) {
             snprintf(path, sizeof path, "%s_%04d", stem, clip_i++);
             dump_tex(best->tex, path, 0);
         }
         if (clip_i >= clip_n) {
             fprintf(stderr, "[SITE] clip %s written (%d frames, flip %u)\n", stem, clip_i, (unsigned)g.flips);
-            st = 0;
+            st = 4;
         }
-        g.dump_prefix = keep;
-        return;
-    }
-    if (st == 1 && g.flips - t0 >= 6) {
+    } else if (st == 1 && g.flips - t0 >= 6) {
         snprintf(path, sizeof path, "%s_orig", stem);
         dump_tex(best->tex, path, 0);
         preset_put(1);
         set_put(IT_WIDE, 2);                        /* the website shows 16:9 */
         st = 2; t0 = g.flips;
     } else if (st == 2) {
-        uint32_t k = g.flips - t0;
-        if (k >= 1 && k <= 6) {
-            snprintf(path, sizeof path, "%s_enh_%u", stem, (unsigned)k);
+        uint32_t f = g.flips - t0;
+        if (f >= 1 && f <= 6) {
+            snprintf(path, sizeof path, "%s_enh_%u", stem, (unsigned)f);
             dump_tex(best->tex, path, 0);
         }
-        if (k >= 6) {
-            preset_put(0);
+        if (f >= 6) {
             fprintf(stderr, "[SITE] pair %s written (flip %u)\n", stem, (unsigned)g.flips);
-            st = 0;
+            st = 4;
         }
+    }
+    if (st == 4) {                                  /* done: the player's settings back as they were */
+        if (have_saved) {
+            for (k = 0; k < PRESET_N; k++) if (set_get(PRESETS[k].it) != saved[k]) set_put(PRESETS[k].it, saved[k]);
+            if (set_get(IT_WIDE) != saved[PRESET_N]) set_put(IT_WIDE, saved[PRESET_N]);
+            have_saved = 0;
+        }
+        st = 0;
     }
     g.dump_prefix = keep;
 }
