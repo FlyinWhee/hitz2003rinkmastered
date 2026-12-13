@@ -188,6 +188,7 @@ BOOL    GetProcessTimes(HANDLE p, FILETIME *c, FILETIME *e, FILETIME *k, FILETIM
 BOOL    QueueUserWorkItem(DWORD (*fn)(LPVOID), LPVOID arg, ULONG flags);
 HANDLE  FindFirstFileA(LPCSTR pattern, WIN32_FIND_DATAA *fd);
 BOOL    FindNextFileA(HANDLE h, WIN32_FIND_DATAA *fd);
+short   GetKeyState(int vk);   /* modifier keys only (Shift, Control, Alt): the capture hotkeys */
 
 /* The overlay the renderer draws over the frame: straight BGRA 0xAARRGGBB with premultiplied colour
  * (UpdateLayeredWindow's AC_SRC_ALPHA). Returns 1 while one is shown; serial changes when it is redrawn. */

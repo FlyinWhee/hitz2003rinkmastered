@@ -463,3 +463,17 @@ BOOL FindNextFileA(HANDLE h, WIN32_FIND_DATAA *fd)
     if (fd) find_a(&w, fd);
     return TRUE;
 }
+
+/* GetKeyState for the modifiers the renderer asks about (Ctrl / Shift with F12): negative when held. */
+short GetKeyState(int vk)
+{
+    SDL_Keymod m = SDL_GetModState();
+    int down = 0;
+    switch (vk) {
+    case VK_SHIFT:   down = (m & SDL_KMOD_SHIFT) != 0; break;
+    case VK_CONTROL: down = (m & SDL_KMOD_CTRL)  != 0; break;
+    case VK_MENU:    down = (m & SDL_KMOD_ALT)   != 0; break;
+    default: break;
+    }
+    return down ? (short)0x8000 : 0;
+}
