@@ -62,7 +62,13 @@ static int load(void)
     if (!m) return 0;
 #define GET(f, n) if (!(*(FARPROC *)&S.f = GetProcAddress(m, n))) return 0
     GET(Init, "SDL_Init"); GET(SetHint, "SDL_SetHint"); GET(GetError, "SDL_GetError");
-    GET(PumpEvents, "SDL_PumpEvents"); GET(GetGamepads, "SDL_GetGamepads"); GET(free_, "SDL_free");
+    
+#ifdef HITZ_LINUX   /* the game window's thread pumps SDL's events there; this thread only refreshes the pads */
+    GET(PumpEvents, "SDL_UpdateGamepads");
+#else
+    GET(PumpEvents, "SDL_PumpEvents");
+#endif
+    GET(GetGamepads, "SDL_GetGamepads"); GET(free_, "SDL_free");
     GET(OpenGamepad, "SDL_OpenGamepad"); GET(CloseGamepad, "SDL_CloseGamepad");
     GET(GetGamepadName, "SDL_GetGamepadName"); GET(SetGamepadPlayerIndex, "SDL_SetGamepadPlayerIndex");
     GET(GetGamepadButton, "SDL_GetGamepadButton"); GET(GetGamepadAxis, "SDL_GetGamepadAxis");

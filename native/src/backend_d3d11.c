@@ -34,7 +34,12 @@
 #include <dxgi.h>
 #include "d3d11_device.h"
 #include <d3dcompiler.h>
+#ifndef HITZ_LINUX
 #include <wincodec.h>     /* texture replacement pack (WIC decodes the PNG/BMP files) */
+#else
+typedef void IWICImagingFactory;   /* Linux: packs decode with native/linux-dxvk/hitz_png.c (PNG only) */
+uint32_t *hitz_png_load(const char *path, int *w, int *h);
+#endif
 #include <ctype.h>
 #include <math.h>         /* fabsf (widescreen 2D test): without it C assumes an int-returning function */
 #include <pdh.h>          /* title-bar GPU %: types only; pdh.dll is loaded at run time */
@@ -1410,7 +1415,12 @@ static void quit_close(void)
 /* Controller 1 (XInput slot 0) moves through the overlays like the keyboard: D-pad or left stick
  * to choose and change, A to confirm, B or Start to close. Other controllers do nothing. */
 typedef struct { DWORD pkt; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } NhlPadState;
+#ifdef HITZ_LINUX   /* the toolkit declares it with XINPUT_STATE (the same layout) */
+#define XInputGetState(u, s) XInputGetState((u), (XINPUT_STATE *)(s))
+#else
 extern DWORD WINAPI XInputGetState(DWORD user, void *state);
+#endif
+static int quit_key(WPARAM w, LPARAM l, int down);
 static WORD s_pad_prev;
 static DWORD s_pad_rep;
 
@@ -2832,6 +2842,17 @@ static void pack_scan(const char *dir, int depth, int cat)
 /* Decode a PNG/BMP file to 32-bit BGRA with Windows Imaging Component, into a malloc'd buffer the caller
  * frees. Each thread passes its own factory (decoder workers have one each; the render thread's is made on
  * its first synchronous load). */
+#ifdef HITZ_LINUX
+static uint32_t *pack_decode(IWICImagingFactory *fac, const char *path, uint32_t *w, uint32_t *hh)
+{
+    int W = 0, H = 0;
+    uint32_t *px = hitz_png_load(path, &W, &H);
+    (void)fac;
+    if (px) { *w = (uint32_t)W; *hh = (uint32_t)H; }
+    return px;
+}
+static IWICImagingFactory *pack_factory(void) { return (IWICImagingFactory *)1; }
+#else
 static uint32_t *pack_decode(IWICImagingFactory *fac, const char *path, uint32_t *w, uint32_t *hh)
 {
     IWICBitmapDecoder *dec = NULL;
@@ -2865,6 +2886,7 @@ static IWICImagingFactory *pack_factory(void)
     if (FAILED(CoCreateInstance(&CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, &IID_IWICImagingFactory, (void **)&fac))) return NULL;
     return fac;
 }
+#endif
 
 /* A pack image ready for the GPU: decoded BGRA pixels (one level; the mips are made on the GPU), or a
  * .dds file's levels as stored (mips included, any format below). buf is malloc'd; data points into it. */
@@ -3062,6 +3084,7 @@ static int pack_find(uint64_t hash)
  * the GPU textures for finished images, and the waiting texture-cache entries switch to them on their next
  * use. The guest texture itself is never touched or waited for. */
 typedef struct { ID3D11Texture2D *tex; ID3D11ShaderResourceView *srv; uint64_t bytes; uint32_t last_use; } PackGpu;
+static int pack_gpu_make(int i, const PackImg *im, PackGpu *p);
 static PackGpu *s_pack_gpu;
 static uint64_t s_pack_gpu_bytes, s_pack_gpu_budget;
 static int s_pack_cache_on = -1, s_pack_async;
@@ -6736,14 +6759,18 @@ static void dump_tex(ID3D11Texture2D *srct, const char *name, int alpha_only)
  * loaded at run time so there is no link dependency. A background thread, started
  * lazily by the first be_flip, samples once a second; be_flip only reads the result,
  * so nothing here can stall the executor. s_gpu_pct: -1 not yet known, -2 n/a. ---- */
+static volatile LONG s_gpu_pct = -1;
+static volatile LONG s_gpu_started;
+#ifdef HITZ_LINUX
+/* Linux: no "GPU Engine" counters; the title bar shows n/a. */
+static DWORD WINAPI gpu_pct_thread(LPVOID unused) { (void)unused; InterlockedExchange(&s_gpu_pct, -2); return 0; }
+#else
 #ifndef PDH_MORE_DATA
 #define PDH_MORE_DATA ((PDH_STATUS)0x800007D2L)
 #endif
 #ifndef PDH_CSTATUS_VALID_DATA
 #define PDH_CSTATUS_VALID_DATA 0x00000000L
 #endif
-static volatile LONG s_gpu_pct = -1;
-static volatile LONG s_gpu_started;
 
 typedef PDH_STATUS (WINAPI *pfn_open)(LPCWSTR, DWORD_PTR, PDH_HQUERY *);
 typedef PDH_STATUS (WINAPI *pfn_addeng)(PDH_HQUERY, LPCWSTR, DWORD_PTR, PDH_HCOUNTER *);
@@ -6833,6 +6860,7 @@ na:
     InterlockedExchange(&s_gpu_pct, -2);
     return 0;
 }
+#endif
 
 static void dump_back(void)
 {
@@ -7400,6 +7428,142 @@ static int pp_ensure(UINT w, UINT h)
 }
 
 /* Draw r's image 4:3 into the window-sized back buffer and present. 0: not presented. */
+#ifdef HITZ_LINUX
+/* Linux: the quit / settings overlays have no window of their own (no layered windows under Wayland or
+ * gamescope). hitz_linux_win.c keeps their pixels; they are drawn here over the frame before it is
+ * presented, and while the game is paused behind one, the last frame (s_lx_keep) is shown again with
+ * the overlay on top whenever it changes. The pixels are premultiplied BGRA, like UpdateLayeredWindow's. */
+static const char k_hlsl_lxov[] =
+"Texture2D t0 : register(t0);\n"
+"SamplerState s0 : register(s0);\n"
+"struct V { float4 p : SV_Position; float2 uv : TEXCOORD0; };\n"
+"V vs_o(uint id : SV_VertexID) { V o; float2 p = float2((id << 1) & 2, id & 2);\n"
+"  o.uv = p; o.p = float4(p * float2(2, -2) + float2(-1, 1), 0, 1); return o; }\n"
+"float4 ps_o(V i) : SV_Target { return t0.Sample(s0, i.uv); }\n";
+static ID3D11VertexShader *s_lx_vs;
+static ID3D11PixelShader *s_lx_ps;
+static ID3D11BlendState *s_lx_blend;
+static ID3D11SamplerState *s_lx_smp;
+static ID3D11Texture2D *s_lx_tex, *s_lx_keep;
+static ID3D11ShaderResourceView *s_lx_srv;
+static int s_lx_w, s_lx_h, s_lx_fail;
+static unsigned s_lx_serial = ~0u, s_lx_shown = ~0u;
+
+static int lx_init(void)
+{
+    ID3DBlob *b0, *b1;
+    D3D11_SAMPLER_DESC sd;
+    D3D11_BLEND_DESC bd;
+    if (s_lx_vs) return 1;
+    if (s_lx_fail) return 0;
+    s_lx_fail = 1;
+    b0 = compile_hlsl_src(k_hlsl_lxov, sizeof k_hlsl_lxov - 1, "vs_o", "vs_4_0");
+    b1 = compile_hlsl_src(k_hlsl_lxov, sizeof k_hlsl_lxov - 1, "ps_o", "ps_4_0");
+    memset(&sd, 0, sizeof sd);
+    sd.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
+    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    memset(&bd, 0, sizeof bd);
+    bd.RenderTarget[0].BlendEnable = TRUE;
+    bd.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE; bd.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+    bd.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    bd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE; bd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    bd.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    if (b0 && b1 && SUCCEEDED(shader_create_vs(b0, &s_lx_vs)) && SUCCEEDED(shader_create_ps(b1, &s_lx_ps)) &&
+        SUCCEEDED(ID3D11Device_CreateSamplerState(g.dev, &sd, &s_lx_smp)) &&
+        SUCCEEDED(ID3D11Device_CreateBlendState(g.dev, &bd, &s_lx_blend)))
+        s_lx_fail = 0;
+    if (b0) ID3D10Blob_Release(b0);
+    if (b1) ID3D10Blob_Release(b1);
+    if (s_lx_fail) { logf_("linux overlay: shader setup failed (the overlays will not show)\n"); s_lx_vs = NULL; }
+    return !s_lx_fail;
+}
+
+/* Keep a copy of the frame about to be presented (without the overlay): what a paused overlay redraws on. */
+static void lx_keep(void)
+{
+    D3D11_TEXTURE2D_DESC bd, kd;
+    if (!g.back) return;
+    ID3D11Texture2D_GetDesc(g.back, &bd);
+    if (s_lx_keep) {
+        ID3D11Texture2D_GetDesc(s_lx_keep, &kd);
+        if (kd.Width != bd.Width || kd.Height != bd.Height || kd.Format != bd.Format) { ID3D11Texture2D_Release(s_lx_keep); s_lx_keep = NULL; }
+    }
+    if (!s_lx_keep) {
+        bd.BindFlags = 0; bd.MiscFlags = 0; bd.CPUAccessFlags = 0; bd.Usage = D3D11_USAGE_DEFAULT;
+        if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &bd, NULL, &s_lx_keep))) { s_lx_keep = NULL; return; }
+    }
+    batch_copy(g.ctx, (ID3D11Resource *)s_lx_keep, (ID3D11Resource *)g.back);
+}
+
+static void lx_overlay_draw(void)
+{
+    const uint32_t *px;
+    int w, h;
+    unsigned serial;
+    D3D11_TEXTURE2D_DESC bd;
+    D3D11_VIEWPORT vp;
+    ID3D11RenderTargetView *rtv = NULL;
+    ID3D11ShaderResourceView *nos = NULL;
+    if (!g.back || !hitz_lx_overlay(&px, &w, &h, &serial) || !lx_init()) return;
+    if (!s_lx_tex || w != s_lx_w || h != s_lx_h) {
+        D3D11_TEXTURE2D_DESC td;
+        if (s_lx_srv) { ID3D11ShaderResourceView_Release(s_lx_srv); s_lx_srv = NULL; }
+        if (s_lx_tex) { ID3D11Texture2D_Release(s_lx_tex); s_lx_tex = NULL; }
+        memset(&td, 0, sizeof td);
+        td.Width = (UINT)w; td.Height = (UINT)h; td.MipLevels = 1; td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &td, NULL, &s_lx_tex)) ||
+            FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)s_lx_tex, NULL, &s_lx_srv))) {
+            if (s_lx_tex) { ID3D11Texture2D_Release(s_lx_tex); s_lx_tex = NULL; }
+            s_lx_srv = NULL; return;
+        }
+        s_lx_w = w; s_lx_h = h; s_lx_serial = ~0u;
+    }
+    if (serial != s_lx_serial) { batch_update(g.ctx, (ID3D11Resource *)s_lx_tex, 0, NULL, px, (UINT)w * 4u, 0); s_lx_serial = serial; }
+    if (FAILED(ID3D11Device_CreateRenderTargetView(g.dev, (ID3D11Resource *)g.back, NULL, &rtv))) return;
+    ID3D11Texture2D_GetDesc(g.back, &bd);
+    bind_targets(g.ctx, 1, &rtv, NULL);
+    bind_blend(g.ctx, s_lx_blend, NULL, 0xFFFFFFFFu);
+    bind_depth(g.ctx, NULL, 0);
+    bind_raster(g.ctx, NULL);
+    vp.TopLeftX = 0.0f; vp.TopLeftY = 0.0f; vp.Width = (float)bd.Width; vp.Height = (float)bd.Height;
+    vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
+    bind_viewports(g.ctx, 1, &vp);
+    bind_layout(g.ctx, NULL);
+    bind_topology(g.ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    bind_vs(g.ctx, s_lx_vs, NULL, 0);
+    bind_ps(g.ctx, s_lx_ps, NULL, 0);
+    bind_pssrv(g.ctx, 0, 1, &s_lx_srv);
+    bind_samplers(g.ctx, 0, 1, &s_lx_smp);
+    batch_draw_immediate(g.ctx, 3, 0);
+    bind_pssrv(g.ctx, 0, 1, &nos);
+    bind_targets(g.ctx, 0, NULL, NULL);
+    bind_blend(g.ctx, NULL, NULL, 0xFFFFFFFFu);
+    ID3D11RenderTargetView_Release(rtv);
+    s_lx_shown = serial;
+}
+
+/* Just before every Present. */
+static void lx_before_present(void) { lx_keep(); lx_overlay_draw(); }
+
+/* While paused behind an overlay: show the kept frame with the overlay again when it changed. */
+static void lx_overlay_repaint(void)
+{
+    const uint32_t *px;
+    int w, h;
+    unsigned serial;
+    if (!g.swap || !g.back || !s_lx_keep || !hitz_lx_overlay(&px, &w, &h, &serial) || serial == s_lx_shown) return;
+    batch_copy(g.ctx, (ID3D11Resource *)g.back, (ID3D11Resource *)s_lx_keep);
+    lx_overlay_draw();
+    IDXGISwapChain_Present(g.swap, 1, 0);
+}
+#else
+static void lx_before_present(void) {}
+static void lx_overlay_repaint(void) {}
+#endif
+
 static int present_aspect(RenderTarget *r)
 {
     static int nfail;
@@ -7522,6 +7686,7 @@ static int present_aspect(RenderTarget *r)
         }
     }
     bind_targets(g.ctx, 0, NULL, NULL);
+    lx_before_present();
     IDXGISwapChain_Present(g.swap, g.vsync ? 1 : 0, 0);
     s_asp_last = r;
     return 1;
@@ -8363,6 +8528,7 @@ static void be_flip(void)
             dump_back();
         if (g.dump_prefix && g.dump_every && (g.flips % g.dump_every) == 0 && getenv("RECOMP_D3D11_RTDUMP") && getenv("RECOMP_D3D11_RTDUMP")[0] == '1')
             dump_rts();
+        lx_before_present();
         IDXGISwapChain_Present(g.swap, g.vsync ? 1 : 0, 0);
     }
     gpu_time_end();
@@ -8482,7 +8648,7 @@ static void be_flip(void)
     pad_unblock_tick();
     gm_open_poll();
     pad_open_poll();
-    while (s_q_active) { Sleep(8); pump_messages(); quit_tick(); pad_overlay_poll(); cc_overlay_poll(); }
+    while (s_q_active) { Sleep(8); pump_messages(); quit_tick(); pad_overlay_poll(); cc_overlay_poll(); lx_overlay_repaint(); }
     if (g.log && (g.flips % 300) == 0) {
         logf_("flips=%u t=%.1fs rcdraws=%u specs=%u specfail=%u spec_ms=%llu draws=%u tris=%u textures=%d decodes=%llu uploads=%llu decode_ms=%llu hash_ms=%llu\n",
               g.flips, (GetTickCount() - g.t0) / 1000.0, g.rc_draws, s_nspec, s_spec_fail, (unsigned long long)s_spec_ms, g.draws, g.tris, s_ntex,

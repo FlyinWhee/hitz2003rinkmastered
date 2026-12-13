@@ -249,6 +249,7 @@ typedef struct _XINPUT_CAPABILITIES { BYTE Type, SubType; WORD Flags; XINPUT_GAM
 static inline DWORD XInputSetState(DWORD i, XINPUT_VIBRATION *v) { (void)i; (void)v; return ERROR_DEVICE_NOT_CONNECTED; }
 static inline DWORD XInputGetCapabilities(DWORD i, DWORD f, XINPUT_CAPABILITIES *c) { (void)i; (void)f; (void)c; return ERROR_DEVICE_NOT_CONNECTED; }
 
+#include "hitz_linux_win.h"   /* the renderer's window / GDI calls, over SDL3 */
 #ifdef __cplusplus
 }
 #endif

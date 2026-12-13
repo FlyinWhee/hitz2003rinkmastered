@@ -33,6 +33,10 @@ PATCHES = {
          '    int fd = w32_handle_fd(h);\n    if (fd < 0) { if (nwritten) *nwritten = 0; SetLastError(ERROR_INVALID_HANDLE); return FALSE; }\n'
          '    ssize_t n = overlapped ? pwrite(fd, buf, len, (off_t)(((uint64_t)' + OVL + '[1] << 32) | ' + OVL + '[0]))\n'
          '                           : write(fd, buf, len);'),
+        # the window title and the message pump are hitz_linux_win.c's (SDL3)
+        ('BOOL  SetWindowTextA(HWND h, LPCSTR t)    { (void)h; (void)t; return TRUE; }\n', ''),
+        ('BOOL    PeekMessageA(LPMSG m, HWND w, UINT a, UINT b, UINT f)\n{ (void)m; (void)w; (void)a; (void)b; (void)f; return FALSE; }\n'
+         'BOOL    TranslateMessage(const MSG *m) { (void)m; return TRUE; }\nLRESULT DispatchMessageA(const MSG *m) { (void)m; return 0; }\n', ''),
     ],
 }
 
