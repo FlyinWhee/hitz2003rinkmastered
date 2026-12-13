@@ -33,3 +33,8 @@ the Enhanced frame under the slot's name. Open now: `controls_after` (Options > 
 `media/hitz_logo.png` (hero) and `media/hitz_logo_small.png` (header, footer) are the game's own title
 logo (TITLE_SCREEN.tga, 256 px, drawn at the game's wider shape). Not in git, like all game art; without
 them the pages fall back to the words "NHL Hitz". Make them from `hitz_title_logo_game_shape.png`.
+
+## Lockup tuner
+
+`tune-lockup.html` is a design tool, not a page of the site: sliders drive the home lockup's variables
+(`.lockup` in `assets/home.css`, colours per theme on `.ed-tab`) and print the changed values to paste back.

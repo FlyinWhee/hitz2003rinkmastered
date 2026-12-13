@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="frost">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lockup tuner · Rinkmastered</title>
+<!-- A design tool, not a site page: drives the home page's lockup (assets/home.css variables) live. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,600;1,700;1,800&family=Inter:wght@400;500;600;700&family=Archivo:ital,wdth,wght@1,125,900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/home.css">
+<link rel="stylesheet" href="assets/theme-ignition.css">
+<link rel="stylesheet" href="assets/theme-frost.css">
+<link rel="stylesheet" href="assets/theme-grit.css">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { display: grid; grid-template-columns: 1fr 360px; background: #000; overflow: hidden; }
+  body::before, body::after { display: none !important; }   /* no theme overlays here */
+  .stage { position: relative; overflow: auto; display: grid; place-items: center; padding: 60px 40px 120px;
+    background: #000 center / cover no-repeat; }
+  .stage.bg-poster { background-image: linear-gradient(rgba(0,0,0,.35), rgba(0,0,0,.35)), url(media/hero_poster.jpg); }
+  .stage.bg-grey { background: #3a4048; }
+  .stage.bg-white { background: #f2f4f7; }
+  .stage .lockup { --lw: 560px; }
+  .guide { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255,0,200,.8); pointer-events: none; z-index: 5; display: none; }
+  .show-guides .guide { display: block; }
+  .tuner { background: #111418; color: #dfe6ee; font: 13px/1.35 Inter, system-ui, sans-serif; overflow: auto; padding: 14px 16px 40px; border-left: 1px solid #262c33; }
+  .tuner h2 { font: 700 11px/1 Inter, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #8b98a8; margin: 18px 0 8px; }
+  .tuner h2:first-child { margin-top: 0; }
+  .row { display: grid; grid-template-columns: 112px 1fr 54px; align-items: center; gap: 8px; margin: 5px 0; }
+  .row label { color: #b8c3cf; }
+  .row input[type=range] { width: 100%; accent-color: #4cc9ff; }
+  .row input[type=number] { width: 54px; background: #0b0d10; color: #fff; border: 1px solid #2b323a; border-radius: 4px; padding: 2px 4px; font: 12px ui-monospace, monospace; }
+  .row.changed label { color: #4cc9ff; }
+  .crow { display: grid; grid-template-columns: 112px 26px 1fr; align-items: center; gap: 8px; margin: 5px 0; }
+  .crow input[type=color] { width: 26px; height: 22px; padding: 0; border: 1px solid #2b323a; background: none; }
+  .crow .hint { color: #6f7c8a; font-size: 12px; }
+  .crow.changed label { color: #4cc9ff; }
+  select, .tuner button { background: #1b2027; color: #e7edf3; border: 1px solid #2f3741; border-radius: 5px; padding: 5px 8px; font: 600 12px Inter, sans-serif; cursor: pointer; }
+  .tuner button:hover { border-color: #4cc9ff; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  textarea { width: 100%; box-sizing: border-box; height: 190px; background: #0b0d10; color: #bfe9ff; border: 1px solid #2b323a; border-radius: 5px; font: 11.5px/1.45 ui-monospace, monospace; padding: 8px; resize: vertical; }
+  .note { color: #7d8a98; font-size: 12px; margin: 6px 0 0; }
+</style>
+</head>
+<body>
+<div class="stage bg-poster" id="stage">
+  <div class="guide" id="g-split"></div>
+  <h1 class="lockup" id="lock">
+    <img class="lockup-logo" src="media/hitz_logo.png" alt="NHL Hitz 2003">
+    <span class="ed-tab"><span><span class="ed-word"><span class="ed-rink">Rink</span><span class="ed-gap"></span><span class="ed-mastered">mastered</span></span></span></span>
+    <span class="ed-tab ed-front" aria-hidden="true"><span><span class="ed-word"><span class="ed-rink">Rink</span><span class="ed-gap"></span><span class="ed-mastered">mastered</span></span></span></span>
+  </h1>
+</div>
+
+<div class="tuner">
+  <h2>View</h2>
+  <div class="bar">
+    <select id="theme"><option value="frost">Frost</option><option value="ignition">Ignition</option><option value="grit">Grit</option></select>
+    <select id="bg"><option value="bg-poster">Gameplay</option><option value="">Black</option><option value="bg-grey">Grey</option><option value="bg-white">White</option></select>
+    <label><input type="checkbox" id="guides"> puck line</label>
+    <label><input type="checkbox" id="nofront"> hide front word</label>
+  </div>
+  <div id="ctl"></div>
+  <h2>Result</h2>
+  <div class="bar"><button id="copy">Copy CSS</button><button id="reset">Reset all</button></div>
+  <textarea id="out" readonly></textarea>
+  <p class="note">Only values you changed are listed. Paste them to me (or say "apply what's in the tuner": it is saved in this browser) and I'll put them in home.css and the theme.</p>
+</div>
+
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  'use strict';
+  var lock = document.getElementById('lock'), stage = document.getElementById('stage'),
+      tabs = lock.querySelectorAll('.ed-tab'), out = document.getElementById('out');
+  // [var, label, min, max, step, unit shown]
+  var GROUPS = [
+    ['Size & place', [
+      ['--lw', 'Logo width (px)', 240, 900, 1, 'preview only'],
+      ['--tab-top', 'Tab top (% of logo)', 70, 100, .1],
+      ['--tab-size', 'Letter size', .03, .1, .001],
+      ['--skew', 'Tab slant (deg)', -35, 0, .5],
+      ['--word-skew', 'Letter un-slant', -10, 20, .5],
+      ['--track', 'Letter spacing (em)', -.06, .2, .005]]],
+    ['Puck split', [
+      ['--split-x', 'Split centre', .40, .58, .0005],
+      ['--split-w', 'Split width', 0, .25, .001]]],
+    ['Box', [
+      ['--rim-w', 'White rim (px)', 0, 10, .5],
+      ['--line-w', 'Inner line (px)', 0, 6, .5],
+      ['--pad-t', 'Pad top (em)', 0, .8, .01],
+      ['--pad-b', 'Pad bottom (em)', 0, .8, .01],
+      ['--pad-l', 'Pad left (em)', 0, 1.2, .01],
+      ['--pad-r', 'Pad right (em)', 0, 1.2, .01],
+      ['--tab-shadow', 'Shadow', 0, 1, .05]]],
+    ['Slashes', [
+      ['--slash-n', 'Count', 0, 5, 1],
+      ['--slash-w', 'Width (em)', .05, .5, .01],
+      ['--slash-gap', 'Gap (em)', .02, .4, .01],
+      ['--slash-pad', 'Space before (em)', 0, .6, .01]]],
+    ['Letters in front', [
+      ['--outline', 'Outline (px)', 0, 6, .5]]]
+  ];
+  var COLORS = [
+    ['--rim', 'White rim'], ['--plate', 'Plate'], ['--line', 'Inner line'], ['--slash', 'Slashes'],
+    ['--rink', 'RINK (flat)'], ['--mastered', 'MASTERED (flat)']
+  ];
+  var KEY = 'rm-lockup-tuner', state = { n: {}, c: {} }, defaults = {};
+  try { var saved = JSON.parse(localStorage.getItem(KEY)); if (saved && saved.n) state = saved; } catch (e) {}
+
+  var ctl = document.getElementById('ctl'), inputs = {};
+  // read the stylesheet defaults before any inline value is set
+  var cs = getComputedStyle(lock);
+  GROUPS.forEach(function (g) {
+    var h = document.createElement('h2'); h.textContent = g[0]; ctl.appendChild(h);
+    g[1].forEach(function (d) {
+      var v = d[0], def = d[0] === '--lw' ? 560 : parseFloat(cs.getPropertyValue(v));
+      defaults[v] = def;
+      var row = document.createElement('div'); row.className = 'row';
+      row.innerHTML = '<label title="' + v + '">' + d[1] + '</label><input type="range" min="' + d[2] + '" max="' + d[3] + '" step="' + d[4] + '"><input type="number" step="' + d[4] + '">';
+      var r = row.children[1], n = row.children[2];
+      function set(x) { r.value = x; n.value = x; }
+      set(v in state.n ? state.n[v] : def);
+      r.oninput = function () { n.value = r.value; change(v, r.value); };
+      n.oninput = function () { r.value = n.value; change(v, n.value); };
+      row.ondblclick = function (e) { if (e.target.tagName === 'LABEL') { set(def); delete state.n[v]; apply(); } };
+      inputs[v] = { row: row, set: set };
+      ctl.appendChild(row);
+    });
+  });
+  var h = document.createElement('h2'); h.textContent = 'Colours (this theme)'; ctl.appendChild(h);
+  var cin = {};
+  COLORS.forEach(function (d) {
+    var row = document.createElement('div'); row.className = 'crow';
+    row.innerHTML = '<label>' + d[1] + '</label><input type="color"><span class="hint">theme default · double-click name to reset</span>';
+    var c = row.children[1];
+    c.oninput = function () { var t = theme(); (state.c[t] = state.c[t] || {})[d[0]] = c.value; apply(); };
+    row.ondblclick = function (e) { if (e.target.tagName === 'LABEL') { var t = theme(); if (state.c[t]) delete state.c[t][d[0]]; apply(); } };
+    cin[d[0]] = { row: row, input: c };
+    ctl.appendChild(row);
+  });
+  var note = document.createElement('p'); note.className = 'note';
+  note.textContent = 'RINK / MASTERED (flat) replace the theme\'s chrome or ice gradient with a plain colour. Double-click any name to reset it.';
+  ctl.appendChild(note);
+
+  function theme() { return document.documentElement.getAttribute('data-theme'); }
+  function change(v, x) { x = parseFloat(x); if (x === defaults[v]) delete state.n[v]; else state.n[v] = x; apply(); }
+  function hex(c) {
+    var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); if (!m) return '#000000';
+    return '#' + [1, 2, 3].map(function (i) { return ('0' + (+m[i]).toString(16)).slice(-2); }).join('');
+  }
+
+  function apply() {
+    var t = theme(), over = state.c[t] || {};
+    lock.removeAttribute('style');
+    lock.style.setProperty('--lw', (state.n['--lw'] || 560) + 'px');
+    Object.keys(state.n).forEach(function (v) { if (v !== '--lw') lock.style.setProperty(v, state.n[v]); });
+    tabs.forEach(function (tb) {
+      COLORS.forEach(function (d) { tb.style.removeProperty(d[0]); });
+      tb.style.removeProperty('--rink-bg'); tb.style.removeProperty('--mastered-bg');
+      Object.keys(over).forEach(function (v) {
+        tb.style.setProperty(v, over[v]);
+        if (v === '--rink') tb.style.setProperty('--rink-bg', 'none');
+        if (v === '--mastered') tb.style.setProperty('--mastered-bg', 'none');
+      });
+    });
+    Object.keys(inputs).forEach(function (v) { inputs[v].row.classList.toggle('changed', v in state.n && v !== '--lw'); });
+    // colour pickers show the live value (theme default or override)
+    var tcs = getComputedStyle(tabs[0]);
+    COLORS.forEach(function (d) {
+      var raw = d[0] in over ? over[d[0]] : tcs.getPropertyValue(d[0]).trim();
+      if (d[0] === '--slash' && !raw) raw = tcs.getPropertyValue('--line').trim();
+      var probe = document.createElement('i'); probe.style.color = raw; document.body.appendChild(probe);
+      var rgb = getComputedStyle(probe).color; probe.remove();
+      cin[d[0]].input.value = /^#/.test(raw) && raw.length === 7 ? raw : hex(rgb);
+      cin[d[0]].row.classList.toggle('changed', d[0] in over);
+    });
+    if (window.rmLockupPlace) window.rmLockupPlace();
+    var w = lock.clientWidth, L = lock.offsetLeft, sx = state.n['--split-x'] != null ? state.n['--split-x'] : defaults['--split-x'];
+    var g = document.getElementById('g-split'); g.style.left = (L + w * sx) + 'px';
+    write();
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function write() {
+    var lines = [], n = Object.keys(state.n).filter(function (v) { return v !== '--lw'; });
+    if (n.length) lines.push('.lockup { ' + n.map(function (v) { return v + ': ' + state.n[v] + ';'; }).join(' ') + ' }');
+    Object.keys(state.c).forEach(function (t) {
+      var o = state.c[t], k = Object.keys(o); if (!k.length) return;
+      var extra = [];
+      if ('--rink' in o) extra.push('--rink-bg: none;');
+      if ('--mastered' in o) extra.push('--mastered-bg: none;');
+      lines.push('[data-theme="' + t + '"] .ed-tab { ' + k.map(function (v) { return v + ': ' + o[v] + ';'; }).concat(extra).join(' ') + ' }');
+    });
+    out.value = lines.length ? lines.join('\n') : '/* nothing changed yet */';
+  }
+
+  document.getElementById('theme').onchange = function (e) { document.documentElement.setAttribute('data-theme', e.target.value); apply(); };
+  document.getElementById('bg').onchange = function (e) { stage.className = 'stage ' + e.target.value; };
+  document.getElementById('guides').onchange = function (e) { stage.classList.toggle('show-guides', e.target.checked); };
+  document.getElementById('nofront').onchange = function (e) { tabs[1].style.display = e.target.checked ? 'none' : ''; };
+  document.getElementById('copy').onclick = function () { out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { document.execCommand('copy'); } };
+  document.getElementById('reset').onclick = function () {
+    if (!confirm('Reset every value and colour?')) return;
+    state = { n: {}, c: {} };
+    Object.keys(inputs).forEach(function (v) { inputs[v].set(defaults[v]); });
+    apply();
+  };
+  addEventListener('resize', apply);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(apply);
+  var img = lock.querySelector('img'); if (!img.complete) img.addEventListener('load', apply);
+  apply();
+})();
+</script>
+</body>
+</html>

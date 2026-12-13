@@ -191,14 +191,18 @@
     function place() {
       var w = lock.clientWidth;
       if (!w) return;
-      tabs.forEach(function (t) { t.style.setProperty('--gap', (w * 0.07) + 'px'); });
+      var cs = getComputedStyle(lock), sx = parseFloat(cs.getPropertyValue('--split-x')) || 0.4875,
+          sw = parseFloat(cs.getPropertyValue('--split-w'));
+      if (isNaN(sw)) sw = 0.07;
+      tabs.forEach(function (t) { t.style.setProperty('--gap', (w * sw) + 'px'); });
       for (var i = 0; i < 2; i++) {
         var L = lock.getBoundingClientRect(), g = gap.getBoundingClientRect();
-        tab.style.left = (tab.offsetLeft + (L.left + w * 0.4875) - (g.left + g.width / 2)) + 'px';
+        tab.style.left = (tab.offsetLeft + (L.left + w * sx) - (g.left + g.width / 2)) + 'px';
       }
       for (var j = 1; j < tabs.length; j++) tabs[j].style.left = tab.style.left;
     }
     place();
+    window.rmLockupPlace = place;   /* tune-lockup.html calls it after each change */
     addEventListener('resize', place);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
     var img = lock.querySelector('img');
