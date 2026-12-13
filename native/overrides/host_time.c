@@ -9,7 +9,7 @@
  */
 #include "host_time.h"
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)   /* HITZ_LINUX: the same clocks over the compat layer */
 #include <windows.h>
 #include <stdio.h>
 /* Not xbox_winnt.h's XBOX_THREAD_LOCAL: that header is the POSIX build's
@@ -30,7 +30,7 @@
 #endif
 #endif
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 /* PROJECT OVERRIDE (NHL Hitz 2003): pause. While paused the clock below holds still
  * (the time spent paused is taken out when it ends) and the timer thread, which
  * runs the vblank, the guest's timers and its DPCs, waits in xbox_HostTimerSleepNs
@@ -164,7 +164,7 @@ void xbox_host_pause_end(void)
 
 uint64_t xbox_HostNowNs(void)
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
     static LARGE_INTEGER freq;
     LARGE_INTEGER t;
 
@@ -189,7 +189,7 @@ void xbox_HostSleepNs(uint64_t ns)
 {
     if (!ns)
         return;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
 #endif
@@ -230,7 +230,7 @@ void xbox_HostSleepNs(uint64_t ns)
  * under the condition variable's mutex. A wait that returns early for any
  * other reason (a spurious wake-up) costs the caller one pass, which it
  * handles anyway. */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 static HANDLE s_timer_wake;             /* auto-reset */
 static INIT_ONCE s_timer_wake_once = INIT_ONCE_STATIC_INIT;
 

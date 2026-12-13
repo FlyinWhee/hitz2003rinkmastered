@@ -4333,7 +4333,11 @@ static NTSTATUS bridge_create_file_impl(
             static int ss = -1;
             if (ss < 0) ss = getenv("RECOMP_SAVE_STACK") != NULL;
             if (ss && gpath[0] == 'U' && gpath[1] == ':') {
-                extern uint32_t g_esp;
+#if defined(_MSC_VER)                          /* thread-local, as recomp_types.h declares it */
+                extern __declspec(thread) uint32_t g_esp;
+#else
+                extern __thread uint32_t g_esp;
+#endif
                 const uint8_t *m = (const uint8_t *)xbox_GetMemoryOffset();
                 uint32_t sp, n = 0;
                 fprintf(stderr, "  [SAVESTACK] %s:", gpath);

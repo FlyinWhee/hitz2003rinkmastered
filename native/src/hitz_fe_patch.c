@@ -1729,7 +1729,7 @@ uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n)
 }
 
 /* ------------------------------------------------------------------ the patched file on disk */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 #include <windows.h>
 
 static uint8_t *read_all(const wchar_t *path, size_t *n)
@@ -1813,7 +1813,7 @@ int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, cons
 }
 #endif
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 /* ------------------------------------------------------------------ rings for pads 5-8 */
 /* Textures.xbt is a run of 'gmIX' chunks (u32 size; u32 name length, name, u32 name hash
  * h = -1, h = h * 33 + c; u32 width, height; format tag reversed; ff, alpha type, 0, extra mips;

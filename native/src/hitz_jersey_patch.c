@@ -24,10 +24,18 @@
  * last pixel (1555, 8888) or the last byte (DXT: the last block's last index row). Each listed entry
  * is written here with that byte changed, so its bytes, and so its keys, are its own
  * (jerseys.py salt_list). */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 #define COBJMACROS
 #include <windows.h>
+#ifndef HITZ_LINUX
 #include <wincodec.h>
+#else   /* Linux: PNGs decode with native/linux-dxvk/hitz_png.c; the COM / WIC set-up below does nothing */
+typedef void IWICImagingFactory;
+#define IWICImagingFactory_Release(f) ((void)(f))
+#define CoInitializeEx(a, b) ((HRESULT)1)
+#define CoUninitialize() ((void)0)
+#define CoCreateInstance(clsid, outer, ctx, iid, out) (*(out) = (void *)1, (HRESULT)0)
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -100,6 +108,21 @@ static size_t jp_unlzss(const uint8_t *s, size_t n, uint8_t *out, size_t want)
 }
 
 /* a picture as 8-bit B G R A, w x h */
+#ifdef HITZ_LINUX
+uint32_t *hitz_png_load(const char *path, int *w, int *h);
+static uint8_t *jp_png(IWICImagingFactory *fac, const wchar_t *path, UINT *w, UINT *h)
+{
+    char p8[1024];
+    int W = 0, H = 0;
+    uint32_t *px;
+    (void)fac;
+    hl_path8(p8, sizeof p8, path);
+    px = hitz_png_load(p8, &W, &H);
+    if (px && (W <= 0 || H <= 0 || W > 4096 || H > 4096)) { free(px); px = NULL; }
+    if (px) { *w = (UINT)W; *h = (UINT)H; }
+    return (uint8_t *)px;           /* B G R A bytes, as WIC's 32bppBGRA */
+}
+#else
 static uint8_t *jp_png(IWICImagingFactory *fac, const wchar_t *path, UINT *w, UINT *h)
 {
     IWICBitmapDecoder *dec = NULL;
@@ -119,6 +142,7 @@ out:
     if (dec) IWICBitmapDecoder_Release(dec);
     return px;
 }
+#endif
 
 static int jp_hex16(const wchar_t *s, uint64_t *v)
 {

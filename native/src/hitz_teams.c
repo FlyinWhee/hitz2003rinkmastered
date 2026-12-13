@@ -40,7 +40,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 #include <windows.h>
 #endif
 
@@ -77,7 +77,7 @@ static int is_nhl(uint32_t t)
     return 0;
 }
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 static int numbers(const WCHAR *p, uint32_t *out, int max)
 {
     WCHAR *end;
@@ -94,7 +94,7 @@ static int numbers(const WCHAR *p, uint32_t *out, int max)
 
 static void load(void)
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
     extern const WCHAR *hitz_mod_dir(void);
     const WCHAR *dir;
     WCHAR ini[MAX_PATH], buf[512];
@@ -326,7 +326,7 @@ void hitz_teams_globe(void)
  * team list (season +4, the swap the game makes for slots above 30), so it takes the dropped team's
  * place, division and schedule. The prompt and rows are then shown as the game shows them for a
  * list that is not empty (its "appear" / "HIDE" / "SHOW" scripts), and the list drawn again. */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 extern __declspec(thread) uint32_t g_eax, g_ebx, g_ecx, g_edx, g_esi, g_edi, g_ebp, g_esp;
 extern uint32_t hitz_fehash(const char *s);
 extern void sub_00178760(void);   /* an FE object: run a script (thiscall, its name's hash) */

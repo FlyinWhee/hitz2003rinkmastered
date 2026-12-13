@@ -20,7 +20,7 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <time.h>
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)   /* HITZ_LINUX: windows.h is the compat stand-in */
 #include <windows.h>
 #define HITZ_TLS __declspec(thread)
 

@@ -44,7 +44,7 @@
  * letters texture crashed the match's loader), so for that name the letters' font points at the digits'
  * texture ([font] = the number font's), put back at the next number / name.
  * RECOMP_BACKS_TRACE=1 logs the model materials and the arm vertices. */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 #include <windows.h>
 #include "hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 #include <stdint.h>

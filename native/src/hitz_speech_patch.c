@@ -29,7 +29,7 @@
  * header with a fact chunk) on 2048-byte boundaries. The patched .dat is a copy of the original made
  * once (350 MB); each rebuild cuts it back to the original size and appends the mod's clips. A clip is
  * capped at the longest original take of its context (the slots have only ever held those). */
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
 #include <windows.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -194,7 +194,12 @@ static int sp_load(const wchar_t *mod_dir, const wchar_t *file, int team, Player
         Player p;
         next = strchr(line, '\n');
         if (next) *next++ = 0;
-        if (sscanf_s(line, "%d %63s", &id, key, (unsigned)sizeof key) != 2 || id < (team ? 0 : 1) || id >= 0xFFFF ||
+#ifdef HITZ_LINUX
+        if (sscanf(line, "%d %63s", &id, key) != 2
+#else
+        if (sscanf_s(line, "%d %63s", &id, key, (unsigned)sizeof key) != 2
+#endif
+ || id < (team ? 0 : 1) || id >= 0xFFFF ||
             strpbrk(key, "\\/:.")) continue;
         memset(&p, 0, sizeof p);
         p.id = id;

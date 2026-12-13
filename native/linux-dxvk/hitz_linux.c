@@ -379,12 +379,14 @@ int SHCreateDirectoryExW(HWND h, LPCWSTR p, LPSECURITY_ATTRIBUTES sa)
     if (!mkdir(q, 0755)) return 0;
     return errno == EEXIST ? ERROR_ALREADY_EXISTS : ERROR_PATH_NOT_FOUND;
 }
+/* Paths handed back to the game are Windows-style, as the ones it builds itself */
+static DWORD win_seps(LPWSTR p) { DWORD k = 0; for (; p[k]; k++) if (p[k] == '/') p[k] = '\\'; return k; }
 DWORD GetCurrentDirectoryW(DWORD n, LPWSTR out)
 {
     char c[PATH_MAX];
     if (!getcwd(c, sizeof c)) return 0;
     hl_utf8_to16(out, n, c);
-    return (DWORD)hl_wcslen(out);
+    return win_seps(out);
 }
 DWORD GetFullPathNameW(LPCWSTR p, DWORD n, LPWSTR out, LPWSTR *filePart)
 {
@@ -394,7 +396,8 @@ DWORD GetFullPathNameW(LPCWSTR p, DWORD n, LPWSTR out, LPWSTR *filePart)
     else { char c[PATH_MAX]; if (!getcwd(c, sizeof c)) return 0; snprintf(full, sizeof full, "%s/%s", c, q); }
     { char r[PATH_MAX]; if (realpath(full, r)) snprintf(full, sizeof full, "%s", r); }
     hl_utf8_to16(out, n, full);
-    if (filePart) { wchar_t *s = hl_wcsrchr(out, '/'); *filePart = s ? s + 1 : out; }
+    win_seps(out);
+    if (filePart) { wchar_t *s = hl_wcsrchr(out, '\\'); *filePart = s ? s + 1 : out; }
     return (DWORD)hl_wcslen(out);
 }
 DWORD GetModuleFileNameA(HMODULE m, LPSTR out, DWORD n)
@@ -405,6 +408,9 @@ DWORD GetModuleFileNameA(HMODULE m, LPSTR out, DWORD n)
     k = readlink("/proc/self/exe", out, n - 1);
     if (k < 0) { out[0] = 0; return 0; }
     out[k] = 0;
+    /* Windows-style, like every other path the game builds ("<exe dir>\\shadercache"); the file calls
+     * turn the separators back (hl_path8, hl_fopen8) */
+    for (ssize_t i = 0; i < k; i++) if (out[i] == '/') out[i] = '\\';
     return (DWORD)k;
 }
 DWORD GetModuleFileNameW(HMODULE m, LPWSTR out, DWORD n)
@@ -515,6 +521,7 @@ BOOL CreateProcessW(LPCWSTR app, LPWSTR cmd, LPSECURITY_ATTRIBUTES pa, LPSECURIT
     pid_t pid;
     (void)pa; (void)ta; (void)inherit; (void)flags; (void)env; (void)si;
     if (cmd) to8(line, sizeof line, cmd, 0); else if (app) to8(line, sizeof line, app, 1); else return FALSE;
+    for (char *c = line; *c; c++) if (*c == '\\') *c = '/';   /* the exe path came from GetModuleFileName */
     if (dir) hl_path8(cwd, sizeof cwd, dir);
     pid = fork();
     if (pid < 0) return FALSE;
@@ -730,7 +737,7 @@ DWORD GetFinalPathNameByHandleW(HANDLE h, LPWSTR out, DWORD n, DWORD flags)
     if (!p) { SetLastError(ERROR_INVALID_HANDLE); return 0; }
     if (!realpath(p, full)) snprintf(full, sizeof full, "%s", p);
     hl_utf8_to16(out, n, full);
-    return (DWORD)hl_wcslen(out);
+    return win_seps(out);
 }
 static time_t from_filetime(const FILETIME *ft)
 {
@@ -851,4 +858,25 @@ FILE *hl_freopen8(const char *path, const char *mode, FILE *f)
     if (!strcmp(path, "NUL")) path = "/dev/null";
     slashes(p, sizeof p, path);
     return freopen(p, mode, f);
+}
+
+/* ---- one-time initialisation (InitOnceBeginInitialize / InitOnceComplete) ----
+ * once->Ptr: 0 = not started, 1 = done, 2 = being run by one thread. */
+BOOL InitOnceBeginInitialize(PINIT_ONCE once, DWORD flags, BOOL *pending, PVOID *context)
+{
+    (void)flags; (void)context;
+    for (;;) {
+        void *expect = NULL;
+        if (__atomic_load_n(&once->Ptr, __ATOMIC_ACQUIRE) == (void *)1) { *pending = FALSE; return TRUE; }
+        if (__atomic_compare_exchange_n(&once->Ptr, &expect, (void *)2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            *pending = TRUE; return TRUE;
+        }
+        sched_yield();
+    }
+}
+BOOL InitOnceComplete(PINIT_ONCE once, DWORD flags, PVOID context)
+{
+    (void)flags; (void)context;
+    __atomic_store_n(&once->Ptr, (void *)1, __ATOMIC_RELEASE);
+    return TRUE;
 }

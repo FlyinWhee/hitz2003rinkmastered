@@ -27,9 +27,16 @@ extern "C" {
 #ifndef max
 #define max(a, b) (((a) > (b)) ? (a) : (b))
 #endif
-#define __declspec(x)
+/* __declspec(thread) must stay thread-local (the guest's registers g_eax... are one per thread);
+ * dllexport is a visible symbol; anything else used here would fail to compile, on purpose. */
+#define __declspec(x) __hl_declspec_##x
+#define __hl_declspec_thread __thread
+#define __hl_declspec_dllexport __attribute__((visibility("default")))
 #define _countof(a) (sizeof(a) / sizeof((a)[0]))
 typedef int errno_t;
+#include <time.h>
+static inline errno_t localtime_s(struct tm *out, const time_t *t) { return localtime_r(t, out) ? 0 : 22; }   /* MSVC argument order */
+static inline errno_t gmtime_s(struct tm *out, const time_t *t) { return gmtime_r(t, out) ? 0 : 22; }
 
 /* ---- 16-bit wide strings ---------------------------------------------- */
 size_t   hl_wcslen(const wchar_t *s);
@@ -249,6 +256,18 @@ typedef struct _XINPUT_CAPABILITIES { BYTE Type, SubType; WORD Flags; XINPUT_GAM
 static inline DWORD XInputSetState(DWORD i, XINPUT_VIBRATION *v) { (void)i; (void)v; return ERROR_DEVICE_NOT_CONNECTED; }
 static inline DWORD XInputGetCapabilities(DWORD i, DWORD f, XINPUT_CAPABILITIES *c) { (void)i; (void)f; (void)c; return ERROR_DEVICE_NOT_CONNECTED; }
 
+/* InitOnceBeginInitialize / InitOnceComplete (synchronous use only): one caller at a time runs the
+ * initialisation; the others wait until it is complete. */
+BOOL InitOnceBeginInitialize(PINIT_ONCE once, DWORD flags, BOOL *pending, PVOID *context);
+BOOL InitOnceComplete(PINIT_ONCE once, DWORD flags, PVOID context);
+/* host_time.c's high-resolution timer: the compat layer's waitable timer (already fine-grained) */
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+#ifndef TIMER_ALL_ACCESS
+#define TIMER_ALL_ACCESS 0x1F0003
+#endif
+#define CreateWaitableTimerExW(sa, name, flags, access) CreateWaitableTimerW((sa), FALSE, (name))
 #include "hitz_linux_win.h"   /* the renderer's window / GDI calls, over SDL3 */
 #ifdef __cplusplus
 }

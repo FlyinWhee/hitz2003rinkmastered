@@ -59,7 +59,9 @@ static void keyboard_merge(XBOX_INPUT_STATE *pState)
 /* ======================================================================== */
 
 #include <xinput.h>
+#ifdef _WIN32
 #pragma comment(lib, "xinput.lib")
+#endif
 #include "sdl3_pads.h"
 #define HOST_PADS_MAX SDL3_PADS_MAX   /* 8 host pads (the header's XBOX_MAX_CONTROLLERS stays 4: the Xbox's) */
 
