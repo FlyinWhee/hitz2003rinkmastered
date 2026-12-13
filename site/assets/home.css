@@ -91,16 +91,23 @@
   --skew: -26;            /* tab slant, degrees */
   --word-skew: 6;         /* extra slant undone on the letters, degrees */
   --rim-w: 8;             /* white rim: px at a 470 px logo, scales with it */
-  --line-w: 2;            /* inner coloured line, px */
+  --line-w: 2;            /* inner coloured line: px at a 470 px logo, scales with it */
+  /* --plate-h: .063;      optional: the plate's exact height, share of the logo width (unset = padding + letters) */
   --pad-t: .27; --pad-b: .2; --pad-l: .5; --pad-r: .5;   /* plate padding around the word, em */
   --track: .03;           /* letter spacing, em */
-  --slash-n: 2; --slash-w: .24; --slash-gap: .14; --slash-pad: .16;   /* slashes at the right end, em */
+  --stretch: 125;         /* letter width, % (Archivo 100-125) */
+  --slash-n: 2; --slash-w: .24; --slash-gap: .14; --slash-pad: .16;   /* slashes at the right end (0-2), em: inner width, gap, space from the plate */
+  --slash-w2: .24;        /* outer slash width, em (the NHL tab's outer slash is narrower) */
+  --slash-end: .16;       /* white after the outer slash, em, on top of the rim */
+  --slash-edge: 2;        /* outlined slashes' edge: px at a 470 px logo */
   --slash-outlined: 0;    /* 1: plate-coloured slashes edged in the line colour, like the slashes by NHL */
   --rim-bl: 1; --rim-br: 1; --rim-cut: 1;   /* bottom white: left part, right part (share of the rim), where left ends (share of the tab) */
+  --cut-angle: 0; --cut-ext: 0;   /* the right part's left edge: degrees from the tab's slant (26 = upright); px it reaches down past the tab */
   --outline: 3.5;           /* outline round the front letters, px */
   --shade: 0; --shade-y: .02; --shade-blur: .025;   /* the logo's shadow cast on the tab and its letters (site.js draws it) */
   --tab-shadow: .75;       /* tab drop shadow strength */
   --rim: calc(var(--lw) * var(--rim-w) / 470);   /* the rim scales with the logo (8 at 470 = the NHL tab's own white edge) */
+  --lnw: calc(var(--lw) * var(--line-w) / 470); --sedge: calc(var(--lw) * var(--slash-edge) / 470);
   position: relative; isolation: isolate; width: var(--lw); margin: 0; font-size: 0; line-height: 0;
   filter: drop-shadow(0 8px 22px rgba(0,0,0,var(--tab-shadow))); }   /* one shadow for logo + tab together: none falls between them */
 .lockup-logo { position: relative; z-index: 1; display: block; width: 100%; height: auto; }
@@ -109,29 +116,36 @@
    right. The word is drawn again in an identical box in front of the logo, outlined, so its letters cross the puck. */
 .ed-tab { --rim-c: #fff; --plate: #0b0b0d; --line: #d4141f; --rink: #fff; --mastered: #fff;
   position: absolute; z-index: calc(var(--tab-front, 0) * 2); left: 10%; top: calc(var(--tab-top) * 1%); display: flex; align-items: stretch;
-  gap: calc(var(--slash-pad) * 1em); padding: var(--rim) calc(var(--rim) + var(--slash-pad) * 1em) var(--rim) var(--rim);
+  gap: calc(var(--slash-pad) * 1em); padding: var(--rim) calc(var(--rim) + var(--slash-end) * 1em) var(--rbl) var(--rim);
   font-size: calc(var(--lw) * var(--tab-size)); transform: skewX(calc(var(--skew) * 1deg));
-  /* the white: full on top and the sides; the bottom edge in two parts (left up to --rim-cut of the width, then
-     right), each --rim-bl / --rim-br of the rim thick, so the plate can sit straight on the logo's black */
+  /* the white: full on top and the sides; the bottom edge --rim-bl of the rim thick (0: the plate sits straight on
+     the logo's black), and right of --rim-cut a piece below it brings it to --rim-br */
   --rbl: calc(var(--rim) * var(--rim-bl, 1)); --rbr: calc(var(--rim) * var(--rim-br, 1));
-  background:
-    linear-gradient(var(--rim-c), var(--rim-c)) 0 0 / 100% calc(100% - var(--rim)) no-repeat,
-    linear-gradient(var(--rim-c), var(--rim-c)) 0 calc(100% - (var(--rim) - var(--rbl))) / calc(var(--rim-cut, 1) * 100%) var(--rbl) no-repeat,
-    linear-gradient(var(--rim-c), var(--rim-c)) 100% calc(100% - (var(--rim) - var(--rbr))) / calc(100% - var(--rim-cut, 1) * 100%) var(--rbr) no-repeat; }
-.ed-tab > span { display: block; background: var(--plate);
+  background: var(--rim-c); }
+/* the bottom white's right part: its own piece, so its left edge can stand at another angle and reach down to hide the seam */
+.ed-tab::before { content: ""; position: absolute; right: 0; top: 100%; z-index: -1;
+  width: calc((1 - var(--rim-cut)) * 100%); height: calc(max(0px, var(--rbr) - var(--rbl)) + var(--cut-ext) * 1px); background: var(--rim-c);
+  transform-origin: 100% 0; transform: skewX(calc(var(--cut-angle) * 1deg)); }
+.ed-tab > span { position: relative; display: flex; align-items: center; box-sizing: border-box; background: var(--plate);
+  height: calc(var(--lw) * var(--plate-h));   /* unset: invalid, so auto */
   padding: calc(var(--pad-t) * 1em) calc(var(--pad-r) * 1em) calc(var(--pad-b) * 1em) calc(var(--pad-l) * 1em);
-  box-shadow: inset 0 0 0 calc(var(--line-w) * 1px) var(--line); }
-.ed-tab::after { content: "";   /* as tall as the plate, like the slashes by NHL */
-  --sw: calc(var(--slash-w) * 1em); --sp: calc((var(--slash-w) + var(--slash-gap)) * 1em);
-  --se: calc(var(--slash-outlined) * var(--line-w) * 1px);   /* outlined: a line-coloured edge round a plate-coloured fill */
+  box-shadow: inset 0 0 0 var(--lnw) var(--line); }
+/* up to two slashes, as tall as the plate, like the slashes by NHL: inner (by the plate) and outer widths apart */
+.ed-tab::after { content: ""; position: relative;
+  --n1: clamp(0, var(--slash-n), 1); --n2: clamp(0, var(--slash-n) - 1, 1);
+  --w1: calc(var(--n1) * var(--slash-w) * 1em); --w2: calc(var(--n2) * var(--slash-w2) * 1em); --g: calc(var(--n2) * var(--slash-gap) * 1em);
+  --se: calc(var(--slash-outlined) * var(--sedge));   /* outlined: a line-coloured edge round a plate-coloured fill */
   --sc: var(--slash, var(--line)); --sf: color-mix(in srgb, var(--plate) calc(var(--slash-outlined) * 100%), var(--sc));
-  width: calc(var(--slash-n) * var(--sp) - var(--slash-gap) * 1em);
-  background: repeating-linear-gradient(90deg, var(--sc) 0 var(--se), var(--sf) var(--se) calc(var(--sw) - var(--se)), var(--sc) calc(var(--sw) - var(--se)) var(--sw), transparent var(--sw) var(--sp));
-  box-shadow: inset 0 var(--se) 0 var(--sc), inset 0 calc(var(--se) * -1) 0 var(--sc);
-  -webkit-mask: repeating-linear-gradient(90deg, #000 0 var(--sw), transparent var(--sw) var(--sp));
-          mask: repeating-linear-gradient(90deg, #000 0 var(--sw), transparent var(--sw) var(--sp)); }
+  width: calc(var(--w1) + var(--g) + var(--w2));
+  background:
+    linear-gradient(var(--sc), var(--sc)) 0 0 / var(--w1) var(--se) no-repeat,
+    linear-gradient(var(--sc), var(--sc)) 0 100% / var(--w1) var(--se) no-repeat,
+    linear-gradient(90deg, var(--sc) 0 var(--se), var(--sf) var(--se) calc(var(--w1) - var(--se)), var(--sc) calc(var(--w1) - var(--se))) 0 0 / var(--w1) 100% no-repeat,
+    linear-gradient(var(--sc), var(--sc)) 100% 0 / var(--w2) var(--se) no-repeat,
+    linear-gradient(var(--sc), var(--sc)) 100% 100% / var(--w2) var(--se) no-repeat,
+    linear-gradient(90deg, var(--sc) 0 var(--se), var(--sf) var(--se) calc(var(--w2) - var(--se)), var(--sc) calc(var(--w2) - var(--se))) 100% 0 / var(--w2) 100% no-repeat; }
 /* the logo's own lettering: heavy, wide, slanted (Archivo Black Expanded) */
-.ed-word { display: inline-block; transform: skewX(calc(var(--word-skew) * 1deg)); font: italic 900 1em/1 "Archivo", var(--display); font-stretch: 125%;
+.ed-word { display: inline-block; transform: skewX(calc(var(--word-skew) * 1deg)); font: italic 900 1em/1 "Archivo", var(--display); font-stretch: calc(var(--stretch, 125) * 1%);
   text-transform: uppercase; letter-spacing: calc(var(--track) * 1em); white-space: nowrap; }
 .ed-gap { display: inline-block; width: var(--gap, 1em); }
 .ed-rink { color: var(--rink); background: var(--rink-bg, none); -webkit-background-clip: text; background-clip: text; }
@@ -139,13 +153,20 @@
 .ed-tab:not(.ed-front) .ed-word { visibility: hidden; }
 .ed-tab.ed-front { z-index: 2; background: transparent; filter: none; pointer-events: none; }
 .ed-front > span { background: transparent; box-shadow: none; }
-.ed-front::after { visibility: hidden; }
+.ed-front::after, .ed-front::before { visibility: hidden; }
 .ed-shade { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; }
 .ed-front .ed-word { --o: calc(var(--outline) * 1px); --no: calc(var(--outline) * -1px);
   filter: drop-shadow(var(--o) 0 0 var(--plate)) drop-shadow(var(--no) 0 0 var(--plate)) drop-shadow(0 var(--o) 0 var(--plate)) drop-shadow(0 var(--no) 0 var(--plate)); }
 .reel .lockup + .eyebrow { margin-top: clamp(44px, 4.8vw, 68px); }   /* room for the tab, which hangs below the logo */
 /* Version 2 (?lockup=nhl): the same tab at the top right, coming out of the NHL tab the way NHL comes out of
    HITZ. Placed by --tab-left (share of the logo width) instead of the puck; no split. */
-.lockup--nhl { --tab-top: 1.3; --tab-left: .38; --split-w: 0; --tab-size: .052; --tab-front: 1; --rim-bl: 0; --rim-br: 1; --rim-cut: .85; }   /* in front: a second plate in the NHL tab's white, like NHL itself */
+/* Fitted to the NHL tab, measured on the logo: same top, rim (18 px of 1000) and plate height (82), red-line weight; the
+   left rim lies on the NHL tab's right white (the notch), the plate sits on HITZ's black, and the right end lands on
+   HITZ's top-right corner, inside the logo. Slashes as NHL's: inner 20, outer 15, gaps 5 and 8, edges 4.5. */
+.lockup--nhl { --tab-top: 1.263; --tab-left: .3845; --split-w: 0; --tab-front: 1;
+  --rim-w: 8.46; --plate-h: .082; --line-w: 1.65; --tab-size: .0505; --stretch: 108; --track: 0;
+  --pad-l: .317; --pad-r: .317; --pad-t: .04; --pad-b: 0;
+  --slash-n: 2; --slash-w: .396; --slash-w2: .297; --slash-gap: .099; --slash-pad: .158; --slash-end: 0; --slash-edge: 2.1; --slash-outlined: 1;
+  --rim-bl: 0; --rim-br: 1; --rim-cut: 1; }
 .reel .lockup--nhl + .eyebrow { margin-top: 24px; }
 .reel .eyebrow { margin: 24px 0 0; }
