@@ -10,7 +10,10 @@ def command(install):
     if not exe.is_file():
         raise FileNotFoundError('The game is not set up in ' + str(install))
     env = dict(os.environ)
-    env.pop('NHLHITZ_BASE', None)       # the game finds its folder through game/data-dir.txt
+    env.pop('NHLHITZ_BASE', None)
+    env.pop('NHLHITZ_GAME', None)
+    for k in [k for k in env if k.startswith(('_MEI', '_PYI'))]:
+        env.pop(k)       # the game finds its folder through game/data-dir.txt
     if not paths.WINDOWS:
         gd = str(paths.game_dir(install))
         env['LD_LIBRARY_PATH'] = gd + (':' + env['LD_LIBRARY_PATH'] if env.get('LD_LIBRARY_PATH') else '')

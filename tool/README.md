@@ -41,6 +41,7 @@ The tool remembers the install in `%LOCALAPPDATA%\Rinkmastered\location.json`
 | `Rinkmastered --studio` | the Mod Studio in its own window |
 | `Rinkmastered --studio --serve [--port N]` | the Studio without a window, for a browser |
 | `Rinkmastered --setup <folder> <disc>` | setup without the window |
+| `Rinkmastered --update` | checks the update address and installs a newer version |
 
 From source: `cd tool && ..\.venv\Scripts\python -m rinktool ...`. `RINKMASTERED_INSTALL=<folder>`
 points a source run at an install.
@@ -76,6 +77,6 @@ never any game data.
 
 ## Not yet
 
-- Release key and update address (updates are built and tested with a local feed only).
+- Release key and update address. The swap itself is tested with frozen builds (1.0.0 -> 1.0.1 from a signed local feed: swapped, restarted, game program refreshed, `.old` removed). A windowed build logs to `tool.log` beside location.json.
 - Steam artwork and an icon (`tool/art/`).
 - The Linux game program (DXVK-native) and the AppImage build on Linux.

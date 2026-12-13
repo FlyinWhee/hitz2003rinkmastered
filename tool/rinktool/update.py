@@ -115,7 +115,8 @@ def apply(part):
     os.replace(part, me)
     if not paths.WINDOWS:
         os.chmod(me, 0o755)
-    subprocess.Popen([str(me), '--after-update'], close_fds=True)
+    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT='1')     # a fresh one-file program, not this one's unpacked copy
+    subprocess.Popen([str(me), '--after-update'], close_fds=True, env=env)
     return dict(state='restarting')
 
 
