@@ -877,7 +877,12 @@ void xbox_path_init(const char* game_dir, const char* save_dir)
         } else {
             wcscpy_s(s_user_dir, MAX_PATH, s_save_dir);
         }
-        fprintf(stderr, "[PATH] save root %S, user root %S\n", s_save_dir, s_user_dir);
+        {   /* narrow copies: %S means different things on Windows and Linux */
+            char a8[MAX_PATH * 3], b8[MAX_PATH * 3];
+            WideCharToMultiByte(CP_UTF8, 0, s_save_dir, -1, a8, sizeof a8, NULL, NULL);
+            WideCharToMultiByte(CP_UTF8, 0, s_user_dir, -1, b8, sizeof b8, NULL, NULL);
+            fprintf(stderr, "[PATH] save root %s, user root %s\n", a8, b8);
+        }
 
         /* Saves still in the game dir stay there (s_user_in_game). */
         for (int k = 0; k < 2; k++) {

@@ -133,6 +133,7 @@ static int player_init(void)
          * DXVK writes its own logs beside it. */
         char lp[MAX_PATH],prev[MAX_PATH];FILE *t;
         snprintf(lp,sizeof lp,"%s\\last_run.log",base);
+        setenv("DXVK_LOG_LEVEL","debug",0);   /* bring-up: DXVK's detail in its own log beside ours */
         snprintf(prev,sizeof prev,"%s\\last_run.prev.log",base);
         MoveFileExA(lp,prev,MOVEFILE_REPLACE_EXISTING);
         t=fopen(lp,"w");if(t)fclose(t);
@@ -366,6 +367,7 @@ static void dump_crash_guest_ram(void)
 #include <ucontext.h>
 #include <dlfcn.h>
 #include <execinfo.h>
+#include <sys/prctl.h>
 /* Linux: trapped hardware registers (APU, USB OHCI) fault into the toolkit's decoder, as upstream's
  * main_linux.c does; anything else falls through to the default action (a core dump). */
 extern int xbox_PosixMmioFault(void *, uintptr_t);
@@ -386,6 +388,33 @@ static void linux_fault(int sig, siginfo_t *info, void *ctx)
         if (ret && dladdr((void *)ret, &di))
             fprintf(stderr, "[CRASH] caller: %s+0x%lx (%s)\n", di.dli_sname ? di.dli_sname : "?",
                     (unsigned long)(ret - (uintptr_t)(di.dli_saddr ? di.dli_saddr : di.dli_fbase)), di.dli_fname ? di.dli_fname : "?");
+        {   /* the thread, the registers, and the stack's words with what each points into */
+            char tn[32] = "?"; FILE *mf;
+            static const char *rn[] = {"r8","r9","r10","r11","r12","r13","r14","r15","rdi","rsi","rbp","rbx","rdx","rax","rcx","rsp","rip"};
+            prctl(PR_GET_NAME, tn, 0, 0, 0);
+            fprintf(stderr, "[CRASH] thread \"%s\"\n", tn);
+            if (uc) for (int r = 0; r < 17; r++) fprintf(stderr, "[CRASH]  %s=%016llx%s", rn[r],
+                    (unsigned long long)uc->uc_mcontext.gregs[r], (r % 4 == 3) ? "\n" : "");
+            fprintf(stderr, "\n");
+            for (int w = 0; rsp && w < 32; w++) {
+                uintptr_t v = ((uintptr_t *)rsp)[w];
+                memset(&di, 0, sizeof di);
+                if (v > 0x10000 && dladdr((void *)v, &di) && di.dli_fname)
+                    fprintf(stderr, "[CRASH]  [rsp+%02x] %016lx %s+0x%lx (%s)\n", w * 8, (unsigned long)v,
+                            di.dli_sname ? di.dli_sname : "?",
+                            (unsigned long)(v - (uintptr_t)(di.dli_saddr ? di.dli_saddr : di.dli_fbase)), di.dli_fname);
+                else fprintf(stderr, "[CRASH]  [rsp+%02x] %016lx\n", w * 8, (unsigned long)v);
+            }
+            if ((mf = fopen("/proc/self/maps", "r"))) {   /* the regions holding the stack and its first word */
+                char line[512];
+                while (fgets(line, sizeof line, mf)) {
+                    unsigned long a, b;
+                    if (sscanf(line, "%lx-%lx", &a, &b) == 2 && ((rsp >= a && rsp < b) || (ret >= a && ret < b)))
+                        fprintf(stderr, "[CRASH]  map %s", line);
+                }
+                fclose(mf);
+            }
+        }
         n = backtrace(bt, 48);
         for (int i = 0; i < n; i++) {
             memset(&di, 0, sizeof di);
