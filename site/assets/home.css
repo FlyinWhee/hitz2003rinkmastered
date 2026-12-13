@@ -83,19 +83,21 @@
    (white rim, plate, inner line; theme files colour the plate, line and word) */
 /* The edition lockup. Every measure is a variable, so tune-lockup.html can drive it live and print the values. */
 .lockup { --lw: clamp(280px, 31vw, 470px);
-  --tab-top: 88.6;        /* % of the logo's height where the tab's top edge sits */
-  --tab-size: .058;       /* letter size, as a share of the logo width */
-  --split-x: .4875;       /* where the split between RINK and MASTERED lines up, share of the logo width (the puck) */
-  --split-w: .07;         /* split width, share of the logo width */
-  --skew: -18;            /* tab slant, degrees */
+  --tab-top: 89.8;        /* % of the logo's height where the tab's top edge sits */
+  --tab-size: .059;       /* letter size, as a share of the logo width */
+  --split-x: .4815;       /* where the split between RINK and MASTERED lines up, share of the logo width (the puck) */
+  --split-w: .035;         /* split width, share of the logo width */
+  --tab-x: 0;             /* nudges the whole tab left / right after it is lined up with the puck, share of the logo width */
+  --skew: -23.5;            /* tab slant, degrees */
   --word-skew: 6;         /* extra slant undone on the letters, degrees */
-  --rim-w: 3;             /* white rim, px */
+  --rim-w: 8;             /* white rim, px */
   --line-w: 2;            /* inner coloured line, px */
-  --pad-t: .34; --pad-b: .2; --pad-l: .5; --pad-r: .5;   /* plate padding around the word, em */
-  --track: .01;           /* letter spacing, em */
-  --slash-n: 2; --slash-w: .2; --slash-gap: .11; --slash-pad: .16;   /* slashes at the right end, em */
-  --outline: 2;           /* outline round the front letters, px */
-  --tab-shadow: .6;       /* tab drop shadow strength */
+  --pad-t: .27; --pad-b: .2; --pad-l: .5; --pad-r: .5;   /* plate padding around the word, em */
+  --track: .03;           /* letter spacing, em */
+  --slash-n: 2; --slash-w: .24; --slash-gap: .14; --slash-pad: .16;   /* slashes at the right end, em */
+  --outline: 3.5;           /* outline round the front letters, px */
+  --shade: .45; --shade-y: .02; --shade-blur: .025;   /* the logo's shadow cast on the tab and its letters (site.js draws it) */
+  --tab-shadow: .75;       /* tab drop shadow strength */
   position: relative; isolation: isolate; width: var(--lw); margin: 0; font-size: 0; line-height: 0; }
 .lockup-logo { position: relative; z-index: 1; display: block; width: 100%; height: auto; filter: drop-shadow(0 8px 22px rgba(0,0,0,.75)); }
 /* directly under the 20 03 band, behind the logo: the puck drops over the tab into a narrow split in the word (RINK,
@@ -122,6 +124,7 @@
 .ed-tab.ed-front { z-index: 2; background: transparent; filter: none; pointer-events: none; }
 .ed-front > span { background: transparent; box-shadow: none; }
 .ed-front::after { visibility: hidden; }
+.ed-shade { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; }
 .ed-front .ed-word { --o: calc(var(--outline) * 1px); --no: calc(var(--outline) * -1px);
   filter: drop-shadow(var(--o) 0 0 var(--plate)) drop-shadow(var(--no) 0 0 var(--plate)) drop-shadow(0 var(--o) 0 var(--plate)) drop-shadow(0 var(--no) 0 var(--plate)); }
 .reel .lockup + .eyebrow { margin-top: clamp(44px, 4.8vw, 68px); }   /* room for the tab, which hangs below the logo */

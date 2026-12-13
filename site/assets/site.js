@@ -199,13 +199,40 @@
         var L = lock.getBoundingClientRect(), g = gap.getBoundingClientRect();
         tab.style.left = (tab.offsetLeft + (L.left + w * sx) - (g.left + g.width / 2)) + 'px';
       }
+      tab.style.left = (tab.offsetLeft + (parseFloat(cs.getPropertyValue('--tab-x')) || 0) * w) + 'px';
       for (var j = 1; j < tabs.length; j++) tabs[j].style.left = tab.style.left;
+      shade(cs, w);
+    }
+    // The logo's shadow falls on the tab and on the letters drawn in front of the logo. CSS cannot do it (the word
+    // sits above the logo), so a canvas draws it: the logo's blurred silhouette, cut to the tab's shape, minus the logo.
+    var img = lock.querySelector('img'), cv = null, sil = null;
+    function shade(cs, w) {
+      var op = parseFloat(cs.getPropertyValue('--shade'));
+      if (!img || !img.complete || !img.naturalWidth || !(op > 0)) { if (cv) cv.style.display = 'none'; return; }
+      if (!cv) { cv = document.createElement('canvas'); cv.className = 'ed-shade'; cv.setAttribute('aria-hidden', 'true'); lock.appendChild(cv); }
+      var dy = (parseFloat(cs.getPropertyValue('--shade-y')) || 0) * w, bl = (parseFloat(cs.getPropertyValue('--shade-blur')) || 0) * w,
+          ih = img.offsetHeight, H = Math.ceil(tab.offsetTop + tab.offsetHeight + 4), dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.style.display = ''; cv.style.opacity = Math.min(1, op);
+      cv.style.width = w + 'px'; cv.style.height = H + 'px'; cv.width = Math.round(w * dpr); cv.height = Math.round(H * dpr);
+      var x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, H);
+      if (!sil) sil = document.createElement('canvas');
+      sil.width = cv.width; sil.height = Math.round(ih * dpr);
+      var s = sil.getContext('2d'); s.setTransform(dpr, 0, 0, dpr, 0, 0); s.globalCompositeOperation = 'source-over';
+      s.clearRect(0, 0, w, ih); s.drawImage(img, 0, 0, w, ih); s.globalCompositeOperation = 'source-in'; s.fillStyle = '#000'; s.fillRect(0, 0, w, ih);
+      // only on the tab: its slanted box
+      var t = tab.offsetTop, h = tab.offsetHeight, l = tab.offsetLeft, tw = tab.offsetWidth,
+          k = Math.tan((parseFloat(cs.getPropertyValue('--skew')) || 0) * Math.PI / 180), sh = k * h / 2;
+      x.save(); x.beginPath();
+      x.moveTo(l - sh, t); x.lineTo(l + tw - sh, t); x.lineTo(l + tw + sh, t + h); x.lineTo(l + sh, t + h); x.closePath(); x.clip();
+      x.filter = bl > 0 ? 'blur(' + bl + 'px)' : 'none';
+      x.drawImage(sil, 0, dy, w, ih);
+      x.restore(); x.filter = 'none';
+      x.globalCompositeOperation = 'destination-out'; x.drawImage(img, 0, 0, w, ih); x.globalCompositeOperation = 'source-over';
     }
     place();
     window.rmLockupPlace = place;   /* tune-lockup.html calls it after each change */
     addEventListener('resize', place);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
-    var img = lock.querySelector('img');
     if (img && !img.complete) img.addEventListener('load', place);
   }
 
