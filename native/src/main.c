@@ -363,6 +363,9 @@ static void dump_crash_guest_ram(void)
 
 #ifdef HITZ_LINUX
 #include <signal.h>
+#include <ucontext.h>
+#include <dlfcn.h>
+#include <execinfo.h>
 /* Linux: trapped hardware registers (APU, USB OHCI) fault into the toolkit's decoder, as upstream's
  * main_linux.c does; anything else falls through to the default action (a core dump). */
 extern int xbox_PosixMmioFault(void *, uintptr_t);
@@ -371,6 +374,28 @@ static void linux_fault(int sig, siginfo_t *info, void *ctx)
     struct sigaction dfl;
     if ((sig == SIGSEGV || sig == SIGBUS) && xbox_PosixMmioFault(ctx, (uintptr_t)info->si_addr)) return;
     fprintf(stderr, "[CRASH] signal %d at %p\n", sig, info ? info->si_addr : NULL);
+    {   /* where: the faulting instruction, the return address on top of the stack (the caller,
+         * when a NULL function pointer was called), the program's load base, then a backtrace */
+        ucontext_t *uc = (ucontext_t *)ctx;
+        uintptr_t rip = uc ? (uintptr_t)uc->uc_mcontext.gregs[REG_RIP] : 0;
+        uintptr_t rsp = uc ? (uintptr_t)uc->uc_mcontext.gregs[REG_RSP] : 0;
+        uintptr_t ret = rsp ? *(uintptr_t *)rsp : 0;
+        Dl_info di; void *bt[48]; int n;
+        memset(&di, 0, sizeof di); dladdr((void *)linux_fault, &di);
+        fprintf(stderr, "[CRASH] rip=%p top-of-stack=%p exe base=%p\n", (void *)rip, (void *)ret, di.dli_fbase);
+        if (ret && dladdr((void *)ret, &di))
+            fprintf(stderr, "[CRASH] caller: %s+0x%lx (%s)\n", di.dli_sname ? di.dli_sname : "?",
+                    (unsigned long)(ret - (uintptr_t)(di.dli_saddr ? di.dli_saddr : di.dli_fbase)), di.dli_fname ? di.dli_fname : "?");
+        n = backtrace(bt, 48);
+        for (int i = 0; i < n; i++) {
+            memset(&di, 0, sizeof di);
+            if (dladdr(bt[i], &di))
+                fprintf(stderr, "[CRASH]  #%d %p %s+0x%lx (%s)\n", i, bt[i], di.dli_sname ? di.dli_sname : "?",
+                        (unsigned long)((uintptr_t)bt[i] - (uintptr_t)(di.dli_saddr ? di.dli_saddr : di.dli_fbase)),
+                        di.dli_fname ? di.dli_fname : "?");
+            else fprintf(stderr, "[CRASH]  #%d %p\n", i, bt[i]);
+        }
+    }
     fflush(stderr);
     memset(&dfl, 0, sizeof dfl); dfl.sa_handler = SIG_DFL; sigaction(sig, &dfl, NULL);
     raise(sig);
