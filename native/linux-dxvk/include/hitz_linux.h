@@ -77,8 +77,8 @@ errno_t  hl_wfopen_s(FILE **f, const wchar_t *path, const wchar_t *mode);
 #define swprintf_s  hl_swprintf_s
 int      hl_fprintf(FILE *out, const char *fmt, ...);            /* %S / %ls are UTF-16, as on Windows */
 int      hl_vfprintf(FILE *out, const char *fmt, va_list ap);
-#define fprintf     hl_fprintf
-#define vfprintf    hl_vfprintf
+#define fprintf(...)        hl_fprintf(__VA_ARGS__)   /* function-like: "(fprintf)" reaches glibc */
+#define vfprintf(o, f, a)   hl_vfprintf(o, f, a)
 #define _snwprintf  hl_snwprintf
 #define _wfopen     hl_wfopen
 #define _wfopen_s   hl_wfopen_s
