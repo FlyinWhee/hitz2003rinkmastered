@@ -17,7 +17,10 @@ Start here:
 
 ## Rules of the road
 
-- Branch `enhancements/widescreen`; commits stay local (never push). Upstream base `9e8968b`.
+- Work branch `linux/dxvk-native` (it holds everything; its history was rewritten 2026-12-13 without README.md,
+  so `enhancements/widescreen` and `rinkmaster-tool` are old copies). Push only when the user approves, and only
+  to the `rinkmastered` remote (github.com/FlyinWhee/hitz2003rinkmastered, `main`); `origin` is upstream, never
+  pushed. Upstream base `9e8968b` (before the rewrite).
 - Close the game before building (exe lock). New `sub_XXXXXXXX_enter` hooks need
   `prepare.py --from-stage recompile` first. Never edit `native/src/recomp/gen/`.
 - One entry point: anything the game needs at run time is made by the exe itself (the menu
