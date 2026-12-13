@@ -40,7 +40,7 @@
     var cur = document.documentElement.getAttribute('data-theme');
     el.querySelectorAll('.theme-switch button').forEach(function (b) {
       b.setAttribute('aria-pressed', b.dataset.t === cur);
-      b.onclick = function () { localStorage.setItem('rm-theme', b.dataset.t); location.reload(); };
+      b.onclick = function () { localStorage.setItem('rm-theme', b.dataset.t); location.search = '?theme=' + b.dataset.t; };
     });
   }
 
@@ -143,5 +143,26 @@
     tools.querySelector('input').addEventListener('input', function (e) { q = e.target.value.trim().toLowerCase(); apply(); });
   }
 
-  header(); footer(); placeholders(); sliders(); reveal(); embers(); ledger();
+  // Carry the theme in every link between pages: opened from files, some browsers give each page its
+  // own storage, so the remembered pick alone is lost on the next page (only while themes are compared).
+  function keepTheme() {
+    var t = document.documentElement.getAttribute('data-theme');
+    document.querySelectorAll('a[href]').forEach(function (a) {
+      var h = a.getAttribute('href'), m = h.match(/^([\w-]+\.html)(#.*)?$/);
+      if (m) a.setAttribute('href', m[1] + '?theme=' + t + (m[2] || ''));
+    });
+  }
+
+  // The reel: a video, paused while scrolled out of view (and for reduced motion)
+  function reel() {
+    var v = document.querySelector('video.reel-media');
+    if (!v) return;
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); v.pause(); return; }
+    if (!('IntersectionObserver' in window)) return;
+    new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } else v.pause(); });
+    }, { threshold: 0.05 }).observe(v);
+  }
+
+  header(); footer(); keepTheme(); reel(); placeholders(); sliders(); reveal(); embers(); ledger();
 })();

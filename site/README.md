@@ -7,7 +7,7 @@ Plain static HTML, CSS and JS: open `index.html` in a browser, or serve the fold
 - `assets/site.css`: the identity (colours, type, angled cuts) and all layout. Its tokens at the
   top are meant to be shared with the app and a future modern in-game interface.
 - `assets/site.js`: the shared header and footer, the before/after sliders, scroll reveal.
-- `index.html` + `assets/home.css`: the home page, value first (the game playing at once, the
+- `index.html` + `assets/home.css`: the home page, value first (the game playing at once as `media/hero.webm`, made by `scripts/site_webm/`; the
   same-frame comparison right under it, picture tiles, install).
 - `assets/theme-*.css`: candidate themes, picked with `?theme=` or the footer switch (remembered):
   `ignition` (the title screen brought forward: smoke, grain, embers, lit metal), `frost` (the rink

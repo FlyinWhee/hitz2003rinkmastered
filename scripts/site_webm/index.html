@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><body><canvas id="c" width="1280" height="720"></canvas><script>
+// draws the frames at 15 fps into a canvas and records it with MediaRecorder; PUTs the webm back
+const N=240, FPS=15, c=document.getElementById('c'), x=c.getContext('2d');
+const imgs=[]; let loaded=0;
+for(let i=0;i<N;i++){const im=new Image(); im.onload=()=>{if(++loaded===N)go();}; im.src='f/'+String(i).padStart(4,'0')+'.jpg'; imgs.push(im);}
+function go(){
+  const types=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+  const type=types.find(t=>MediaRecorder.isTypeSupported(t));
+  const rec=new MediaRecorder(c.captureStream(FPS),{mimeType:type,videoBitsPerSecond:3500000});
+  const parts=[]; rec.ondataavailable=e=>parts.push(e.data);
+  rec.onstop=()=>{fetch('/out.webm?type='+encodeURIComponent(type),{method:'PUT',body:new Blob(parts,{type})});};
+  x.drawImage(imgs[0],0,0); rec.start();
+  let i=0; const t0=performance.now();
+  (function step(){ const want=Math.floor((performance.now()-t0)*FPS/1000);
+    if(want>=N){rec.stop();return;} if(want!==i){i=want;x.drawImage(imgs[i],0,0);} requestAnimationFrame(step); })();
+}
+</script></body></html>
