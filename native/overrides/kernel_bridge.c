@@ -4290,7 +4290,7 @@ static NTSTATUS bridge_create_file_impl(
                 gpath[k] = name.Buffer[k];
             gpath[len] = 0;
         }
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HITZ_LINUX)
         {   /* The boot screens end where the first movie (Midway.avi) starts: stop the start-up
              * fast-forward there, so every movie and everything after runs in real time. */
             extern int xbox_time_ff_active(void);

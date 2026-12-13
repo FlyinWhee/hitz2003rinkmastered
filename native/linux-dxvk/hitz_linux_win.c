@@ -320,15 +320,19 @@ HBITMAP CreateDIBSection(HDC dc, const BITMAPINFO *bi, UINT usage, void **bits, 
 HGDIOBJ SelectObject(HDC dc, HGDIOBJ o)
 {
     LxDC *d = (LxDC *)dc;
-    if (d && d->magic == LX_MAGIC_DC && o && ((LxObj *)o)->magic == LX_MAGIC_BMP) {
+    /* fonts are placeholders (small integers, CreateFontA): only real pointers are looked into */
+    if ((uintptr_t)o < 0x10000) {
+        if (d && d->magic == LX_MAGIC_DC && o == (HGDIOBJ)1) { d->bm = NULL; return NULL; }   /* back to "none" */
+        return o;
+    }
+    if (d && d->magic == LX_MAGIC_DC && ((LxObj *)o)->magic == LX_MAGIC_BMP) {
         HGDIOBJ old = (HGDIOBJ)d->bm; d->bm = (LxBitmap *)o; return old ? old : (HGDIOBJ)1;
     }
-    if (d && d->magic == LX_MAGIC_DC && o == (HGDIOBJ)1) { d->bm = NULL; return NULL; }   /* back to "none" */
     return o;
 }
 BOOL DeleteObject(HGDIOBJ o)
 {
-    if (!o || o == (HGDIOBJ)1) return TRUE;
+    if ((uintptr_t)o < 0x10000) return TRUE;   /* none, or a placeholder font */
     if (((LxObj *)o)->magic == LX_MAGIC_BMP) { free(((LxBitmap *)o)->px); free(o); }
     else if (((LxObj *)o)->magic == LX_MAGIC_BR) free(o);
     return TRUE;
