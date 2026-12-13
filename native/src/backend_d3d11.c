@@ -1413,14 +1413,47 @@ static void quit_close(void)
     if (s_q_hwnd) ShowWindow(s_q_hwnd, SW_HIDE);
 }
 
-/* Controller 1 (XInput slot 0) moves through the overlays like the keyboard: D-pad or left stick
+/* Any controller moves through the overlays like the keyboard: D-pad or left stick
  * to choose and change, A to confirm, B or Start to close. Other controllers do nothing. */
 typedef struct { DWORD pkt; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } NhlPadState;
+static void lxov_warm(void);
 #ifdef HITZ_LINUX   /* the toolkit declares it with XINPUT_STATE (the same layout) */
 #define XInputGetState(u, s) XInputGetState((u), (XINPUT_STATE *)(s))
 #else
 extern DWORD WINAPI XInputGetState(DWORD user, void *state);
 #endif
+#include "../overrides/sdl3_pads.h"
+/* One pad for the overlays, through the same host pads the game reads (SDL3: any controller; on
+ * Linux XInput is only a stub), XInput where SDL3 is not running. */
+static DWORD ovl_pad(DWORD k, NhlPadState *st)
+{
+    XINPUT_STATE x;
+    DWORD r = sdl3_pads_active() ? sdl3_pads_get(k, &x) : (k < 4 ? XInputGetState(k, (void *)&x) : 1);
+    if (r != 0) return r;
+    st->pkt = x.dwPacketNumber; st->buttons = x.Gamepad.wButtons;
+    st->lt = x.Gamepad.bLeftTrigger; st->rt = x.Gamepad.bRightTrigger;
+    st->lx = x.Gamepad.sThumbLX; st->ly = x.Gamepad.sThumbLY; st->rx = x.Gamepad.sThumbRX; st->ry = x.Gamepad.sThumbRY;
+    return 0;
+}
+/* Every connected pad moves the overlays: buttons together, the stick pushed furthest. */
+static DWORD ovl_pad_any(NhlPadState *st)
+{
+    NhlPadState p;
+    DWORD k, any = 0;
+    memset(st, 0, sizeof *st);
+    for (k = 0; k < 8; k++) {
+        if (ovl_pad(k, &p) != 0) continue;
+        any = 1;
+        st->pkt += p.pkt; st->buttons |= p.buttons;
+        if (p.lt > st->lt) st->lt = p.lt;
+        if (p.rt > st->rt) st->rt = p.rt;
+        if (abs(p.lx) > abs(st->lx)) st->lx = p.lx;
+        if (abs(p.ly) > abs(st->ly)) st->ly = p.ly;
+        if (abs(p.rx) > abs(st->rx)) st->rx = p.rx;
+        if (abs(p.ry) > abs(st->ry)) st->ry = p.ry;
+    }
+    return any ? 0 : 1;
+}
 static int quit_key(WPARAM w, LPARAM l, int down);
 static WORD s_pad_prev;
 static DWORD s_pad_rep;
@@ -1431,7 +1464,7 @@ static void pad_overlay_poll(void)
     WORD b, press, dirs;
     DWORD now = GetTickCount();
     if (!s_q_active) return;
-    if (XInputGetState(0, &st) != 0) { s_pad_prev = 0; s_pad_valid = 1; return; }
+    if (ovl_pad_any(&st) != 0) { s_pad_prev = 0; s_pad_valid = 1; return; }
     b = st.buttons;
     if (st.lx < -16000) b |= 0x0004;
     if (st.lx > 16000)  b |= 0x0008;
@@ -1463,7 +1496,7 @@ static void pad_unblock_tick(void)
 {
     NhlPadState st;
     if (!s_unblock_wait) return;
-    if (XInputGetState(0, &st) != 0 || (st.buttons == 0 && st.lx > -16000 && st.lx < 16000 &&
+    if (ovl_pad_any(&st) != 0 || (st.buttons == 0 && st.lx > -16000 && st.lx < 16000 &&
                                         st.ly > -16000 && st.ly < 16000) ||
         GetTickCount() - s_unblock_t > 2000) {
         nhl_input_block = 0;
@@ -1510,7 +1543,7 @@ static void pad_open_poll(void)
     DWORD k;
     if (s_q_active) return;
     for (k = 0; k < 8; k++) {
-        if (XInputGetState(k, &st) != 0) { prev[k] = 0; continue; }
+        if (ovl_pad(k, &st) != 0) { prev[k] = 0; continue; }
         b = st.buttons;
         if ((b & 0x0020) && !(prev[k] & 0x0020)) {   /* Back */
             prev[k] = b;
@@ -1790,6 +1823,11 @@ static int init_window_and_device(void)
 #endif
         if (report && report != stderr) fclose(report);
     }
+#ifndef HITZ_LINUX
+    if (SUCCEEDED(hr)) {   /* the Linux overlay's shaders into the cache (see k_hlsl_lxov) */
+        lxov_warm();
+    }
+#endif
     if (FAILED(hr)) {
         logf_("D3D11CreateDevice failed 0x%08lX\n", (unsigned long)hr);
         g.failed = 1;
@@ -2158,6 +2196,24 @@ static HRESULT shader_create_ps(ID3DBlob *blob,ID3D11PixelShader **out)
     return ID3D11Device_CreatePixelShader(g.dev,ID3D10Blob_GetBufferPointer(blob),ID3D10Blob_GetBufferSize(blob),NULL,out);
 }
 
+/* The Linux overlay's shaders (drawn over the frame there: no layered windows). Its source is here on
+ * Windows too: a Windows run compiles it once into the shader cache, and that cache seeds the Linux
+ * build's (package_linux.py), whose players may have no HLSL compiler. */
+static const char k_hlsl_lxov[] =
+"Texture2D t0 : register(t0);\n"
+"SamplerState s0 : register(s0);\n"
+"struct V { float4 p : SV_Position; float2 uv : TEXCOORD0; };\n"
+"V vs_o(uint id : SV_VertexID) { V o; float2 p = float2((id << 1) & 2, id & 2);\n"
+"  o.uv = p; o.p = float4(p * float2(2, -2) + float2(-1, 1), 0, 1); return o; }\n"
+"float4 ps_o(V i) : SV_Target { return t0.Sample(s0, i.uv); }\n";
+static ID3DBlob *compile_hlsl_src(const char *src, size_t len, const char *entry, const char *target);
+static void lxov_warm(void)
+{
+    ID3DBlob *w0 = compile_hlsl_src(k_hlsl_lxov, sizeof k_hlsl_lxov - 1, "vs_o", "vs_4_0");
+    ID3DBlob *w1 = compile_hlsl_src(k_hlsl_lxov, sizeof k_hlsl_lxov - 1, "ps_o", "ps_4_0");
+    if (w0) ID3D10Blob_Release(w0);
+    if (w1) ID3D10Blob_Release(w1);
+}
 static ID3DBlob *compile_hlsl_src(const char *src, size_t len, const char *entry, const char *target)
 {
     ID3DBlob *code = NULL, *err = NULL;
@@ -7442,13 +7498,7 @@ static int pp_ensure(UINT w, UINT h)
  * gamescope). hitz_linux_win.c keeps their pixels; they are drawn here over the frame before it is
  * presented, and while the game is paused behind one, the last frame (s_lx_keep) is shown again with
  * the overlay on top whenever it changes. The pixels are premultiplied BGRA, like UpdateLayeredWindow's. */
-static const char k_hlsl_lxov[] =
-"Texture2D t0 : register(t0);\n"
-"SamplerState s0 : register(s0);\n"
-"struct V { float4 p : SV_Position; float2 uv : TEXCOORD0; };\n"
-"V vs_o(uint id : SV_VertexID) { V o; float2 p = float2((id << 1) & 2, id & 2);\n"
-"  o.uv = p; o.p = float4(p * float2(2, -2) + float2(-1, 1), 0, 1); return o; }\n"
-"float4 ps_o(V i) : SV_Target { return t0.Sample(s0, i.uv); }\n";
+
 static ID3D11VertexShader *s_lx_vs;
 static ID3D11PixelShader *s_lx_ps;
 static ID3D11BlendState *s_lx_blend;

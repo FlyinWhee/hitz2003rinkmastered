@@ -75,6 +75,10 @@ errno_t  hl_wfopen_s(FILE **f, const wchar_t *path, const wchar_t *mode);
 #define wcsncpy_s   hl_wcsncpy_s
 #define wcscat_s    hl_wcscat_s
 #define swprintf_s  hl_swprintf_s
+int      hl_fprintf(FILE *out, const char *fmt, ...);            /* %S / %ls are UTF-16, as on Windows */
+int      hl_vfprintf(FILE *out, const char *fmt, va_list ap);
+#define fprintf     hl_fprintf
+#define vfprintf    hl_vfprintf
 #define _snwprintf  hl_snwprintf
 #define _wfopen     hl_wfopen
 #define _wfopen_s   hl_wfopen_s

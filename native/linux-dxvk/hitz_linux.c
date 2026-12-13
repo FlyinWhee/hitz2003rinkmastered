@@ -113,7 +113,8 @@ static size_t to8(char *out, size_t n, const wchar_t *w, int path)
     out[o] = 0;
     return o;
 }
-void hl_path8(char *out, size_t n, const wchar_t *w) { to8(out, n, w, 1); }
+static void fix_case8(char *p);
+void hl_path8(char *out, size_t n, const wchar_t *w) { to8(out, n, w, 1); fix_case8(out); }   /* letter case as on Windows */
 /* Windows ignores letter case in file names; the disc copy keeps the disc's own (FE\players.db asked
  * for as fe\players.db). Each component that does not exist as written is looked up without case in
  * its folder; a component that matches nothing (a file about to be made) is left as it is. */
@@ -170,8 +171,11 @@ void hl_utf8_to16(wchar_t *out, size_t n, const char *s)
     out[o] = 0;
 }
 
-/* swprintf with MSVC's rules: in a wide format, %s and %c are wide, %S / %hs / %hc narrow, %ls wide. */
-int hl_vswprintf(wchar_t *d, size_t n, const wchar_t *f, va_list ap)
+/* swprintf with MSVC's rules: in a wide format, %s and %c are wide, %S / %hs / %hc narrow, %ls wide.
+ * narrow_fmt: the format is a narrow printf's (fprintf): %s / %c narrow, %S / %C / %ls wide (UTF-16). */
+static int vsw_core(wchar_t *d, size_t n, const wchar_t *f, va_list ap, int narrow_fmt);
+int hl_vswprintf(wchar_t *d, size_t n, const wchar_t *f, va_list ap) { return vsw_core(d, n, f, ap, 0); }
+static int vsw_core(wchar_t *d, size_t n, const wchar_t *f, va_list ap, int narrow_fmt)
 {
     size_t o = 0;
     char spec[32], tmp[512];
@@ -198,7 +202,7 @@ int hl_vswprintf(wchar_t *d, size_t n, const wchar_t *f, va_list ap)
             {
                 wchar_t c = *f++;
                 if (c == 's' || c == 'S' || c == 'c' || c == 'C') {
-                    int is_wide = (c == 's' || c == 'c') ? !narrow : l;
+                    int is_wide = narrow_fmt ? ((c == 'S' || c == 'C') ? !h : l) : ((c == 's' || c == 'c') ? !narrow : l);
                     if (c == 's' || c == 'S') {
                         if (is_wide) { const wchar_t *s = va_arg(ap, const wchar_t *); to8(tmp, sizeof tmp, s ? s : L"(null)", 0); }
                         else { const char *s = va_arg(ap, const char *); snprintf(tmp, sizeof tmp, "%s", s ? s : "(null)"); }
@@ -229,6 +233,36 @@ int hl_vswprintf(wchar_t *d, size_t n, const wchar_t *f, va_list ap)
     d[o < n ? o : n - 1] = 0;
 #undef PUT
     return o < n ? (int)o : -1;
+}
+/* fprintf / vfprintf where the format has %S, %C or %ls: those are UTF-16 here (-fshort-wchar), and
+ * glibc reads them as 4-byte characters (a whole line could vanish). Other formats go straight through. */
+static int ms_wide_spec(const char *f)
+{
+    for (; *f; f++) {
+        if (*f != '%') continue;
+        if (f[1] == '%') { f++; continue; }
+        while (f[1] && strchr("-+ #0123456789.*hlzjtLI", f[1])) { if (f[1] == 'l' && (f[2] == 's' || f[2] == 'c')) return 1; f++; }
+        if (f[1] == 'S' || f[1] == 'C') return 1;
+    }
+    return 0;
+}
+int hl_vfprintf(FILE *out, const char *fmt, va_list ap)
+{
+    static __thread wchar_t wf[2048], wo[8192];
+    static __thread char o8[8192 * 3];
+    size_t i;
+    if (!ms_wide_spec(fmt)) return (vfprintf)(out, fmt, ap);   /* glibc's, not the macro */
+    for (i = 0; fmt[i] && i + 1 < sizeof wf / sizeof wf[0]; i++) wf[i] = (wchar_t)(unsigned char)fmt[i];
+    wf[i] = 0;
+    vsw_core(wo, sizeof wo / sizeof wo[0], wf, ap, 1);
+    to8(o8, sizeof o8, wo, 0);
+    return fputs(o8, out) < 0 ? -1 : (int)strlen(o8);
+}
+int hl_fprintf(FILE *out, const char *fmt, ...)
+{
+    va_list ap; int r;
+    va_start(ap, fmt); r = hl_vfprintf(out, fmt, ap); va_end(ap);
+    return r;
 }
 int hl_swprintf_s(wchar_t *d, size_t n, const wchar_t *fmt, ...)
 {
