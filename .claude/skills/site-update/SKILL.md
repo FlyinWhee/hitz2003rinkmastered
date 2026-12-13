@@ -1,0 +1,49 @@
+---
+name: site-update
+description: Update the Rinkmastered website (site/) and release notes after a feature lands or a release is cut. Use when the user asks to update the site, add release notes, put a change on the website, cut a release, or refresh the site's screenshots.
+---
+
+# Updating the website
+
+The site is static HTML in `site/`, deployed to GitHub Pages by `.github/workflows/site.yml`.
+Text comes from two files; pictures come from the game and are never committed.
+
+## Sources of truth
+
+| What | File | Format |
+|---|---|---|
+| Release notes (Releases page, GitHub release text) | `CHANGELOG.md` (repo root) | `## <version> \| <date or In development>`, `> summary`, `Highlights: a · b`, `### Added` / `Changed` / `Fixed` / `Removed`, `- item` |
+| The full change list (Improvements page) | `site/improvements.md` | `## key \| Title \| note`, `- new\|better\|fix\|gone: text` |
+| Everything else on the pages | `site/_page.py` (detail pages), `site/index.html` (home) | hand-written |
+| Pictures and video | `site/media/` (git-ignored) | zip on the `site-media` GitHub release |
+
+## Routine
+
+1. **Changelog.** Add the change under the "In development" section of `CHANGELOG.md` (newest section first).
+   One line per change, in plain words a player understands. No code names, no file paths.
+2. **Improvements.** If it is a player-visible change, add one line to the right area of `site/improvements.md`.
+3. **Feature pages.** Only if the change is a headline feature: edit the matching section in `site/_page.py`
+   or `site/index.html`. Keep claims true: describe only what works and has been tested. Prefer tables,
+   timelines, stat rows over yet another picture + bullet list.
+4. **Screenshots.** Ask the user to capture in game, they drive the game (never take desktop screenshots):
+   - Ctrl+F12: a same-moment Original / Enhanced pair. Ctrl+Shift+F12: record a clip (up to 30 s).
+   - Files land in `%LOCALAPPDATA%\NHLHitz2003\sitecap\`; convert them with `scripts/site_media.py`.
+   - Never capture or show the user's NHL mod: use a run with no mod active.
+5. **Build.** `cd site && python _page.py`. Open the changed pages in headless Edge at about 1150 px and 900 px
+   wide and check nothing overlaps or breaks.
+6. **Media.** If pictures changed: `python scripts/site_pack.py` (lists missing and unused files),
+   then `python scripts/site_pack.py --zip` to write `build/site-media.zip`.
+7. **Commit** on the current work branch.
+8. **Publish: ask first.** Never push, upload or create a release without the user's go-ahead for that action.
+   - Pages: push to `main` of the user's repo (`rinkmastered` remote); the workflow rebuilds the pages.
+   - New pictures: `gh release upload site-media build/site-media.zip --clobber`, then run the Website workflow.
+   - A release: `python scripts/release_notes.py <version> > notes.md`, then
+     `gh release create v<version> --notes-file notes.md` with its files; change the section's date from
+     "In development" to the release date in `CHANGELOG.md` first.
+
+## Rules
+
+- The site never offers, links or names the user's NHL mod (legal).
+- Game art, screenshots and the video stay out of git; only the zip on the release carries them.
+- The logo lockups (V1 hero, V2 mark) are locked: `site/media/lockup_v*_frost.webp`, made with `site/tune-lockup.html`.
+- Frost is the only theme.

@@ -3,12 +3,13 @@
 # Setup once: Settings > Pages > Source: GitHub Actions; create the release:
 #   gh release create site-media build/site-media.zip --title "Website media" --notes "Pictures for the website"
 # Update the pictures: gh release upload site-media build/site-media.zip --clobber, then run this workflow.
+# The pages are rebuilt here from CHANGELOG.md and site/improvements.md, so editing those and pushing is enough.
 name: Website
 
 on:
   push:
     branches: [main]
-    paths: ['site/**', '.github/workflows/site.yml']
+    paths: ['site/**', 'CHANGELOG.md', '.github/workflows/site.yml']
   workflow_dispatch:
 
 permissions:
@@ -29,7 +30,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: site
+          sparse-checkout: |
+            site
+            CHANGELOG.md
+          sparse-checkout-cone-mode: false
+      - name: Build the pages
+        run: cd site && python3 _page.py
       - name: Fetch the media
         env:
           GH_TOKEN: ${{ github.token }}
@@ -39,7 +45,7 @@ jobs:
           unzip -o -q "$RUNNER_TEMP/site-media.zip" -d site/media
       - name: Keep only what the site serves
         run: |
-          rm -f site/_page.py site/README.md site/tune-lockup.html
+          rm -f site/_page.py site/README.md site/tune-lockup.html site/improvements.md
           touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -130,60 +130,20 @@ PAGES['gameplay.html'] = ('Gameplay', '3 on 3 for six players, seasons that save
           ('Franchise', 'Tour as designed', 'The franchise tour keeps its own opponents')]), alt=True, id='teams'))
 
 # ---------------------------------------------------------------- Improvements (everything we changed)
-L = []   # (area key, area title, note, [(kind, text)])
-L.append(('controls', 'Controls', 'Any pad, modern buttons', [
-  ('new', 'Native controller support: no more pad-order or detection problems at boot'),
-  ('new', 'Up to 8 controllers of any kind: Xbox, PlayStation, Switch, generic; Steam Input on a Deck'),
-  ('new', 'Plug pads in and out during play'),
-  ('new', 'Rumble passed through to your controller'),
-  ('new', 'Controls screen with remapping, per pad, in Options, the pause menu and Rinkmastered Options'),
-  ('new', 'Vibration on or off per pad; apply one layout to every pad'),
-  ('better', 'Modern button glyphs everywhere, drawn in the game\'s gem style: A B X Y, LB / RB, LT / RT'),
-  ('better', 'Any face button starts from the title screen'),
-  ('better', 'Back (View) opens Rinkmastered Options from anywhere'),
-  ('better', 'Choose Teams shows a modern controller for every pad')]))
-L.append(('menus', 'Menus and screens', 'Less Xbox, less waiting', [
-  ('new', 'Rinkmastered Options: every setting in game, in the pause menu\'s style, with Original / Enhanced presets'),
-  ('new', 'Choose Season and Choose Tourney list your saves; load or delete in one press'),
-  ('new', 'Mods page in game: pick the active mod, see its author and version'),
-  ('better', 'Menus spread across a wide screen'),
-  ('better', 'Main menu help laid out as a proper page'),
-  ('better', 'Fast boot: logo movies sped up or skipped'),
-  ('better', 'A clean fade into the match instead of the Xbox controller card'),
-  ('better', 'Clear delete prompts: DELETE FRANCHISE, DELETE SEASON, with "this cannot be undone"'),
-  ('gone', 'Memory card screens and SAVE entries'),
-  ('gone', 'Duke black and white buttons on screen')]))
-L.append(('saves', 'Saves', 'It just saves', [
-  ('new', 'Autosave for settings, seasons, tourneys and franchise, with a disk icon'),
-  ('new', 'Reset progress from Options'),
-  ('new', 'Optional: skip the trivia screen after a match'),
-  ('fix', 'Seasons saved after leaving them could not be loaded: fixed'),
-  ('fix', 'A loaded season saved to a second copy: it now saves back to its own file')]))
-L.append(('display', 'Display', 'Your screen, your resolution', [
-  ('new', 'Widescreen Hor+ in matches: 16:9, 16:10 or Auto'),
-  ('new', 'HUD at the screen edges in wide matches; the clock stays centred'),
-  ('new', 'Render scale Auto (your screen up to 1080 lines) or 1× to 5×'),
-  ('new', 'MSAA, anisotropic filtering, FXAA and sharpening'),
-  ('new', 'Frame rate cap, VSync, fullscreen and per-monitor DPI'),
-  ('better', 'Smart defaults for your display on first run')]))
-L.append(('look', 'Arena and ice', 'Subtle, and each one optional', [
-  ('new', 'Ambient occlusion, arena haze and a low bloom'),
-  ('new', 'Ice sheen, soft reflections, skate scratches and live ice wear'),
-  ('new', 'Numbers on the sleeves, for mods that set them'),
-  ('fix', 'The referee no longer slides away at some faceoffs')]))
-L.append(('play', 'Gameplay', 'The 2003 game underneath', [
-  ('new', '3 on 3 with six human players; mini games stay at four'),
-  ('new', 'Extra teams in exhibition, seasons, playoffs and tourneys (from mods)'),
-  ('better', 'Every enhancement can be turned off; Original puts the 2003 look back')]))
-L.append(('mods', 'Mods', 'Plain folders, one click', [
-  ('new', 'The Mod Studio: teams, players, logos, uniforms, goalie kits, title screen, announcer calls'),
-  ('new', '.hitzmod packages: drop one in the mods folder, or add it from the app'),
-  ('new', 'Each mod keeps its own saves'),
-  ('new', 'Mods can replace the title screen picture, logo and line')]))
-L.append(('app', 'The app', 'Set up and stay set up', [
-  ('new', 'Rinkmastered app: setup from your disc image, play, mods, Add to Steam, the Studio'),
-  ('new', 'Portable install: the game, saves and mods in the one folder you choose'),
-  ('new', 'Signed updates that keep your saves, settings and mods')]))
+# The list lives in site/improvements.md: "## key | Title | note" areas, "- new|better|fix|gone: text" lines.
+import html as _html
+def read_improvements(path=os.path.join(HERE, 'improvements.md')):
+    areas = []
+    for line in open(path, encoding='utf-8'):
+        line = line.rstrip('\n')
+        if line.startswith('## '):
+            k, t, n = [p.strip() for p in line[3:].split('|', 2)]
+            areas.append((k, t, n, []))
+        elif line.startswith('- ') and areas:
+            kind, text = line[2:].split(':', 1)
+            areas[-1][3].append((kind.strip(), _html.escape(text.strip(), quote=False)))
+    return areas
+L = read_improvements()
 KIND = {'new': 'New', 'better': 'Better', 'fix': 'Fixed', 'gone': 'Gone'}
 def ledger_html():
     chips = '<button data-area="all" aria-pressed="true">All</button>' + ''.join(
@@ -272,36 +232,32 @@ PAGES['install.html'] = ('Install', 'Set up Rinkmastered on Windows, Linux and S
       ('Reporting a bug.', 'Include last_run.log from the NHLHitz2003 folder; it holds everything from the last session.')]), alt=True, id='help'))
 
 # ---------------------------------------------------------------- Releases
-R = [
- ('1.0', 'In development', 'now', 'The first release. Everything on this site, set up from your own disc in one app.',
-  ['Widescreen and up to 5× resolution', '3 on 3 for six players', 'Autosave everywhere', 'Rinkmastered Options in game', 'The Mod Studio', 'Windows, Linux and Steam Deck'],
-  [('Added', ['Rinkmastered app: setup from your disc, play, mods, Add to Steam, the Studio, signed updates',
-              'Native Linux and Steam Deck build (in testing)',
-              'Title screen: the Rinkmastered line; mods can bring their own picture, logo and placement',
-              'Choose Season and Choose Tourney list, load and delete saves on one screen',
-              'Extra teams in seasons, playoffs and tourneys',
-              'Announcer calls for a mod\'s players and teams',
-              'Live ice wear and Contact reflections']),
-   ('Changed', ['Renamed to Rinkmastered', 'Widescreen and render scale default to Auto; 21:9 dropped', 'Main menu help laid out as a page']),
-   ('Fixed', ['Seasons saved after leaving could not be loaded', 'The referee sliding away at faceoffs', 'A crash starting a season with a modded league'])]),
- ('Dec 6 – 12', 'Development log', 'past', 'Franchise autosave, wide menus on every arc-backdrop screen, the team-centred Studio.',
-  ['Wide menus everywhere', 'Franchise autosave', 'Studio redesign'],
-  [('Added', ['Wide menus on every screen with the arc backdrop', 'Franchise saves and loads by itself', 'The title screen takes any face button',
-              'Goalie masks and modern goalie kits in the Studio', 'Numbers on the sleeves']),
-   ('Changed', ['The Studio is organised around teams: Overview, Players, Logo, Uniforms'])]),
- ('Dec 1 – 3', 'Development log', 'past', 'Saves without screens, modern controls and the Studio\'s uniform editor.',
-  ['Autosave', 'Modern button glyphs', 'Remapping', 'Uniform editor in 3D'],
-  [('Added', ['Autosave for settings, seasons and tourneys, with a disk icon', 'Reset progress in Options; skip trivia',
-              'Modern button glyphs everywhere', 'Controls screen with per-pad remapping', 'HUD at the screen edges',
-              'Rinkmastered Options with Original / Enhanced presets', '3 on 3 for six players by default',
-              'SDL3 controllers: up to eight, any kind', 'Uniform editor with a 3D view; .hitzmod packages; the in-game Mods page']),
-   ('Removed', ['Memory card screens and SAVE entries', 'The pre-match Xbox controller card'])]),
- ('Nov 29', 'Development log', 'past', 'The recompiled game with widescreen, fast boot and the first effects.',
-  ['Widescreen Hor+', 'Fast boot', 'Ambient occlusion', 'Ice sheen and scratches'],
-  [('Added', ['Widescreen Hor+ with wide render targets', 'Fast boot', 'Render scale and smart display defaults',
-              'Ambient occlusion, arena haze, low bloom', 'Ice sheen and skate scratches', 'Mod loader; the first Studio']),
-   ('Fixed', ['Dead controllers on warm starts'])]),
-]
+# The notes live in CHANGELOG.md at the top of the repo (format at its top); newest first.
+def read_changelog(path=os.path.join(HERE, '..', 'CHANGELOG.md')):
+    rel, fence = [], False
+    for line in open(path, encoding='utf-8'):
+        line = line.rstrip('\n')
+        if line.startswith('```'):
+            fence = not fence
+            continue
+        if fence:
+            continue
+        if line.startswith('## '):
+            ver, date = [p.strip() for p in line[3:].split('|', 1)]
+            st = 'now' if date.lower() in ('in development', 'unreleased') else 'past'
+            rel.append([ver, date, st, '', [], []])
+        elif not rel:
+            continue
+        elif line.startswith('> '):
+            rel[-1][3] = _html.escape(line[2:].strip(), quote=False)
+        elif line.startswith('Highlights:'):
+            rel[-1][4] = [_html.escape(h.strip(), quote=False) for h in line[11:].split('·') if h.strip()]
+        elif line.startswith('### '):
+            rel[-1][5].append((line[4:].strip(), []))
+        elif line.startswith('- ') and rel[-1][5]:
+            rel[-1][5][-1][1].append(_html.escape(line[2:].strip(), quote=False))
+    return [tuple(r) for r in rel]
+R = read_changelog()
 def release_html():
     out = []
     for ver, date, st, lead, hl, groups in R:
