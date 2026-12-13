@@ -106,7 +106,9 @@ static int player_init(void)
     if(!slash)return 0;
     *slash=0;if(!SetCurrentDirectoryA(exe))return 0;
 #ifndef XRDBG
+#ifndef HITZ_LINUX
     freopen("NUL","w",stdout);freopen("NUL","w",stderr);
+#endif
     inherited=GetEnvironmentStringsA();
     if(inherited){
         for(entry=inherited;*entry;entry+=strlen(entry)+1)if(!strncmp(entry,"RECOMP_",7)){
@@ -124,6 +126,26 @@ static int player_init(void)
     strcat(base,"\\NHLHitz2003");
     if(!CreateDirectoryA(base,NULL)&&GetLastError()!=ERROR_ALREADY_EXISTS)return 0;
     snprintf(s_player_save_dir,sizeof s_player_save_dir,"%s\\SaveData",base);
+#if defined(HITZ_LINUX) && !defined(XRDBG)
+    {   /* Linux: no "NUL" device (it made a file of that name); the output goes to
+         * <data>/last_run.log as in the development build, the previous run kept as
+         * last_run.prev.log, unbuffered so a hang or crash still leaves its last lines.
+         * DXVK writes its own logs beside it. */
+        char lp[MAX_PATH],prev[MAX_PATH];FILE *t;
+        snprintf(lp,sizeof lp,"%s\\last_run.log",base);
+        snprintf(prev,sizeof prev,"%s\\last_run.prev.log",base);
+        MoveFileExA(lp,prev,MOVEFILE_REPLACE_EXISTING);
+        t=fopen(lp,"w");if(t)fclose(t);
+        freopen(lp,"a",stdout);freopen(lp,"a",stderr);
+        setvbuf(stdout,NULL,_IONBF,0);setvbuf(stderr,NULL,_IONBF,0);
+        if(!getenv("DXVK_LOG_PATH")){
+            char dl[MAX_PATH],*c;snprintf(dl,sizeof dl,"%s",base);
+            for(c=dl;*c;c++)if(*c=='\\')*c='/';
+            setenv("DXVK_LOG_PATH",dl,1);
+        }
+        printf("[linux] data folder: %s\n",base);
+    }
+#endif
     snprintf(cache,sizeof cache,"%s\\shadercache",base);
     _putenv_s("RECOMP_D3D11_SHADERCACHE_DIR",cache);
     return 1;
