@@ -127,6 +127,7 @@ def appimage(folder, out):
         shutil.rmtree(appdir)
     (appdir / 'usr').mkdir(parents=True)
     shutil.copytree(folder, appdir / 'usr' / 'rinkmastered', symlinks=True)
+    prune_system_libs(appdir / 'usr' / 'rinkmastered')
     (appdir / 'AppRun').write_text('#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/rinkmastered/Rinkmastered" "$@"\n')
     os.chmod(appdir / 'AppRun', 0o755)
     (appdir / 'rinkmastered.desktop').write_text(
@@ -141,6 +142,25 @@ def appimage(folder, out):
     env = dict(os.environ, ARCH='x86_64', APPIMAGE_EXTRACT_AND_RUN='1')
     subprocess.run([tool, str(appdir), str(target)], check=True, env=env)
     print('built', target, '%.1f MB' % (target.stat().st_size / 1e6))
+
+
+# Libraries an AppImage must take from the system, never bundle: the C++ runtime (the system's graphics driver
+# needs its own, newer one: a bundled old libstdc++ made Mesa's radeonsi fail and Qt find no OpenGL / Vulkan),
+# and the graphics, display and font stack, which belong with the system's drivers (AppImage excludelist).
+SYSTEM_LIBS = ('libstdc++.so', 'libgcc_s.so', 'libEGL.so', 'libEGL_mesa', 'libGL.so', 'libGLX', 'libGLdispatch',
+               'libOpenGL.so', 'libGLESv2.so', 'libgbm.so', 'libdrm', 'libvulkan.so', 'libwayland-client',
+               'libwayland-cursor', 'libwayland-egl', 'libwayland-server', 'libX11.so', 'libX11-xcb', 'libxcb',
+               'libxkbcommon', 'libfontconfig', 'libfreetype', 'libexpat', 'libasound', 'libpulse', 'libdbus-1',
+               'libudev', 'libva', 'libnvidia', 'libcuda')
+
+
+def prune_system_libs(root):
+    removed = []
+    for f in sorted(root.rglob('*.so*')):
+        if f.name.startswith(SYSTEM_LIBS) and (f.is_file() or f.is_symlink()):
+            f.unlink()
+            removed.append(f.name)
+    print('left to the system:', ', '.join(removed) or 'nothing')
 
 
 def _blank_png():
