@@ -37,6 +37,7 @@ MODELS = {
     'face_landmarker.task': 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
     'selfie_multiclass.tflite': 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
 }
+BEARD_GRAIN = 2.8                         # fine contrast (L of 255) where stubble starts: clean jaws 1.6-2.4, beards 3.9-5.0
 SC = 1 / 0.42                             # renders: head metres -> picture widths
 
 
@@ -546,10 +547,10 @@ class Donors:
         top = np.nonzero(self.hull[:, TS // 2])[0][0] / TS
         return max(top, (rows.max() + 1) / n) if len(rows) else top
 
-    def pick(self, skin, hair, hairline):
+    def pick(self, skin, hair, hairline, beard_share=0.0):
         def dist(k):
             s, h, beard, hl = self.info[k]
-            d = np.abs(s - skin) @ (1, 2, 2) + 400 * max(0.0, beard - 0.02) + 100 * abs(hl - hairline)
+            d = np.abs(s - skin) @ (1, 2, 2) + 400 * max(0.0, beard - 0.02 - beard_share) + 100 * abs(hl - hairline)
             if hair is not None:
                 d += 1.5 * (np.abs(h - hair) @ (1, 2, 2))
             return d
@@ -565,12 +566,19 @@ def _skinlike(lab, skin):
 ARC = [10, 338, 297, 332, 284, 109, 67, 103, 54]
 ARC_MID = 168
 ARC_REACH = 2.2
+# The same under the jaw, away from the nose's base: the photo's jaw shadow, the beard under the jaw and the top
+# of the neck land on the layout's under-jaw band (without it the photo ended in a point at the chin)
+JAW = [172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397]
+JAW_MID = 2
+JAW_REACH = 1.3
 
 
 def _points(xy):
     """landmark places (478, 2) -> the warp's control points: the valid landmarks, then the raised arc"""
     t = template()
-    return np.concatenate([xy[t['valid']], xy[ARC_MID] + ARC_REACH * (xy[ARC] - xy[ARC_MID])])
+    jaw = [j for j in JAW if t['valid'][j]]
+    return np.concatenate([xy[t['valid']], xy[ARC_MID] + ARC_REACH * (xy[ARC] - xy[ARC_MID]),
+                           xy[JAW_MID] + JAW_REACH * (xy[jaw] - xy[JAW_MID])])
 
 
 _donors = None
@@ -683,30 +691,42 @@ def texture(rgb, opaque, lm, size=MASTER, donor=None, light=0.5):
     not_face = _warp(cv2.dilate(out_px, np.ones((margin, margin), np.uint8)).astype(np.float32), lm, size, cv2.INTER_LINEAR)
     hair_uv = _warp(hair_px.astype(np.float32), lm, size, cv2.INTER_LINEAR) > 0.5
     hull = Donors._hull(size)
-    k1 = int(25 * f) | 1
-    wide = cv2.erode(Donors._hull(size, True), np.ones((int(9 * f) | 1, int(37 * f) | 1), np.uint8)) > 0
+    k1 = int(9 * f) | 1
+    wide = cv2.erode(Donors._hull(size, True), np.ones((k1, k1), np.uint8)) > 0
     rows = np.mgrid[:size, :size][0]
-    core = ((cv2.erode(hull, np.ones((k1, int(37 * f) | 1), np.uint8)) > 0) | (wide & (rows < 0.3 * size))).astype(np.float32)
+    # the photo's area: inside the landmarks, over the hairline, under the jaw
+    core = ((cv2.erode(hull, np.ones((k1, k1), np.uint8)) > 0) | (wide & ((rows < 0.3 * size) | (rows > 0.6 * size)))).astype(np.float32)
     # his hair stays over the forehead only: beside the cheeks it is the edge of the picture's face, a dark smear
     core *= (not_face < 0.5) & ~(cv2.dilate(hair_uv.astype(np.uint8), np.ones((int(7 * f) | 1,) * 2, np.uint8)) > 0) | (rows < 0.3 * size) & (not_face < 0.5)
     core = cv2.erode(core, np.ones((int(5 * f) | 1,) * 2, np.uint8))
-    soft = cv2.GaussianBlur(core, (0, 0), 9 * f)
-    soft = np.clip((soft - 0.15) / 0.7, 0, 1)                    # the photo fully inside, gone at the edge
-    soft = soft * soft * (3 - 2 * soft)
 
     wlab = cv2.cvtColor(warped.astype(np.uint8), cv2.COLOR_RGB2LAB).astype(np.float32)
     inner = cv2.erode(hull, np.ones((int(41 * f) | 1,) * 2, np.uint8)) > 0
     cheeks = inner & (core > 0) & ~hair_uv
     skin = np.median(wlab[cheeks], 0)
+    # a beard: darker than his skin and grainy, below the nose (a smooth shadow is not one)
+    ll = wlab[..., 0]
+    grain = cv2.GaussianBlur(np.abs(ll - cv2.GaussianBlur(ll, (0, 0), 2 * f)), (0, 0), 6 * f)
+    dark = cv2.GaussianBlur(np.clip((skin[0] - 10 - ll) / 14, 0, 1), (0, 0), 4 * f)
+    beard = dark * np.clip((grain - BEARD_GRAIN) / (0.5 * BEARD_GRAIN), 0, 1) * (rows > 0.52 * size) * (core > 0)
+    beard_share = float(beard[(rows > 0.6 * size) & (core > 0)].mean())
     if donor is None:
-        donor = _donors.pick(skin, hair, _donors.hairline(hair_uv & (hull > 0)))
+        donor = _donors.pick(skin, hair, _donors.hairline(hair_uv & (hull > 0)), beard_share)
     dskin, dhair = _donors.info[donor][:2]
     dlab = cv2.cvtColor(g.tex(donor, size), cv2.COLOR_RGB2LAB).astype(np.float32)
     # the donor's skin takes the photo's tone, its hair the photo's colour; the jersey at the bottom stays
     near = _skinlike(dlab, dskin)
     dlab, near = _move_hairline(dlab, near, hair_uv, wide & (not_face < 0.5), size)
-    yy = np.mgrid[:size, :size][0] / size
-    body = np.clip((0.83 - yy) / 0.03, 0, 1)                      # 1 above the collar line
+    # (the jersey: bluish, low in the texture, its edge a curve that dips under the chin)
+    jersey = ((rows > 0.74 * size) & (dlab[..., 2] < 116) & (near < 0.3)).astype(np.float32)
+    body = 1 - np.clip(cv2.GaussianBlur(cv2.dilate(jersey, np.ones((int(5 * f) | 1,) * 2, np.uint8)), (0, 0), 2 * f) * 1.5, 0, 1)
+    core *= body > 0.98
+    soft = cv2.GaussianBlur(core, (0, 0), 7 * f)
+    soft = np.clip((soft - 0.15) / 0.7, 0, 1)                    # the photo fully inside, gone at the edge
+    soft = soft * soft * (3 - 2 * soft)
+    # under the jaw the photo thins out with the distance from the jawline (its neck is in deep shade)
+    past = cv2.distanceTransform((cv2.erode(hull, np.ones((k1, k1), np.uint8)) == 0).astype(np.uint8), cv2.DIST_L2, 5)
+    soft *= np.where(rows > 0.6 * size, np.clip(1 - past / (34 * f), 0, 1) ** 0.7, 1)
     out = dlab + (skin - dskin) * (near * body)[..., None]
     if hair is not None:
         # what is nearer the donor's hair colour than its skin is hair (a shadow by the ear is not)
@@ -724,11 +744,24 @@ def texture(rgb, opaque, lm, size=MASTER, donor=None, light=0.5):
     # ... and nearly all the way on the sides: there the cheek turns from the camera into shade, and the layout
     # spreads those few pixels over the whole side of the head
     side = np.clip((np.abs(np.mgrid[:size, :size][1] / size - 0.5) - 0.12) / 0.08, 0, 1)
-    lmap = light + (0.9 - light) * side
+    lmap = (light + (0.9 - light) * side) * (1 - np.clip(beard * 1.5, 0, 1))      # a beard is not a shadow
     face = wlab - (low_p - low_d) * np.stack([lmap, 0.6 * lmap, 0.6 * lmap], -1)
     res = face * soft[..., None] + out * (1 - soft[..., None])
+    # a beard does not stop where the photo does: it runs on over the donor's skin (towards the ear, under the
+    # jaw), each texel taking the nearest photo texel's beard, thinning with the distance
+    if beard_share > 0.12:
+        inside = soft > 0.7
+        dist, lab = cv2.distanceTransformWithLabels(inside.astype(np.uint8) ^ 1, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+        lut = np.zeros(lab.max() + 1, np.int64)
+        lut[lab[inside]] = np.flatnonzero(inside)
+        src = lut[lab]
+        smooth = _blur(face, inside.astype(np.float32), 3 * f).reshape(-1, 3)[src]
+        amount = cv2.GaussianBlur(beard, (0, 0), 3 * f).reshape(-1)[src]
+        on = np.clip(amount * 1.6, 0, 1) * np.exp(-(dist / (60 * f)) ** 2) * near * body * (rows > 0.5 * size) * (1 - soft)
+        on = cv2.GaussianBlur(on.astype(np.float32), (0, 0), 3 * f)[..., None]
+        res = res * (1 - on) + cv2.GaussianBlur(smooth.astype(np.float32), (0, 0), 4 * f) * on
     res = cv2.cvtColor(np.clip(res, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
-    return res, donor, dict(warped=warped.astype(np.uint8), soft=soft, hair=hair, skin=skin)
+    return res, donor, dict(warped=warped.astype(np.uint8), soft=soft, hair=hair, skin=skin, beard=beard, grain=grain, dark=dark, beard_share=beard_share)
 
 
 # ---------------------------------------------------------------- a mod's players

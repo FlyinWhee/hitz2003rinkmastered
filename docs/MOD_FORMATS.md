@@ -105,21 +105,27 @@ not yet in the Studio's own environment):
   mesh taken as the median (471 have one; they sit within 2.5 px of it across the heads, 512 texture).
 - **Texture**: the photo is warped triangle by triangle from its landmarks to their homes; the forehead's arc
   is pushed out from the point between the eyes (`ARC_REACH`) so the warp reaches over the hairline and the
-  player keeps his own. The rest (hair, ears, neck, collar) is the game texture nearest in skin and hair colour
-  (bearded and glaring ones avoided), its skin tinted to the photo's tone, its hair to the photo's hair colour
+  player keeps his own; the jaw's arc is pushed out from the nose's base (`JAW_REACH`) so the photo runs
+  under the jaw, thinning with the distance (first cut: the photo stopped 25-37 texels inside the landmarks'
+  outline and ended in a point at the chin, which read as a narrow jaw and cut side beards, though by
+  landmarks the made heads' jaw widths matched the photos'). The rest (hair, ears, neck, collar) is the game texture nearest in skin and hair colour
+  (glaring ones avoided, and ones more bearded than the photo), its skin tinted to the photo's tone, its hair to the photo's hair colour
   (MediaPipe's hair mask), its hairline slid to the photo's. A margin around the photo's outline is left out
   (shaded pixels the layout stretches over the side of the head), and the photo's low-frequency light is
-  pulled half-way (nearly all the way on the sides) to the game texture's. Made at 1024 (kept as
+  pulled half-way (nearly all the way on the sides) to the game texture's, except in a beard: darker than the
+  skin and grainy (`BEARD_GRAIN`: fine contrast 1.6-2.4 on clean jaws, 3.9-5.0 on beards), which also runs on
+  past the photo's edge over the donor's skin (each texel the nearest photo texel's, fading). Made at 1024 (kept as
   `<mod>/studio/faces/<key>.png`, for the day mods may carry larger textures), written at 512 as DXT1.
 - **Shape**: the average NHL-style head, bent: each landmark's offset from where the average headshot puts it
   (`facegen.py calibrate <folder of headshots>`; 422 used) moves the mesh around its home through a smooth
   kernel (22 mm), depth trusted half, an offset capped at 3 population deviations. Tried first and dropped:
   fitting the main directions in which the game's heads differ; on 100 held-out game heads it did no better
   than the average head (4.3 mm against 4.6), the game's heads do not carry the face's proportions in their
-  vertices. Check (`facegen.py test <folder>`): a made head rendered with its texture shows landmarks 0.62 mm
-  from the photo's (the average head: 1.30), 11 headshots.
+  vertices. Check (`facegen.py test <folder>`): a made head rendered with its texture shows landmarks 0.56 mm
+  from the photo's (the average head: 1.22), 11 headshots.
 - `facegen.py make <mod> "First Last=photo.png" ...` writes both bundles (`faces.add`; the mod's other heads
-  kept). Known weak spots: a beard's edge is lightened, an open-mouth smile paints the teeth on the lips,
+  kept). Known weak spots: the sides of the head (a frontal photo does not show them: a beard thins before the
+  ear, the donor's own shading shows), an open-mouth smile paints the teeth on the lips,
   NHL.com's headshots are 336 px (the face about 150 px wide: below the texture's own sharpness).
 
 The Studio shows a player's own head in 3D on his team's Players tab (`static/head3d.js`,
