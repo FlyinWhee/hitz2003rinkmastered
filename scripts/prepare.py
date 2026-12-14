@@ -8,38 +8,51 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'analysis'
-XBE = str(ROOT / 'game_files/default.xbe')
-D, I, A = (OUT / name for name in ('disasm', 'identified', 'abi'))
-STEPS = [
-    ('parse', ['tools.xbe_parser', XBE, '--json', str(ROOT / 'game_files/default_analysis.json')]),
-    ('disasm', ['tools.disasm', XBE, '--text-only', '--extra-sections', 'D3D,D3DX,XGRPH,DSOUND,WMADECXM,WMADEC,XPP', '--output', str(D), '--seed-functions', str(OUT / 'seeds_manual.json'), '-v']),
+
+
+def steps(XBE, OUT, GEN, META):
+    """The stages: the disc's default.xbe in, the analysis in OUT, the generated C in GEN. The defaults
+    are the repo's own folders; the player-side build (the public app) gives its own."""
+    D, I, A = (OUT / name for name in ('disasm', 'identified', 'abi'))
+    return [
+    ('parse', ['tools.xbe_parser', XBE, '--json', str(META)]),
+    ('disasm', ['tools.disasm', XBE, '--text-only', '--extra-sections', 'D3D,D3DX,XGRPH,DSOUND,WMADECXM,WMADEC,XPP', '--output', str(D), '--seed-functions', str(ROOT / 'analysis' / 'seeds_manual.json'), '-v']),
     ('identify', ['tools.func_id', XBE, '--functions', str(D / 'functions.json'), '--strings', str(D / 'strings.json'), '--xrefs', str(D / 'xrefs.json'), '--output', str(I)]),
     ('abi', ['tools.abi_analysis', XBE, '--disasm-dir', str(D), '--func-id-dir', str(I), '--output-dir', str(A), '-v']),
     # the recompiler reads the patched copy (scripts/xbe_patches.py: same-size operand changes only,
     # so the analysis of the original stays valid)
-    ('recompile', ['tools.recomp', str(OUT / 'patched' / 'default.xbe'), '--all', '--split', '250', '--game-name', 'NHL Hitz 2003', '--disasm-dir', str(D), '--func-id-dir', str(I), '--abi-dir', str(A), '--gen-dir', str(ROOT / 'native/src/recomp/gen'), '--exclude-manual', str(ROOT / 'native/src/recomp_manual.c'), '--output-dir', str(OUT / 'recomp')]),
+    ('recompile', ['tools.recomp', str(OUT / 'patched' / 'default.xbe'), '--all', '--split', '250', '--game-name', 'NHL Hitz 2003', '--disasm-dir', str(D), '--func-id-dir', str(I), '--abi-dir', str(A), '--gen-dir', str(GEN), '--exclude-manual', str(ROOT / 'native/src/recomp_manual.c'), '--output-dir', str(OUT / 'recomp')]),
 ]
+STAGES = ['parse', 'disasm', 'identify', 'abi', 'recompile']
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--from-stage', choices=[n for n, _ in STEPS], default='parse')
+    ap.add_argument('--from-stage', choices=STAGES, default='parse')
+    ap.add_argument('--xbe', default=str(ROOT / 'game_files/default.xbe'), help="the disc's default.xbe")
+    ap.add_argument('--work', default=str(ROOT / 'analysis'), help='the analysis folder')
+    ap.add_argument('--gen', default=str(ROOT / 'native/src/recomp/gen'), help='the generated C folder')
     args = ap.parse_args()
+    XBE, OUT, GEN = args.xbe, Path(args.work), Path(args.gen)
+    META = OUT / 'default_analysis.json' if args.work != str(ROOT / 'analysis') else ROOT / 'game_files/default_analysis.json'
+    OUT.mkdir(parents=True, exist_ok=True)
+    D = OUT / 'disasm'
+    STEPS = steps(XBE, OUT, GEN, META)
+    SEEDS = ROOT / 'analysis' / 'seeds_manual.json'   # in git: the same for every build
     import capstone
     print(f'Python {sys.version.split()[0]}, Capstone {capstone.__version__}', flush=True)
-    seeds = json.loads((OUT / 'seeds_manual.json').read_text())
+    seeds = json.loads(SEEDS.read_text())
     if not isinstance(seeds, list) or not seeds:
         raise ValueError('seeds_manual.json must be a nonempty list')
-    metadata = json.loads((ROOT / 'game_files/default_analysis.json').read_text())
+    metadata = json.loads(META.read_text()) if META.exists() else None
     code_ranges = [(int(s['virtual_addr'], 16), int(s['virtual_addr'], 16) + s['raw_size'])
-                   for s in metadata['sections'] if s['executable'] and s['name'] != 'DOLBY']
+                   for s in metadata['sections'] if s['executable'] and s['name'] != 'DOLBY'] if metadata else []
     for seed in seeds:
         address = int(seed['start'], 16)
-        if not any(lo <= address < hi for lo, hi in code_ranges):
+        if code_ranges and not any(lo <= address < hi for lo, hi in code_ranges):
             raise ValueError(f"Seed {seed['start']} is outside file-backed Xbox CPU code; do not seed heap callback values")
     for name, argv in STEPS[[n for n, _ in STEPS].index(args.from_stage):]:
-        gen = ROOT / 'native/src/recomp/gen'
+        gen = GEN
         unchanged = {}
         if name == 'recompile' and gen.exists():
             for path in gen.iterdir():
@@ -65,7 +78,7 @@ def main():
                 raise RuntimeError(f'Discovery missed required seeds: {missing}')
         if name == 'recompile':
             import gen_patches   # scripts/gen_patches.py: edits to the generated C
-            print(f'generated-C patches: {gen_patches.apply()} applied', flush=True)
+            print(f'generated-C patches: {gen_patches.apply(str(GEN))} applied', flush=True)
             # The upstream writer rewrites every chunk. Preserve timestamps
             # only for byte-identical output so an instruction-hook change
             # does not unnecessarily recompile all 80 chunks.
@@ -73,7 +86,7 @@ def main():
                 path = gen / filename
                 if path.is_file() and hashlib.sha256(path.read_bytes()).digest() == digest:
                     os.utime(path, ns=(atime, mtime))
-            dispatch = (ROOT / 'native/src/recomp/gen/recomp_dispatch.c').read_text(encoding='utf-8')
+            dispatch = (GEN / 'recomp_dispatch.c').read_text(encoding='utf-8')
             missing = [s['start'] for s in seeds if f"0x{int(s['start'], 16):08X}u" not in dispatch]
             if missing:
                 raise RuntimeError(f'Translation lost required dispatch entries: {missing}')

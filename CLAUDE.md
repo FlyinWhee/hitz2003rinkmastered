@@ -90,6 +90,11 @@ Planned (state 2026-12-12; the installer and Linux are high priority but come la
    Distribution (user, 2026-12-13): the pre-built game in the tool is for PRIVATE testing only (Linux AppImage on the
    draft release linux-test, .github/workflows/linux-app.yml). Before any public release, move to the Def Jam
    recomp's model: the public app has no game code and builds the game on the player's PC from their disc.
+   IN PROGRESS (2026-12-14): the Windows game builds with Zig (x86_64-windows-gnu, no MSVC; native/CMakeLists.txt's
+   GNU-Windows branch), boots to the attract demo; prepare.py --xbe/--work/--gen runs anywhere and a fresh run
+   from the disc's xbe reproduces the 84 generated files byte for byte (9 min). Game-derived art in git to settle
+   before public: modstudio data/base/uniform_base*.png (from the game's jersey sheets), goalie
+   modern/baseline/pads*.png (from the game's white kit).
 Mod Studio refactor: DONE, accepted for 1.0 (user, 2026-12-12). Team-centred layout: Teams / Import /
    Tools / Mod; each team's tabs Overview (name, city, abbreviation, arena), Players, Logo, Uniforms;
    saved per team. Remaining Studio items are to be rediscussed with the user. Tunable import step 1 DONE (2026-12-11): ratings from a model
