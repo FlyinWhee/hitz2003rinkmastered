@@ -1,0 +1,108 @@
+"""The build tools for building the game on this PC: one pinned download, fetched on the first build.
+
+toolchain.json (written by scripts/make_toolchain.py) names the archive for each system, its SHA-256 and
+the release it is on. The archive is downloaded once, checked, and unpacked into
+<app folder>/toolchain/<id>/ (python/, zig/, and cmake/ + ninja/ on Windows or sdk/ on Linux). A finished
+unpack leaves a .complete marker; anything else in that folder is a broken attempt and is redone.
+
+HITZ_TOOLCHAIN_ARCHIVE=<file> uses a local archive instead of downloading it (still checked);
+HITZ_TOOLCHAIN_DIR=<folder> uses an unpacked toolchain as it is.
+"""
+import hashlib
+import json
+import os
+import shutil
+import tarfile
+import urllib.request
+from pathlib import Path
+
+from . import paths
+
+OS = 'windows' if paths.WINDOWS else 'linux'
+
+
+def manifest():
+    p = Path(__file__).resolve().parent / 'toolchain.json'
+    if not p.is_file():
+        p = paths.bundle_dir() / 'rinktool' / 'toolchain.json'
+    return json.loads(p.read_text())
+
+
+def layout(d):
+    """{zig, cmake, ninja, linux_sdk, python} inside an unpacked toolchain folder"""
+    d = Path(d)
+    if paths.WINDOWS:
+        return {'python': [str(d / 'python' / 'python.exe')], 'zig': d / 'zig' / 'zig.exe',
+                'cmake': d / 'cmake' / 'bin' / 'cmake.exe', 'ninja': d / 'ninja' / 'ninja.exe'}
+    return {'python': [str(d / 'python' / 'bin' / 'python3')], 'zig': d / 'zig' / 'zig', 'linux_sdk': d / 'sdk'}
+
+
+def _sha256(p, job=None):
+    h = hashlib.sha256()
+    with open(p, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''):
+            h.update(b)
+    return h.hexdigest()
+
+
+def _download(url, dest, size, job):
+    part = dest.with_suffix(dest.suffix + '.part')
+    done = 0
+    with urllib.request.urlopen(url, timeout=60) as r, open(part, 'wb') as f:   # noqa: S310 -- the pinned release
+        while True:
+            b = r.read(1 << 20)
+            if not b:
+                break
+            f.write(b)
+            done += len(b)
+            job.stage = 'Downloading the build tools (%d of %d MB)' % (done >> 20, size >> 20)
+            job.done, job.total = done, size
+            if job.cancel:
+                raise RuntimeError('Cancelled.')
+    part.replace(dest)
+
+
+def ensure(job):
+    """the unpacked toolchain's folder, downloading and unpacking it the first time"""
+    if os.environ.get('HITZ_TOOLCHAIN_DIR'):
+        return Path(os.environ['HITZ_TOOLCHAIN_DIR'])
+    man = manifest()
+    entry = man.get(OS)
+    if not entry:
+        raise RuntimeError('No build tools are published for this system yet.')
+    base = paths.tool_home() / 'toolchain'
+    d = base / man['id']
+    if (d / '.complete').is_file():
+        return d
+    base.mkdir(parents=True, exist_ok=True)
+    # the archive (~250 MB) and its unpacked tools (~1.2 GB) at once
+    need = entry['size'] * 6
+    free = shutil.disk_usage(base).free
+    if free < need:
+        raise RuntimeError('Not enough free space for the build tools in %s: %.1f GB needed, %.1f GB free.'
+                           % (base, need / 1e9, free / 1e9))
+    arc = Path(os.environ['HITZ_TOOLCHAIN_ARCHIVE']) if os.environ.get('HITZ_TOOLCHAIN_ARCHIVE') else base / entry['file']
+    if not (arc.is_file() and arc.stat().st_size == entry['size'] and _sha256(arc) == entry['sha256']):
+        if os.environ.get('HITZ_TOOLCHAIN_ARCHIVE'):
+            raise RuntimeError('HITZ_TOOLCHAIN_ARCHIVE does not match toolchain.json: ' + str(arc))
+        _download(man['url'] + entry['file'], arc, entry['size'], job)
+        job.stage = 'Checking the build tools'
+        if _sha256(arc) != entry['sha256']:
+            arc.unlink()
+            raise RuntimeError('The downloaded build tools are damaged (checksum mismatch). Try again.')
+    job.stage = 'Unpacking the build tools'
+    job.done = job.total = 0
+    tmp = base / (man['id'] + '.unpacking')
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.rmtree(d, ignore_errors=True)
+    with tarfile.open(arc, 'r:xz') as t:
+        kw = {'filter': 'data'} if hasattr(tarfile, 'data_filter') else {}
+        t.extractall(tmp, **kw)
+    (tmp / '.complete').write_text(man['id'] + '\n')
+    tmp.replace(d)
+    if not os.environ.get('HITZ_TOOLCHAIN_ARCHIVE'):
+        arc.unlink(missing_ok=True)
+    for old in base.iterdir():          # an older toolchain is never used again
+        if old.is_dir() and old.name != man['id']:
+            shutil.rmtree(old, ignore_errors=True)
+    return d

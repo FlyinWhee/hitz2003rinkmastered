@@ -147,7 +147,7 @@ def setup(install, source, job, copy_tool=True):
     rec = paths.read_record(install)
     # the public app carries no game program: it builds one here from the disc (gamebuild.py); a private test
     # build of the app may still carry a pre-built one (the payload)
-    prebuilt = payload_dir() is not None
+    prebuilt = payload_dir() is not None and (payload_dir() / paths.PLAYER_EXE).is_file()
     player = copy_player(install, job) if prebuilt else None
     info = import_disc(install, source, job) if source else None
     if not prebuilt:

@@ -1,0 +1,14 @@
+{
+  "id": "tc1",
+  "url": "https://github.com/FlyinWhee/hitz2003rinkmastered/releases/download/toolchain-tc1/",
+  "windows": {
+    "file": "rinkmastered-toolchain-windows-tc1.tar.xz",
+    "sha256": "e5ff428634daddcb16d524a7949965f736cc7b0a861462f3d04360b967bf81f3",
+    "size": 108511768
+  },
+  "linux": {
+    "file": "rinkmastered-toolchain-linux-tc1.tar.xz",
+    "sha256": "02afd23562d3fca13854080e384424a6a9632f66516346e340aba5bc68055e07",
+    "size": 102107364
+  }
+}

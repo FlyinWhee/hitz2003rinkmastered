@@ -35,12 +35,37 @@ def stage_studio(dst):
         shutil.copytree(ROOT / 'scripts' / sub, dst / sub, ignore=ign)
 
 
-def stage_payload(src, dst):
+def stage_source(dst):
+    """the public app's source snapshot (what gamebuild.py builds the game from): only files git tracks, so
+    nothing from the game (no generated C, no game data) can slip in"""
+    sys.path.insert(0, str(HERE))
+    from rinktool import gamebuild
+    if dst.exists():
+        shutil.rmtree(dst)
+    out = subprocess.run(['git', 'ls-files', '--recurse-submodules'], cwd=ROOT, capture_output=True, text=True,
+                         check=True).stdout.split('\n')
+    n = 0
+    for f in out:
+        parts = f.split('/')
+        if not f or (f not in gamebuild.SOURCE_FILES and not (
+                any(f.startswith(d + '/') for d in gamebuild.SOURCE_DIRS)
+                and not set(parts[:-1]) & (gamebuild.SKIP_DIRS | {'conformance'}))):   # the toolkit's own test xbe
+            continue
+        if (ROOT / f).is_file():
+            (dst / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / f, dst / f)
+            n += 1
+    return n
+
+
+def stage_payload(src, dst, public=False):
     if dst.exists():
         shutil.rmtree(dst)
     dst.mkdir(parents=True)
     names = ('nhl_hitz_2003.exe', 'SDL3.dll') if WIN else ('nhl_hitz_2003', 'libSDL3.so.0', 'libdxvk_d3d11.so.0',
                                                            'libdxvk_dxgi.so.0')
+    if public:      # the libraries only (SDL3 built for the player's system); the game is built on their PC
+        names = () if WIN else ('libSDL3.so.0',)
     got = []
     for n in names:
         for f in (src / n, src / 'lib' / n):      # the Linux test package keeps the libraries in lib/
@@ -51,6 +76,10 @@ def stage_payload(src, dst):
     if not WIN and (src / 'shadercache-seed').is_dir():
         shutil.copytree(src / 'shadercache-seed', dst / 'shadercache-seed')
         got.append('shadercache-seed/')
+    if public:
+        if any(n in ('nhl_hitz_2003.exe', 'nhl_hitz_2003') for n in got):
+            sys.exit('A public build must not carry the game program.')
+        return got
     if not got or got[0] not in ('nhl_hitz_2003.exe', 'nhl_hitz_2003'):
         sys.exit('No game program in %s: build the release player first.' % src)
     return got
@@ -61,6 +90,8 @@ def main():
     ap.add_argument('--player', type=Path, default=ROOT / 'native' / ('build-release/Release' if WIN else 'build-linux'))
     ap.add_argument('--version', default='')
     ap.add_argument('--appimage', action='store_true')
+    ap.add_argument('--public', action='store_true',
+                    help='no game program: the app builds the game on the player\'s PC (source snapshot + toolchain manifest)')
     ap.add_argument('--out', type=Path, default=HERE / 'dist')
     a = ap.parse_args()
 
@@ -72,10 +103,15 @@ def main():
     work = HERE / 'build'
     stage = work / 'stage'
     stage_studio(stage / 'studio')
-    got = stage_payload(a.player, stage / 'payload')
-    print('payload:', ', '.join(got))
+    got = stage_payload(a.player, stage / 'payload', a.public)
+    print('payload:', ', '.join(got) or '(none)')
     datas = [(HERE / 'rinktool' / 'ui', 'ui'), (HERE / 'rinktool' / 'supported-disc.json', '.'),
-             (stage / 'studio', 'studio'), (stage / 'payload', 'payload')]
+             (HERE / 'rinktool' / 'toolchain.json', 'rinktool'), (stage / 'studio', 'studio')]
+    if got:
+        datas.append((stage / 'payload', 'payload'))
+    if a.public:
+        print('source:', stage_source(stage / 'source'), 'files')
+        datas.append((stage / 'source', 'source'))
     art = HERE / 'art' / 'steam'
     if art.is_dir():
         datas.append((art, 'steam-art'))

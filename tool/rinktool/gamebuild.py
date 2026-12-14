@@ -12,9 +12,10 @@ The steps: copy the source, recompile the disc's default.xbe (scripts/prepare.py
 identify, abi, recompile; about 9 minutes), compile it with Zig (a minute or two), and put the program
 in <install>/game/. A fresh recompile reproduces the generated C the project tests, byte for byte.
 
-The tools come from the app's bundle (toolchain/: zig, and on Windows cmake + ninja; linux-sdk/ on
-Linux) or, run from the source checkout, from the developer's own (.venv's ziglang, Visual Studio's
-CMake and Ninja, ../linux-sdk).
+The tools are a pinned download the app fetches on the first build (toolchain.py, toolchain.json: a
+Python with capstone, Zig, and CMake + Ninja on Windows or DXVK / SDL3 headers and libraries on Linux).
+Run from the source checkout, the developer's own are used (.venv's ziglang, Visual Studio's CMake and
+Ninja, ../linux-sdk) unless HITZ_TOOLCHAIN=download.
 """
 import hashlib
 import json
@@ -54,36 +55,34 @@ def _vs_cmake():
     return None, None
 
 
-def toolchain():
-    """{zig, cmake, ninja, linux_sdk, python}: the bundled tools, else the developer's"""
-    tc = {}
-    b = paths.bundle_dir() / 'toolchain'
-    exe = '.exe' if paths.WINDOWS else ''
-    if (b / 'zig' / ('zig' + exe)).is_file():
-        tc['zig'] = b / 'zig' / ('zig' + exe)
+def toolchain(job=None):
+    """{zig, cmake, ninja, linux_sdk, python}: the pinned download (toolchain.py) in the packaged app, or with
+    HITZ_TOOLCHAIN=download / HITZ_TOOLCHAIN_DIR / HITZ_TOOLCHAIN_ARCHIVE; else the developer's own tools"""
+    if paths.frozen() or any(os.environ.get(k) for k in ('HITZ_TOOLCHAIN', 'HITZ_TOOLCHAIN_DIR', 'HITZ_TOOLCHAIN_ARCHIVE')):
+        from . import toolchain as tcmod
+        tc = tcmod.layout(tcmod.ensure(job or _NoJob()))
     else:
+        tc = {}
+        exe = '.exe' if paths.WINDOWS else ''
         try:
             import ziglang      # noqa: F401  (pip install ziglang)
             tc['zig'] = Path(ziglang.__file__).parent / ('zig' + exe)
         except ImportError:
-            pass
-    if paths.WINDOWS:
-        if (b / 'cmake' / 'bin' / 'cmake.exe').is_file():
-            tc['cmake'], tc['ninja'] = b / 'cmake' / 'bin' / 'cmake.exe', b / 'ninja.exe'
-        else:
+            tc['zig'] = None
+        if paths.WINDOWS:
             tc['cmake'], tc['ninja'] = _vs_cmake()
-    else:
-        sdk = paths.bundle_dir() / 'linux-sdk'
-        root = paths.repo_root()
-        tc['linux_sdk'] = sdk if sdk.is_dir() else (root.parent / 'linux-sdk' if root else None)
-    # the pipeline's Python: this interpreter from source; the app itself when built (it runs scripts given
-    # as "-u script.py ...", __main__.py)
-    tc['python'] = [sys.executable]
-    missing = [k for k in ('zig', 'cmake', 'ninja', 'linux_sdk') if k in tc and not tc[k]] + \
-              [k for k in ('zig',) if k not in tc]
+        else:
+            root = paths.repo_root()
+            tc['linux_sdk'] = root.parent / 'linux-sdk' if root else None
+        tc['python'] = [sys.executable]
+    missing = [k for k, v in tc.items() if k != 'python' and not (v and Path(v).exists())]
     if missing:
-        raise RuntimeError('The build tools are missing from this copy of the app: ' + ', '.join(missing))
+        raise RuntimeError('The build tools are missing: ' + ', '.join(missing))
     return tc
+
+
+class _NoJob:
+    stage, done, total, cancel = '', 0, 0, False
 
 
 def _copy_source(src_root, dest, job):
@@ -203,7 +202,11 @@ def _compile_linux(install, src, tc, job, log):
     _run(tc['python'] + ['-u', src / 'native/linux-dxvk/build_linux.py', '-O2', '--link',
                          '-j', str(max(2, (os.cpu_count() or 4) - 1))], job, src, env, log)
     libs = Path(tc['linux_sdk']) / 'dxvk' / 'usr' / 'lib'
-    return [src / 'native/linux-dxvk/build/nhl_hitz_2003', libs / 'libdxvk_d3d11.so.0', libs / 'libdxvk_dxgi.so.0']
+    outs = [src / 'native/linux-dxvk/build/nhl_hitz_2003', libs / 'libdxvk_d3d11.so.0', libs / 'libdxvk_dxgi.so.0']
+    sdl = paths.bundle_dir() / 'payload' / 'libSDL3.so.0'     # built for the player's system with the app
+    if sdl.is_file():
+        outs.append(sdl)
+    return outs
 
 
 def build(install, job, force=False):
@@ -212,7 +215,7 @@ def build(install, job, force=False):
     xbe = paths.game_files(install) / 'default.xbe'
     if not xbe.is_file():
         raise RuntimeError('Import your disc first: its default.xbe is missing.')
-    tc = toolchain()
+    tc = toolchain(job)
     work = install / 'build'
     src = work / 'src'
     work.mkdir(parents=True, exist_ok=True)
