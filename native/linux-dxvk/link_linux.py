@@ -6,11 +6,12 @@ exports the symbols our objects take from it. The stubs are never shipped; at ru
 finds the real libraries by that soname (from the AppImage or the system).
 """
 import os, re, subprocess, sys
+import check   # noqa: E402  (ZIG)
 HERE = os.path.dirname(os.path.abspath(__file__))
 TARGET = 'x86_64-linux-gnu.2.35'
 
 def zig(*args):
-    return subprocess.run([sys.executable, '-m', 'ziglang'] + list(args), capture_output=True, text=True, errors='replace')
+    return subprocess.run(check.ZIG + list(args), capture_output=True, text=True, errors='replace')
 
 STUBS = {   # soname -> symbol prefixes it provides
     'libSDL3.so.0': ('SDL_',),

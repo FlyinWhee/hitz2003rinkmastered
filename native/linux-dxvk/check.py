@@ -9,6 +9,8 @@ LINUX_SDK (default: ../linux-sdk beside the repo). Prints the error count per fi
 import os, re, subprocess, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 SDK = os.environ.get('LINUX_SDK') or os.path.join(ROOT, '..', 'linux-sdk')
+# Zig: HITZ_ZIG names its program (the Rinkmaster app's bundled copy); else the ziglang package
+ZIG = [os.environ['HITZ_ZIG']] if os.environ.get('HITZ_ZIG') else [sys.executable, '-m', 'ziglang']
 FILES = ['native/src/' + f for f in ('hitz_autosave.c', 'hitz_teams.c', 'hitz_pads.c', 'hitz_mods.c', 'hitz_fe_patch.c',
          'hitz_menu.c', 'hitz_backs.c', 'hitz_jersey_patch.c', 'hitz_speech_patch.c', 'hitz_glyphs.c', 'recomp_manual.c',
          'main.c', 'backend_d3d11.c')] + ['native/overrides/kernel_path.c', 'native/overrides/keyboard.c',
@@ -19,7 +21,7 @@ INC = ['native/linux-dxvk/gen', 'native/linux-dxvk/include', 'tools/xboxrecomp/s
       ['tools/xboxrecomp/src/' + d for d in sorted(os.listdir(os.path.join(ROOT, 'tools/xboxrecomp/src')))
        if os.path.isdir(os.path.join(ROOT, 'tools/xboxrecomp/src', d))]
 def check(f, verbose):
-    cmd = [sys.executable, '-m', 'ziglang', 'cc', '-target', 'x86_64-linux-gnu.2.35', '-fsyntax-only', '-fshort-wchar',
+    cmd = ZIG + ['cc', '-target', 'x86_64-linux-gnu.2.35', '-fsyntax-only', '-fshort-wchar',
            '-ferror-limit=0', '-w', '-DHITZ_LINUX=1', '-D_GNU_SOURCE', '-DHITZ_PLAYER_BUILD=1', '-DNHL_RELEASE=1',  # the shipped build
            '-include', os.path.join(ROOT, 'native/linux-dxvk/include/hitz_linux.h')]
     cmd += ['-I' + os.path.join(ROOT, i) for i in INC]

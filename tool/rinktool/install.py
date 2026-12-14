@@ -76,15 +76,23 @@ def copy_player(install, job):
         if not paths.WINDOWS:
             os.chmod(gd / f.name, 0o755)
     (gd / 'data-dir.txt').write_text('..\n')
-    seed = src / SHADER_SEED
-    if seed.is_dir():         # never overwrite what the game has stored itself
-        job.stage = 'Copying the shader cache'
-        cache = paths.data_dir(install) / 'shadercache'
-        cache.mkdir(parents=True, exist_ok=True)
-        for f in seed.iterdir():
-            if f.is_file() and not (cache / f.name).exists():
-                shutil.copy2(f, cache / f.name)
+    copy_shader_seed(install, src / SHADER_SEED)
     return [f.name for f in files]
+
+
+def copy_shader_seed(install, seed=None):
+    """Linux: the shaders compiled on Windows (our own HLSL, the same cache keys), so few compile here and none
+    needs the HLSL compiler a Linux PC may lack; never over what the game has stored itself"""
+    seed = seed or paths.bundle_dir() / SHADER_SEED
+    (paths.game_dir(install)).mkdir(parents=True, exist_ok=True)
+    (paths.game_dir(install) / 'data-dir.txt').write_text('..\n')
+    if not seed.is_dir():
+        return
+    cache = paths.data_dir(install) / 'shadercache'
+    cache.mkdir(parents=True, exist_ok=True)
+    for f in seed.iterdir():
+        if f.is_file() and not (cache / f.name).exists():
+            shutil.copy2(f, cache / f.name)
 
 
 def import_disc(install, source, job):
@@ -137,8 +145,15 @@ def setup(install, source, job, copy_tool=True):
         raise ValueError('Not enough free space: about 2.4 GB are needed.')
     install.mkdir(parents=True, exist_ok=True)
     rec = paths.read_record(install)
-    player = copy_player(install, job)
+    # the public app carries no game program: it builds one here from the disc (gamebuild.py); a private test
+    # build of the app may still carry a pre-built one (the payload)
+    prebuilt = payload_dir() is not None
+    player = copy_player(install, job) if prebuilt else None
     info = import_disc(install, source, job) if source else None
+    if not prebuilt:
+        from . import gamebuild
+        player = gamebuild.build(install, job)
+        copy_shader_seed(install)
     for sub in ('mods',):
         (paths.data_dir(install) / sub).mkdir(parents=True, exist_ok=True)
     me = paths.self_path()

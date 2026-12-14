@@ -137,7 +137,7 @@ def compile_one(src, fl):
     if deps is not None and os.path.exists(o) and os.path.exists(stamp) \
             and open(stamp).read() == key_of(src, fl, deps):
         return src, 0, []
-    cmd = [sys.executable, '-m', 'ziglang', 'cc'] + fl + ['-MD', '-MF', o + '.d', path, '-o', o]
+    cmd = check.ZIG + ['cc'] + fl + ['-MD', '-MF', o + '.d', path, '-o', o]
     p = subprocess.run(cmd, capture_output=True, text=True, errors='replace', cwd=ROOT)
     errs = [l.replace(ROOT, '').lstrip('\\/') for l in p.stderr.splitlines()
             if (': error:' in l or 'fatal error:' in l or 'error:' in l[:12]) and 'failed to rename' not in l]

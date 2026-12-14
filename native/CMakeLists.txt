@@ -154,11 +154,13 @@ target_link_libraries(hitz_contiguous_reclaim_test PRIVATE xboxrecomp)
 # without a manual re-configure. A plain GLOB is evaluated once at configure
 # time, so a newly generated file (an extra chunk, recomp_stubs_unresolved.c)
 # is silently left out of the build and shows up as unresolved externals.
-file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "src/recomp/gen/*.c")
+# HITZ_GEN_DIR: the generated C (the player-side build keeps it in the install's own build folder)
+set(HITZ_GEN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/gen" CACHE PATH "the recompiler's generated C")
+file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "${HITZ_GEN_DIR}/*.c")
 
 # Keep direct calls routed through the project-owned NIS lifetime fix without
 # editing generated sources. Retain the original body as a renamed reference.
-set(nis_generated "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/gen/recomp_0029.c")
+set(nis_generated "${HITZ_GEN_DIR}/recomp_0029.c")
 if(EXISTS "${nis_generated}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${nis_generated}")
     file(READ "${nis_generated}" nis_source)
@@ -170,7 +172,7 @@ endif()
 
 # Keep the live vibration setting in sync when the controller screen toggles it.
 # Apply to the build copy so preparing the Xbox translation again keeps the fix.
-set(rumble_generated "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/gen/recomp_0021.c")
+set(rumble_generated "${HITZ_GEN_DIR}/recomp_0021.c")
 if(EXISTS "${rumble_generated}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rumble_generated}")
     file(READ "${rumble_generated}" rumble_source)
@@ -271,7 +273,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp hitz_renderer)
 target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/recomp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/gen
+    ${HITZ_GEN_DIR}
     ${XBOXRECOMP_DIR}/include
 )
 
