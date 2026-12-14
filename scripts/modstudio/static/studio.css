@@ -251,3 +251,29 @@ table.watch-t a[data-unwatch]:hover { opacity: 1; }
 }
 .card #ta169.on, .card #ta1610.on { background:#2c313a; box-shadow:inset 0 -2px 0 var(--accent); }
 .tm-headbar button { padding:3px 9px; font-size:12.5px; }
+
+/* the Faces tab (faces.js): a row per player -- name, headshot, his head from three angles */
+.fc .fc-bar { padding:12px 14px; margin-bottom:12px; }
+.fc-row1 { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.fc-sp { flex:1; }
+.fc-prog { height:4px; background:#2a2e36; border-radius:2px; margin-top:10px; overflow:hidden; }
+.fc-prog i { display:block; height:100%; background:var(--ue-acc, #f0b429); transition:width .4s; }
+.fc .tm-note.bad { color:#ff8a7a; }
+.fc-list { display:flex; flex-direction:column; gap:8px; }
+.fc-pl { display:grid; grid-template-columns:minmax(150px, 190px) 150px 1fr; gap:12px; align-items:center; padding:8px 10px;
+  border:1px solid var(--ue-line, #2a2e36); border-radius:8px; background:#151921; cursor:pointer; }
+.fc-pl.on { border-color:var(--ue-acc, #f0b429); }
+.fc-nm { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.fc-nm small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fc-btns { display:flex; gap:6px; margin-top:6px; }
+.fc-photo img { width:150px; height:150px; object-fit:cover; object-position:50% 18%; border-radius:6px; background:#8a8a8a; display:block; }
+.fc-shots { display:grid; grid-template-columns:repeat(3, minmax(0, 135px)); gap:6px; min-width:0; }
+.fc-shots img { width:100%; aspect-ratio:9 / 10; object-fit:cover; border-radius:6px; background:radial-gradient(circle at 50% 40%, #2a3140, #151921); }
+.fc-none { padding:10px 0; font-size:13px; grid-column:1 / -1; }
+button.mini { padding:3px 10px; font-size:12.5px; }
+.fc-donors { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+.fc-dn { display:flex; flex-direction:column; align-items:center; gap:3px; padding:4px; border-radius:6px; }
+.fc-dn img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:4px; }
+.fc-dn small { font-size:10.5px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fc-dn.on { border-color:var(--ue-acc, #f0b429); }
+@media (max-width: 1250px) { .fc-pl { grid-template-columns:minmax(110px, 150px) 100px 1fr; gap:8px; } .fc-photo img { width:100px; height:100px; } }

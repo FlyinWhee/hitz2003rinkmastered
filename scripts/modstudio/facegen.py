@@ -277,11 +277,13 @@ def classes(rgb):
 
 
 def load_photo(path):
-    """a headshot -> (rgb on grey, opaque mask), twice the size (the landmark model likes a larger face)"""
+    """a headshot (a file, or its bytes) -> (rgb on grey, opaque mask), twice the size (the landmark model
+    likes a larger face)"""
     import cv2
-    im = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
+    raw = np.frombuffer(path, np.uint8) if isinstance(path, (bytes, bytearray)) else np.fromfile(path, np.uint8)
+    im = cv2.imdecode(raw, cv2.IMREAD_UNCHANGED)
     if im is None:
-        raise ValueError('not a picture: %s' % path)
+        raise ValueError('not a picture')
     if im.ndim == 2:
         im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGR)
     a = im[..., 3].astype(np.float32) / 255 if im.shape[2] == 4 else np.ones(im.shape[:2], np.float32)
@@ -441,7 +443,7 @@ class Shape:
         a = _align(_to_head(game(), lm[self.vi]), self.home + self.bias, self.w) - self.bias - self.home
         return a - self.photo_bias if photo else a
 
-    def fit(self, lm, photo=True, strength=1.0, depth=0.5, reach=0.022, smooth=0.05):
+    def fit(self, lm, photo=True, strength=1.0, depth=0.5, reach=0.022, smooth=0.01):
         """landmarks -> (vertex positions, how unusual the face is in population deviations)"""
         d = self.offsets(lm, photo)
         z = np.zeros(1)
@@ -547,14 +549,15 @@ class Donors:
         top = np.nonzero(self.hull[:, TS // 2])[0][0] / TS
         return max(top, (rows.max() + 1) / n) if len(rows) else top
 
-    def pick(self, skin, hair, hairline, beard_share=0.0):
+    def pick(self, skin, hair, hairline, beard_share=0.0, n=1):
+        """the closest game texture (n > 1: the n closest, closest first)"""
         def dist(k):
             s, h, beard, hl = self.info[k]
             d = np.abs(s - skin) @ (1, 2, 2) + 400 * max(0.0, beard - 0.02 - beard_share) + 100 * abs(hl - hairline)
             if hair is not None:
                 d += 1.5 * (np.abs(h - hair) @ (1, 2, 2))
             return d
-        return min(self.info, key=dist)
+        return min(self.info, key=dist) if n == 1 else sorted(self.info, key=dist)[:n]
 
 
 def _skinlike(lab, skin):
@@ -710,8 +713,9 @@ def texture(rgb, opaque, lm, size=MASTER, donor=None, light=0.5):
     dark = cv2.GaussianBlur(np.clip((skin[0] - 10 - ll) / 14, 0, 1), (0, 0), 4 * f)
     beard = dark * np.clip((grain - BEARD_GRAIN) / (0.5 * BEARD_GRAIN), 0, 1) * (rows > 0.52 * size) * (core > 0)
     beard_share = float(beard[(rows > 0.6 * size) & (core > 0)].mean())
-    if donor is None:
-        donor = _donors.pick(skin, hair, _donors.hairline(hair_uv & (hull > 0)), beard_share)
+    ranked = _donors.pick(skin, hair, _donors.hairline(hair_uv & (hull > 0)), beard_share, n=8)
+    if donor is None or donor not in _donors.info:
+        donor = ranked[0]
     dskin, dhair = _donors.info[donor][:2]
     dlab = cv2.cvtColor(g.tex(donor, size), cv2.COLOR_RGB2LAB).astype(np.float32)
     # the donor's skin takes the photo's tone, its hair the photo's colour; the jersey at the bottom stays
@@ -761,43 +765,136 @@ def texture(rgb, opaque, lm, size=MASTER, donor=None, light=0.5):
         on = cv2.GaussianBlur(on.astype(np.float32), (0, 0), 3 * f)[..., None]
         res = res * (1 - on) + cv2.GaussianBlur(smooth.astype(np.float32), (0, 0), 4 * f) * on
     res = cv2.cvtColor(np.clip(res, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
-    return res, donor, dict(warped=warped.astype(np.uint8), soft=soft, hair=hair, skin=skin, beard=beard, grain=grain, dark=dark, beard_share=beard_share)
+    return res, donor, dict(warped=warped.astype(np.uint8), soft=soft, hair=hair, skin=skin, beard=beard, grain=grain, dark=dark,
+                            beard_share=beard_share, ranked=ranked)
 
 
 # ---------------------------------------------------------------- a mod's players
 
-def make(mod, players, shape=True, sheet=None, log=print):
-    """players: {"First Last": photo path}. Writes the mod's head and face bundles (the game's entries plus
-    one head and one face per player; earlier made or borrowed entries of the mod are kept) and each face's
-    master picture in <mod>/studio/faces/. Returns {name: details}."""
+def available():
+    """None when the generator can run here, else why not"""
+    try:
+        import cv2  # noqa: F401
+        import mediapipe  # noqa: F401
+    except ImportError as e:
+        return 'the face generator needs opencv and mediapipe (%s)' % e
+    return None
+
+
+def make_one(photo, donor=None, shape=True):
+    """a headshot (path or bytes) -> {head, face (the two chunks), master (rgb at MASTER), donor, ranked
+    (closest donors), z}; None when no face is found"""
     import cv2
     g = game()
-    sh = Shape() if shape else None
+    rgb, opaque = load_photo(photo)
+    lm = landmarks(rgb)
+    if lm is None:
+        return None
+    master, donor, info = texture(rgb, opaque, lm, donor=donor)
+    small = cv2.resize(master, (TS, TS), interpolation=cv2.INTER_AREA)
+    if shape:
+        global _shape
+        if _shape is None:
+            _shape = Shape()
+        pos, z = _shape.fit(lm)
+    else:
+        pos, z = g.pos[g.keys.index(donor)], np.zeros(1)
+    return dict(head=g.head_chunk(donor, pos), face=g.face_chunk(donor, small), master=master, small=small, pos=pos,
+                donor=donor, ranked=info['ranked'], z=z, rgb=rgb)
+
+
+_shape = None
+
+
+def record_path(mod):
+    return os.path.join(hitzdata.MODS, mod, 'studio', 'faces.json')
+
+
+def records(mod):
+    """{name key (hex): {name, nhl_id, donor (key), chosen (the donor was picked by hand), ranked, made}} of the
+    mod's made faces"""
+    import json
+    p = record_path(mod)
+    return json.load(open(p)) if os.path.exists(p) else {}
+
+
+def save_master(mod, key, master):
+    import cv2
+    d = os.path.join(hitzdata.MODS, mod, 'studio', 'faces')
+    os.makedirs(d, exist_ok=True)
+    cv2.imencode('.png', master[..., ::-1])[1].tofile(os.path.join(d, '%08x.png' % key))
+
+
+def write_records(mod, recs):
+    import json
+    p = record_path(mod)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p + '.tmp', 'w') as fh:
+        json.dump(recs, fh, indent=1)
+    os.replace(p + '.tmp', p)
+
+
+def make(mod, players, shape=True, sheet=None, log=print, batch=8):
+    """players: [{first, last, photo (path or bytes), nhl_id?, donor? (a key: by hand)}]. Writes the mod's head
+    and face bundles (the game's entries plus one head and one face per player; earlier made or borrowed entries
+    of the mod are kept), each face's master picture in <mod>/studio/faces/ and studio/faces.json. A player
+    whose donor was chosen by hand keeps it on a remake unless the call names another ('auto': the closest
+    again). Returns {name: details}."""
+    import time
+    import cv2
+    g = game()
+    recs = records(mod)
     made, rows, out = {}, [], {}
-    for name, path in players.items():
-        rgb, opaque = load_photo(path)
-        lm = landmarks(rgb)
-        if lm is None:
-            log('%s: no face found in %s' % (name, path))
+
+    def flush():
+        if made:
+            faces.add(mod, made)
+            write_records(mod, recs)
+            made.clear()
+    for i, p in enumerate(players):
+        name = '%s %s' % (p['first'], p['last'])
+        key = hitzdata.name_key(p['first'], p['last'])
+        old = recs.get('%08x' % key, {})
+        want = p.get('donor')                      # a key (hex or int), 'auto', or None: as before
+        if want == 'auto':
+            want = None
+        elif want is None:
+            want = int(old['donor'], 16) if old.get('chosen') else None
+        elif isinstance(want, str):
+            want = int(want, 16)
+        r = make_one(p['photo'], donor=want, shape=shape)
+        if r is None:
+            log('%s: no face found in the picture' % name)
+            out[name] = None
             continue
-        master, donor, info = texture(rgb, opaque, lm)
-        small = cv2.resize(master, (TS, TS), interpolation=cv2.INTER_AREA)
-        pos, z = sh.fit(lm) if shape else (g.pos[g.keys.index(donor)], np.zeros(1))
-        key = hitzdata.name_key(*faces._split(name))
-        made[key] = (g.head_chunk(donor, pos), g.face_chunk(donor, small))
-        d = os.path.join(hitzdata.MODS, mod, 'studio', 'faces')
-        os.makedirs(d, exist_ok=True)
-        cv2.imencode('.png', master[..., ::-1])[1].tofile(os.path.join(d, '%08x.png' % key))
-        out[name] = dict(donor=g.name[donor], z=z, pos=pos, key=key)
-        log('%s: hair and sides from %s; most unusual landmark %.1f deviations' % (name, g.name[donor], np.abs(z).max()))
+        made[key] = (r['head'], r['face'])
+        save_master(mod, key, r['master'])
+        recs['%08x' % key] = dict(name=name, nhl_id=p.get('nhl_id'), donor='%08x' % r['donor'], chosen=bool(want is not None and want == r['donor']),
+                                  ranked=['%08x' % k for k in r['ranked']], made=int(time.time()))
+        out[name] = dict(donor=g.name[r['donor']], z=r['z'], key=key)
+        log('%s: hair and sides from %s; most unusual landmark %.1f deviations' % (name, g.name[r['donor']], np.abs(r['z']).max()))
         if sheet:
-            ph = cv2.resize(rgb, (TS, TS))
-            front = render(g, pos, small)[0]
-            rows.append(np.hstack([ph, small, front, render(g, g.pos[g.keys.index(donor)], g.tex(donor))[0]]))
-    faces.add(mod, made)
+            dk = r['donor']
+            rows.append(np.hstack([cv2.resize(r['rgb'], (TS, TS)), r['small'], render(g, r['pos'], r['small'])[0],
+                                   render(g, g.pos[g.keys.index(dk)], g.tex(dk))[0]]))
+        if len(made) >= batch:
+            flush()
+    flush()
     if sheet and rows:
         cv2.imencode('.png', np.vstack(rows)[..., ::-1])[1].tofile(sheet)
     return out
+
+
+def forget(mod, first, last):
+    """the player goes back to the shared head: his entries leave the mod's bundles, his record and master go"""
+    key = hitzdata.name_key(first, last)
+    faces.remove(mod, [key])
+    recs = records(mod)
+    if recs.pop('%08x' % key, None) is not None:
+        write_records(mod, recs)
+    p = os.path.join(hitzdata.MODS, mod, 'studio', 'faces', '%08x.png' % key)
+    if os.path.exists(p):
+        os.remove(p)
 
 
 if __name__ == '__main__':
@@ -812,6 +909,11 @@ if __name__ == '__main__':
         opts = [x for x in a[2:] if x.startswith('--')]
         rest = [x for x in a[2:] if not x.startswith('--') and '=' in x]
         sheet = a[a.index('--sheet') + 1] if '--sheet' in a else None
-        make(a[1], dict(x.split('=', 1) for x in rest), shape='--no-shape' not in opts, sheet=sheet)
+        ps = []
+        for x in rest:
+            name, path = x.split('=', 1)
+            first, last = faces._split(name)
+            ps.append(dict(first=first, last=last, photo=path))
+        make(a[1], ps, shape='--no-shape' not in opts, sheet=sheet)
     else:
         print(__doc__)

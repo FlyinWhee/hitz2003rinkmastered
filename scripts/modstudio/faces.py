@@ -123,6 +123,17 @@ def add(mod, made):
     _write(d, heads, faces_)
 
 
+def remove(mod, keys):
+    """the players' own heads and faces leave the mod's bundles (the game's own players keep the disc's)"""
+    d, heads, faces_ = _bundles(mod)
+    disc_h = {e[0]: e for e in raw_entries(open(os.path.join(HEADS, 'Heads.cmn'), 'rb').read())}
+    disc_f = {e[0]: e for e in raw_entries(open(os.path.join(HEADS, 'FacesComp.cmn'), 'rb').read())}
+    keys = set(keys)
+    heads = [disc_h[e[0]] if e[0] in keys else e for e in heads if e[0] not in keys or e[0] in disc_h]
+    faces_ = [disc_f[e[0]] if e[0] in keys else e for e in faces_ if e[0] not in keys or e[0] in disc_f]
+    _write(d, heads, faces_)
+
+
 def _entry(mod, name, key):
     """the entry `key` of the mod's bundle `name` (the disc's when the mod has none), unpacked, or None"""
     p = os.path.join(hitzdata.MODS, mod, 'Heads', name) if mod else ''
@@ -158,12 +169,12 @@ def head_model(mod, first, last):
             'parts': {k: parts[k] for k in ('pface', 'phair') if k in parts}}
 
 
-def face_png(mod, first, last):
-    """PNG bytes of the player's face texture, or None"""
+def face_png(mod, first='', last='', key=None):
+    """PNG bytes of the player's face texture (by name, or name key), or None"""
     import io
     import facegen
     from PIL import Image
-    b = _entry(mod, 'FacesComp.cmn', hitzdata.name_key(first, last))
+    b = _entry(mod, 'FacesComp.cmn', hitzdata.name_key(first, last) if key is None else key)
     if not b or b[:4] != b'gmIX':
         return None
     w, h = struct.unpack_from('<II', b, 0x10)

@@ -50,6 +50,68 @@ def warm(mod):
     threading.Thread(target=run, daemon=True, name='warm-' + mod).start()
 
 
+# ------------------------------------------------------------------ faces (facegen.py), one job at a time
+HEADSHOT = 'https://assets.nhle.com/mugs/nhl/latest/%d.png'
+_FACEJOB = {'running': False, 'done': 0, 'total': 0, 'current': '', 'log': [], 'error': None, 'mod': None}
+
+
+def headshot(nhl_id):
+    """the NHL.com headshot of a player (cached a year)"""
+    return nhl._get(HEADSHOT % int(nhl_id), binary=True, max_age=365 * 86400)
+
+
+def face_job(mod, players):
+    """make heads and faces for [{first, last, nhl_id, donor?}] in the background (/api/face/job follows it)"""
+    import threading
+    import time
+    if _FACEJOB['running']:
+        raise ValueError('faces are being made already')
+    _FACEJOB.update(running=True, done=0, total=len(players), current='', log=[], error=None, mod=mod, started=time.time())
+
+    def run():
+        import facegen
+        try:
+            todo = []
+            for p in players:
+                _FACEJOB['current'] = 'fetching %s %s' % (p['first'], p['last'])
+                try:
+                    todo.append(dict(p, photo=headshot(p['nhl_id'])))
+                except (OSError, ValueError, KeyError, TypeError) as e:
+                    _FACEJOB['log'].append('%s %s: no headshot (%s)' % (p['first'], p['last'], e))
+                    _FACEJOB['done'] += 1
+            for i in range(0, len(todo), 4):              # written to the mod four at a time
+                part = todo[i:i + 4]
+                _FACEJOB['current'] = ', '.join('%s %s' % (p['first'], p['last']) for p in part)
+                facegen.make(mod, part, log=_FACEJOB['log'].append, batch=len(part))
+                _FACEJOB['done'] += len(part)
+        except PermissionError:
+            _FACEJOB['error'] = 'the mod\'s head files are in use: close the game, then make them again'
+        except Exception as e:      # noqa: BLE001 -- shown to the user
+            _FACEJOB['error'] = '%s: %s' % (type(e).__name__, e)
+        finally:
+            _FACEJOB['running'] = False
+            _FACEJOB['current'] = ''
+    threading.Thread(target=run, daemon=True, name='faces').start()
+
+
+def face_info(mod):
+    """what the Faces tab needs: can faces be made here, and the mod's made ones"""
+    import facegen
+    g = None
+    recs = facegen.records(mod) if mod else {}
+    out = {}
+    for k, r in recs.items():
+        out[k] = dict(r)
+        try:
+            if g is None:
+                g = facegen.game()
+            out[k]['donor_name'] = g.name.get(int(r['donor'], 16), '')
+            out[k]['ranked_names'] = [g.name.get(int(x, 16), '') for x in r.get('ranked', [])]
+        except Exception:           # noqa: BLE001 -- no game data: names left out
+            pass
+    return {'missing': facegen.available(), 'made': out, 'job': dict(_FACEJOB)}
+
+
 _MODEL = None                      # the skater model as JSON, read once
 _GMODEL = None                     # the goalie's
 
@@ -139,8 +201,20 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/head/model':           # the player's own head, for the 3D view (404: he has none)
                 m = faces.head_model(safe_mod(q['mod']) if q.get('mod') else None, q.get('first', ''), q.get('last', ''))
                 self._send(200 if m else 404, m or {'error': 'no head'})
+            elif u.path == '/api/face/info':
+                self._send(200, face_info(safe_mod(q['mod']) if q.get('mod') else None))
+            elif u.path == '/api/face/job':
+                self._send(200, dict(_FACEJOB, log=_FACEJOB['log'][-40:]))
+            elif u.path == '/api/face/photo.png':       # the NHL.com headshot the face is made from
+                try:
+                    self._send(200, headshot(q['nhl_id']), 'image/png')
+                except (OSError, ValueError, KeyError):
+                    self._send(404, {'error': 'no headshot'})
             elif u.path == '/api/head/face.png':
-                png = faces.face_png(safe_mod(q['mod']) if q.get('mod') else None, q.get('first', ''), q.get('last', ''))
+                if q.get('key'):                        # a game player's face by name key (the donors)
+                    png = faces.face_png(None, key=int(q['key'], 16))
+                else:
+                    png = faces.face_png(safe_mod(q['mod']) if q.get('mod') else None, q.get('first', ''), q.get('last', ''))
                 if png:
                     self._send(200, png, 'image/png')
                 else:
@@ -317,6 +391,22 @@ class Handler(BaseHTTPRequestHandler):
                     res = nhl.import_finish(ctx, body.get('settings') or {})
                     ratings.save_settings(mod, res['settings'])
                     self._send(200, res)
+            elif u.path == '/api/face/make':           # [{first, last, nhl_id, donor?}] -> a background job
+                mod = safe_mod(body['mod'])
+                try:
+                    face_job(mod, body['players'])
+                except ValueError as e:
+                    self._send(409, {'error': str(e)})
+                    return
+                self._send(200, {'ok': True})
+            elif u.path == '/api/face/forget':         # back to the shared head
+                import facegen
+                try:
+                    facegen.forget(safe_mod(body['mod']), body['first'], body['last'])
+                except PermissionError:
+                    self._send(409, {'error': "the mod's head files are in use: close the game first"})
+                    return
+                self._send(200, {'ok': True})
             elif u.path == '/api/portrait':
                 d = nhl.portrait_dir(safe_mod(body['mod']))
                 f = os.path.join(d, nhl.portrait_name(body['first'], body['last']))

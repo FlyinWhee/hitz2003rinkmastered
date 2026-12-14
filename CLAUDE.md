@@ -136,9 +136,9 @@ Open issues:
 Player heads and faces (user, 2026-12-14; docs/MOD_FORMATS.md "Heads and faces"): a head and face made from a
 headshot (`scripts/modstudio/facegen.py`: texture warped into the game's fixed layout, hair and sides from the
 nearest game texture, the average head bent to the photo's proportions), 11 Canadiens made in the test mod
-nhl-test; the player's head in 3D on the Studio's Players tab. To do: the user's verdict on likeness, opencv +
-mediapipe in the Studio (today the generator runs from a separate environment; see the Studio download below), a Make / choose-donor control
-per player and a run during NHL import, players.db byte 57 (hands' skin), helmet / visor choice per player,
+nhl-test; the Studio's Faces tab per team (Make / Remake / donor choice; the user judged the Canadiens: most good,
+beards and jaws fixed since; Edmonton made from the tab too). opencv + mediapipe are in the dev .venv (the app's Studio
+will be a download, below). To do: a run during NHL import, players.db byte 57 (hands' skin), helmet / visor choice per player,
 beards' edges, a no-head player's fallback, bundle size with ~700 new faces (+120 MB).
 
 Next (user, 2026-12-14), after the public build model (the Def Jam way, in progress):

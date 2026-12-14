@@ -98,7 +98,7 @@ A vertex is 36 bytes: position (3 floats), 4 bone bytes, 4 weights, the normal p
 y 11, z 10, signed; `facegen.py` takes its direction from the head it copies), uv (2 floats).
 
 A head and face from a headshot (`scripts/modstudio/facegen.py`, 2026-12-14; needs opencv and mediapipe,
-not yet in the Studio's own environment):
+installed in the dev `.venv`; the app's Studio will be a download, CLAUDE.md):
 
 - **Template** (`data/face_template.npz`, `facegen.py template`): every game head rendered from the front,
   MediaPipe's 478 face landmarks found on it (558 / 558), each landmark's home in the uv layout and on the
@@ -128,8 +128,14 @@ not yet in the Studio's own environment):
   ear, the donor's own shading shows), an open-mouth smile paints the teeth on the lips,
   NHL.com's headshots are 336 px (the face about 150 px wide: below the texture's own sharpness).
 
-The Studio shows a player's own head in 3D on his team's Players tab (`static/head3d.js`,
-`/api/head/model`, `/api/head/face.png`): the mod's or the game's; a player without one wears the shared head.
+The Studio: each team's **Faces** tab (`static/faces.js`) has a row per player: his NHL.com headshot (by NHL id,
+`/api/face/photo.png`), his head from the front, three-quarter and side (still pictures from one shared WebGL
+renderer, `head3d.snapshots`), Make / Remake / Remove, and Make the missing / Remake all for the team (a background
+job, `/api/face/make`, `/api/face/job`; about 2.5 s a player once the models are loaded). Picking a player shows his
+head to turn and the eight closest game faces; picking one remakes him with its hair and sides and is kept on
+remakes (`chosen`) until "Back to the automatic choice". What was made is kept in `<mod>/studio/faces.json`
+(name, NHL id, donor, the closest donors, when); `/api/face/forget` puts a player back on the shared head. A write
+fails while the game holds the bundles open: the job says so. The Players tab shows the head to turn too.
 
 Drawing (0x1B94C0): the head's materials get the player's face texture (pface and phair), the mouth and teeth;
 phair's flag (+4) is 1 = hidden for a player wearing a helmet, 0 when he has none (`[player+0x11C]+0x2D`, or the
