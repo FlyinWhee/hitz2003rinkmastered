@@ -181,7 +181,7 @@ static uint8_t *read_file(const wchar_t *path, size_t *n)
     if (GetFileSizeEx(h, &sz) && sz.QuadPart > 0 && sz.QuadPart < (1ll << 31) && (p = (uint8_t *)malloc((size_t)sz.QuadPart)) != NULL) {
         size_t done = 0;
         while (done < (size_t)sz.QuadPart) {
-            DWORD want = (DWORD)min((size_t)sz.QuadPart - done, (size_t)1 << 24);
+            DWORD want = (DWORD)((size_t)sz.QuadPart - done < ((size_t)1 << 24) ? (size_t)sz.QuadPart - done : ((size_t)1 << 24));
             if (!ReadFile(h, p + done, want, &got, NULL) || !got) break;
             done += got;
         }
@@ -197,7 +197,7 @@ static int write_file(const wchar_t *path, const void *d, size_t n)
     DWORD put;
     if (h == INVALID_HANDLE_VALUE) return 0;
     while (done < n) {
-        DWORD want = (DWORD)min(n - done, (size_t)1 << 24);
+        DWORD want = (DWORD)(n - done < ((size_t)1 << 24) ? n - done : ((size_t)1 << 24));
         if (!WriteFile(h, (const uint8_t *)d + done, want, &put, NULL) || !put) break;
         done += put;
     }

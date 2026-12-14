@@ -1417,11 +1417,10 @@ static void quit_close(void)
  * to choose and change, A to confirm, B or Start to close. Other controllers do nothing. */
 typedef struct { DWORD pkt; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } NhlPadState;
 static void lxov_warm(void);
-#ifdef HITZ_LINUX   /* the toolkit declares it with XINPUT_STATE (the same layout) */
-#define XInputGetState(u, s) XInputGetState((u), (XINPUT_STATE *)(s))
-#else
-extern DWORD WINAPI XInputGetState(DWORD user, void *state);
+#ifndef HITZ_LINUX   /* on Linux the toolkit declares it; NhlPadState has XINPUT_STATE's layout */
+#include <xinput.h>
 #endif
+#define XInputGetState(u, s) XInputGetState((u), (XINPUT_STATE *)(s))
 #include "../overrides/sdl3_pads.h"
 /* One pad for the overlays, through the same host pads the game reads (SDL3: any controller; on
  * Linux XInput is only a stub), XInput where SDL3 is not running. */
@@ -2996,6 +2995,9 @@ static int pack_read_dds(const char *path, PackImg *im)
     fclose(f);
     im->h = rd32(b + 12); im->w = rd32(b + 16); im->mips = rd32(b + 28) ? rd32(b + 28) : 1;
     fourcc = rd32(b + 84);
+#ifndef MAKEFOURCC   /* MinGW: in mmsystem.h, left out by WIN32_LEAN_AND_MEAN */
+#define MAKEFOURCC(a, b, c, d) ((DWORD)(BYTE)(a) | ((DWORD)(BYTE)(b) << 8) | ((DWORD)(BYTE)(c) << 16) | ((DWORD)(BYTE)(d) << 24))
+#endif
     if (fourcc == MAKEFOURCC('D', 'X', '1', '0')) {
         im->fmt = (DXGI_FORMAT)rd32(b + 128);
         if (rd32(b + 132) != 3 /* TEXTURE2D */ || rd32(b + 140) > 1 || (rd32(b + 136) & 4) /* cube */) { free(b); return 0; }

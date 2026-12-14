@@ -11,6 +11,23 @@ cmake_minimum_required(VERSION 3.20)
 # ============================================================================
 
 project(nhl_hitz_2003_recomp C)
+# The player-side build (the public app's, Zig / clang for x86_64-windows-gnu): a GNU-style Windows
+# toolchain with MinGW's import libraries, where the shader compiler is d3dcompiler_47
+if(WIN32 AND NOT MSVC)
+    set(MINGW ON)
+    set(HITZ_D3DCOMPILER d3dcompiler_47)
+    # the toolkit's libraries ask for "d3dcompiler" (MSVC's name): a target of that name answers for it
+    add_library(d3dcompiler INTERFACE)
+    target_link_libraries(d3dcompiler INTERFACE d3dcompiler_47)
+    # -fms-extensions: clang honours __declspec(thread) only with it (without, it is dropped silently and
+    # the guest registers g_eax... declared that way stop being per thread). The other three keep the
+    # lifted code's arithmetic as MSVC compiles it (as the Linux build does).
+    # -fno-autolink: with -fms-extensions the sources' #pragma comment(lib) (MSVC names) would be obeyed;
+    # the link line already names every library
+    add_compile_options(-fms-extensions -fno-autolink -fno-strict-aliasing -fwrapv -ffp-contract=off)
+else()
+    set(HITZ_D3DCOMPILER d3dcompiler)
+endif()
 # Linux GL player uses a separate cmake path so Windows packaging on main stays intact.
 if(UNIX AND NOT APPLE)
     include(cmake/linux.cmake)
@@ -42,16 +59,16 @@ target_include_directories(hitz_ffp_material_test PRIVATE "${CMAKE_CURRENT_SOURC
 add_executable(hitz_ffp_lighting_test EXCLUDE_FROM_ALL tests/ffp_lighting_test.c)
 target_include_directories(hitz_ffp_lighting_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/overrides")
 add_executable(hitz_rt_format_test EXCLUDE_FROM_ALL tests/rt_format_test.c)
-target_link_libraries(hitz_rt_format_test PRIVATE d3d11 d3dcompiler dxgi dxguid)
+target_link_libraries(hitz_rt_format_test PRIVATE d3d11 ${HITZ_D3DCOMPILER} dxgi dxguid)
 add_executable(hitz_nis_lifetime_test EXCLUDE_FROM_ALL tests/nis_lifetime_test.c src/hitz_nis.c)
 add_executable(hitz_ffp_gpu_math_test EXCLUDE_FROM_ALL tests/ffp_gpu_math_test.c)
-target_link_libraries(hitz_ffp_gpu_math_test PRIVATE d3d11 d3dcompiler)
+target_link_libraries(hitz_ffp_gpu_math_test PRIVATE d3d11 ${HITZ_D3DCOMPILER})
 add_executable(hitz_shader_prepare tools/shader_prepare.c)
-target_link_libraries(hitz_shader_prepare PRIVATE d3dcompiler)
+target_link_libraries(hitz_shader_prepare PRIVATE ${HITZ_D3DCOMPILER})
 add_executable(hitz_shader_cache_test EXCLUDE_FROM_ALL tests/shader_cache_test.c)
-target_link_libraries(hitz_shader_cache_test PRIVATE d3dcompiler)
+target_link_libraries(hitz_shader_cache_test PRIVATE ${HITZ_D3DCOMPILER})
 add_executable(hitz_bind_cache_test EXCLUDE_FROM_ALL tests/bind_cache_test.c)
-target_link_libraries(hitz_bind_cache_test PRIVATE d3d11 d3dcompiler)
+target_link_libraries(hitz_bind_cache_test PRIVATE d3d11 ${HITZ_D3DCOMPILER})
 add_executable(hitz_bulk_append_test EXCLUDE_FROM_ALL tests/bulk_append_test.c)
 add_executable(hitz_texture_hash_test EXCLUDE_FROM_ALL tests/texture_hash_test.c)
 add_executable(hitz_disc_buffering_test EXCLUDE_FROM_ALL tests/disc_buffering_test.c)
@@ -59,7 +76,7 @@ add_executable(hitz_vsh_export_test EXCLUDE_FROM_ALL tests/vsh_export_test.c)
 target_include_directories(hitz_vsh_export_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tools/xboxrecomp/include" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/xboxrecomp/src/kernel")
 add_executable(hitz_pb_scan_bulk_test EXCLUDE_FROM_ALL tests/pb_scan_bulk_test.c)
 add_executable(hitz_draw_batch_test EXCLUDE_FROM_ALL tests/draw_batch_test.c)
-target_link_libraries(hitz_draw_batch_test PRIVATE d3d11 d3dcompiler)
+target_link_libraries(hitz_draw_batch_test PRIVATE d3d11 ${HITZ_D3DCOMPILER})
 add_executable(hitz_debug_banner_test EXCLUDE_FROM_ALL tests/debug_banner_test.c)
 target_link_libraries(hitz_debug_banner_test PRIVATE user32 gdi32)
 
@@ -262,7 +279,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 target_link_libraries(${PROJECT_NAME} PRIVATE
     d3d11
     dxgi
-    d3dcompiler
+    ${HITZ_D3DCOMPILER}
     windowscodecs
     ole32
     uuid

@@ -2,9 +2,27 @@
 #define HITZ_D3D11_DEVICE_H
 #include <d3d11.h>
 #include <dxgi1_6.h>
-#ifndef HITZ_LINUX   /* the Linux (DXVK-native) build has no D3DKMT: DXVK picks the GPU */
+#if !defined(HITZ_LINUX) && !defined(__MINGW32__)   /* the Linux (DXVK-native) build has no D3DKMT: DXVK picks the GPU */
 #include <winternl.h>
 #include <d3dkmthk.h>
+#elif !defined(HITZ_LINUX)
+/* MinGW (the player-side Zig / clang build) has no d3dkmthk.h: the few declarations hitz_hybrid_type uses,
+ * as the Windows SDK has them (gdi32's D3DKMT calls are looked up at run time) */
+#include <winternl.h>
+typedef UINT D3DKMT_HANDLE;
+typedef struct { LUID AdapterLuid; D3DKMT_HANDLE hAdapter; } D3DKMT_OPENADAPTERFROMLUID;
+typedef struct { D3DKMT_HANDLE hAdapter; } D3DKMT_CLOSEADAPTER;
+typedef enum { KMTQAITYPE_ADAPTERTYPE = 15 } KMTQUERYADAPTERINFOTYPE;
+typedef struct { D3DKMT_HANDLE hAdapter; KMTQUERYADAPTERINFOTYPE Type; VOID *pPrivateDriverData; UINT PrivateDriverDataSize; } D3DKMT_QUERYADAPTERINFO;
+typedef struct {
+    UINT RenderSupported : 1, DisplaySupported : 1, SoftwareDevice : 1, PostDevice : 1,
+         HybridDiscrete : 1, HybridIntegrated : 1, IndirectDisplayDevice : 1, Paravirtualized : 1,
+         ACGSupported : 1, SupportSetTimingsFromVidPn : 1, Detachable : 1, ComputeOnly : 1,
+         Prototype : 1, RuntimePowerManagement : 1, Reserved : 18;
+} D3DKMT_ADAPTERTYPE;
+typedef NTSTATUS (APIENTRY *PFND3DKMT_OPENADAPTERFROMLUID)(D3DKMT_OPENADAPTERFROMLUID *);
+typedef NTSTATUS (APIENTRY *PFND3DKMT_QUERYADAPTERINFO)(const D3DKMT_QUERYADAPTERINFO *);
+typedef NTSTATUS (APIENTRY *PFND3DKMT_CLOSEADAPTER)(const D3DKMT_CLOSEADAPTER *);
 #else
 typedef struct { UINT HybridDiscrete : 1, HybridIntegrated : 1; } D3DKMT_ADAPTERTYPE;
 #endif
@@ -186,7 +204,7 @@ static HRESULT hitz_create_graphics_device(UINT flags, const D3D_FEATURE_LEVEL *
     HitzGpuCandidate candidates[HITZ_GPU_LIMIT];
     UINT found = 0, index;
     HRESULT hr;
-    if (report) fprintf(report,"NHL Hitz 2003 GPU selection: dedicated-first-v2 (%s %s)\n",__DATE__,__TIME__);
+    if (report) fprintf(report,"NHL Hitz 2003 GPU selection: dedicated-first-v2\n");
     hr = CreateDXGIFactory1(&IID_IDXGIFactory1,(void **)&factory);
     if (SUCCEEDED(hr)) {
         hr = IDXGIFactory1_QueryInterface(factory,&IID_IDXGIFactory6,(void **)&preferred);
