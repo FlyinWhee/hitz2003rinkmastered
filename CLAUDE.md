@@ -92,7 +92,13 @@ Planned (state 2026-12-12; the installer and Linux are high priority but come la
    recomp's model: the public app has no game code and builds the game on the player's PC from their disc.
    IN PROGRESS (2026-12-14): the Windows game builds with Zig (x86_64-windows-gnu, no MSVC; native/CMakeLists.txt's
    GNU-Windows branch), boots to the attract demo; prepare.py --xbe/--work/--gen runs anywhere and a fresh run
-   from the disc's xbe reproduces the 84 generated files byte for byte (9 min). The Studio's uniform base and modern
+   from the disc's xbe reproduces the 84 generated files byte for byte (9 min). Build tools (2026-12-14): one pinned download per OS
+   (scripts/make_toolchain.py -> release toolchain-tc1; tool/rinktool/toolchain.py fetches, checks, unpacks into the app folder):
+   Python 3.12 + capstone, Zig, CMake + Ninja (Windows) or DXVK / SDL3 headers + libs (Linux); Windows 103 MB, Linux 97 MB.
+   tool/build.py --public = no game program (git-tracked source snapshot instead); scripts/check_public_app.py guards it;
+   .github/workflows/app-public.yml builds both apps into a draft release. TESTED on Windows: the packaged public app
+   set up a fresh install from the ISO in 15.7 min with only the toolchain. Not yet: the toolchain release uploaded, the
+   workflow run, the Linux public AppImage on the user's Bazzite PC. The Studio's uniform base and modern
    goalie pads (data/base/uniform_base*.png, goalie/modern/baseline/pads*.png) are the project's own
    transformative art (user, 2026-12-14): they stay in git and ship.
 Mod Studio refactor: DONE, accepted for 1.0 (user, 2026-12-12). Team-centred layout: Teams / Import /
