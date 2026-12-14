@@ -82,7 +82,11 @@ Planned (state 2026-12-12; the installer and Linux are high priority but come la
    (NHLHITZ_BASE, data-dir.txt). Website first pass in site/ (static; images from scripts/site_media.py, not in
    git). Linux port on branch linux/dxvk-native: the whole game cross-compiles from Windows and links for Linux
    (DXVK-native + SDL3; native/linux-dxvk/README.md); a test package for the user's Bazzite PC is made by
-   package_linux.py. Never run yet; then the AppImage and Linux in the tool.
+   package_linux.py. RUNS NATIVELY on the user's Bazzite PC (2026-12-14, user-tested): AppImage from the
+   private draft release linux-test, setup from the ISO, a full match, Rinkmastered menus and options, a
+   .hitzmod installed through the app. Left: no sound in Desktop Mode (fine in Game Mode), pad order (a pad
+   with pinned sticks is ignored), no HLSL compiler on Bazzite (overlay shaders ship pre-compiled in the
+   seeded cache; bundle vkd3d if more are needed). Proton stays the fallback.
    Distribution (user, 2026-12-13): the pre-built game in the tool is for PRIVATE testing only (Linux AppImage on the
    draft release linux-test, .github/workflows/linux-app.yml). Before any public release, move to the Def Jam
    recomp's model: the public app has no game code and builds the game on the player's PC from their disc.
