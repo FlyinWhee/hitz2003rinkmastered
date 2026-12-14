@@ -71,8 +71,8 @@ Planned (state 2026-12-12; the installer and Linux are high priority but come la
 3b. Title screen: DONE (user-tested 2026-12-12). RINKMASTERED under the logo by default; a mod sets its own
    line, a full-screen 16:9 picture (covers the screen, sides cut on 16:10), its own HITZ logo, logo / puck /
    fire on or off, and where the logo (fire following) and the line go: mod.ini (docs/MOD_FORMATS.md), edited
-   in the Studio's title screen editor (Mod page; sizes and font measured from captures). Not yet checked:
-   the puck's place, and the fire / puck with the logo scaled.
+   in the Studio's title screen editor (Mod page; sizes and font measured from captures). The puck's place
+   checked by the user (2026-12-14); not yet checked: the fire / puck with the logo scaled.
 4-6. The Rinkmastered app, installer and Linux (user, 2026-12-12: one app like the Def Jam recomp's; portable
    folders, mods stay a plain folder, no Flatpak; native Linux via DXVK-native preferred over Proton).
    FIRST PASS (2026-12-13, branch rinkmaster-tool, not yet seen by the user): tool/ (pywebview + PyInstaller, one
@@ -110,7 +110,7 @@ Open issues:
   goalie kit (pad sets and mask designs: good enough for 1.0, no more sets for now), .hitzmod packages.
   32 teams (Vegas slot 50, Seattle 54) in exhibition with full NHL arenas, arena names and crowds;
   franchise keeps its tour (the fictional twins in slots 104 / 108 stand in; docs/MOD_FORMATS.md
-  "Franchise"), built but not yet played by the user. Starting lines (lines.db) written by the Studio.
+  "Franchise"), a franchise created and reloaded by the user (2026-12-14). Starting lines (lines.db) written by the Studio.
   Twin textures in the jersey bundle salted (textures/uniforms/salt.txt). Still 30 teams: season,
   playoffs. Not started: match-by-name, photo cards and crowd signs, face picker, the
   non-NHL teams, free-agent management (user, 2026-12-11: choose a mod's free agents, at most 35; today a save
@@ -118,6 +118,17 @@ Open issues:
   shows correctly in game (user, 2026-12-12). Announcer name calls (2026-12-12): the Studio's
   Commentator page makes a mod's player calls (the user's own Fish Audio model, or recorded); the exe
   builds them into its copy of the speech bank (hitz_speech_patch.c). Team calls too (renamed / new
-  teams). Takes live in the mod's voice library keyed by NHL id (speech/voice/, players.txt). Built
-  and checked offline; not yet heard in a match by the user.
+  teams). Takes live in the mod's voice library keyed by NHL id (speech/voice/, players.txt). Player
+  calls heard in a match by the user (2026-12-14).
   The user wants a cohesive look: no HD art until all of it is.
+
+Next (user, 2026-12-14), after the public build model (the Def Jam way, in progress):
+- Website content and copy: sections rewritten (some items read as commits, not improvements); sell the mod
+  tools (roster + jersey modernisation) with screenshots of the user's NHL 27 mod (shown, never distributed);
+  link the user's YouTube video of the mod.
+- Studio: commentator clips uploaded per player (today Fish Audio is the only real input); low priority, a
+  whole custom commentator (every clip); uniforms for non-NHL teams (a scope choice: the uniform / logo
+  pipeline is keyed by NHL abbreviation, not a technical wall); Export mod in the top nav, not only Mod.
+- Controllers: phantom pads (the user's Linux PC shows 3 with 1-2 real ones). A pad joins the game only when
+  a face button is pressed on it (explicit join), so phantoms never take a player slot.
+- Desktop-mode Linux sound: a local setup issue (Game Mode is fine); not pursued.
