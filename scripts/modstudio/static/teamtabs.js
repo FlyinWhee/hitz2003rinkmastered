@@ -100,6 +100,22 @@ export function players(body, ctx) {
       <br>Age ${n.age ?? '?'}${n.rank ? ' · ' + h(n.rank) : ''}${p.basis ? '<br><span class="muted">Rated from: ' + h(p.basis) + '</span>' : ''}</div>`;
   };
 
+  // the player's own head and face in 3D (a made or borrowed one, or the game's); none: the shared head
+  let headView = null, headOf = null;
+  const head = async p => {
+    const q = `mod=${enc(state.mod)}&first=${enc(p.first)}&last=${enc(p.last)}`, el = P.insp.querySelector('#tmhead');
+    if (headView) { headView.dispose(); headView = null; }
+    headOf = q;
+    const r = await fetch('/api/head/model?' + q);
+    if (headOf !== q || !el.isConnected) return;
+    if (!r.ok) { el.classList.add('none'); el.textContent = 'No head of his own: in the game he wears the shared head and face.'; return; }
+    const model = await r.json(), { HeadViewer } = await import('/static/head3d.js');
+    if (headOf !== q || !el.isConnected) return;
+    headView = new HeadViewer(el, model, '/api/head/face.png?' + q);
+    const bar = P.insp.querySelector('#tmheadbar'); bar.hidden = false;
+    bar.querySelectorAll('button').forEach(b => b.onclick = () => headView.view(+b.dataset.deg));
+  };
+
   const insp = () => {
     const p = state.player == null ? null : player(state.player);
     if (!p) { P.insp.innerHTML = '<div class="tm-sec"><p class="tm-note">Pick a player.</p></div>'; return; }
@@ -108,6 +124,9 @@ export function players(body, ctx) {
         <div><h3 style="margin:0;text-transform:none;letter-spacing:0;color:var(--ue-text);font-size:17px">${h(p.first)} ${h(p.last)}</h3>
           <div class="muted">#${p.number} · ${POS[p.position]} · ${p.position === 0 ? 'catches' : 'shoots'} ${hand(p)} · ${ftIn(p.height)}, ${p.weight} lb</div>
           <div style="margin-top:8px;font-size:22px;font-weight:700">${ovr(p)} <small class="muted" style="font-size:12px;font-weight:400">OVR${p.ref_ovr ? ` · NHL 27: ${p.ref_ovr}` : ''}</small></div></div></div></div>
+      <div class="tm-sec"><h3>Head <small class="muted" style="text-transform:none;letter-spacing:0">drag to turn</small></h3>
+        <div class="tm-hd3" id="tmhead"></div>
+        <div class="tm-headbar" id="tmheadbar" hidden>${[['Front', 0], ['Three-quarter', 40], ['Side', 90], ['Back', 180]].map(([l, d]) => `<button class="mini" data-deg="${d}">${l}</button>`).join('')}</div></div>
       <div class="tm-sec"><h3>NHL data</h3>${nhlData(p)}</div>
       <div class="tm-sec"><h3>Ratings <small class="muted" style="text-transform:none;letter-spacing:0">raw 0–100</small></h3>
         <div class="tm-rt">${RATINGS.map(([k, l]) => `<label>${l}<input type="number" min="0" max="100" data-k="${k}" value="${p[k]}"></label>`).join('')}</div>
@@ -116,6 +135,7 @@ export function players(body, ctx) {
         <label>Number</label><input type="number" min="0" max="99" data-k="number" value="${p.number}">
         <label>Position</label><select data-k="position">${POS.map((n, i) => `<option value="${i}"${p.position === i ? ' selected' : ''}>${n}</option>`).join('')}</select>
         <label>Hand</label><select data-k="shoots"><option value="0"${p.shoots !== 1 ? ' selected' : ''}>Left</option><option value="1"${p.shoots === 1 ? ' selected' : ''}>Right</option></select></div></div>`;
+    head(p);
     P.insp.querySelectorAll('[data-k]').forEach(i => i.oninput = i.onchange = () => {
       const num = i.type === 'number' || i.tagName === 'SELECT';
       p[i.dataset.k] = num ? +i.value : i.value;

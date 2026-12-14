@@ -143,6 +143,10 @@ a.btn.primary { background:var(--accent); color:#111; border-color:var(--accent)
 .tm-roster td.n { text-align:right; font-variant-numeric:tabular-nums; }
 .tm-roster tr.grp td { color:var(--ue-dim); font-size:11px; text-transform:uppercase; letter-spacing:.6px; padding-top:12px; border-bottom:0; }
 .tm-pl { display:flex; gap:14px; align-items:flex-start; }
+/* the player's head in 3D (head3d.js) */
+.tm-hd3 { height:260px; border-radius:6px; background:radial-gradient(circle at 50% 40%, #2a3140, #151921); overflow:hidden; }
+.tm-hd3.none { height:auto; background:none; color:var(--ue-dim); font-size:13px; }
+.tm-headbar { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
 .tm-pl img { width:91px; height:128px; object-fit:fill; border-radius:4px; background:#223; flex:none; }
 .tm-rt { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px 8px; }
 .tm-rt label { display:flex; flex-direction:column; font-size:11px; color:var(--ue-dim); gap:2px; }
@@ -246,3 +250,4 @@ table.watch-t a[data-unwatch]:hover { opacity: 1; }
   .cm-tt .cm-line { grid-column:1; }
 }
 .card #ta169.on, .card #ta1610.on { background:#2c313a; box-shadow:inset 0 -2px 0 var(--accent); }
+.tm-headbar button { padding:3px 9px; font-size:12.5px; }

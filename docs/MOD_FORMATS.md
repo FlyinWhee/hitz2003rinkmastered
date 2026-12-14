@@ -87,12 +87,43 @@ another player's head and face by adding index entries that point at that player
 ## Heads and faces
 
 Learned 2026-12-14 (`scripts/modstudio/faces.py`). The exe reads `Heads/Heads.cmn` and `Heads/FacesComp.cmn`
-(not HeadsNew.cmn, which no code names). Heads.cmn: 601 LZSS entries on 4 KB boundaries, 575 of them `ksPX`
+(not HeadsNew.cmn, which no code names; a mod's copy is held open while the game runs, so close the game
+before writing it). Heads.cmn: 601 LZSS entries on 4 KB boundaries, 575 of them `ksPX`
 heads (the skater model's format), every one the same mesh: 546 vertices, the same triangles and the same uvs
 (materials phair, pface, pmouth, pteeth), only the positions differ (about 3 mm across the NHL heads on the face,
 5 mm on the hair cap; ~72 fictional heads form a second family). FacesComp.cmn: 565 stored 512x512 DXT1 `gmIX`
 textures (pixels at 0x20, mips to 4x4), so eyes, nose and mouth sit on the same texels in every face. A mod's
 player borrows a head and face by adding entries under his name key (`faces.py borrow`); seen in game.
+A vertex is 36 bytes: position (3 floats), 4 bone bytes, 4 weights, the normal packed in a u32 (x 11 bits,
+y 11, z 10, signed; `facegen.py` takes its direction from the head it copies), uv (2 floats).
+
+A head and face from a headshot (`scripts/modstudio/facegen.py`, 2026-12-14; needs opencv and mediapipe,
+not yet in the Studio's own environment):
+
+- **Template** (`data/face_template.npz`, `facegen.py template`): every game head rendered from the front,
+  MediaPipe's 478 face landmarks found on it (558 / 558), each landmark's home in the uv layout and on the
+  mesh taken as the median (471 have one; they sit within 2.5 px of it across the heads, 512 texture).
+- **Texture**: the photo is warped triangle by triangle from its landmarks to their homes; the forehead's arc
+  is pushed out from the point between the eyes (`ARC_REACH`) so the warp reaches over the hairline and the
+  player keeps his own. The rest (hair, ears, neck, collar) is the game texture nearest in skin and hair colour
+  (bearded and glaring ones avoided), its skin tinted to the photo's tone, its hair to the photo's hair colour
+  (MediaPipe's hair mask), its hairline slid to the photo's. A margin around the photo's outline is left out
+  (shaded pixels the layout stretches over the side of the head), and the photo's low-frequency light is
+  pulled half-way (nearly all the way on the sides) to the game texture's. Made at 1024 (kept as
+  `<mod>/studio/faces/<key>.png`, for the day mods may carry larger textures), written at 512 as DXT1.
+- **Shape**: the average NHL-style head, bent: each landmark's offset from where the average headshot puts it
+  (`facegen.py calibrate <folder of headshots>`; 422 used) moves the mesh around its home through a smooth
+  kernel (22 mm), depth trusted half, an offset capped at 3 population deviations. Tried first and dropped:
+  fitting the main directions in which the game's heads differ; on 100 held-out game heads it did no better
+  than the average head (4.3 mm against 4.6), the game's heads do not carry the face's proportions in their
+  vertices. Check (`facegen.py test <folder>`): a made head rendered with its texture shows landmarks 0.62 mm
+  from the photo's (the average head: 1.30), 11 headshots.
+- `facegen.py make <mod> "First Last=photo.png" ...` writes both bundles (`faces.add`; the mod's other heads
+  kept). Known weak spots: a beard's edge is lightened, an open-mouth smile paints the teeth on the lips,
+  NHL.com's headshots are 336 px (the face about 150 px wide: below the texture's own sharpness).
+
+The Studio shows a player's own head in 3D on his team's Players tab (`static/head3d.js`,
+`/api/head/model`, `/api/head/face.png`): the mod's or the game's; a player without one wears the shared head.
 
 Drawing (0x1B94C0): the head's materials get the player's face texture (pface and phair), the mouth and teeth;
 phair's flag (+4) is 1 = hidden for a player wearing a helmet, 0 when he has none (`[player+0x11C]+0x2D`, or the
@@ -680,7 +711,7 @@ captured matrices onto the captured frame (an exact overlay):
   (visor.tga) for players who wear one. It is drawn fixed-function: constants 0..3 are its whole
   model-to-screen matrix (screen = rows 0, 1 / row 3, + constant 74); undoing the body's camera
   (187..190 and the viewport) gives its world matrix, a turn and a uniform scale of about 1.1.
-- **The head** is drawn separately (its own model, `Heads/HeadsNew.cmn`, and transform); the
+- **The head** is drawn separately (its own model, `Heads/Heads.cmn`, see "Heads and faces", and transform); the
   preview leaves it out.
 
 `jerseys.import_pose(capture, flip, player)` stores one captured player's 28 bone matrices and

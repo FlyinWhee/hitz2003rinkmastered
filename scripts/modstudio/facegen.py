@@ -1,0 +1,784 @@
+"""A player's head and face from his headshot (docs/MOD_FORMATS.md "Heads and faces").
+
+Every head of the game has the same 546 vertices, triangles and uvs, so the game's own heads are the model:
+
+  * the texture: the photo's face is warped into the fixed uv layout (each of the 478 face landmarks has a
+    home in the layout, learned from renders of the game's heads); hair, ears, sides and neck come from the
+    game's texture closest in skin and hair colour, tinted to the photo's;
+  * the shape: the average head of the ~500 NHL-style heads, bent to the photo's proportions (each landmark's
+    offset from where the average headshot puts it; depth trusted half).
+
+Needs opencv and mediapipe (not in the Studio's own environment yet); the two mediapipe models are fetched once
+into the Studio's cache.
+
+    python facegen.py template                    learn data/face_template.npz (once; ~2 min)
+    python facegen.py calibrate <photo folder>    add the photo population's offsets to the template
+    python facegen.py test <photo folder>         does a made head show its photo's proportions?
+    python facegen.py make <mod> "First Last=<photo.png>" ... [--sheet out.png] [--no-shape]
+"""
+import os
+import struct
+import sys
+import urllib.request
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'mods'))
+import faces
+import hitzdata
+
+TEMPLATE = os.path.join(HERE, 'data', 'face_template.npz')
+TS = 512                                  # the game's face texture
+MASTER = 1024                             # textures are made at this size, then reduced (a mod may one day keep it)
+NV = 546
+VSTRIDE = 36
+MODELS = {
+    'face_landmarker.task': 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+    'selfie_multiclass.tflite': 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
+}
+SC = 1 / 0.42                             # renders: head metres -> picture widths
+
+
+# ---------------------------------------------------------------- the game's heads
+
+def _dxt1_decode(d, w, h):
+    b = np.frombuffer(d, np.dtype([('c0', '<u2'), ('c1', '<u2'), ('ix', '<u4')]), (w // 4) * (h // 4))
+
+    def rgb(c):
+        c = c.astype(np.int32)
+        return np.stack([(c >> 11) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31], -1)
+    p0, p1 = rgb(b['c0']), rgb(b['c1'])
+    four = (b['c0'] > b['c1'])[:, None]
+    pal = np.stack([p0, p1, np.where(four, (2 * p0 + p1) // 3, (p0 + p1) // 2), np.where(four, (p0 + 2 * p1) // 3, 0)], 1)
+    ix = (b['ix'][:, None] >> (2 * np.arange(16, dtype=np.uint32))) & 3
+    px = np.take_along_axis(pal, ix[..., None].astype(np.int64), 1)
+    return px.reshape(h // 4, w // 4, 4, 4, 3).transpose(0, 2, 1, 3, 4).reshape(h, w, 3).astype(np.uint8)
+
+
+def _dxt1_encode(img):
+    """RGB (h, w, 3) uint8 -> DXT1, four-colour blocks; ends along each block's main colour axis"""
+    h, w = img.shape[:2]
+    px = img.reshape(h // 4, 4, w // 4, 4, 3).transpose(0, 2, 1, 3, 4).reshape(-1, 16, 3).astype(np.float64)
+    mean = px.mean(1, keepdims=True)
+    d = px - mean
+    cov = np.einsum('nik,nil->nkl', d, d)
+    ax = np.ones((len(px), 3)) / np.sqrt(3)
+    for _ in range(6):                                           # power iteration: the main axis
+        ax = np.einsum('nkl,nl->nk', cov, ax)
+        ax /= np.maximum(np.linalg.norm(ax, axis=1, keepdims=True), 1e-9)
+    t = np.einsum('nik,nk->ni', d, ax)
+    lo, hi = t.min(1), t.max(1)
+    inset = (hi - lo) / 16
+    e0 = mean[:, 0] + ax * (hi - inset)[:, None]
+    e1 = mean[:, 0] + ax * (lo + inset)[:, None]
+
+    def q(c):
+        c = np.clip(np.round(c), 0, 255)
+        r, g, b = (np.round(c[:, 0] * 31 / 255).astype(np.uint32), np.round(c[:, 1] * 63 / 255).astype(np.uint32),
+                   np.round(c[:, 2] * 31 / 255).astype(np.uint32))
+        return (r << 11) | (g << 5) | b
+    c0, c1 = q(e0), q(e1)
+    swap = c0 < c1
+    c0, c1 = np.where(swap, c1, c0), np.where(swap, c0, c1)
+
+    def un(c):
+        return np.stack([(c >> 11) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31], -1).astype(np.float64)
+    p0, p1 = un(c0), un(c1)
+    pal = np.stack([p0, p1, (2 * p0 + p1) / 3, (p0 + 2 * p1) / 3], 1)        # n, 4, 3
+    ix = ((px[:, :, None] - pal[:, None]) ** 2).sum(-1).argmin(-1).astype(np.uint32)   # n, 16
+    ix[c0 == c1] = 0
+    bits = (ix << (2 * np.arange(16, dtype=np.uint32))).sum(1).astype(np.uint32)
+    out = np.zeros(len(px), np.dtype([('c0', '<u2'), ('c1', '<u2'), ('ix', '<u4')]))
+    out['c0'], out['c1'], out['ix'] = c0, c1, bits
+    return out.tobytes()
+
+
+class Game:
+    """the game's heads and faces, read once"""
+
+    def __init__(self):
+        import lzss
+        hd = open(os.path.join(faces.HEADS, 'Heads.cmn'), 'rb').read()
+        self.fd = open(os.path.join(faces.HEADS, 'FacesComp.cmn'), 'rb').read()
+        self.fidx = {k: (o, u) for k, o, u, p in faces.read_index(self.fd)}
+        self.chunk, self.name = {}, {}
+        for k, o, u, p in faces.read_index(hd):
+            b = bytes(lzss.decompress(hd[o:o + p], u)) if p else hd[o:o + u]
+            if b[:4] == b'ksPX' and k in self.fidx and self._voff(b) + NV * VSTRIDE <= len(b):
+                self.chunk[k] = b
+                self.name[k] = b[0x18:0x58].split(b'\0')[0].decode('latin-1')
+        self.keys = sorted(self.chunk)
+        b = self.chunk[self.keys[0]]
+        v = self._verts(b)
+        self.uv = v[:, 28:36].copy().view('<f4').astype(np.float64)
+        self.part = self.parts(b)
+        self.face_t = np.array(self.part['pface'])
+        self.hair_t = np.array(self.part['phair'])
+        self.tri = np.concatenate([self.face_t, self.hair_t])
+        self.pos = np.stack([self._verts(self.chunk[k])[:, :12].copy().view('<f4') for k in self.keys]).astype(np.float64)
+        # two families of heads (the NHL-style ones and the fictional teams'): the first shape direction splits them
+        x = self.pos.reshape(len(self.keys), -1)
+        u = np.linalg.svd(x - x.mean(0), full_matrices=False)[0][:, 0]
+        side = u > (u.max() + u.min()) / 2
+        self.main = side if side.sum() > len(side) / 2 else ~side
+        nose = int(np.argmin(((self.uv - (0.5, 0.6)) ** 2).sum(1)))
+        c = self.pos[self.main].mean((0, 1))
+        self.front = 1.0 if self.pos[self.main][:, nose, 1].mean() > c[1] else -1.0
+        self.mid = c
+
+    @staticmethod
+    def _voff(b):
+        return 0x18 + struct.unpack_from('<I', b, 0x14)[0]
+
+    def _verts(self, b):
+        return np.frombuffer(b, np.uint8, NV * VSTRIDE, self._voff(b)).reshape(NV, VSTRIDE)
+
+    @staticmethod
+    def parts(d, nv=NV):
+        """{material name: triangles} of a head model chunk"""
+        nmat, nbone, nbatch, voff = struct.unpack_from('<IIII', d, 8)
+        mats = [d[0x64 + 0x40 * i:0x64 + 0x40 * i + 0x30].split(b'\0')[0].decode('latin-1') for i in range(nmat)]
+        recs = []
+        for o in range(0x64 + 0x40 * nmat, 0x18 + voff - 8, 4):
+            cnt, bid, n = struct.unpack_from('<HBB', d, o)
+            off = struct.unpack_from('<I', d, o + 4)[0] + 0x18
+            if bid == len(recs) + 1 and 0 < n <= 32 and o < off < 0x18 + voff:
+                recs.append((cnt, n, off))
+                if len(recs) == nbatch:
+                    break
+        parts, base = {}, 0
+        for nverts, n, off in recs:
+            for k in range(n):
+                cnt, mat, _ = struct.unpack_from('<HBB', d, off + 8 * k)
+                io = struct.unpack_from('<I', d, off + 8 * k + 4)[0] + 0x18
+                idx = [base + i for i in struct.unpack_from('<%dH' % cnt, d, io)]
+                tris = parts.setdefault(mats[mat], [])
+                for i in range(cnt - 2):
+                    t = idx[i:i + 3]
+                    if len(set(t)) == 3 and max(t) < nv:
+                        tris.append(t if i % 2 == 0 else [t[1], t[0], t[2]])
+            base += nverts
+        return parts
+
+    def tex(self, k, size=TS):
+        import cv2
+        o, u = self.fidx[k]
+        t = _dxt1_decode(self.fd[o + 0x20:o + 0x20 + TS * TS // 2], TS, TS)
+        return t if size == TS else cv2.resize(t, (size, size), interpolation=cv2.INTER_CUBIC)
+
+    def face_chunk(self, like, rgb):
+        """a face texture chunk: `like`'s header, `rgb` (512x512) and its smaller levels"""
+        import cv2
+        o, u = self.fidx[like]
+        out, s, img = bytearray(self.fd[o:o + 0x20]), TS, rgb
+        while s >= 4:
+            out += _dxt1_encode(img)
+            s //= 2
+            if s >= 4:
+                img = cv2.resize(img, (s, s), interpolation=cv2.INTER_AREA)
+        if len(out) != u:
+            raise ValueError('face chunk %d bytes, the game expects %d' % (len(out), u))
+        return bytes(out)
+
+    def normals(self, pos):
+        t = self.tri
+        n = np.cross(pos[t[:, 1]] - pos[t[:, 0]], pos[t[:, 2]] - pos[t[:, 0]])
+        out = np.zeros_like(pos)
+        for i in range(3):
+            np.add.at(out, t[:, i], n)
+        # vertices doubled along uv seams share a place: one normal for all of them
+        key = np.round(pos * 1e5).astype(np.int64)
+        _, inv = np.unique(key, axis=0, return_inverse=True)
+        acc = np.zeros((inv.max() + 1, 3))
+        np.add.at(acc, inv.ravel(), out)
+        out = acc[inv.ravel()]
+        return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+
+    def head_chunk(self, like, pos):
+        """a head model chunk: `like`'s, with these vertex positions and their normals"""
+        b = bytearray(self.chunk[like])
+        a = self._voff(b)
+        v = np.frombuffer(bytes(b), np.uint8, NV * VSTRIDE, a).reshape(NV, VSTRIDE).copy()
+        old = v[:, 24:28].copy().view('<u4')[:, 0].astype(np.int64)
+
+        def sg(x, bits):
+            return np.where(x >= 1 << (bits - 1), x - (1 << bits), x)
+        stored = np.stack([sg(old & 0x7ff, 11) / 1023, sg((old >> 11) & 0x7ff, 11) / 1023, sg((old >> 22) & 0x3ff, 10) / 511], 1)
+        mine = self.normals(self.pos[self.keys.index(like)])
+        sign = 1.0 if (stored * mine).sum() > 0 else -1.0          # the game's winding against mine
+        n = sign * self.normals(pos)
+        x = np.round(n[:, 0] * 1023).astype(np.int64) & 0x7ff
+        y = np.round(n[:, 1] * 1023).astype(np.int64) & 0x7ff
+        z = np.round(n[:, 2] * 511).astype(np.int64) & 0x3ff
+        v[:, :12] = pos.astype('<f4').view(np.uint8).reshape(NV, 12)
+        v[:, 24:28] = (x | (y << 11) | (z << 22)).astype('<u4').view(np.uint8).reshape(NV, 4)
+        b[a:a + NV * VSTRIDE] = v.tobytes()
+        return bytes(b)
+
+
+_game = None
+
+
+def game():
+    global _game
+    if _game is None:
+        _game = Game()
+    return _game
+
+
+# ---------------------------------------------------------------- landmarks and hair in a picture
+
+def _model(name):
+    d = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'NHLHitz2003', 'modstudio', 'models')
+    p = os.path.join(d, name)
+    if not os.path.exists(p):
+        os.makedirs(d, exist_ok=True)
+        req = urllib.request.Request(MODELS[name], headers={'User-Agent': 'modstudio'})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            data = r.read()
+        open(p + '.tmp', 'wb').write(data)
+        os.replace(p + '.tmp', p)
+    return p
+
+
+_det = _seg = None
+
+
+def landmarks(rgb):
+    """478 face landmarks (x, y, depth) in pixels, or None"""
+    global _det
+    import mediapipe as mp
+    from mediapipe.tasks import python as mpp
+    from mediapipe.tasks.python import vision as mpv
+    if _det is None:
+        _det = mpv.FaceLandmarker.create_from_options(mpv.FaceLandmarkerOptions(
+            base_options=mpp.BaseOptions(model_asset_path=_model('face_landmarker.task')), num_faces=1,
+            min_face_detection_confidence=0.3, min_face_presence_confidence=0.3))
+    r = _det.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb)))
+    if not r.face_landmarks:
+        return None
+    h, w = rgb.shape[:2]
+    return np.array([(p.x * w, p.y * h, p.z * w) for p in r.face_landmarks[0]])
+
+
+def classes(rgb):
+    """per pixel: 0 background, 1 hair, 2 body skin, 3 face skin, 4 clothes, 5 other"""
+    global _seg
+    import mediapipe as mp
+    from mediapipe.tasks import python as mpp
+    from mediapipe.tasks.python import vision as mpv
+    if _seg is None:
+        _seg = mpv.ImageSegmenter.create_from_options(mpv.ImageSegmenterOptions(
+            base_options=mpp.BaseOptions(model_asset_path=_model('selfie_multiclass.tflite')), output_category_mask=True))
+    m = _seg.segment(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb)))
+    return m.category_mask.numpy_view().reshape(rgb.shape[:2]).copy()
+
+
+def load_photo(path):
+    """a headshot -> (rgb on grey, opaque mask), twice the size (the landmark model likes a larger face)"""
+    import cv2
+    im = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
+    if im is None:
+        raise ValueError('not a picture: %s' % path)
+    if im.ndim == 2:
+        im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGR)
+    a = im[..., 3].astype(np.float32) / 255 if im.shape[2] == 4 else np.ones(im.shape[:2], np.float32)
+    rgb = im[..., 2::-1].astype(np.float32) * a[..., None] + 128 * (1 - a[..., None])
+    f = 2 if max(im.shape[:2]) < 700 else 1
+    rgb = cv2.resize(rgb.astype(np.uint8), None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
+    a = cv2.resize(a, None, fx=f, fy=f, interpolation=cv2.INTER_LINEAR)
+    return rgb, a > 0.8
+
+
+# ---------------------------------------------------------------- the template (learned from the game's heads)
+
+def _bary(p, a, b, c):
+    v0, v1, v2 = b - a, c - a, p - a
+    d = v0[..., 0] * v1[..., 1] - v1[..., 0] * v0[..., 1]
+    d = np.where(np.abs(d) < 1e-12, 1e-12, d)
+    u = (v2[..., 0] * v1[..., 1] - v1[..., 0] * v2[..., 1]) / d
+    v = (v0[..., 0] * v2[..., 1] - v2[..., 0] * v0[..., 1]) / d
+    return np.stack([1 - u - v, u, v], -1)
+
+
+def render(g, pos, tex, size=TS):
+    """the head seen from the front, no perspective -> picture, triangle under each pixel, vertices on screen"""
+    import cv2
+    v = pos - g.mid
+    s = np.stack([size / 2 - g.front * v[:, 0] * SC * size, size / 2 - (v[:, 2] - 0.02) * SC * size], 1)
+    depth = (g.front * v[:, 1])[g.tri].mean(1)
+    img = np.full((size, size, 3), 128, np.uint8)
+    ids = np.full((size, size), -1, np.int32)
+    ts = tex.shape[0]
+    for ti in np.argsort(depth):
+        tr = g.tri[ti]
+        dst = s[tr].astype(np.float32)
+        src = (g.uv[tr] * ts).astype(np.float32)
+        x, y, w, h = cv2.boundingRect(dst)
+        x0, y0, x1, y1 = max(x, 0), max(y, 0), min(x + w, size), min(y + h, size)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        m = cv2.getAffineTransform(src, (dst - (x0, y0)).astype(np.float32))
+        patch = cv2.warpAffine(tex, m, (x1 - x0, y1 - y0), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+        mask = np.zeros((y1 - y0, x1 - x0), np.uint8)
+        cv2.fillConvexPoly(mask, np.round(dst - (x0, y0)).astype(np.int32), 1)
+        mb = mask.astype(bool)
+        img[y0:y1, x0:x1][mb] = patch[mb]
+        ids[y0:y1, x0:x1][mb] = ti
+    return img, ids, s
+
+
+def _to_head(g, lm):
+    """picture landmarks -> the head's axes (any scale): x across, y depth, z up"""
+    return np.stack([-g.front * lm[:, 0], -g.front * lm[:, 2], -lm[:, 1]], 1)
+
+
+def _align(a, ref, w=None):
+    """a (n, 3) moved, turned and scaled onto ref (least squares, weights w)"""
+    w = np.ones(len(a)) if w is None else w
+    w = w / w.sum()
+    ca, cr = (a * w[:, None]).sum(0), (ref * w[:, None]).sum(0)
+    a0, r0 = a - ca, ref - cr
+    u, s, vt = np.linalg.svd((a0 * w[:, None]).T @ r0)
+    d = np.diag([1, 1, np.sign(np.linalg.det(u @ vt))])
+    rot = u @ d @ vt
+    sc = (s * np.diag(d)).sum() / ((a0 ** 2) * w[:, None]).sum()
+    return sc * a0 @ rot + cr
+
+
+def build_template(log=print):
+    """render every game head, find its landmarks, learn where each landmark lives on the mesh"""
+    g = game()
+    n = len(g.keys)
+    lm = np.zeros((n, 478, 3))
+    luv = np.full((n, 478, 2), np.nan)
+    ok = np.zeros(n, bool)
+    for i, k in enumerate(g.keys):
+        img, ids, s = render(g, g.pos[i], g.tex(k))
+        m = landmarks(img)
+        if m is None:
+            continue
+        ok[i], lm[i] = True, m
+        xy = np.clip(np.round(m[:, :2]).astype(int), 0, TS - 1)
+        t = ids[xy[:, 1], xy[:, 0]]
+        good = t >= 0
+        tr = g.tri[t[good]]
+        w = _bary(m[good, :2], s[tr[:, 0]], s[tr[:, 1]], s[tr[:, 2]])
+        luv[i, good] = (w[..., None] * g.uv[tr]).sum(1)
+        if i % 100 == 0:
+            log('heads rendered: %d / %d' % (i, n))
+    home = np.nanmedian(luv[ok], 0)
+    seen = (~np.isnan(luv[ok]).any(2)).mean(0)
+    valid = ~np.isnan(home).any(1) & (seen > 0.9)
+    spread = np.nanstd(luv[ok], 0).mean(1) * TS
+    # landmark -> vertices, through the face triangle its home falls in
+    bm = np.zeros((478, NV))
+    a, b, c = g.uv[g.face_t[:, 0]], g.uv[g.face_t[:, 1]], g.uv[g.face_t[:, 2]]
+    for j in np.nonzero(valid)[0]:
+        w = _bary(home[j][None], a, b, c)
+        inside = w.min(1) > -1e-6
+        ti = int(np.nonzero(inside)[0][0]) if inside.any() else int(np.argmax(w.min(1)))
+        ww = np.clip(w[ti], 0, 1)
+        bm[j, g.face_t[ti]] = ww / ww.sum()
+    # what the landmark model sees on a render, against where the mesh says the landmark is
+    sel = ok & g.main
+    vi = np.nonzero(valid)[0]
+    res = []
+    for i in np.nonzero(sel)[0]:
+        ref = bm[vi] @ g.pos[i]
+        res.append(_align(_to_head(g, lm[i][vi]), ref) - ref)
+    res = np.array(res)
+    bias = np.zeros((478, 3))
+    noise = np.ones((478, 3))
+    bias[vi], noise[vi] = res.mean(0), res.std(0)
+    np.savez_compressed(TEMPLATE, home=home, valid=valid, spread=spread, bm=bm, bias=bias, noise=noise,
+                        photo_bias=np.zeros((478, 3)), photo_sd=np.ones((478, 3)), photo_n=0)
+    log('landmarks found on %d / %d heads; %d landmarks have a home; spread in the texture: median %.1f px'
+        % (ok.sum(), n, valid.sum(), np.median(spread[valid])))
+
+
+_tpl = None
+
+
+def template():
+    global _tpl
+    if _tpl is None:
+        z = np.load(TEMPLATE)
+        _tpl = {k: z[k] for k in z.files}
+    return _tpl
+
+
+# ---------------------------------------------------------------- shape
+
+class Shape:
+    """The average head of the main family, bent to a picture's proportions.
+
+    Tried first (2026-12-14): explaining the landmarks with the main ways the game's heads differ. On 100
+    held-out game heads that was no better than the average head (4.3 mm against 4.6): the game's heads do
+    not carry the face's proportions in their vertices, its textures do. So the picture leads: each landmark's
+    offset from where the average headshot puts it moves the mesh around its home, smoothly."""
+
+    def __init__(self):
+        g, t = game(), template()
+        # where a head sits and how big it is cannot be read from a picture: the average of both
+        fv = np.unique(g.face_t)
+        p = g.pos[g.main]
+        mid = p[:, fv].mean(1, keepdims=True)
+        size = np.sqrt(((p[:, fv] - mid) ** 2).sum((1, 2)) / len(fv))
+        self.mu = ((p - mid) / size[:, None, None]).mean(0) * size.mean() + mid.mean(0)
+        self.vi = np.nonzero(t['valid'])[0]
+        self.bm = t['bm'][self.vi]
+        self.bias = t['bias'][self.vi]
+        self.w = (1 / np.maximum(t['noise'][self.vi], 2e-4) ** 2).sum(1)
+        self.home = self.bm @ self.mu                               # the landmarks on the average head
+        self.photo_bias = t['photo_bias'][self.vi]
+        self.photo_sd = t['photo_sd'][self.vi] if 'photo_sd' in t else None
+
+    def offsets(self, lm, photo=True):
+        """each landmark's offset from its home, the landmark model's habits (and the average photo's) taken off"""
+        a = _align(_to_head(game(), lm[self.vi]), self.home + self.bias, self.w) - self.bias - self.home
+        return a - self.photo_bias if photo else a
+
+    def fit(self, lm, photo=True, strength=1.0, depth=0.5, reach=0.022, smooth=0.05):
+        """landmarks -> (vertex positions, how unusual the face is in population deviations)"""
+        d = self.offsets(lm, photo)
+        z = np.zeros(1)
+        if photo and self.photo_sd is not None:
+            z = np.abs(d) / np.maximum(self.photo_sd, 1e-5)
+            d = np.clip(d, -3 * self.photo_sd, 3 * self.photo_sd)   # a landmark gone astray moves nothing far
+        d = d * strength * (1, depth, 1)
+
+        def k(a, b):
+            r2 = ((a[:, None] - b[None]) ** 2).sum(-1)
+            return np.exp(-r2 / (2 * reach ** 2))
+        kk = k(self.home, self.home)
+        alpha = np.linalg.solve(kk + smooth * len(self.home) / 40 * np.eye(len(self.home)), d)
+        return self.mu + k(self.mu, self.home) @ alpha, z
+
+
+def calibrate(folder, log=print):
+    """the average real headshot should give the average head: learn what photos add, landmark by landmark"""
+    global _tpl
+    sh = Shape()
+    res = []
+    for f in sorted(os.listdir(folder)):
+        try:
+            rgb, _ = load_photo(os.path.join(folder, f))
+        except ValueError:
+            continue
+        lm = landmarks(rgb)
+        if lm is not None:
+            res.append(sh.offsets(lm, photo=False))
+    res = np.array(res)
+    pb, ps = np.zeros((478, 3)), np.ones((478, 3))
+    pb[sh.vi] = np.median(res, 0)
+    ps[sh.vi] = 1.4826 * np.median(np.abs(res - np.median(res, 0)), 0)
+    np.savez_compressed(TEMPLATE, **dict(template(), photo_bias=pb, photo_sd=ps, photo_n=len(res)))
+    _tpl = None
+    log('photo offsets learned from %d headshots (mean size %.1f mm); players differ by %.1f mm across, %.1f up, %.1f in depth (one deviation, mean over landmarks)'
+        % (len(res), 1000 * np.linalg.norm(pb[sh.vi], axis=1).mean(), *(1000 * ps[sh.vi].mean(0)[[0, 2, 1]])))
+
+
+def test_shape(folder, log=print):
+    """does the made head show the photo's proportions? Render it, find its landmarks, compare with the photo's"""
+    import cv2
+    g, sh = game(), Shape()
+    e = {'average head': [], 'made head': []}
+    for f in sorted(os.listdir(folder)):
+        try:
+            rgb, opaque = load_photo(os.path.join(folder, f))
+        except ValueError:
+            continue
+        lm = landmarks(rgb)
+        if lm is None:
+            continue
+        tex = cv2.resize(texture(rgb, opaque, lm)[0], (TS, TS), interpolation=cv2.INTER_AREA)
+        want = sh.offsets(lm)
+        for name, pos in (('average head', sh.mu), ('made head', sh.fit(lm)[0])):
+            got = landmarks(render(g, pos, tex)[0])
+            if got is not None:
+                e[name].append(np.abs(sh.offsets(got, photo=False) - want)[:, [0, 2]].mean())
+    for name, v in e.items():
+        log('%s: landmarks %.2f mm from the photo\'s (across and up; %d pictures)' % (name, 1000 * np.mean(v), len(v)))
+
+
+# ---------------------------------------------------------------- texture
+
+class Donors:
+    """what each game texture offers: skin and hair colour, how clean its jaw is"""
+
+    def __init__(self):
+        import cv2
+        g, t = game(), template()
+        self.hull = self._hull(TS)
+        inner = cv2.erode(self.hull, np.ones((41, 41), np.uint8)) > 0
+        yy, xx = np.mgrid[:TS, :TS]
+        ring = (cv2.dilate(self.hull, np.ones((31, 31), np.uint8)) > 0) & ~(cv2.erode(self.hull, np.ones((21, 21), np.uint8)) > 0) & (yy > 0.55 * TS) & (yy < 0.86 * TS)
+        hair = np.zeros((TS, TS), bool)
+        hair[70:200, 8:70] = hair[70:200, 442:504] = hair[4:30, 150:362] = True
+        self.info = {}
+        for i, k in enumerate(g.keys):
+            if not g.main[i]:
+                continue
+            lab = cv2.cvtColor(g.tex(k), cv2.COLOR_RGB2LAB).astype(np.float32)
+            skin = np.median(lab[inner], 0)
+            beard = float((lab[ring][:, 0] < skin[0] - 28).mean())
+            sk = _skinlike(lab, skin) > 0.3
+            beard += float((lab[sk][:, 0] > skin[0] + 22).mean())          # glare counts against a donor too
+            hcol = np.median(lab[hair], 0)
+            self.info[k] = (skin, hcol, beard, self.hairline(_skinlike(lab, skin) < 0.5))
+
+    @staticmethod
+    def _hull(size, raised=False):
+        import cv2
+        t = template()
+        pts = (_points(t['home']) * size).astype(np.float32) if raised else (t['home'][t['valid']] * size).astype(np.float32)
+        m = np.zeros((size, size), np.uint8)
+        cv2.fillConvexPoly(m, cv2.convexHull(pts).astype(np.int32), 255)
+        return m
+
+    def hairline(self, not_skin):
+        """how far down the forehead the hair comes, as a share of the texture's height (middle columns)"""
+        n = not_skin.shape[0]
+        band = not_skin[:int(0.36 * n), int(0.42 * n):int(0.58 * n)].mean(1) > 0.5
+        rows = np.nonzero(band)[0]
+        top = np.nonzero(self.hull[:, TS // 2])[0][0] / TS
+        return max(top, (rows.max() + 1) / n) if len(rows) else top
+
+    def pick(self, skin, hair, hairline):
+        def dist(k):
+            s, h, beard, hl = self.info[k]
+            d = np.abs(s - skin) @ (1, 2, 2) + 400 * max(0.0, beard - 0.02) + 100 * abs(hl - hairline)
+            if hair is not None:
+                d += 1.5 * (np.abs(h - hair) @ (1, 2, 2))
+            return d
+        return min(self.info, key=dist)
+
+
+def _skinlike(lab, skin):
+    return np.exp(-(((lab - skin) * (0.5, 1, 1)) ** 2).sum(-1) / (2 * 14.0 ** 2))
+
+
+# The landmarks stop at the top of the forehead. The warp is carried further up, over the hairline, by pushing
+# the forehead's arc away from the point between the eyes, the same way in the picture and in the layout.
+ARC = [10, 338, 297, 332, 284, 109, 67, 103, 54]
+ARC_MID = 168
+ARC_REACH = 2.2
+
+
+def _points(xy):
+    """landmark places (478, 2) -> the warp's control points: the valid landmarks, then the raised arc"""
+    t = template()
+    return np.concatenate([xy[t['valid']], xy[ARC_MID] + ARC_REACH * (xy[ARC] - xy[ARC_MID])])
+
+
+_donors = None
+_warp_tris = {}
+
+
+def _tris(size):
+    """the landmarks' homes, triangulated once per texture size"""
+    import cv2
+    if size not in _warp_tris:
+        t = template()
+        tp = _points(t['home']) * size
+        sub = cv2.Subdiv2D((-size, -size, 3 * size, 3 * size))
+        for p in tp:
+            sub.insert((float(p[0]), float(p[1])))
+        tl = []
+        for tr in sub.getTriangleList():
+            pts = tr.reshape(3, 2)
+            if (np.abs(pts) > 2 * size).any():
+                continue
+            ii = [int(np.argmin(((tp - q) ** 2).sum(1))) for q in pts]
+            if len(set(ii)) == 3:
+                tl.append(ii)
+        _warp_tris[size] = (tp, np.array(tl))
+    return _warp_tris[size]
+
+
+def _warp(img, lm, size, interp):
+    import cv2
+    t = template()
+    tp, tl = _tris(size)
+    src_pts = _points(lm[:, :2])
+    out = np.zeros((size, size) + img.shape[2:], np.float32)
+    for tri in tl:
+        dst = tp[tri].astype(np.float32)
+        src = src_pts[tri].astype(np.float32)
+        x, y, w, h = cv2.boundingRect(dst)
+        x0, y0, x1, y1 = max(x, 0), max(y, 0), min(x + w, size), min(y + h, size)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        m = cv2.getAffineTransform(src, (dst - (x0, y0)).astype(np.float32))
+        patch = cv2.warpAffine(img, m, (x1 - x0, y1 - y0), flags=interp, borderMode=cv2.BORDER_REFLECT)
+        mk = np.zeros((y1 - y0, x1 - x0), np.uint8)
+        cv2.fillConvexPoly(mk, np.round(dst - (x0, y0)).astype(np.int32), 1)
+        out[y0:y1, x0:x1][mk.astype(bool)] = patch[mk.astype(bool)]
+    return out
+
+
+def _hairline_rows(skin, size):
+    """per column: the row where the forehead's skin starts, coming down from the top (nan: none found)"""
+    import cv2
+    run = cv2.blur(skin.astype(np.float32), (1, max(3, size // 48)))
+    top, low = int(0.03 * size), int(0.34 * size)
+    ok = run[top:low] > 0.6
+    return np.where(ok.any(0), ok.argmax(0) + top, np.nan)
+
+
+def _move_hairline(dlab, near, hair_uv, reach, size):
+    """the donor's texture with its hairline brought to the photo's (the forehead's columns, rows above the brows)"""
+    import cv2
+    xs = np.arange(size)
+    hd = _hairline_rows(near > 0.5, size)
+    hp = _hairline_rows(reach & ~hair_uv, size)                    # the photo's: skin under hair, where the warp reaches
+    seen = (reach & hair_uv)[:int(0.34 * size)].any(0)             # only columns where the photo shows hair above skin
+    good = ~np.isnan(hd) & ~np.isnan(hp) & seen & (xs > 0.3 * size) & (xs < 0.7 * size)
+    if good.sum() < size // 16:
+        return dlab, near
+    k = int(size / 12) | 1
+    w = cv2.GaussianBlur(good.astype(np.float32)[None], (k, 1), 0)[0]
+    fill = lambda a: np.interp(xs, xs[good], a[good])
+    hd, hp = fill(hd), fill(hp)
+    hd = cv2.GaussianBlur(hd.astype(np.float32)[None], (k, 1), 0)[0]
+    hp = cv2.GaussianBlur(hp.astype(np.float32)[None], (k, 1), 0)[0]
+    hp = np.clip(hd + w * (hp - hd), 0.03 * size, 0.33 * size)
+    low = 0.36 * size
+    yy, xx = np.mgrid[:size, :size].astype(np.float32)
+    up = yy * (hd / hp)[None]
+    down = hd[None] + (yy - hp[None]) * ((low - hd) / (low - hp))[None]
+    src = np.where(yy <= hp[None], up, np.where(yy < low, down, yy)).astype(np.float32)
+    return (cv2.remap(dlab, xx, src, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT),
+            cv2.remap(near, xx, src, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT))
+
+
+def _blur(a, m, sigma):
+    """blur of a inside the mask m only"""
+    import cv2
+    num = cv2.GaussianBlur(a * m[..., None], (0, 0), sigma)
+    den = cv2.GaussianBlur(m, (0, 0), sigma)
+    return num / np.maximum(den, 1e-4)[..., None]
+
+
+def texture(rgb, opaque, lm, size=MASTER, donor=None, light=0.5):
+    """a headshot and its landmarks -> (face texture at `size`, donor key, details for a contact sheet)"""
+    import cv2
+    global _donors
+    g = game()
+    if _donors is None:
+        _donors = Donors()
+    f = size / TS
+    cls = classes(rgb)
+    hair_px = (cls == 1) & opaque
+    plab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
+    hair = np.median(plab[hair_px], 0) if hair_px.sum() > 300 else None
+
+    warped = np.clip(_warp(rgb, lm, size, cv2.INTER_CUBIC), 0, 255)
+    # the photo's own hair over the forehead stays (his hairline); the background and the collar do not
+    # (with a margin: at the face's outline the cheek turns away, a few shaded pixels the layout stretches wide)
+    out_px = ((cls == 0) | (cls == 4) | ~opaque).astype(np.uint8)
+    margin = max(3, int(round(0.03 * np.linalg.norm(lm[234, :2] - lm[454, :2]))) * 2 + 1)      # ~6% of the face's width
+    not_face = _warp(cv2.dilate(out_px, np.ones((margin, margin), np.uint8)).astype(np.float32), lm, size, cv2.INTER_LINEAR)
+    hair_uv = _warp(hair_px.astype(np.float32), lm, size, cv2.INTER_LINEAR) > 0.5
+    hull = Donors._hull(size)
+    k1 = int(25 * f) | 1
+    wide = cv2.erode(Donors._hull(size, True), np.ones((int(9 * f) | 1, int(37 * f) | 1), np.uint8)) > 0
+    rows = np.mgrid[:size, :size][0]
+    core = ((cv2.erode(hull, np.ones((k1, int(37 * f) | 1), np.uint8)) > 0) | (wide & (rows < 0.3 * size))).astype(np.float32)
+    # his hair stays over the forehead only: beside the cheeks it is the edge of the picture's face, a dark smear
+    core *= (not_face < 0.5) & ~(cv2.dilate(hair_uv.astype(np.uint8), np.ones((int(7 * f) | 1,) * 2, np.uint8)) > 0) | (rows < 0.3 * size) & (not_face < 0.5)
+    core = cv2.erode(core, np.ones((int(5 * f) | 1,) * 2, np.uint8))
+    soft = cv2.GaussianBlur(core, (0, 0), 9 * f)
+    soft = np.clip((soft - 0.15) / 0.7, 0, 1)                    # the photo fully inside, gone at the edge
+    soft = soft * soft * (3 - 2 * soft)
+
+    wlab = cv2.cvtColor(warped.astype(np.uint8), cv2.COLOR_RGB2LAB).astype(np.float32)
+    inner = cv2.erode(hull, np.ones((int(41 * f) | 1,) * 2, np.uint8)) > 0
+    cheeks = inner & (core > 0) & ~hair_uv
+    skin = np.median(wlab[cheeks], 0)
+    if donor is None:
+        donor = _donors.pick(skin, hair, _donors.hairline(hair_uv & (hull > 0)))
+    dskin, dhair = _donors.info[donor][:2]
+    dlab = cv2.cvtColor(g.tex(donor, size), cv2.COLOR_RGB2LAB).astype(np.float32)
+    # the donor's skin takes the photo's tone, its hair the photo's colour; the jersey at the bottom stays
+    near = _skinlike(dlab, dskin)
+    dlab, near = _move_hairline(dlab, near, hair_uv, wide & (not_face < 0.5), size)
+    yy = np.mgrid[:size, :size][0] / size
+    body = np.clip((0.83 - yy) / 0.03, 0, 1)                      # 1 above the collar line
+    out = dlab + (skin - dskin) * (near * body)[..., None]
+    if hair is not None:
+        # what is nearer the donor's hair colour than its skin is hair (a shadow by the ear is not)
+        dh = (((dlab - dhair) * (0.5, 1, 1)) ** 2).sum(-1)
+        ds = (((dlab - dskin) * (0.5, 1, 1)) ** 2).sum(-1)
+        hairy = (1 - near) * body * (1 / (1 + np.exp(-(ds - dh) / 150.0)))
+        gain = float(np.clip(hair[0] / max(dhair[0], 1.0), 0.5, 1.7))
+        out[..., 0] = out[..., 0] * (1 + hairy * (gain - 1))       # darker or lighter, the strands kept
+        out[..., 1:] += hairy[..., None] * (hair - dhair)[1:]
+    # the photo's lighting (flash, shadows) pulled halfway to the game's own shading, detail kept
+    sg = 14 * f
+    m = ((core > 0) & ~hair_uv).astype(np.float32)
+    low_p = _blur(wlab, m, sg)
+    low_d = _blur(out, m, sg)
+    # ... and nearly all the way on the sides: there the cheek turns from the camera into shade, and the layout
+    # spreads those few pixels over the whole side of the head
+    side = np.clip((np.abs(np.mgrid[:size, :size][1] / size - 0.5) - 0.12) / 0.08, 0, 1)
+    lmap = light + (0.9 - light) * side
+    face = wlab - (low_p - low_d) * np.stack([lmap, 0.6 * lmap, 0.6 * lmap], -1)
+    res = face * soft[..., None] + out * (1 - soft[..., None])
+    res = cv2.cvtColor(np.clip(res, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
+    return res, donor, dict(warped=warped.astype(np.uint8), soft=soft, hair=hair, skin=skin)
+
+
+# ---------------------------------------------------------------- a mod's players
+
+def make(mod, players, shape=True, sheet=None, log=print):
+    """players: {"First Last": photo path}. Writes the mod's head and face bundles (the game's entries plus
+    one head and one face per player; earlier made or borrowed entries of the mod are kept) and each face's
+    master picture in <mod>/studio/faces/. Returns {name: details}."""
+    import cv2
+    g = game()
+    sh = Shape() if shape else None
+    made, rows, out = {}, [], {}
+    for name, path in players.items():
+        rgb, opaque = load_photo(path)
+        lm = landmarks(rgb)
+        if lm is None:
+            log('%s: no face found in %s' % (name, path))
+            continue
+        master, donor, info = texture(rgb, opaque, lm)
+        small = cv2.resize(master, (TS, TS), interpolation=cv2.INTER_AREA)
+        pos, z = sh.fit(lm) if shape else (g.pos[g.keys.index(donor)], np.zeros(1))
+        key = hitzdata.name_key(*faces._split(name))
+        made[key] = (g.head_chunk(donor, pos), g.face_chunk(donor, small))
+        d = os.path.join(hitzdata.MODS, mod, 'studio', 'faces')
+        os.makedirs(d, exist_ok=True)
+        cv2.imencode('.png', master[..., ::-1])[1].tofile(os.path.join(d, '%08x.png' % key))
+        out[name] = dict(donor=g.name[donor], z=z, pos=pos, key=key)
+        log('%s: hair and sides from %s; most unusual landmark %.1f deviations' % (name, g.name[donor], np.abs(z).max()))
+        if sheet:
+            ph = cv2.resize(rgb, (TS, TS))
+            front = render(g, pos, small)[0]
+            rows.append(np.hstack([ph, small, front, render(g, g.pos[g.keys.index(donor)], g.tex(donor))[0]]))
+    faces.add(mod, made)
+    if sheet and rows:
+        cv2.imencode('.png', np.vstack(rows)[..., ::-1])[1].tofile(sheet)
+    return out
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    if a[:1] == ['template']:
+        build_template()
+    elif a[:1] == ['calibrate'] and len(a) == 2:
+        calibrate(a[1])
+    elif a[:1] == ['test'] and len(a) == 2:
+        test_shape(a[1])
+    elif a[:1] == ['make'] and len(a) >= 3:
+        opts = [x for x in a[2:] if x.startswith('--')]
+        rest = [x for x in a[2:] if not x.startswith('--') and '=' in x]
+        sheet = a[a.index('--sheet') + 1] if '--sheet' in a else None
+        make(a[1], dict(x.split('=', 1) for x in rest), shape='--no-shape' not in opts, sheet=sheet)
+    else:
+        print(__doc__)

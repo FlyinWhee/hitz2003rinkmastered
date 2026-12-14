@@ -27,6 +27,7 @@ import logos  # noqa: E402
 import jerseys  # noqa: E402
 import modpkg  # noqa: E402
 import commentator  # noqa: E402
+import faces  # noqa: E402
 
 _WARMED = set()                    # the mods whose teams' logos are being (or were) made ready
 
@@ -135,6 +136,15 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, png, 'image/png')
                 else:
                     self._send(404, {'error': 'no portrait'})
+            elif u.path == '/api/head/model':           # the player's own head, for the 3D view (404: he has none)
+                m = faces.head_model(safe_mod(q['mod']) if q.get('mod') else None, q.get('first', ''), q.get('last', ''))
+                self._send(200 if m else 404, m or {'error': 'no head'})
+            elif u.path == '/api/head/face.png':
+                png = faces.face_png(safe_mod(q['mod']) if q.get('mod') else None, q.get('first', ''), q.get('last', ''))
+                if png:
+                    self._send(200, png, 'image/png')
+                else:
+                    self._send(404, {'error': 'no face'})
             elif u.path == '/api/logos':
                 self._send(200, {'teams': logos.listing(safe_mod(q['mod']))})
             elif u.path == '/api/logos/img':
