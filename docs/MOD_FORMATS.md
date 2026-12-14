@@ -84,6 +84,23 @@ replaced (the Studio asks first).
 So a player with a new name gets a portrait by adding an entry under his key, and could borrow
 another player's head and face by adding index entries that point at that player's data.
 
+## Heads and faces
+
+Learned 2026-12-14 (`scripts/modstudio/faces.py`). The exe reads `Heads/Heads.cmn` and `Heads/FacesComp.cmn`
+(not HeadsNew.cmn, which no code names). Heads.cmn: 601 LZSS entries on 4 KB boundaries, 575 of them `ksPX`
+heads (the skater model's format), every one the same mesh: 546 vertices, the same triangles and the same uvs
+(materials phair, pface, pmouth, pteeth), only the positions differ (about 3 mm across the NHL heads on the face,
+5 mm on the hair cap; ~72 fictional heads form a second family). FacesComp.cmn: 565 stored 512x512 DXT1 `gmIX`
+textures (pixels at 0x20, mips to 4x4), so eyes, nose and mouth sit on the same texels in every face. A mod's
+player borrows a head and face by adding entries under his name key (`faces.py borrow`); seen in game.
+
+Drawing (0x1B94C0): the head's materials get the player's face texture (pface and phair), the mouth and teeth;
+phair's flag (+4) is 1 = hidden for a player wearing a helmet, 0 when he has none (`[player+0x11C]+0x2D`, or the
+object's `+0x59`, likely the helmet lost in play). The helmet is a separate model, `Equip.pck` he00_0 / he01_0,
+drawn by 0x1E760. players.db byte 57 (1..4) follows the face's skin tone: likely the hands' texture (newhand,
+newhand_light, newhand3, newhand4); not checked in game. Helmet and visor choice per player: not mapped
+(candidates bytes 81, 83; visor.tga .. visor4.tga).
+
 ## Bundles (`RLTE`)
 
 `'RLTE', u32 header size - 8, u32 count`, then 16-byte index entries (hash, offset, unpacked size,

@@ -624,6 +624,59 @@ void sub_00149B30_enter(void) { hitz_backs_name(g_ecx, g_esp); }
 void sub_00149950_enter(void) { hitz_backs_stamp(g_esp, &g_ecx); }
 void sub_0001CD90_enter(void) { hitz_backs_model(g_ecx); }
 void sub_0001C480_enter(void) { hitz_backs_model(g_ecx); }
+
+/* Head view (debug, hitz_headview.c: RECOMP_HEAD_VIEW, RECOMP_NO_HELMETS): wrappers of generated functions.
+ * The model draws 0x1C480 (skinned: body, head, the helmet's parts) and 0x1CD90 (rigid): the helmet's draws
+ * can be left out, the heads' places are noted. The view matrix's two setters, 0x23490 (matrix) and 0x23C50
+ * (kind 1 world / 2 view / 3 projection, matrix): the matrix is turned about a head for the call. */
+int hitz_headview_begin(uint32_t self, const char *which, uint32_t ret);
+int hitz_headview_view(float *m, float *saved);
+void hitz_headview_view_end(float *m, const float *saved);
+extern void sub_0001C480_gen(void);
+void sub_0001C480(void)
+{
+    uint32_t self = g_ecx;
+    if (hitz_headview_begin(self, "skinned", *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp))) { g_esp += 4; return; }
+    g_ecx = self;
+    sub_0001C480_gen();
+}
+extern void sub_0001CD90_gen(void);
+void sub_0001CD90(void)                              /* thiscall, one stack argument (ret 4) */
+{
+    uint32_t self = g_ecx;
+    if (hitz_headview_begin(self, "rigid", *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp))) { g_esp += 8; return; }
+    g_ecx = self;
+    sub_0001CD90_gen();
+}
+/* The helmet (Equip.pck he00_0 / he01_0, models at [0x30B16C] / [0x30B250]) is drawn by 0x1E760 (thiscall, one
+ * stack argument), from the equipment draws 0x1B68E0 and 0x1B6BC0: left out while helmets are off. */
+int hitz_headview_helmets_off(void);
+extern void sub_0001E760_gen(void);
+void sub_0001E760(void)
+{
+    uint32_t self = g_ecx;
+    if (hitz_headview_helmets_off() && self &&
+        (self == *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + 0x30B16Cu) ||
+         self == *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + 0x30B250u))) { g_esp += 8; return; }
+    g_ecx = self;
+    sub_0001E760_gen();
+}
+static void hitz_view_set(uint32_t mp, void (*gen)(void))
+{
+    float saved[16], *m = (float *)((uintptr_t)g_xbox_mem_offset + mp);
+    int changed = mp >= 0x10000u && mp < 0x4000000u && hitz_headview_view(m, saved);
+    gen();
+    if (changed) hitz_headview_view_end(m, saved);
+}
+extern void sub_00023490_gen(void);
+void sub_00023490(void) { hitz_view_set(*(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u), sub_00023490_gen); }
+extern void sub_00023C50_gen(void);
+void sub_00023C50(void)
+{
+    if (*(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u) == 2u)
+        hitz_view_set(*(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 8u), sub_00023C50_gen);
+    else sub_00023C50_gen();
+}
 #else
 void sub_00149A40_enter(void) { }
 void sub_00149B30_enter(void) { }
