@@ -131,7 +131,7 @@ Player heads and faces (user, 2026-12-14; docs/MOD_FORMATS.md "Heads and faces")
 headshot (`scripts/modstudio/facegen.py`: texture warped into the game's fixed layout, hair and sides from the
 nearest game texture, the average head bent to the photo's proportions), 11 Canadiens made in the test mod
 nhl-test; the player's head in 3D on the Studio's Players tab. To do: the user's verdict on likeness, opencv +
-mediapipe in the Studio (today the generator runs from a separate environment), a Make / choose-donor control
+mediapipe in the Studio (today the generator runs from a separate environment; see the Studio download below), a Make / choose-donor control
 per player and a run during NHL import, players.db byte 57 (hands' skin), helmet / visor choice per player,
 beards' edges, a no-head player's fallback, bundle size with ~700 new faces (+120 MB).
 
@@ -142,6 +142,9 @@ Next (user, 2026-12-14), after the public build model (the Def Jam way, in progr
 - Studio: commentator clips uploaded per player (today Fish Audio is the only real input); low priority, a
   whole custom commentator (every clip); uniforms for non-NHL teams (a scope choice: the uniform / logo
   pipeline is keyed by NHL abbreviation, not a technical wall); Export mod in the top nav, not only Mod.
+- TODO, the Studio as a download in the app (user, 2026-12-14): the launcher fetches the Mod Studio on request
+  instead of shipping it to every player. The face generator's packages (opencv, mediapipe, ~100 MB or more)
+  are the reason: most players never open the Studio. Today tool/ carries the Studio inside the one exe.
 - Controllers: phantom pads (the user's Linux PC shows 3 with 1-2 real ones). A pad joins the game only when
   a face button is pressed on it (explicit join), so phantoms never take a player slot.
 - Desktop-mode Linux sound: a local setup issue (Game Mode is fine); not pursued.
