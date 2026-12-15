@@ -404,18 +404,33 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(409, {'error': str(e)})
                     return
                 self._send(200, {'ok': True})
-            elif u.path == '/api/face/photo':          # {mod, first, last, data, headshot?}: his own headshot ('': forget it)
+            elif u.path == '/api/face/photo':          # {mod, first, last, data}: the face's own reference picture ('': forget it)
                 import facegen
                 b64 = (body.get('data') or '').partition(',')[2]
                 try:
                     if facegen.available():
                         raise ValueError(facegen.available())
                     warn = facegen.set_photo(safe_mod(body['mod']), body['first'], body['last'],
-                                             __import__('base64').b64decode(b64) if b64 else None, body.get('headshot'))
+                                             __import__('base64').b64decode(b64) if b64 else None)
                 except ValueError as e:
                     self._send(400, {'error': str(e)})
                     return
                 self._send(200, {'ok': True, 'warning': warn})
+            elif u.path == '/api/portrait/set':        # {mod, first, last, data, headshot?}: his portrait ('': NHL.com's)
+                import facegen
+                if facegen.available():
+                    raise ValueError(facegen.available())
+                b64 = (body.get('data') or '').partition(',')[2]
+                try:
+                    facegen.set_portrait(safe_mod(body['mod']), body['first'], body['last'],
+                                         __import__('base64').b64decode(b64) if b64 else None, body.get('headshot'))
+                except ValueError as e:
+                    self._send(400, {'error': str(e)})
+                    return
+                self._send(200, {'ok': True})
+            elif u.path == '/api/portrait/own':        # {mod}: the names whose portrait was set by hand
+                import facegen
+                self._send(200, facegen.portraits_own(safe_mod(body['mod'])))
             elif u.path == '/api/players/hands':       # {mod}: every player with a made face gets its hands (players.db)
                 import facegen
                 if facegen.available():

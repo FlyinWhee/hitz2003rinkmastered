@@ -116,23 +116,21 @@ export function players(body, ctx) {
     bar.querySelectorAll('button').forEach(b => b.onclick = () => headView.view(+b.dataset.deg));
   };
 
-  // the player's headshot: his portrait is cut from it, his face (Faces tab) made from it
+  // the player's portrait (the game's player card): cut from a picture of your own, or NHL.com's. His face is apart
+  // (the Faces tab can take its own reference picture)
   const headshot = async p => {
     const btn = P.insp.querySelector('#tmshot'), back = P.insp.querySelector('#tmshotnhl'), f = P.insp.querySelector('#tmshotf'), w = P.insp.querySelector('#tmshotw');
     if (!btn || !state.mod) { if (btn) btn.hidden = true; return; }
-    const say = t => { w.hidden = !t; w.textContent = t || ''; };
+    const say = (t, bad) => { w.hidden = !t; w.textContent = t || ''; w.classList.toggle('bad', !!bad); };
     const id = `${p.first} ${p.last}`;
     const set = async data => {
       btn.disabled = back.disabled = true; say(data ? 'Reading the picture…' : '');
-      let res, made = false;
-      try { const i = await api('/api/face/info?mod=' + enc(state.mod)); made = Object.values(i.made).some(r => r.name === id); } catch (e) { /* no faces here */ }
-      try { res = await api('/api/face/photo', { mod: state.mod, first: p.first, last: p.last, data, headshot: p.headshot || '' }); }
-      catch (e) { say(String(e.message || e)); btn.disabled = back.disabled = false; return; }
+      try { await api('/api/portrait/set', { mod: state.mod, first: p.first, last: p.last, data, headshot: p.headshot || '' }); }
+      catch (e) { say(String(e.message || e), true); btn.disabled = back.disabled = false; return; }
       portraitV[id] = Date.now();
-      if (made) { try { await api('/api/face/make', { mod: state.mod, players: [{ first: p.first, last: p.last, nhl_id: p.nhl_id }] }); } catch (e) { /* a job is running: remade later from the Faces tab */ } }
       table(); insp();
       const w2 = P.insp.querySelector('#tmshotw');
-      if (w2) { const t = (res.warning ? `Used, but ${res.warning}. ` : '') + (made ? 'His face is being remade from it.' : '') + ' The game gets the portrait at the next Save & build.'; w2.hidden = false; w2.classList.remove('bad'); w2.textContent = t.trim(); }
+      if (w2) { w2.hidden = false; w2.classList.remove('bad'); w2.textContent = 'The game gets the portrait at the next Save & build.'; }
     };
     btn.onclick = () => f.click();
     f.onchange = () => { const x = f.files[0]; if (!x) return; const rd = new FileReader(); rd.onload = () => set(rd.result); rd.readAsDataURL(x); };
@@ -140,8 +138,9 @@ export function players(body, ctx) {
     try {                              // what can be done here (looked up after the buttons work)
       const info = await api('/api/face/info?mod=' + enc(state.mod));
       if (!btn.isConnected) return;
-      if (info.missing) { btn.disabled = true; btn.title = info.missing; }
-      back.hidden = !(info.photos || {})[id] || !p.headshot;
+      if (info.missing) { btn.disabled = true; btn.title = info.missing; return; }
+      const own = await api('/api/portrait/own', { mod: state.mod });
+      if (btn.isConnected) back.hidden = !own[id] || !p.headshot;
     } catch (e) { /* left as is */ }
   };
 
@@ -153,8 +152,8 @@ export function players(body, ctx) {
         <div><h3 style="margin:0;text-transform:none;letter-spacing:0;color:var(--ue-text);font-size:17px">${h(p.first)} ${h(p.last)}</h3>
           <div class="muted">#${p.number} · ${POS[p.position]} · ${p.position === 0 ? 'catches' : 'shoots'} ${hand(p)} · ${ftIn(p.height)}, ${p.weight} lb</div>
           <div style="margin-top:8px;font-size:22px;font-weight:700">${ovr(p)} <small class="muted" style="font-size:12px;font-weight:400">OVR${p.ref_ovr ? ` · NHL 27: ${p.ref_ovr}` : ''}</small></div>
-          <div class="tm-shotbtns"><button class="mini" id="tmshot">Change headshot…</button>
-            <button class="mini ghost" id="tmshotnhl" hidden>Back to the NHL headshot</button>
+          <div class="tm-shotbtns"><button class="mini" id="tmshot">Change portrait…</button>
+            <button class="mini ghost" id="tmshotnhl" hidden>Back to the NHL portrait</button>
             <input type="file" id="tmshotf" accept="image/png,image/jpeg,image/webp" hidden></div></div></div>
         <p class="tm-note bad" id="tmshotw" hidden></p></div>
       <div class="tm-sec"><h3>Head <small class="muted" style="text-transform:none;letter-spacing:0">drag to turn</small></h3>

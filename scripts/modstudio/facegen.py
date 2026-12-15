@@ -1044,8 +1044,8 @@ def write_records(mod, recs):
     os.replace(p + '.tmp', p)
 
 
-# a player's own headshot, used in place of his NHL.com one (a smile, glasses, a player the NHL does not list): his
-# face is made from it and his portrait (the game's 64x128 player card) cut from it
+# a player's own reference picture for his face, used in place of his NHL.com headshot (a smile, glasses, a player
+# the NHL does not list). Only his face is made from it: his portrait is apart (`set_portrait`)
 
 def photo_path(mod, key):
     return os.path.join(hitzdata.MODS, mod, 'studio', 'faces', 'photos', '%08x.png' % key)
@@ -1094,28 +1094,9 @@ def portrait(im, lm):
     return Image.fromarray(out, 'RGBA')
 
 
-def set_photo(mod, first, last, data, headshot_url=None):
-    """keeps a picture (its bytes; None: forget it) as the player's headshot: cut square around the face the way
-    NHL.com frames its headshots (what is outside the picture left clear), his face made from it from now on and
-    his portrait cut from it (studio/portraits, built into the game with the mod). Forgetting it puts the NHL.com
-    portrait back (from `headshot_url`, when he has one). Returns a warning for a picture that will not work well,
-    or ''. ValueError: not a picture, or no face in it."""
-    import time
+def _read_picture(data):
+    """picture bytes -> (BGRA, landmarks), at most 2400 px. ValueError: not a picture, or no face in it"""
     import cv2
-    import nhl
-    name, key = '%s %s' % (first, last), hitzdata.name_key(first, last)
-    known, path = photos(mod), photo_path(mod, key)
-    pfile = os.path.join(nhl.portrait_dir(mod), nhl.portrait_name(first, last))
-    if data is None:
-        if os.path.exists(path):
-            os.remove(path)
-        if known.pop(name, None) is not None:
-            _write_photos(mod, known)
-            if os.path.exists(pfile):
-                os.remove(pfile)
-            if headshot_url:
-                nhl.fetch_portraits(mod, [dict(first=first, last=last, headshot=headshot_url)], log=lambda *a: None)
-        return ''
     raw = np.frombuffer(data, np.uint8)
     im = cv2.imdecode(raw, cv2.IMREAD_UNCHANGED)
     if im is None:
@@ -1129,10 +1110,62 @@ def set_photo(mod, first, last, data, headshot_url=None):
     if big > 2400:
         im = cv2.resize(im, None, fx=2400 / big, fy=2400 / big, interpolation=cv2.INTER_AREA)
     a = im[..., 3:].astype(np.float32) / 255
-    rgb = (im[..., 2::-1] * a + 128 * (1 - a)).astype(np.uint8)
-    lm = landmarks(rgb)
+    lm = landmarks((im[..., 2::-1] * a + 128 * (1 - a)).astype(np.uint8))
     if lm is None:
         raise ValueError('no face found in the picture')
+    return im, lm
+
+
+def portraits_own(mod):
+    """{"First Last": when} of the portraits set by hand (`set_portrait`)"""
+    import json
+    import nhl
+    p = os.path.join(nhl.portrait_dir(mod), 'own.json')
+    return json.load(open(p)) if os.path.exists(p) else {}
+
+
+def set_portrait(mod, first, last, data, headshot_url=None):
+    """the player's portrait (the game's 64x128 card, studio/portraits, built into the game with the mod) cut from a
+    picture (bytes) with NHL.com's framing; None: back to the NHL.com one (from `headshot_url`, when he has one).
+    His face is not touched. ValueError: not a picture, or no face in it."""
+    import json
+    import time
+    import nhl
+    name = '%s %s' % (first, last)
+    pfile = os.path.join(nhl.portrait_dir(mod), nhl.portrait_name(first, last))
+    own = portraits_own(mod)
+    if data is None:
+        if os.path.exists(pfile):
+            os.remove(pfile)
+        own.pop(name, None)
+        if headshot_url:
+            nhl.fetch_portraits(mod, [dict(first=first, last=last, headshot=headshot_url)], log=lambda *a: None)
+    else:
+        im, lm = _read_picture(data)
+        os.makedirs(os.path.dirname(pfile), exist_ok=True)
+        portrait(im, lm).save(pfile)
+        own[name] = int(time.time())
+    os.makedirs(nhl.portrait_dir(mod), exist_ok=True)
+    with open(os.path.join(nhl.portrait_dir(mod), 'own.json'), 'w') as fh:
+        json.dump(own, fh, indent=1)
+
+
+def set_photo(mod, first, last, data):
+    """keeps a picture (its bytes; None: forget it) as the reference the player's face is made from, in place of
+    his NHL.com headshot: cut square around the face the way NHL.com frames its headshots (what is outside the
+    picture left clear). His portrait is not touched (`set_portrait`). Returns a warning for a picture that will not
+    work well, or ''. ValueError: not a picture, or no face in it."""
+    import time
+    import cv2
+    name, key = '%s %s' % (first, last), hitzdata.name_key(first, last)
+    known, path = photos(mod), photo_path(mod, key)
+    if data is None:
+        if os.path.exists(path):
+            os.remove(path)
+        if known.pop(name, None) is not None:
+            _write_photos(mod, known)
+        return ''
+    im, lm = _read_picture(data)
     fw = float(np.linalg.norm(lm[234, :2] - lm[454, :2]))
     mid = (lm[234, :2] + lm[454, :2]) / 2
     side = int(round(2.3 * fw))
@@ -1144,8 +1177,6 @@ def set_photo(mod, first, last, data, headshot_url=None):
         cut = cv2.resize(cut, (1024, 1024), interpolation=cv2.INTER_AREA)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     cv2.imencode('.png', cut)[1].tofile(path)
-    os.makedirs(os.path.dirname(pfile), exist_ok=True)
-    portrait(im, lm).save(pfile)
     known[name] = int(time.time())
     _write_photos(mod, known)
     warn = []

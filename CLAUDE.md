@@ -138,8 +138,8 @@ headshot (`scripts/modstudio/facegen.py`: texture warped into the game's fixed l
 nearest game texture, the average head bent to the photo's proportions), 11 Canadiens made in the test mod
 nhl-test; the Studio's Faces tab per team (Make / Remake / donor choice; the user judged the Canadiens: most good,
 beards and jaws fixed since; Edmonton made from the tab too). opencv + mediapipe are in the dev .venv (the app's Studio
-will be a download, below). Hands' skin (byte 57) and visors (byte 81) mapped and set by the Studio (2026-12-14; not yet seen in game); own headshots (Change headshot…:
-portrait and face). To do: a run during NHL import,
+will be a download, below). Hands' skin (byte 57) and visors (byte 81) mapped and set by the Studio (2026-12-14; not yet seen in game); a face's own reference picture (Faces tab)
+and a hand-set portrait (Players tab), kept apart. To do: a run during NHL import,
 beards' edges, a no-head player's fallback, bundle size with ~700 new faces (+120 MB).
 
 Next (user, 2026-12-14), after the public build model (the Def Jam way, in progress):
