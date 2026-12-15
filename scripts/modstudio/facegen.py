@@ -519,7 +519,7 @@ def test_shape(folder, log=print):
 # ---------------------------------------------------------------- texture
 
 class Donors:
-    """what each game texture offers: skin and hair colour, how clean its jaw is"""
+    """what each game texture offers: skin and hair colour, how clean its jaw is, its hairline, how bald it is"""
 
     def __init__(self):
         import cv2
@@ -530,6 +530,8 @@ class Donors:
         ring = (cv2.dilate(self.hull, np.ones((31, 31), np.uint8)) > 0) & ~(cv2.erode(self.hull, np.ones((21, 21), np.uint8)) > 0) & (yy > 0.55 * TS) & (yy < 0.86 * TS)
         hair = np.zeros((TS, TS), bool)
         hair[70:200, 8:70] = hair[70:200, 442:504] = hair[4:30, 150:362] = True
+        crown = np.zeros((TS, TS), bool)
+        crown[4:30, 150:362] = True                                     # the top of the scalp
         self.info = {}
         for i, k in enumerate(g.keys):
             if not g.main[i]:
@@ -540,7 +542,7 @@ class Donors:
             sk = _skinlike(lab, skin) > 0.3
             beard += float((lab[sk][:, 0] > skin[0] + 22).mean())          # glare counts against a donor too
             hcol = np.median(lab[hair], 0)
-            self.info[k] = (skin, hcol, beard, self.hairline(_skinlike(lab, skin) < 0.5))
+            self.info[k] = (skin, hcol, beard, self.hairline(_skinlike(lab, skin) < 0.5), float(_skinlike(lab, skin)[crown].mean()))
 
     @staticmethod
     def _hull(size, raised=False):
@@ -559,11 +561,14 @@ class Donors:
         top = np.nonzero(self.hull[:, TS // 2])[0][0] / TS
         return max(top, (rows.max() + 1) / n) if len(rows) else top
 
-    def pick(self, skin, hair, hairline, beard_share=0.0, n=1):
-        """the closest game texture (n > 1: the n closest, closest first)"""
+    def pick(self, skin, hair, hairline, beard_share=0.0, n=1, bald=0.0):
+        """the closest game texture (n > 1: the n closest, closest first). bald: how bare the photo's scalp is (0..1;
+        the game's bald heads, Yushkevich, Messier, Demitra, read 0.45-0.9, nearly all the others 0): weighs more
+        than skin, which the texture is tinted to anyway"""
         def dist(k):
-            s, h, beard, hl = self.info[k]
-            d = np.abs(s - skin) @ (1, 2, 2) + 400 * max(0.0, beard - 0.02 - beard_share) + 100 * abs(hl - hairline)
+            s, h, beard, hl, crown = self.info[k]
+            d = np.abs(s - skin) @ (1, 2, 2) + 400 * max(0.0, beard - 0.02 - beard_share) + 100 * abs(hl - hairline) \
+                + 120 * abs(crown - bald)
             if hair is not None:
                 d += 1.5 * (np.abs(h - hair) @ (1, 2, 2))
             return d
@@ -877,7 +882,7 @@ def texture(rgb, opaque, lm, size=MASTER, donor=None, light=0.5):
     dark = cv2.GaussianBlur(np.clip((skin[0] - 10 - ll) / 14, 0, 1), (0, 0), 4 * f)
     beard = dark * np.clip((grain - BEARD_GRAIN) / (0.5 * BEARD_GRAIN), 0, 1) * (rows > 0.52 * size) * (core > 0)
     beard_share = float(beard[(rows > 0.6 * size) & (core > 0)].mean())
-    ranked = _donors.pick(skin, hair, _donors.hairline(hair_uv & (hull > 0)), beard_share, n=8)
+    ranked = _donors.pick(skin, hair, _donors.hairline(hair_uv & (hull > 0)), beard_share, n=8, bald=_bald(lm, cls, opaque))
     if donor is None or donor not in _donors.info:
         donor = ranked[0]
     dskin, dhair = _donors.info[donor][:2]
@@ -1001,6 +1006,19 @@ def _hands(rgb, opaque, lm):
     lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
     cheeks = np.median(lab[m], 0) if m.sum() > 200 else np.median(lab[(cls == 3) & opaque], 0)
     return hands_for(cheeks, _forehead(rgb, lm, cls, opaque))
+
+
+def _bald(lm, cls, opaque):
+    """how bare the photo's scalp is, 0 (hair) .. 1: skin's share of the head 0.2-0.5 face widths above the hairline
+    landmark (10; lower, a high forehead counts), the middle half of the face's width. Nurse 1.0, Lindholm's buzz
+    cut 0.1, every haired player tried 0"""
+    fw = float(np.linalg.norm(lm[234, :2] - lm[454, :2]))
+    cx, y = (lm[234, 0] + lm[454, 0]) / 2, lm[10, 1]
+    y0, y1 = int(max(0, y - 0.5 * fw)), int(max(0, y - 0.2 * fw))
+    x0, x1 = int(max(0, cx - 0.25 * fw)), int(cx + 0.25 * fw)
+    c, o = cls[y0:y1, x0:x1], opaque[y0:y1, x0:x1]
+    head = o & (c != 0)
+    return float(((c == 2) | (c == 3))[head].mean()) if head.sum() > 50 else 0.0
 
 
 def _forehead(rgb, lm, cls, opaque):

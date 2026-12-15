@@ -109,7 +109,9 @@ installed in the dev `.venv`; the app's Studio will be a download, CLAUDE.md):
   under the jaw, thinning with the distance (first cut: the photo stopped 25-37 texels inside the landmarks'
   outline and ended in a point at the chin, which read as a narrow jaw and cut side beards, though by
   landmarks the made heads' jaw widths matched the photos'). The rest (hair, ears, neck, collar) is the game texture nearest in skin and hair colour
-  (glaring ones avoided, and ones more bearded than the photo), its skin tinted to the photo's tone, its hair to the photo's hair colour
+  (glaring ones avoided, and ones more bearded than the photo; a bald photo, skin 0.2-0.5 face widths above the
+  hairline landmark (`_bald`), goes to the game's bald heads, Yushkevich, Messier, Demitra, by their bare crown,
+  weighed above skin), its skin tinted to the photo's tone, its hair to the photo's hair colour
   (MediaPipe's hair mask), its hairline slid to the photo's. A margin around the photo's outline is left out
   (shaded pixels the layout stretches over the side of the head), and the photo's low-frequency light is
   pulled half-way (nearly all the way on the sides) to the game texture's, except in a beard: darker than the
