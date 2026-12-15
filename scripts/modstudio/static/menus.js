@@ -1,23 +1,31 @@
 // Hitz Mod Studio: Menus -- every picture of the game's menus, replaced one by one or many at once (menuart.py).
 // Two ways in: Screens draws a menu from its layout, and a click picks the picture under the pointer; Images
-// lists them all by kind. Changes are written to the mod at once (there is nothing to save).
+// lists them all by kind. The words are drawn with the game's own fonts (menufonts.py): Fonts, or a click on a
+// word, redraws one of them from a font file. Changes are written to the mod at once (nothing to save).
 import { state, api, h, enc, store } from './core.js';
+import { fontBrowse, fontFace } from './fontpick.js';
 
 const W = 640, H = 480;                        // the game's screen units
 const LINES = 1080 / H;                        // what a menu unit is at Render Scale Auto's most (1080 lines)
 const BACKDROP = 'bg.fng';
 
 export async function menusPage(el) {
-  const data = await api('/api/menus' + (state.mod ? '?mod=' + enc(state.mod) : ''));
-  const S = state.menus = state.menus || { mode: 'screens', screen: 'mainmenu.fng', group: 'back', img: null, q: '', back: true, orig: false };
+  const modQ = state.mod ? '?mod=' + enc(state.mod) : '';
+  const [data, fd] = await Promise.all([api('/api/menus' + modQ), api('/api/menus/fonts' + modQ)]);
+  const S = state.menus = state.menus || { mode: 'screens', screen: 'mainmenu.fng', group: 'back', img: null, font: 'title_18', q: '', back: true, orig: false };
   const byId = {}; let groups = data.groups;
   let movie = true;                             // the moving picture in the backdrop's arc (mod.ini menu_movie)
   const take = d => { movie = d.movie; d.images.forEach(i => byId[i.id] = i); groups = d.groups; };
   take(data);
   let dead = false;
+  let FN = fd, fonts = {};                      // the menus' fonts: their tables and the mod's choices
+  const takeFonts = d => { FN = d; fonts = Object.fromEntries(d.fonts.map(f => [f.id, f])); sheets.clear(); };
+  const sheets = new Map();                     // font (the game's or the mod's) -> its picture
+  takeFonts(fd);
+  const isFont = i => !!i && i.startsWith('font:');
 
   el.innerHTML = `<div class="mn"><aside class="ue-rail"><div class="ue-rail-head">
-      <div class="ue-filter mn-mode"><button data-m="screens">Screens</button><button data-m="images">Images</button></div>
+      <div class="ue-filter mn-mode"><button data-m="screens">Screens</button><button data-m="images">Images</button><button data-m="fonts">Fonts</button></div>
       <input class="ue-search mn-q" style="margin-top:8px"></div><div class="ue-teams mn-list"></div></aside>
     <section class="mn-stage"><div class="mn-bar"></div><div class="mn-body"></div></section>
     <aside class="mn-insp"></aside><input type="file" class="mn-file" accept="image/*,.tga" multiple hidden></div>`;
@@ -87,12 +95,16 @@ export async function menusPage(el) {
   function rail() {
     el.querySelectorAll('.mn-mode button').forEach(b => b.classList.toggle('on', b.dataset.m === S.mode));
     const q = S.q.trim().toLowerCase(), dot = '<i title="has replaced pictures"></i>';
+    $('.mn-q').hidden = S.mode === 'fonts';
     $('.mn-q').placeholder = S.mode === 'screens' ? 'Find a screen' : 'Find an image';
     if (S.mode === 'screens') {
       const has = new Set(changed().flatMap(i => i.screens));
       $('.mn-list').innerHTML = data.screens.filter(s => !q || s.name.toLowerCase().includes(q)).map(s =>
         `<button class="mn-it${s.id === S.screen ? ' on' : ''}" data-s="${h(s.id)}"><span>${h(s.name)}</span>${has.has(s.id) ? dot : ''}<small>${s.n}</small></button>`).join('')
         || '<p class="tm-note">No screen has that name.</p>';
+    } else if (S.mode === 'fonts') {
+      $('.mn-list').innerHTML = FN.fonts.map(f => `<button class="mn-it${f.id === S.font ? ' on' : ''}" data-f="${f.id}" title="${h(f.what)}"><span>${h(f.label)}</span>${f.set ? '<i title="redrawn in this mod"></i>' : ''}<small>${f.screens.length}</small></button>`).join('');
+      el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.font = b.dataset.f; S.img = 'font:' + S.font; draw(); });
     } else {
       const n = {}, c = {};
       Object.values(byId).forEach(i => { n[i.group] = (n[i.group] || 0) + 1; if (i.size) c[i.group] = 1; });
@@ -102,7 +114,7 @@ export async function menusPage(el) {
     el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { S.screen = b.dataset.s; S.img = null; draw(); });
     el.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { S.group = b.dataset.g; S.q = $('.mn-q').value = ''; draw(); });
   }
-  el.querySelectorAll('.mn-mode button').forEach(b => b.onclick = () => { S.mode = b.dataset.m; S.q = $('.mn-q').value = ''; draw(); el.querySelector('.mn-it.on')?.scrollIntoView({ block: 'center' }); });
+  el.querySelectorAll('.mn-mode button').forEach(b => b.onclick = () => { S.mode = b.dataset.m; S.q = $('.mn-q').value = ''; if (S.mode === 'fonts') { if (isFont(S.img)) S.font = S.img.slice(5); S.img = 'font:' + S.font; } else if (S.mode === 'images' && isFont(S.img)) S.img = null; draw(); el.querySelector('.mn-it.on')?.scrollIntoView({ block: 'center' }); });
   $('.mn-q').value = S.q;
   $('.mn-q').oninput = e => { S.q = e.target.value; rail(); if (S.mode === 'images') grid(); };
 
@@ -146,8 +158,40 @@ export async function menusPage(el) {
     if (!pics.has(k)) pics.set(k, new Promise(ok => { const m = new Image(); m.onload = () => ok(m); m.onerror = () => ok(null); m.src = url(id, { what: S.orig ? 'game' : 'now' }); }));
     return pics.get(k);
   };
+  // ---------------------------------------------------------------- the game's fonts
+  const which = (f, orig) => orig || !fonts[f].set ? 'game' : 'now';
+  const sheet = (f, orig = S.orig) => {
+    const w = which(f, orig), k = w + ':' + f;
+    if (!sheets.has(k)) sheets.set(k, new Promise(ok => { const m = new Image(); m.onload = () => { m.k = k + ':' + FN.v; ok(m); }; m.onerror = () => ok(null);
+      m.src = `/api/menus/font.png?mod=${enc(state.mod)}&id=${f}&what=${w}&v=${FN.v}`; }));
+    return sheets.get(k);
+  };
+  // a line laid out as the game does (menufonts.py): its glyphs at their places, its width
+  function lay(tab, s) {
+    const G = tab.glyphs, out = []; let pen = 0, prev = null, w = 0;
+    for (const ch of s) {
+      let c = ch.codePointAt(0); if (!G[c]) c = 32;
+      const q = G[c]; if (!q) continue;
+      pen += (tab.kern[c] || {})[prev] || 0;
+      out.push([pen + q[5], q]); w = pen + q[5] + q[2]; pen += q[4]; prev = c;
+    }
+    return { out, w };
+  }
+  // where a text stands: its lines and box, in the game's units
+  function textBox(t, orig = S.orig) {
+    const f = fonts[t.font] || fonts.med_ital_15, tab = f[which(f.id, orig)], k = Math.abs(t.k), lines = t.text.split(/\r?\n/).map(s => lay(tab, s));
+    const hh = tab.line * lines.length * k, w = Math.max(...lines.map(l => l.w)) * k;
+    return { f, tab, k, lines, w, hh, x: t.just & 1 ? t.x - w / 2 : t.just & 2 ? t.x - w : t.x, y: t.just & 4 ? t.y - hh / 2 : t.y };
+  }
+  function drawText(g, t, m, orig = S.orig) {
+    const b = textBox(t, orig), src = tinted(m, t.col), kx = src.width / b.tab.w, ky = src.height / b.tab.h;
+    b.lines.forEach((l, i) => {
+      const x0 = t.just & 1 ? t.x - l.w * b.k / 2 : t.just & 2 ? t.x - l.w * b.k : t.x, y0 = b.y + i * b.tab.line * b.k;
+      l.out.forEach(([x, q]) => { if (q[2] > 0) g.drawImage(src, q[0] * kx, q[1] * ky, q[2] * kx, q[3] * ky, x0 + x * b.k, y0, q[2] * b.k, q[3] * b.k); });
+    });
+  }
   const layout = async id => layouts[id] = layouts[id] || await api('/api/menus/screen?id=' + enc(id));
-  let items = [], imgs = {}, hover = null, seq = 0, pickAt = null;
+  let items = [], imgs = {}, inks = {}, hover = null, seq = 0, pickAt = null;
 
   async function screenView() {
     const my = ++seq, s = data.screens.find(s => s.id === S.screen) || data.screens[0], over = /^(In game|Pop-up)/.test(s.name);
@@ -157,7 +201,7 @@ export async function menusPage(el) {
       ${over || s.id === 'title.fng' ? '' : movieBox()}
       <div class="ue-seg"><button data-o="0" class="${S.orig ? '' : 'on'}">This mod</button><button data-o="1" class="${S.orig ? 'on' : ''}">Original</button></div>`;
     if (!$('.mn-screen')) $('.mn-body').innerHTML = `<div class="mn-screen"><canvas></canvas></div>
-      <p class="mn-hint">Click a picture to change it; click again for the one behind it. 3D models, movies and what the game fills in while playing are not drawn.</p><div class="mn-strip"></div>`;
+      <p class="mn-hint">Click a picture or a word to change it or its font; click again for the one behind it. 3D models, movies and what the game fills in while playing are not drawn.</p><div class="mn-strip"></div>`;
     wireMovie($('.mn-bar'));
     if ($('.mn-back')) $('.mn-back').onchange = e => { S.back = e.target.checked; screenView(); };
     el.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { S.orig = b.dataset.o === '1'; screenView(); });
@@ -166,23 +210,25 @@ export async function menusPage(el) {
     if (S.back && !bare)
       L = (await layout(BACKDROP)).items.filter(t => t.img === 'background' || (t.img === 'polygon_black' && t.w >= W) || t.img === 'd_slider').concat(L);
     const ids = [...new Set(L.map(t => t.img).filter(Boolean))], got = await Promise.all(ids.map(pic));
+    const fs = [...new Set(L.filter(t => t.text).map(t => fonts[t.font] ? t.font : 'med_ital_15'))], fgot = await Promise.all(fs.map(f => sheet(f)));
     if (my !== seq || dead) return;
     items = L; imgs = Object.fromEntries(ids.map((i, k) => [i, got[k]]));
+    inks = Object.fromEntries(fs.map((f, k) => [f, fgot[k]]));
     paint();
-    $('.mn-strip').innerHTML = [...new Set(L.filter(t => t.img && !t.locked).map(t => t.img))].map(i =>
+    $('.mn-strip').innerHTML = fs.filter(f => L.some(t => t.text && t.font === f && t.a >= .03)).map(f => `<button class="mn-fc${'font:' + f === S.img ? ' on' : ''}${fonts[f].set ? ' chg' : ''}" data-i="font:${f}" title="${h(fonts[f].what)}">Aa <small>${h(fonts[f].label)}</small></button>`).join('') + '<span class="mn-br"></span>' + [...new Set(L.filter(t => t.img && !t.locked).map(t => t.img))].map(i =>
       `<button class="mn-c${i === S.img ? ' on' : ''}${byId[i]?.size ? ' chg' : ''}" data-i="${h(i)}" title="${h(label(i))}"><span class="mn-p">${thumb(i, 96)}</span></button>`).join('');
-    el.querySelectorAll('.mn-strip .mn-c').forEach(b => {
+    el.querySelectorAll('.mn-strip [data-i]').forEach(b => {
       b.onclick = () => select(b.dataset.i);
       b.onmouseenter = () => { hover = b.dataset.i; paint(); }; b.onmouseleave = () => { hover = null; paint(); };
-      dropOn(b, b.dataset.i);
+      if (!isFont(b.dataset.i)) dropOn(b, b.dataset.i);
     });
   }
-  function select(i) { S.img = i; el.querySelectorAll('.mn-strip .mn-c').forEach(c => c.classList.toggle('on', c.dataset.i === i)); paint(); insp(); }
+  function select(i) { S.img = i; el.querySelectorAll('.mn-strip [data-i]').forEach(c => c.classList.toggle('on', c.dataset.i === i)); paint(); insp(); }
 
   // an image in its menu colour (the game multiplies them)
   function tinted(m, col) {
     if (col.every(c => c > 250)) return m;
-    const k = m.src + col; if (tints.has(k)) return tints.get(k);
+    const k = (m.k || m.src) + col; if (tints.has(k)) return tints.get(k);
     const c = document.createElement('canvas'); c.width = m.naturalWidth; c.height = m.naturalHeight;
     const g = c.getContext('2d'); g.drawImage(m, 0, 0); g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${col})`; g.fillRect(0, 0, c.width, c.height);
     g.globalCompositeOperation = 'destination-in'; g.drawImage(m, 0, 0);
@@ -200,9 +246,7 @@ export async function menusPage(el) {
       if (t.a < .03) continue;
       g.globalAlpha = t.a;
       if (t.text) {
-        g.font = `italic ${t.big ? 800 : 700} ${(t.big ? 22 : 15) * Math.abs(t.k)}px "Segoe UI", system-ui, sans-serif`;
-        g.textAlign = t.just & 1 ? 'center' : t.just & 2 ? 'right' : 'left'; g.textBaseline = t.just & 4 ? 'middle' : 'top';
-        g.fillStyle = `rgb(${t.col})`; g.fillText(t.text, t.x, t.y); continue;
+        const m = inks[fonts[t.font] ? t.font : 'med_ital_15']; if (m) drawText(g, t, m); continue;
       }
       const m = imgs[t.img]; if (!m) continue;
       const [u0, v0, u1, v1] = t.uv, du = u1 - u0, dv = v1 - v0; if (!du || !dv) continue;
@@ -220,7 +264,9 @@ export async function menusPage(el) {
     const arc = items.find(t => t.img === 'd_slider');
     if (arc && movie) { g.font = 'italic 600 11px "Segoe UI", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#7f95b8'; g.fillText('menu video', 285, -225); }
     const mark = (i, c) => { g.strokeStyle = c; g.lineWidth = 1.5;
-      items.forEach(t => { if (t.img !== i || t.a < .03) return;
+      items.forEach(t => {
+        if (isFont(i) && t.text && t.a >= .03 && 'font:' + t.font === i) { const b = textBox(t); g.strokeRect(b.x - 2, b.y, b.w + 4, b.hh); }
+        if (t.img !== i || t.a < .03) return;
         g.save(); g.translate(t.x, t.y); g.rotate(t.turn); g.strokeRect(-Math.abs(t.w) / 2, -Math.abs(t.h) / 2, Math.abs(t.w), Math.abs(t.h)); g.restore(); }); };
     if (S.img) mark(S.img, '#e8b53c');
     if (hover && hover !== S.img) mark(hover, '#8fc7ff');
@@ -231,6 +277,11 @@ export async function menusPage(el) {
   function under(e) {
     const r = $('.mn-screen canvas').getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W - W / 2, y = (e.clientY - r.top) / r.height * H - H / 2, out = [];
     for (let n = items.length - 1; n >= 0; n--) {
+      if (items[n].text) {                            // a word: its font
+        const t = items[n], id = 'font:' + t.font; if (t.a < .03 || out.includes(id) || !fonts[t.font]) continue;
+        const b = textBox(t); if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.hh) out.push(id);
+        continue;
+      }
       const t = items[n], w = Math.abs(t.w), hh = Math.abs(t.h), m = t.img && imgs[t.img];
       if (!m || t.locked || t.a < .03 || out.includes(t.img)) continue;
       const c = Math.cos(t.turn), s = Math.sin(t.turn), dx = (x - t.x) * c + (y - t.y) * s, dy = (y - t.y) * c - (x - t.x) * s;
@@ -258,9 +309,10 @@ export async function menusPage(el) {
   function insp() {
     const i = byId[S.img], box = $('.mn-insp');
     box.ondrop = box.ondragover = null;
+    if (isFont(S.img)) { fontInsp(box, fonts[S.img.slice(5)]); return; }
     if (!i) {
       box.innerHTML = `<div class="tm-sec"><h3>Menu pictures</h3>
-        <p class="tm-note" style="margin-top:0">Pick a picture to replace it. A replacement may be larger than the game's: at two or four times its size it shows sharper, in the same place and at the same size on screen.</p>
+        <p class="tm-note" style="margin-top:0">Pick a picture to replace it, or a word to change its font. A replacement may be larger than the game's: at two or four times its size it shows sharper, in the same place and at the same size on screen.</p>
         <p class="tm-note">Not here: the button prompts (the game draws them for the controller in use), and the title screen's logo, line and full picture (Mod page).</p>
         ${state.mod ? '' : '<p class="tm-note warn">Choose or create a mod first (top right).</p>'}<p class="tm-note mn-say"></p></div>`;
       return;
@@ -287,15 +339,81 @@ export async function menusPage(el) {
     wireMovie(box);
     if ($('.mn-undo')) $('.mn-undo').onclick = () => reset([i.id]);
     if (!lock) dropOn(box, i.id);
-    el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
-      S.mode = 'screens'; S.screen = b.dataset.go; S.q = $('.mn-q').value = ''; draw();
-      el.querySelector('.mn-it.on')?.scrollIntoView({ block: 'center' });
+    goOn(box);
+  }
+
+  // ---------------------------------------------------------------- a font: its samples, its choices
+  const SAMPLE = { title_18: ['main menu', 'choose teams', 'award winners'], med_bold_16: ['exhibition', 'franchise', 'Season 2026', 'HOCKEY SCHOOL'], help_text: ['HOLD DOWN \u0090 OR \u0091 AND PRESS \u008C', 'TO ACTIVATE QUICK START'],
+    med_ital_15: ['SELECT   BACK   HELP', 'Toronto Maple Leafs\u00AE', 'RINKMASTERED'], med_black_16: ['Colorado Avalanche', 'October 2026'] };
+  async function fontView() {
+    const my = ++seq, f = fonts[S.font];
+    $('.mn-bar').innerHTML = `<b>${h(f.label)}</b><span class="muted">${h(f.what)}</span>`;
+    const [a, b] = await Promise.all([sheet(f.id, true), sheet(f.id, false)]);
+    if (my !== seq || dead) return;
+    const rows = [...(SAMPLE[f.id] || ['PLEASE WAIT 2026']), 'ABCDEFGHIJKLM', 'NOPQRSTUVWXYZ', ...(f.game.glyphs[97] ? ['abcdefghijklm', 'nopqrstuvwxyz'] : []), '0123456789 !?&%#()'];
+    const show = f.set ? [['This mod', b, false], ['The game', a, true]] : [['The game', a, true]];
+    $('.mn-body').innerHTML = show.map(([n], k) => `<figure class="mn-fs"><figcaption>${n}</figcaption><canvas data-k="${k}"></canvas></figure>`).join('');
+    show.forEach(([, m, orig], k) => {
+      const cv = $(`.mn-fs canvas[data-k="${k}"]`), tab = f[orig ? 'game' : 'now'], lh = tab.line + 5;
+      const w = Math.max(...rows.map(r => lay(tab, r).w)) + 24, s = 2 * Math.min(1.6, 900 / w);
+      cv.width = Math.round(w * s); cv.height = Math.round((rows.length * lh + 14) * s); cv.style.width = Math.round(w * s / 2 * 1.25) + 'px';
+      const g = cv.getContext('2d'); g.fillStyle = '#16335e'; g.fillRect(0, 0, cv.width, cv.height); g.scale(s, s); g.imageSmoothingQuality = 'high';
+      rows.forEach((r, i) => drawText(g, { text: r, font: f.id, x: 12, y: 8 + i * lh, k: 1, just: 0, col: [255, 255, 255] }, m, orig));
     });
   }
+  let due = 0, busy = null, next = null;
+  // write these fonts' choices (null: the game's font): the sheets are redrawn, then the view
+  async function putFont(ids, set, whole) {
+    if (busy) { next = [ids, set, whole || (next && next[2])]; return; }
+    say('Drawing the font…');
+    try {
+      busy = api('/api/menus/font', { mod: state.mod, ids, set }); const d = await busy; busy = null;
+      if (dead) return;
+      takeFonts(d); tints.clear();
+      if (!next) say(set ? 'Written. Restart the game to see it.' : 'The game\'s own font again.');
+    } catch (e) { busy = null; if (dead) return; say(e.message, true); if (!next) return; }
+    if (next) { const n = next; next = null; return putFont(...n); }
+    rail(); if (S.mode === 'fonts') fontView(); else if (S.mode === 'screens') screenView();
+    if (whole) { const m = $('.mn-say')?.textContent; insp(); say(m); }
+  }
+  const DIALS = [['size', 'Size', 50, 160, 1, '%'], ['width', 'Width', 40, 200, 1, '%'], ['weight', 'Bolder', 0, 3, .25, ''], ['slant', 'Lean', 0, 25, 1, '°'],
+    ['outline', 'Outline', 0, 4, .25, ''], ['space', 'Spacing', -4, 8, .25, ''], ['dy', 'Up / down', -8, 8, .5, '']];
+  function fontInsp(box, f) {
+    const st = f.set, cur = st && FN.ttfs.find(t => t.id === st.font), any = FN.fonts.some(x => x.set);
+    const val = k => k === 'slant' ? (st.slant ?? st.deg) : st[k];
+    box.innerHTML = `<div class="tm-sec"><h3>${h(f.label)}</h3><p class="tm-note" style="margin-top:0">${h(f.what)}.</p>
+        <div class="ue-fpick"><button type="button" class="ue-fcur mn-fpick" ${state.mod ? '' : 'disabled'} title="choose a font (search, browse)">${cur ? `<span class="smp" style="${fontFace(cur, state.mod)}">Hitz 2026</span><small>${h(cur.label)}</small>` : `<span>${st ? h(st.font.slice(2)) + ' (not found)' : 'The game\'s font'}</span>`}<i>▾</i></button></div>
+        ${st ? `<div class="mn-dials">${DIALS.map(([k, n, lo, hi, step, u]) => `<label><span>${n}</span><input type="range" data-d="${k}" min="${lo}" max="${hi}" step="${step}" value="${val(k)}"><output>${val(k)}${u}</output></label>`).join('')}
+          <label class="mn-ck" title="narrowed, or widened and spaced out, until words are about as long as in the game's font: the menus are laid out for that"><input type="checkbox" data-d="fit"${st.fit ? ' checked' : ''}> Words as long as the game's</label>
+          <div class="mn-cols"><label>Letters <input type="color" data-d="fill" value="${st.fill || f.fill}"></label><label>Outline <input type="color" data-d="line" value="${st.line || f.line}"></label></div></div>
+        <p class="tm-note">The game colours the letters too (yellow for the one picked): light letters take its colours best.</p>` : ''}
+        <div class="mn-acts">${st ? '<button class="ue-btn mn-fall" title="the same font file for all seven, each in its own style">Use for every menu font</button><button class="ue-btn mn-fx">Back to the game\'s</button>' : ''}${any ? '<button class="ue-btn mn-fxa">All back to the game\'s</button>' : ''}</div>
+        ${state.mod ? '' : '<p class="tm-note warn">Choose or create a mod first (top right).</p>'}<p class="tm-note mn-say"></p></div>
+      <div class="tm-sec"><h3>Used on</h3><div class="mn-on">${f.screens.slice(0, 24).map(s => `<button data-go="${h(s)}">${h((data.screens.find(x => x.id === s) || {}).name || s)}</button>`).join('') || '<span class="muted">Only while playing.</span>'}${f.screens.length > 24 ? `<span class="muted">and ${f.screens.length - 24} more</span>` : ''}</div>
+        <p class="tm-note">The ™ © ® marks and the pad's buttons stay the game's.</p></div>`;
+    const choice = () => { const { deg, ...c } = st; return c; };
+    $('.mn-fpick').onclick = () => fontBrowse({ title: f.label + ': font', cur: st ? st.font : '', sample: 'Hitz 2026', own: [['', 'The game\'s font', '2003']], ttfs: FN.ttfs, mod: state.mod,
+      pick: v => putFont([f.id], v ? { ...(st ? choice() : FN.default), slant: null, font: v } : null, true),
+      add: async file => { try { const r = await api('/api/uniform/font', { mod: state.mod, name: file.name, data: (await read(file)).data }); putFont([f.id], { ...(st ? choice() : FN.default), slant: null, font: r.id }, true); } catch (e) { say(e.message, true); } } });
+    box.querySelectorAll('[data-d]').forEach(n => n.oninput = () => {
+      const k = n.dataset.d, v = n.type === 'checkbox' ? n.checked : n.type === 'color' ? n.value : +n.value;
+      st[k] = v; if (n.type === 'range') n.nextElementSibling.textContent = v + DIALS.find(d => d[0] === k)[5];
+      clearTimeout(due); due = setTimeout(() => putFont([f.id], choice()), 250);
+    });
+    if ($('.mn-fall')) $('.mn-fall').onclick = () => putFont(FN.fonts.map(x => x.id), { font: st.font }, true);
+    if ($('.mn-fx')) $('.mn-fx').onclick = () => putFont([f.id], null, true);
+    if ($('.mn-fxa')) $('.mn-fxa').onclick = () => confirm('Every menu font back to the game\'s own?') && putFont(FN.fonts.map(x => x.id), null, true);
+    goOn(box);
+  }
+  const goOn = box => box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
+    S.mode = 'screens'; S.screen = b.dataset.go; S.q = $('.mn-q').value = ''; draw();
+    el.querySelector('.mn-it.on')?.scrollIntoView({ block: 'center' });
+  });
 
   function draw() {
     rail();
     if (S.mode === 'screens') screenView().catch(e => { if (!dead) $('.mn-body').innerHTML = `<div class="tm-empty">${h(e.message)}</div>`; });
+    else if (S.mode === 'fonts') fontView().catch(e => say(e.message, true));
     else { seq++; grid(); }
     insp();
   }

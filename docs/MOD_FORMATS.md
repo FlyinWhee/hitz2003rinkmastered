@@ -319,7 +319,7 @@ the image (`background`, `orb_frame`), with its size added when two images share
 - **Shape.** Many images are stretched: `background` is 512 x 512 drawn 640 x 480. The page gives the size a layout
   draws each at, and the pixels that is at 1080 lines.
 - **Not replaceable there:** button prompts and controller icons (drawn for the pad in use, `hitz_glyphs.c`), fonts
-  (their sheets are redrawn with the modern glyphs), the title logo and line (Mod page), a team logo the mod already
+  (the same page's Fonts list, below), the title logo and line (Mod page), a team logo the mod already
   has in `textures/logos/` (Logo tab). The moving picture at the menus' right is a movie (`Movies/bg.avi`): a mod can switch it off (`menu_movie=0`, the page's Menu video box) and paint inside `d_slider`.
 
 **The layouts** (`Fe/packages.cmn`, `.fng`; `feng.py`): `Res` holds `RsNm` (file names) and `RsRq` (count, then 24
@@ -330,6 +330,37 @@ quaternion), size, then an image's two texture corners (past 0..1 they repeat; a
 (time -1), then keys **added** to it: a slide-in ends at base + its last key. Units: 640 x 480, 0, 0 the centre, y
 down, a larger z behind. `menuart.screen()` poses each object at the end of its Init or appearing script; four
 packages in an older format (`FEN\xc7`) are left out.
+
+## Menu fonts (`menufonts.py`)
+
+The menus' words are drawn with the seven fonts of `Fe/fonts.cmn`. Two do most of it: `title_18` (Headings, the
+name of each screen) and `med_bold_16` (Menu items); then `med_ital_15` (Italic labels, prompts), `med_black_16`
+(Black on white), `help_text`, `copy_10` (Small print), `fixed_scroll` (Ticker). The Studio draws every screen with
+them; a click on a word opens its font, and any font file (bundled, library, the mod's own) can take its place, for one
+of them or all seven, with size, width, weight, lean, outline, spacing, height and colours.
+
+An entry of the bundle: `[0x80015011 len][0x00015010 len: -1, count, kern count, 0x1c, kern offset (+8), then
+32-byte glyphs: u16 character, u16 kern count, f32 x y w h advance offset, u32 first kern][pairs: u32 the character
+before, f32 move]`, then a `gmIX` DXT3 sheet. One texel is one unit of the 640 x 480 layouts. A glyph is drawn at
+pen + offset, the pen moves by its advance and the next one's kerning; a line is one cell high.
+
+A mod's fonts are three things, all written by the Studio:
+- `FE/fonts.cmn`: the whole bundle, with new tables and game-size sheets for the changed fonts (the game reads it).
+- `textures/menufonts/<KEY>_<font>.png`: the same sheets at 4x, put in by the renderer. KEY is the new sheet's.
+- `studio/menufonts.json`: the choices, to redraw from.
+
+The layouts are made for the game's word lengths: "main" and "menu" are two objects, and the help page lays a yellow
+QUICK START over the white one. So "Words as long as the game's" (on by default) narrows a wide font, or widens a narrow
+one by up to 15 % and then spaces it out, until the usual letters add up to the original's width. It is an average: a word may
+still be a unit or two off. The pad's buttons inside the fonts and the (TM) (C) (R) marks stay the game's
+(`data/buttons/`, made by `scripts/make_glyphs.py`). The exe measures the labels it adds to the menus in the mod's font
+(`hitz_fe_patch.c` `ital_load`).
+
+## Parts a player can switch off
+
+RINKMASTERED OPTIONS > MODS..., A on the mod in play: the title screen (mod.ini `title_*`, `subtitle*`), menu pictures and
+fonts (`textures/menus`, `textures/menufonts`, `FE/fonts.cmn`, `menu_movie`) and the announcer's calls (`speech/`). Only
+the parts a mod has are listed. The choice is the player's, in settings.ini (`[mods_off]`), never in the mod.
 
 ## 3D logo models (`logo3d.py`)
 

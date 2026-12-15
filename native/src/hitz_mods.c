@@ -438,6 +438,60 @@ void hitz_mod_info(const wchar_t *mod_dir, const char *key, char *out, size_t n)
     if (d) { ini_get((const char *)d, sz, key, out, n); free(d); }
 }
 
+static const wchar_t *const PART_NAME[HITZ_PARTS] = { L"title", L"menus", L"voice" };
+
+static int has_files(const wchar_t *mod_dir, const wchar_t *rel)
+{
+    wchar_t pat[MAX_PATH];
+    WIN32_FIND_DATAW fd;
+    HANDLE h;
+    int any = 0;
+    swprintf_s(pat, MAX_PATH, L"%s\\%s", mod_dir, rel);
+    h = FindFirstFileW(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do any = fd.cFileName[0] != L'.'; while (!any && FindNextFileW(h, &fd));
+    FindClose(h);
+    return any;
+}
+
+unsigned hitz_mod_parts(const wchar_t *mod_dir)
+{
+    static const char *const title[] = { "subtitle", "subtitle_image", "title_image", "title_logo_image", "title_fire", "title_logo",
+                                         "title_puck", "title_logo_x", "title_logo_y", "title_logo_scale", "subtitle_x", "subtitle_y" };
+    char v[96];
+    unsigned p = 0;
+    size_t k;
+    for (k = 0; k < sizeof title / sizeof title[0] && !p; k++) {
+        hitz_mod_info(mod_dir, title[k], v, sizeof v);
+        if (v[0]) p = HITZ_PART_TITLE;
+    }
+    hitz_mod_info(mod_dir, "menu_movie", v, sizeof v);
+    if (v[0] == '0' || has_files(mod_dir, L"textures\\menus\\*") || has_files(mod_dir, L"textures\\menufonts\\*") ||
+        has_files(mod_dir, L"FE\\fonts.cmn")) p |= HITZ_PART_MENUS;
+    if (has_files(mod_dir, L"speech\\players.txt") || has_files(mod_dir, L"speech\\teams.txt")) p |= HITZ_PART_VOICE;
+    return p;
+}
+
+unsigned hitz_mod_off_load(const wchar_t *ini, const wchar_t *id)
+{
+    wchar_t v[96];
+    unsigned off = 0;
+    int k;
+    v[0] = 0;
+    GetPrivateProfileStringW(L"mods_off", id, L"", v, 96, ini);
+    for (k = 0; k < HITZ_PARTS; k++) if (wcsstr(v, PART_NAME[k])) off |= 1u << k;
+    return off;
+}
+
+void hitz_mod_off_save(const wchar_t *ini, const wchar_t *id, unsigned off)
+{
+    wchar_t v[96];
+    int k;
+    v[0] = 0;
+    for (k = 0; k < HITZ_PARTS; k++) if (off >> k & 1) { if (v[0]) wcscat_s(v, 96, L","); wcscat_s(v, 96, PART_NAME[k]); }
+    WritePrivateProfileStringW(L"mods_off", id, v, ini);
+}
+
 static int by_title(const void *a, const void *b) { return _stricmp(((const HitzMod *)a)->title, ((const HitzMod *)b)->title); }
 
 int hitz_mods_list(const wchar_t *mods_dir, HitzMod *out, int max)

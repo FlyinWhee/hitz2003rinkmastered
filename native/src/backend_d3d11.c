@@ -813,6 +813,37 @@ static const char *mod_help(int k)
     out[o] = 0;
     return out;
 }
+/* A on the mod in play: its parts (hitz_mods.h), each ON or OFF, kept in settings.ini. They load at
+ * start-up, so going back with a change asks "restart now?"; NO keeps it for the next launch. */
+static const struct { unsigned bit; const char *label, *help; } PARTS[HITZ_PARTS] = {
+    { HITZ_PART_TITLE, "TITLE SCREEN:", "THE MOD'S OWN TITLE SCREEN" },
+    { HITZ_PART_MENUS, "MENU PICTURES AND FONTS:", "THE MOD'S MENU ART, BACKDROPS AND LETTERING" },
+    { HITZ_PART_VOICE, "ANNOUNCER CALLS:", "PLAYER AND TEAM NAMES THE MOD ADDS TO THE COMMENTARY" },
+};
+static unsigned s_parts_off, s_parts_was;    /* the page's switches; as they were when it opened */
+static int s_part[HITZ_PARTS], s_part_n, s_part_sel;   /* the rows: the parts this mod has */
+static int mod_settings(WCHAR *ini)
+{
+    WCHAR base[MAX_PATH];
+    if (!hitz_base_w(base, MAX_PATH)) return 0;
+    swprintf_s(ini, MAX_PATH, L"%s\\NHLHitz2003\\settings.ini", base);
+    return 1;
+}
+static int parts_load(void)                  /* the mod in play's; 0: it has none to switch */
+{
+    extern const WCHAR *hitz_mod_dir(void);
+    const WCHAR *md = hitz_mod_dir();
+    WCHAR ini[MAX_PATH];
+    unsigned has;
+    int k;
+    s_part_n = 0;
+    if (!s_mod_cur || !md || !mod_settings(ini)) return 0;
+    has = hitz_mod_parts(md);
+    for (k = 0; k < HITZ_PARTS; k++) if (has & PARTS[k].bit) s_part[s_part_n++] = k;
+    s_parts_off = s_parts_was = hitz_mod_off_load(ini, s_mods[s_mod_cur - 1].id);
+    s_part_sel = 0;
+    return s_part_n;
+}
 static void mod_save_and_restart(void);
 static const int GM_TOP[] = { IT_PRESET, IT_FS, IT_ADV, IT_CTRL, IT_MOD, IT_QUIT };
 /* CUSTOMIZE...: one page in sections; an IT_HDR_* row is a section's title (never selected) */
@@ -825,7 +856,7 @@ static const int GM_ADV[] = { IT_HDR_DISPLAY, IT_FS, IT_RES, IT_WIDE, IT_HUD, IT
                               IT_HDR_IMAGE, IT_AA, IT_PAA, IT_ANISO, IT_SHARP, IT_COLOR,
                               IT_HDR_ARENA, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_WEAR, IT_RBLUR,
                               IT_HDR_GAME, IT_SLEEVE, IT_INTRO, IT_TRIVIA };
-static int s_gm_page;                        /* 0 top, 1 advanced, 2 controls (its own screen), 3 mods */
+static int s_gm_page;                        /* 0 top, 1 advanced, 2 controls (its own screen), 3 mods, 4 the mod's parts */
 #define MODS_ROWS 20                         /* the mods page: NONE and up to 19 mods */
 #define GM_ITEMS (s_gm_page == 1 ? GM_ADV : GM_TOP)
 #define GM_COUNT (s_gm_page == 1 ? (int)(sizeof GM_ADV / sizeof GM_ADV[0]) : (int)(sizeof GM_TOP / sizeof GM_TOP[0]))
@@ -988,7 +1019,15 @@ static int gm_draw(void)
     ClientToScreen(g.hwnd, &o);
     cw = cr.right; ch = cr.bottom;
     if (cw <= 0 || ch <= 0) return 1;
-    if (s_gm_page == 3) {                         /* the mods page: one row per mod, the one in play marked */
+    if (s_gm_page == 4) {                         /* the parts of the mod in play */
+        for (i = 0; i < s_part_n; i++) {
+            snprintf(vals[i], sizeof vals[i], "%s", s_parts_off & PARTS[s_part[i]].bit ? "OFF" : "ON");
+            rows[i].label = PARTS[s_part[i]].label; rows[i].value = vals[i]; rows[i].arrows = 1; rows[i].disabled = 0; rows[i].header = 0;
+        }
+        sc.title = hitz_caps(HITZ_OPTIONS_NAME); sc.tag = mod_title(s_mod_cur); sc.rows = rows; sc.count = s_part_n; sc.sel = s_part_sel;
+        sc.help = PARTS[s_part[s_part_sel]].help;
+        sc.accept_text = "CHANGE";
+    } else if (s_gm_page == 3) {                  /* the mods page: one row per mod, the one in play marked */
         int n = s_mod_n + 1 < MODS_ROWS ? s_mod_n + 1 : MODS_ROWS;
         for (i = 0; i < n; i++) {
             snprintf(names[i], sizeof names[i], "%s%s", mod_title(i), i == s_mod_cur ? "  (IN PLAY)" : "");
@@ -996,7 +1035,7 @@ static int gm_draw(void)
         }
         sc.title = hitz_caps(HITZ_OPTIONS_NAME); sc.tag = "MODS"; sc.rows = rows; sc.count = n; sc.sel = s_mod_pick;
         sc.help = mod_help(s_mod_pick);
-        sc.accept_text = s_mod_pick != s_mod_cur ? "PLAY" : "SELECT";
+        sc.accept_text = s_mod_pick != s_mod_cur ? "PLAY" : s_part_n ? "CUSTOMIZE" : "SELECT";
     } else {
     for (i = 0; i < GM_COUNT; i++) {
         gm_value(GM_ITEMS[i], vals[i], sizeof vals[i]);
@@ -1221,11 +1260,33 @@ static int set_key(WPARAM w, LPARAM l, int down)
         if (w == VK_ESCAPE && !repeat) { s_gm_page = 0; s_set_sel = 3; set_draw(); }   /* back on CONTROLLERS... */
         return 1;
     }
+    if (s_set_style == 1 && s_gm_page == 4) {     /* the parts of the mod in play */
+        if (w == VK_ESCAPE) {
+            WCHAR ini[MAX_PATH];
+            if (repeat) return 1;
+            s_gm_page = 3;
+            if (s_parts_off == s_parts_was) { set_draw(); return 1; }
+            if (mod_settings(ini)) hitz_mod_off_save(ini, s_mods[s_mod_cur - 1].id, s_parts_off);
+            s_parts_was = s_parts_off;
+            if (s_parts_off == hitz_mod_off()) { set_draw(); return 1; }   /* back to what is running */
+            s_q_mode = 2; s_set_active = 0; s_set_style = 0; s_q_sel = 0;
+            quit_draw();
+            return 1;
+        }
+        if (w == VK_UP || w == VK_DOWN) s_part_sel = (s_part_sel + (w == VK_UP ? s_part_n - 1 : 1)) % s_part_n;
+        else if ((w == VK_LEFT || w == VK_RIGHT || w == VK_RETURN || w == VK_SPACE) && !repeat) s_parts_off ^= PARTS[s_part[s_part_sel]].bit;
+        else return 1;
+        set_draw();
+        return 1;
+    }
     if (s_set_style == 1 && s_gm_page == 3) {     /* the mods page */
         int n = s_mod_n + 1 < MODS_ROWS ? s_mod_n + 1 : MODS_ROWS;
         if (w == VK_ESCAPE) { if (!repeat) { s_gm_page = 0; s_set_sel = 4; s_mod_pick = s_mod_cur; set_draw(); } return 1; }   /* back on MODS... */
         if (w == VK_UP || w == VK_DOWN) { s_mod_pick = (s_mod_pick + (w == VK_UP ? n - 1 : 1)) % n; set_draw(); }
-        else if ((w == VK_RETURN || w == VK_SPACE) && !repeat && s_mod_pick != s_mod_cur) {
+        else if ((w == VK_RETURN || w == VK_SPACE) && !repeat && s_mod_pick == s_mod_cur) {
+            if (parts_load()) { s_gm_page = 4; set_draw(); }
+        }
+        else if ((w == VK_RETURN || w == VK_SPACE) && !repeat) {
             s_q_mode = 2; s_set_active = 0; s_set_style = 0; s_q_sel = 0;   /* the confirm prompt takes over */
             quit_draw();
         }
@@ -1250,7 +1311,7 @@ static int set_key(WPARAM w, LPARAM l, int down)
             else return 1;
         }
         else if (GM_ITEMS[s_set_sel] == IT_MOD) {
-            if ((w == VK_RETURN || w == VK_SPACE || w == VK_RIGHT) && !repeat) { mods_refresh(); s_gm_page = 3; }   /* fresh: mods dropped in meanwhile */
+            if ((w == VK_RETURN || w == VK_SPACE || w == VK_RIGHT) && !repeat) { mods_refresh(); parts_load(); s_gm_page = 3; }   /* fresh: mods dropped in meanwhile */
             else return 1;
         }
         else if (GM_ITEMS[s_set_sel] == IT_PRESET) {
@@ -2845,6 +2906,7 @@ static uint64_t mod_tex_key(const Nv2aTexture *t)
     return texture_memory_hash((const unsigned char *)xbox_GetMemoryOffset() + t->offset, n);
 }
 
+static int s_pack_no_menus;                  /* the mod's menu pictures and fonts are switched off: their folders are passed over */
 static void pack_scan(const char *dir, int depth, int cat)
 {
     WIN32_FIND_DATAA fd;
@@ -2859,6 +2921,7 @@ static void pack_scan(const char *dir, int depth, int cat)
         if (fd.cFileName[0] == '.') continue;
         snprintf(full, sizeof full, "%s\\%s", dir, fd.cFileName);
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            if (s_pack_no_menus && depth == 1 && (!_stricmp(fd.cFileName, "menus") || !_stricmp(fd.cFileName, "menufonts"))) continue;
             if (depth < 3) {
                 int c = cat;
                 if (depth == 0) {      /* the pack's folders are its kinds of texture */
@@ -3064,18 +3127,19 @@ static void pack_init(void)
             char name[64];
             WideCharToMultiByte(CP_UTF8, 0, mod, -1, name, sizeof name, NULL, NULL);
             snprintf(dir + strlen(dir), sizeof dir - strlen(dir), "\\NHLHitz2003\\mods\\%s\\textures", name);
+            s_pack_no_menus = (hitz_mod_off() & HITZ_PART_MENUS) != 0;
             pack_scan(dir, 1, 5);
+            s_pack_no_menus = 0;
             {   /* mod.ini pictures named by key rather than by texture hash (hitz_fe_patch.c patch_title):
                  * title_image= the whole title screen, in place of 256_128.tga (drawn full screen there);
                  * title_logo_image= the HITZ logo, in place of TITLE_SCREEN.tga (a 420 x 245 quad: the
                  * picture is made that shape, the Studio fits it) */
                 static const struct { const char *ini; uint64_t key; } K[2] = {
                     { "title_image", HITZ_TITLE_TEX_KEY }, { "title_logo_image", HITZ_TITLE_LOGO_KEY } };
-                extern void hitz_mod_info(const WCHAR *mod_dir, const char *key, char *out, size_t n);
                 extern const WCHAR *hitz_mod_dir(void);
                 const WCHAR *md = hitz_mod_dir();
                 int q;
-                for (q = 0; q < 2 && md; q++) {
+                for (q = 0; q < 2 && md && !(hitz_mod_off() & HITZ_PART_TITLE); q++) {
                     char ti[96], *k, full[MAX_PATH];
                     ti[0] = 0;
                     hitz_mod_info(md, K[q].ini, ti, sizeof ti);
@@ -4308,11 +4372,10 @@ static int menu_movie_off(void)
 {
     static int off = -1;
     if (off < 0) {
-        extern void hitz_mod_info(const WCHAR *mod_dir, const char *key, char *out, size_t n);
         extern const WCHAR *hitz_mod_dir(void);
         const WCHAR *md = hitz_mod_dir();
         char v[16] = "";
-        if (md) hitz_mod_info(md, "menu_movie", v, sizeof v);
+        if (md && !(hitz_mod_off() & HITZ_PART_MENUS)) hitz_mod_info(md, "menu_movie", v, sizeof v);
         off = v[0] == '0';
         if (off) fprintf(stderr, "[MOD] menu_movie=0: the menus' movie is not drawn\n");
     }

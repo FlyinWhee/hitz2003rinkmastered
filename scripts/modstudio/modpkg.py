@@ -328,7 +328,7 @@ def set_title_logo(mod, png):
 def title_asset(mod, what, text=''):
     """PNG bytes for the editor: bg (the source picture), logo (the mod's, else the game's), fire (the
     flames of the game's flaming title puck, without the puck), puck (the game's plain title puck), text
-    (`text` in the title screen's font, MED_ITAL_15, white, at the font's own size with FONT_PAD around)"""
+    (`text` in the title screen's font, MED_ITAL_15, white, as the mod has it, at the font's own size with 8 px around)"""
     from PIL import Image
     import numpy as np
     d = _dir(mod)
@@ -348,73 +348,14 @@ def title_asset(mod, what, text=''):
     elif what == 'puck':
         im = _fe_tex('title_puck_no_fire.tga')
     elif what == 'text':
-        im = _font_text(text[:64])
+        import menufonts
+        im = menufonts.text(mod, text[:64])
     else:
         return None
     b = io.BytesIO()
     im.save(b, 'PNG')
     return b.getvalue()
 
-
-FONT_PAD = 8
-_FONT = {}
-
-
-def _font(name='med_ital_15.tga'):
-    """a font of FE/fonts.cmn: (atlas RGBA array, {code: (x, y, w, h, adv, xo, yo)}), as hitz_menu.c reads it"""
-    if name not in _FONT:
-        import struct
-        import gc_textures
-        import img_chunks
-        import logos
-        import lzss
-        import texcodec
-        buf = open(os.path.join(logos.XBOX, 'FE', 'fonts.cmn'), 'rb').read()
-        for h, o, u, p in lzss.entries(buf, 'little'):
-            d = lzss.decompress(buf[o:o + p], u) if p else buf[o:o + u]
-            tex = None
-            for c in img_chunks.chunks(d):
-                if c['name'].lower().endswith(name):
-                    b, c2 = gc_textures._rebase(d, c)
-                    tex = texcodec.xb_decode(b, c2)
-            if tex is None:
-                continue
-            for q in range(0, len(d) - 16, 4):
-                if struct.unpack_from('<I', d, q)[0] == 0x80015011 and struct.unpack_from('<I', d, q + 8)[0] == 0x00015010:
-                    ml = struct.unpack_from('<I', d, q + 12)[0]
-                    m = q + 16
-                    g = {}
-                    for i in range(struct.unpack_from('<I', d, m + 4)[0]):
-                        if 20 + 32 * (i + 1) > ml:
-                            break
-                        k = m + 20 + 32 * i
-                        g[struct.unpack_from('<I', d, k)[0] & 0xFFFF] = struct.unpack_from('<7f', d, k + 4)
-                    _FONT[name] = (tex, g)
-                    break
-            if name in _FONT:
-                break
-    return _FONT[name]
-
-
-def _font_text(t):
-    """the text laid out like the game (hitz_menu.c text()): pen advances, glyphs at pen + xo"""
-    from PIL import Image
-    tex, G = _font()
-    atlas = Image.fromarray(tex)
-    t = ''.join(c if ord(c) in G else (c.upper() if ord(c.upper()) in G else ' ') for c in t)
-    w = sum(G[ord(c)][4] for c in t if ord(c) in G)
-    line = max(v[3] for v in G.values())
-    out = Image.new('RGBA', (int(w) + 2 * FONT_PAD, int(line) + 2 * FONT_PAD), (0, 0, 0, 0))
-    pen = FONT_PAD
-    for c in t:
-        if ord(c) not in G:
-            continue
-        x, y, gw, gh, adv, xo, yo = G[ord(c)]
-        if gw > 0 and gh > 0:
-            cell = atlas.crop((int(x), int(y), int(x + gw), int(y + gh)))
-            out.alpha_composite(cell, (int(round(pen + xo)), FONT_PAD + int(round(yo))))
-        pen += adv
-    return out
 
 
 def _fe_tex(name):

@@ -29,6 +29,7 @@ import modpkg  # noqa: E402
 import commentator  # noqa: E402
 import faces  # noqa: E402
 import menuart  # noqa: E402
+import menufonts  # noqa: E402
 
 _WARMED = set()                    # the mods whose teams' logos are being (or were) made ready
 
@@ -229,6 +230,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, menuart.listing(safe_mod(q['mod']) if q.get('mod') else None))
             elif u.path == '/api/menus/screen':
                 self._send(200, menuart.screen(q['id']))
+            elif u.path == '/api/menus/fonts':          # the menus' fonts: their glyph tables, the mod's choices
+                self._send(200, menufonts.listing(safe_mod(q['mod']) if q.get('mod') else None))
+            elif u.path == '/api/menus/font.png':
+                b = io.BytesIO()
+                menufonts.sheet(safe_mod(q['mod']) if q.get('mod') else None, q['id'], q.get('what', 'now')).save(b, 'PNG')
+                self._send(200, b.getvalue(), 'image/png')
             elif u.path == '/api/menus/img':
                 self._send(200, menuart.image(safe_mod(q['mod']) if q.get('mod') else None, q['id'], q.get('what', 'now'),
                                               int(q.get('scale', 1)), int(q.get('thumb', 0))), 'image/png')
@@ -606,6 +613,10 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, dict(done=[r], failed=[]))
                 else:
                     self._send(200, menuart.set_many(mod, body['files']))
+            elif u.path == '/api/menus/font':          # redraw menu fonts from a font file, or the game's again
+                mod = safe_mod(body['mod'])
+                menufonts.save(mod, body['ids'], body.get('set'))
+                self._send(200, menufonts.listing(mod))
             elif u.path == '/api/menus/reset':
                 self._send(200, menuart.reset(safe_mod(body['mod']), body['ids']))
             elif u.path == '/api/menus/zip':           # the pictures to work from, as a .zip

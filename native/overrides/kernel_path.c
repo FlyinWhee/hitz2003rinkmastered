@@ -402,7 +402,10 @@ extern void hitz_fe_patch_set_subtitle_image(int w, int h);
 extern void hitz_fe_patch_set_title(int full, int fire, int logo, int puck);
 extern void hitz_fe_patch_set_title_layout(float lx, float ly, float ls, float sx, float sy);
 extern int hitz_mods_unpack(const WCHAR *mods_dir);                      /* hitz_mods.c */
-extern void hitz_mod_info(const WCHAR *mod_dir, const char *key, char *out, size_t n);
+#include "../src/hitz_mods.h"
+/* the parts of the mod in play that the player switched off (hitz_mods.h); fixed for the whole run */
+static unsigned s_mod_off;
+unsigned hitz_mod_off(void) { return s_mod_off; }
 extern int hitz_rings_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 extern int hitz_pad_icons_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
 extern int hitz_jerseys_ensure(const WCHAR *patch_dir, const WCHAR *game_dir, const WCHAR *mod_dir);
@@ -435,7 +438,7 @@ static void mod_init(void)
         hitz_mods_unpack(mods);
     }
     mod_pick(base);
-    if (s_mod_dir[0]) {   /* the mod's subtitle under the title screen's logo (hitz_fe_patch.c) */
+    if (s_mod_dir[0] && !(s_mod_off & HITZ_PART_TITLE)) {   /* the mod's subtitle under the title screen's logo (hitz_fe_patch.c) */
         char sub[96];
         hitz_mod_info(s_mod_dir, "subtitle", sub, sizeof sub);
         hitz_fe_patch_set_subtitle(sub);
@@ -457,7 +460,7 @@ static void mod_init(void)
             }
         }
     }
-    if (s_mod_dir[0]) {   /* the title screen: a whole picture, the fire and the logo (hitz_fe_patch.c patch_title) */
+    if (s_mod_dir[0] && !(s_mod_off & HITZ_PART_TITLE)) {   /* the title screen: a whole picture, the fire and the logo (hitz_fe_patch.c patch_title) */
         char ti[96], fi[8], lo[8], pu[8];
         hitz_mod_info(s_mod_dir, "title_image", ti, sizeof ti);
         hitz_mod_info(s_mod_dir, "title_fire", fi, sizeof fi);
@@ -488,7 +491,7 @@ static void mod_init(void)
         hitz_rings_ensure(s_patch_dir, s_game_dir, s_mod_dir);   /* on-ice rings for pads 5-8 */
         hitz_pad_icons_ensure(s_patch_dir, s_game_dir, s_mod_dir);   /* choose-teams controller icons 5-8 */
         hitz_jerseys_ensure(s_patch_dir, s_game_dir, s_mod_dir);     /* the mod's uniform backs, digits, letters */
-        hitz_speech_ensure(s_patch_dir, s_game_dir, s_mod_dir);      /* the mod's announcer name calls (hitz_speech_patch.c) */
+        hitz_speech_ensure(s_patch_dir, s_game_dir, s_mod_off & HITZ_PART_VOICE ? L"" : s_mod_dir);      /* the mod's announcer name calls (hitz_speech_patch.c) */
         fprintf(stderr, "[PATCH] recomp patches: %S\n", s_patch_dir);
     }
 }
@@ -514,6 +517,10 @@ static void mod_pick(const WCHAR *base)
     }
     wcscpy_s(s_mod_name, 64, name);
     fprintf(stderr, "[MOD] active: %S (%S)\n", s_mod_name, s_mod_dir);
+    swprintf_s(ini, MAX_PATH, L"%s\\NHLHitz2003\\settings.ini", base);
+    s_mod_off = hitz_mod_off_load(ini, s_mod_name);
+    if (s_mod_off) fprintf(stderr, "[MOD] switched off by the player:%s%s%s\n", s_mod_off & HITZ_PART_TITLE ? " title screen" : "",
+                           s_mod_off & HITZ_PART_MENUS ? " menu pictures and fonts" : "", s_mod_off & HITZ_PART_VOICE ? " announcer calls" : "");
 }
 
 /* "Clear progress" (the recomp's settings screen): every save of the active profile -- the folders and
@@ -997,6 +1004,7 @@ translate:
                     WCHAR modded[MAX_PATH];
                     DWORD fa;
                     if (!layer[k][0]) continue;
+                    if (k && (s_mod_off & HITZ_PART_MENUS) && !_wcsicmp(remainder_wide, L"FE\\fonts.cmn")) continue;
                     swprintf_s(modded, MAX_PATH, L"%s\\%s", layer[k], remainder_wide);
 #ifdef HITZ_LINUX
                     hl_fix_case_w(modded, MAX_PATH);

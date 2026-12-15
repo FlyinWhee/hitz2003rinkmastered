@@ -1137,7 +1137,7 @@ def _lib_path(f, mod=None):
 
 
 def keep_lib_fonts(mod):
-    """every library font the mod's templates use (numbers, names, arms) copied into the mod (new or
+    """every library font the mod's templates (numbers, names, arms) and menus use copied into the mod (new or
     changed ones); the count copied"""
     import filecmp
     st = {}
@@ -1146,6 +1146,8 @@ def keep_lib_fonts(mod):
     used = {v[2:] for team in st.values() if isinstance(team, dict) for side in ('home', 'away')
             for k in ('num_font', 'name_font', 'anum_font')
             for v in [(team.get(side) or {}).get(k) or ''] if v.startswith('u:')}
+    import menufonts
+    used |= menufonts.lib_fonts(mod)
     n = 0
     for f in sorted(used):
         src = os.path.join(lib_fonts_dir(), os.path.basename(f))

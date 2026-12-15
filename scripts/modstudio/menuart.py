@@ -9,8 +9,8 @@ two or four times the original's size simply shows sharper.
 The screens are the layouts of Fe/packages.cmn (feng.py). screen() gives a layout's pictures and words in their
 places, so the Studio can draw the screen and find the image under the pointer.
 
-Left out: the button prompts and the controllers (the game draws those for the pad in use, hitz_glyphs.c), the
-fonts, and the title screen's logo and line (the Mod page has them).
+Left out: the button prompts and the controllers (the game draws those for the pad in use, hitz_glyphs.c), and
+the title screen's logo and line (the Mod page has them). The fonts are menufonts.py's.
 """
 import base64
 import collections
@@ -297,6 +297,21 @@ def _screens(names):
     return out
 
 
+def _font(rec, o):
+    """the font of a layout's words (menufonts.FONTS)"""
+    f = _stem(re.sub(r'\.fhr$', '', rec['res'][o['res']], flags=re.I)) if 0 <= o['res'] < len(rec['res']) else ''
+    return f or 'med_ital_15'
+
+
+def font_use():
+    """{font: [the screens with words in it]}"""
+    out = collections.defaultdict(list)
+    for p, rec in index()['screens'].items():
+        for f in {_font(rec, o) for o in _objects(rec['pkg']) if o.get('type') == 2 and o.get('text')}:
+            out[f].append(p)
+    return {f: sorted(v, key=lambda p: index()['screens'][p]['name']) for f, v in out.items()}
+
+
 def _pick(names, res):
     """the image a layout's resource means: of two with one name, the tile before the 3D logo's face"""
     L = names.get(_stem(res))
@@ -339,12 +354,14 @@ def screen(p):
             s = q.get('size', [0, 0, 0])
             if not s[0] or not s[1]:
                 continue
+            if _stem(rec['res'][o['res']]) == 'white_polygon' and max(abs(s[0]), abs(s[1])) <= 16:
+                continue                        # a leftover square the game never shows (main menu)
             u0, u1 = q.get('uv0', [0, 0]), q.get('uv1', [1, 1])
             out.append(dict(img=r['id'] if r else None, locked=bool(r and r['locked']), res=_stem(rec['res'][o['res']]), x=x, y=y, z=z, w=s[0] * sx, h=s[1] * sy,
                             uv=[*u0, *u1], turn=round(turn, 4), col=col[:3], a=round(a, 3), name=o.get('name', '')))
         elif o.get('type') == 2 and o.get('text') and not re.search(r'(events?|active button)$', o['text'], re.I):
-            font = rec['res'][o['res']].lower() if 0 <= o['res'] < len(rec['res']) else ''
-            out.append(dict(text=o['text'], just=o.get('just', 5), k=q.get('size', [1])[0] * sx, big='title' in font, x=x, y=y, z=z, col=col[:3], a=round(a, 3)))
+            font = _font(rec, o)
+            out.append(dict(text=o['text'], just=o.get('just', 5), k=q.get('size', [1])[0] * sx, font=font, x=x, y=y, z=z, col=col[:3], a=round(a, 3)))
     out.sort(key=lambda t: -t['z'])
     return dict(id=p, name=rec['name'], items=out)
 

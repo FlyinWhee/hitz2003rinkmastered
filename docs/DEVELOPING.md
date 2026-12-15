@@ -84,6 +84,7 @@ at the end ("Keeping the docs current").
 | `[input] backend` | sdl (default: SDL3, up to 8 controllers) / xinput (4) |
 | `[input] players` | 6 (default, 3v3) / 4 (the original game) / up to 8: controllers past it never connect |
 | `[mods] active` | mod folder name under `%LOCALAPPDATA%\NHLHitz2003\mods`, empty = none |
+| `[mods_off] <mod folder>` | the parts of that mod the player switched off, comma separated: `title`, `menus`, `voice` (MODS..., A on the mod in play; read at start-up) |
 | `[keys] ...` | upstream keyboard remapping (`keyboard.c`) |
 
 Planned: presets (Original / Enhanced / Custom) that set the `[post]` group together.

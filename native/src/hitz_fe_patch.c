@@ -589,20 +589,57 @@ static int patch_pause_options(Pkg *pk)
     return 1;
 }
 
-/* The width of a prompt word in MED_ITAL_15 (the prompts' font) at `scale`: the font's own advances for
- * ' ' .. 'Z' (FE/fonts.cmn), so labels can be placed by where their text starts. */
-static float ital_width(const char *t, float scale)
-{
-    static const unsigned char adv[59] = {
+/* The advances of MED_ITAL_15 (the prompts' font) for ' ' .. 'Z' (FE/fonts.cmn): the game's, or the active
+ * mod's when it has a font of its own there (ital_load). */
+#define ITAL_N 59
+static const unsigned char k_ital_adv[ITAL_N] = {
         6, 9, 8, 16, 14, 25, 20, 5, 9, 9, 14, 17, 8, 9, 8, 10,             /* ' ' .. '/' */
         18, 12, 17, 16, 18, 17, 18, 16, 17, 18, 8, 9, 14, 14, 14, 13,      /* '0' .. '?' */
         14, 23, 20, 17, 21, 18, 18, 18, 20, 10, 13, 19, 15, 25, 20, 20,    /* '@' .. 'O' */
         20, 20, 19, 18, 17, 18, 17, 25, 19, 18, 17 };                      /* 'P' .. 'Z' */
+static float s_ital_adv[ITAL_N];
+static uint32_t s_ital_sig;              /* 0: the game's; else a sum of the mod's (the menus' stamp) */
+
+/* buf: a fonts.cmn (the mod's), or NULL. Its entry whose sheet is med_ital_15.tga: [0x80015011 len]
+ * [0x00015010 len: -1, count, ..., 32-byte glyphs from +20: u16 code, u16, f32 x y w h advance offset, u32] */
+static void ital_load(const uint8_t *b, size_t n)
+{
+    size_t p;
+    uint32_t i;
+    for (i = 0; i < ITAL_N; i++) s_ital_adv[i] = k_ital_adv[i];
+    s_ital_sig = 0;
+    for (p = 0; b && p + 64 < n; p += 4) {
+        uint32_t id, id2, len, ml, cnt;
+        const uint8_t *m, *tex;
+        memcpy(&id, b + p, 4); memcpy(&id2, b + p + 8, 4);
+        if (id != 0x80015011u || id2 != 0x00015010u) continue;
+        memcpy(&len, b + p + 4, 4); memcpy(&ml, b + p + 12, 4);
+        if (len > n - p - 8 || ml > len - 8 || ml < 20 || len - 8 - ml < 32) continue;
+        m = b + p + 16; tex = m + ml;
+        if (memcmp(tex, "gmIX", 4) || memcmp(tex + 12, "med_ital_15.tga", 15)) { p += 4 + (len & ~3u); continue; }
+        memcpy(&cnt, m + 4, 4);
+        for (i = 0; i < cnt && 20 + 32 * (i + 1) <= ml; i++) {
+            uint16_t c;
+            float adv;
+            memcpy(&c, m + 20 + 32 * i, 2); memcpy(&adv, m + 20 + 32 * i + 20, 4);
+            if (c < ' ' || c > 'Z' || !(adv >= 0 && adv < 200)) continue;
+            s_ital_adv[c - ' '] = adv;
+            s_ital_sig = s_ital_sig * 33u + (uint32_t)(adv * 16.0f) + c;
+        }
+        if (!s_ital_sig) s_ital_sig = 1;
+        return;
+    }
+}
+
+/* the width of a prompt word at `scale`, so labels can be placed by where their text starts */
+static float ital_width(const char *t, float scale)
+{
     float w = 0;
+    if (s_ital_adv[0] == 0) ital_load(NULL, 0);
     for (; *t; t++) {
         int c = (unsigned char)*t;
         if (c >= 'a' && c <= 'z') c -= 32;
-        w += (c >= ' ' && c <= 'Z' ? adv[c - ' '] : 14) * scale;
+        w += (c >= ' ' && c <= 'Z' ? s_ital_adv[c - ' '] : 14) * scale;
     }
     return w;
 }
@@ -1757,6 +1794,7 @@ static int write_all(const wchar_t *path, const void *d, size_t n)
     return ok;
 }
 
+#include "hitz_mods.h"
 int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const wchar_t *mod_dir)
 {
     wchar_t src[MAX_PATH], dst[MAX_PATH], tmp[MAX_PATH], stamp_path[MAX_PATH], fe[MAX_PATH];
@@ -1771,6 +1809,11 @@ int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, cons
         if (GetFileAttributesW(src) == INVALID_FILE_ATTRIBUTES) src[0] = 0;
     }
     if (!src[0]) swprintf_s(src, MAX_PATH, L"%s\\FE\\packages.cmn", game_dir);
+    ital_load(NULL, 0);
+    if (mod_dir && mod_dir[0] && !(hitz_mod_off() & HITZ_PART_MENUS)) {   /* a mod's menu fonts: the labels this patch places are measured in them */
+        swprintf_s(tmp, MAX_PATH, L"%s\\FE\\fonts.cmn", mod_dir);
+        if (GetFileAttributesW(tmp) != INVALID_FILE_ATTRIBUTES && (in = read_all(tmp, &n)) != NULL) { ital_load(in, n); free(in); n = 0; }
+    }
     swprintf_s(fe, MAX_PATH, L"%s\\FE", patch_dir);
     swprintf_s(dst, MAX_PATH, L"%s\\packages.cmn", fe);
     swprintf_s(tmp, MAX_PATH, L"%s\\packages.cmn.tmp", fe);
@@ -1779,9 +1822,9 @@ int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, cons
         fprintf(stderr, "[PATCH] menus: %S not found; original menus\n", src);
         return 0;
     }
-    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s%s|%s|%dx%d|title %d%d%d%d %.1f %.1f %.3f %.1f %.1f\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
+    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s%s|%s|%dx%d|title %d%d%d%d %.1f %.1f %.3f %.1f %.1f|font %08X\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
              HITZ_FULL_NAME, HITZ_OPTIONS_NAME, controls_poc() ? " controls-poc" : "", s_subtitle, s_sub_w, s_sub_h,
-             s_title_full, s_title_nofire, s_title_nologo, s_title_nopuck, s_logo_dx, s_logo_dy, s_logo_sc, s_sub_x, s_sub_y, src,
+             s_title_full, s_title_nofire, s_title_nologo, s_title_nopuck, s_logo_dx, s_logo_dy, s_logo_sc, s_sub_x, s_sub_y, (unsigned)s_ital_sig, src,
              fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
     old = read_all(stamp_path, &hn);
     if (old && hn < sizeof have) { memcpy(have, old, hn); have[hn] = 0; } else have[0] = 0;
