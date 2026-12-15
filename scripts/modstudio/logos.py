@@ -328,16 +328,43 @@ def style_spot(logo, size=128, edge=2.5, box=(102, 70)):
     return Image.fromarray(arr)
 
 
-def style_crop(logo, w, h, rim=2.2, fill=1.25):
-    """records / schedule art: the styled logo, scaled to the width and cut off at the bottom"""
-    k = 2                                      # draw the face bigger and crop
-    face = style_face(logo, size=w * k, rim=rim * k, margin=0)
-    a = np.array(face)[..., 3]
-    ys, xs = np.nonzero(a > 8)
+# The game draws these two stretched, and its own art is made the other way round to come out right
+# (measured on all 32 teams' originals against their 3D logo faces): records art is squeezed to half its
+# width, schedule art is 1.25 times too wide.
+REC_SQUEEZE = 0.5
+CAL_SQUEEZE = 1.25
+
+# Records art shows about a quarter of the logo's height, and the game's own is framed team by team: the
+# share of the logo's height that is the strip's middle, per NHL logo (0 = top edge).
+REC_FOCUS = dict(ANA=.38, WPG=.42, BOS=.28, BUF=.33, CGY=.30, CAR=.45, CHI=.38, COL=.40, CBJ=.37, DAL=.46, DET=.38,
+                 EDM=.50, FLA=.47, LAK=.40, MIN=.30, MTL=.50, NSH=.35, NJD=.42, NYI=.35, NYR=.13, OTT=.50, PHI=.50,
+                 UTA=.42, PIT=.13, SJS=.63, STL=.13, TBL=.42, TOR=.48, VAN=.42, WSH=.55, VGK=.38, SEA=.33)
+REC_FOCUS_OWN = 0.4             # a logo of the user's own
+
+
+def _stretched(logo, size, rim, width, squeeze):
+    """the styled logo `width` wide, drawn for a texture the game stretches"""
+    face = style_face(logo, size=size, rim=rim, margin=0)
+    ys, xs = np.nonzero(np.array(face)[..., 3] > 8)
     face = face.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
-    face = face.resize((round(w * fill), round(face.height * w * fill / face.width)), Image.LANCZOS)
+    return face.resize((width, max(1, round(face.height * width / face.width / squeeze))), Image.LANCZOS)
+
+
+def style_rec(logo, focus=REC_FOCUS_OWN, w=128, h=64):
+    """records art: a strip of the logo, its whole width, around `focus`; never past its top or bottom"""
+    face = _stretched(logo, w * 2, 4.4, round(w * 0.94), REC_SQUEEZE)
+    y = round(h / 2 - focus * face.height)
+    y = min(2, max(h - 2 - face.height, y)) if face.height > h - 4 else (h - face.height) // 2
     out = Image.new('RGBA', (w, h))
-    out.alpha_composite(face, ((w - face.width) // 2, round(h * 0.72 - face.height / 2)))
+    out.paste(face, ((w - face.width) // 2, y))
+    return out
+
+
+def style_cal(logo, w=64, h=32):
+    """schedule art: the logo at the left from its top, cut off at the bottom (a low one stands on it)"""
+    face = _stretched(logo, w * 2, 4.4, round(w * 0.88), CAL_SQUEEZE)
+    out = Image.new('RGBA', (w, h))
+    out.paste(face, (0, max(1, h - face.height)))
     return out
 
 
@@ -648,10 +675,10 @@ def nhl_current(abbr):
     return [(v, lab) for v, lab in NHL_VARIANTS if v in have['v']]
 
 
-def slot_looks(slot, logo, pennant=False):
+def slot_looks(slot, logo, pennant=False, own=False):
     """{look: (texture name, records it replaces, new picture)} for game slot `slot`
     (looks, not names, key it: Los Angeles' face and menu icon are both la.tga); pennant: redraw the
-    six division-champion pennants too"""
+    six division-champion pennants too; own: the logo is the user's, not the NHL team's"""
     ab, city = SLOT_ART[slot]
     pack = pack_of(slot)
     out = {}
@@ -660,8 +687,8 @@ def slot_looks(slot, logo, pennant=False):
     icon_recs = _recs(ab + '.tga', 64)
     if icon_recs:
         out['icon'] = (ab + '.tga', icon_recs, style_icon(logo, np.array(_orig(icon_recs[0]))[..., 3]))
-    out['rec'] = (ab + '_rec_logo.tga', _recs(ab + '_rec_logo.tga'), style_crop(logo, 128, 64))
-    out['cal'] = (ab + '_cal.tga', _recs(ab + '_cal.tga'), style_crop(logo, 64, 32))
+    out['rec'] = (ab + '_rec_logo.tga', _recs(ab + '_rec_logo.tga'), style_rec(logo, REC_FOCUS_OWN if own else REC_FOCUS[nhl_abbr(slot)]))
+    out['cal'] = (ab + '_cal.tga', _recs(ab + '_cal.tga'), style_cal(logo))
     if slot in NHL_ARENA:                       # its NHL arena's (the junior rink keeps the fictional team's)
         own = arena_pack(slot)[1]
         spot, q = [own['logo_spot.tga']], [[own['ice_center%d.tga' % i]] for i in (1, 2, 3, 4)]
@@ -778,7 +805,8 @@ def apply(mod, sources, log=print):
             os.remove(os.path.join(dest, f))
     _index()
     with concurrent.futures.ThreadPoolExecutor(4) as ex:      # numpy lets these overlap
-        built = dict(zip(sorted(sources), ex.map(lambda s: slot_looks(s, sources[s], pennant_on(mod, s)),
+        built = dict(zip(sorted(sources), ex.map(lambda s: slot_looks(s, sources[s], pennant_on(mod, s),
+                                                                  bool(custom_path(mod, s))),
                                                  sorted(sources))))
     owner = {}                                  # texture key -> slot, to catch shared textures
     written = 0

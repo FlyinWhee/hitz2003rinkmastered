@@ -276,8 +276,8 @@ Each NHL slot's logo appears as these textures (names per slot in `logos.SLOT_AR
 |---|---|---|---|
 | 3D logo face | `<city>.tga` (`anaheim`, `colorodo`, `new jersey`, `la`, ...) | 128x128 DXT3 | `Fe/3DLogos.cmn` and `Fe/asynch.cmn` (same bytes) |
 | menu tile | `<abbr>.tga` | 64x64 DXT3 | `Fe/asynch.cmn`, `Fe/images.cmn`; the logo zoomed in a rounded chrome tile, the same tile alpha for every team |
-| records art | `<abbr>_rec_logo.tga` | 128x64 | the logo zoomed, cut off at the bottom |
-| schedule | `<abbr>_cal.tga` | 64x32 | the same, smaller |
+| records art | `<abbr>_rec_logo.tga` | 128x64 | a strip of the logo squeezed to half its width: the game draws it about 4:1. Framed per team (`REC_FOCUS`) |
+| schedule | `<abbr>_cal.tga` | 64x32 | the top of the logo at the left, 1.25 times too wide: the game draws it 64x40 |
 | ice spot | `logo_spot.tga` in `Stadium/<abbr>.xtp` | 128x128 DXT1 | flat, 1-bit alpha |
 | centre ice | `ice_center1..4.tga` in `Stadium/<abbr>.xtp` | 4 x 128x128 | quarters of one 256x256 circle (top left, top right, bottom left, bottom right); the red line's dashes repeat every 22 px, mirrored about the middle |
 

@@ -195,10 +195,10 @@ export function logo(body, ctx) {
   const draw = async () => {
     const L = (await api('/api/logos?mod=' + enc(state.mod))).teams, me = L.find(x => x.slot === ctx.team);
     if (!body.isConnected) return;
-    const looks = [['face', '3D logo (spinning, menus)'], ['icon', 'Menus and records'], ['ice', 'Centre ice'], ['pen', 'Pennant']];
+    const looks = [['face', '3D logo (spinning, menus)'], ['icon', 'Menus'], ['ice', 'Centre ice'], ['pen', 'Pennant'], ['rec', 'Records and awards (stretched as the game does)']];
     const src = look => `/api/logos/img?mod=${enc(state.mod)}&slot=${ctx.team}&look=${look}&v=${v}`;
     P.stage.innerHTML = me && me.built
-      ? `<div class="tm-logos">${looks.map(([k, n]) => `<figure><img src="${src(k)}" alt="" ${imgOff}><figcaption>${n}</figcaption></figure>`).join('')}</div>`
+      ? `<div class="tm-logos">${looks.map(([k, n]) => `<figure><img src="${src(k)}" alt="" ${k === 'rec' ? 'style="width:100%;aspect-ratio:4/1;height:auto;object-fit:fill" ' : ''}${imgOff}><figcaption>${n}</figcaption></figure>`).join('')}</div>`
       : `<div class="tm-empty">The logos are not built into this mod yet. Build them for every team once (Tools, or the button at the right); after that each team can take its own.</div>`;
     P.insp.innerHTML = `<div class="tm-sec"><h3>Source</h3>
         <p style="margin:0 0 10px">${me && me.custom ? '<span class="ue-pill t">Your own logo</span>' : '<span class="ue-pill">NHL.com</span> the team\'s current logo'}</p>
