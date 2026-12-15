@@ -116,6 +116,13 @@ installed in the dev `.venv`; the app's Studio will be a download, CLAUDE.md):
   skin and grainy (`BEARD_GRAIN`: fine contrast 1.6-2.4 on clean jaws, 3.9-5.0 on beards), which also runs on
   past the photo's edge over the donor's skin (each texel the nearest photo texel's, fading). Made at 1024 (kept as
   `<mod>/studio/faces/<key>.png`, for the day mods may carry larger textures), written at 512 as DXT1.
+- **Smiles** (most NHL.com headshots): the game's faces have a closed mouth, so `smile()` (mouth opening and
+  width as shares of the face's width: at rest about 0 and 0.38, broad smiles 0.06-0.10 and 0.46-0.51) switches on:
+  the lips warped on their own, each onto its half of the layout's lips, the teeth left out (`_lip_tris`); teeth still
+  showing filled in from the lip or skin around (`_no_teeth`); the folds round the mouth and the bunched cheeks
+  taken out of the fold-sized detail (`_uncrease`, `CREASE`, `FOLDS`), not in a beard or stubble (a moustache
+  stays); and the mouth's and cheeks' landmarks left out of the shape. A big smile still reads a little: the
+  cheeks' broad shading and the squinted eyes stay.
 - **Shape**: the average NHL-style head, bent: each landmark's offset from where the average headshot puts it
   (`facegen.py calibrate <folder of headshots>`; 422 used) moves the mesh around its home through a smooth
   kernel (22 mm), depth trusted half, an offset capped at 3 population deviations. Tried first and dropped:

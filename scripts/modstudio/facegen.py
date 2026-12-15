@@ -446,6 +446,10 @@ class Shape:
     def fit(self, lm, photo=True, strength=1.0, depth=0.5, reach=0.022, smooth=0.01):
         """landmarks -> (vertex positions, how unusual the face is in population deviations)"""
         d = self.offsets(lm, photo)
+        quiet = smile(lm)
+        if quiet > 0:                                    # what the smile moved says nothing of his face at rest
+            moved = set(LIP_OUT_UP + LIP_OUT_LO + LIP_IN_UP + LIP_IN_LO + SMILE_AROUND)
+            d[[i for i, l in enumerate(self.vi) if l in moved]] *= 1 - quiet
         z = np.zeros(1)
         if photo and self.photo_sd is not None:
             z = np.abs(d) / np.maximum(self.photo_sd, 1e-5)
@@ -584,6 +588,64 @@ def _points(xy):
                            xy[JAW_MID] + JAW_REACH * (xy[jaw] - xy[JAW_MID])])
 
 
+# The lips (MediaPipe's numbering), corner to corner. The game's faces have the mouth closed; a smiling photo's
+# open mouth would put its teeth in the layout's thin gap between the lips: the gap is closed instead (`smile`).
+LIP_OUT_UP = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291]
+LIP_OUT_LO = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291]
+LIP_IN_UP = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308]
+LIP_IN_LO = [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308]
+# what a smile moves besides the lips: around the mouth's corners and the cheeks above them (left out of the shape)
+SMILE_AROUND = [57, 287, 186, 410, 43, 273, 106, 335, 204, 424, 212, 432, 202, 422, 92, 322, 165, 391, 167, 393,
+                 216, 436, 206, 426, 205, 425, 207, 427, 214, 434]
+
+
+# the folds a smile digs, beside the nose down round the mouth's corner to the chin's side (the nostril's own shadow is left out)
+FOLDS = [[206, 216, 212, 202, 210], [426, 436, 432, 422, 430]]
+
+
+def smile(lm):
+    """0 (mouth closed, at rest) .. 1 (an open, wide smile), from the mouth's opening and width (shares of the
+    face's width; at rest about 0 and 0.38, NHL.com's broad smiles 0.06-0.10 and 0.46-0.51)"""
+    fw = np.linalg.norm(lm[234, :2] - lm[454, :2])
+    gap = np.linalg.norm(lm[13, :2] - lm[14, :2]) / fw
+    wide = np.linalg.norm(lm[61, :2] - lm[291, :2]) / fw
+    return float(max(np.clip((gap - 0.012) / 0.03, 0, 1), np.clip((wide - 0.41) / 0.05, 0, 1)))
+
+
+def _lip_tris(img, lm, size, interp, out):
+    """the lips warped on their own (over `out`): the photo's upper lip (outer edge to inner edge, the inner
+    edge taken a little into the lip: it borders the teeth) onto the layout's upper lip (outer edge to the line
+    the lips meet on), the lower the same. The general warp's triangles cross the layout's near-zero gap between
+    the lips any which way and pull the teeth in."""
+    import cv2
+    t = template()
+    h = t['home'] * size
+    xy = lm[:, :2]
+    meet = (h[LIP_IN_UP] + h[LIP_IN_LO]) / 2
+    for outer, inner in ((LIP_OUT_UP, LIP_IN_UP), (LIP_OUT_LO, LIP_IN_LO)):
+        so, si = xy[outer], xy[inner] + 0.3 * (xy[outer] - xy[inner])
+        so[0], so[-1], si[0], si[-1] = xy[61], xy[291], xy[61], xy[291]       # the corners: the outer corners
+        do, di = h[outer].copy(), meet.copy()
+        do[0], do[-1], di[0], di[-1] = h[61], h[291], h[61], h[291]
+        for i in range(len(outer) - 1):
+            for src, dst in (((so[i], so[i + 1], si[i + 1]), (do[i], do[i + 1], di[i + 1])),
+                             ((so[i], si[i + 1], si[i]), (do[i], di[i + 1], di[i]))):
+                d = np.float32(dst)
+                e1, e2 = d[1] - d[0], d[2] - d[0]
+                if abs(e1[0] * e2[1] - e1[1] * e2[0]) < 1e-3:
+                    continue
+                x, y, w, hh = cv2.boundingRect(d)
+                x0, y0, x1, y1 = max(x - 1, 0), max(y - 1, 0), min(x + w + 1, size), min(y + hh + 1, size)
+                if x1 <= x0 or y1 <= y0:
+                    continue
+                m = cv2.getAffineTransform(np.float32(src), d - np.float32((x0, y0)))
+                patch = cv2.warpAffine(img, m, (x1 - x0, y1 - y0), flags=interp, borderMode=cv2.BORDER_REFLECT)
+                mk = np.zeros((y1 - y0, x1 - x0), np.uint8)
+                cv2.fillConvexPoly(mk, np.round((d - (x0, y0)) * 4).astype(np.int32), 1, cv2.LINE_8, 2)
+                out[y0:y1, x0:x1][mk.astype(bool)] = patch[mk.astype(bool)]
+    return out
+
+
 _donors = None
 _warp_tris = {}
 
@@ -609,7 +671,7 @@ def _tris(size):
     return _warp_tris[size]
 
 
-def _warp(img, lm, size, interp):
+def _warp(img, lm, size, interp, closed=0.0):
     import cv2
     t = template()
     tp, tl = _tris(size)
@@ -627,6 +689,9 @@ def _warp(img, lm, size, interp):
         mk = np.zeros((y1 - y0, x1 - x0), np.uint8)
         cv2.fillConvexPoly(mk, np.round(dst - (x0, y0)).astype(np.int32), 1)
         out[y0:y1, x0:x1][mk.astype(bool)] = patch[mk.astype(bool)]
+    if closed > 0:                                     # an open mouth: the lips on their own, the teeth left out
+        lips = _lip_tris(img, lm, size, interp, out.copy())
+        out = out + closed * (lips - out) if closed < 1 else lips
     return out
 
 
@@ -673,6 +738,63 @@ def _blur(a, m, sigma):
     return num / np.maximum(den, 1e-4)[..., None]
 
 
+def _no_teeth(warped, size):
+    """teeth still showing in the closed lips (a thin lip under a moustache, landmarks a little off): what is
+    paler and less red than the lips is filled in from the lip around it"""
+    import cv2
+    f = size / TS
+    h = template()['home'] * size
+    lips = np.zeros((size, size), np.uint8)
+    cv2.fillPoly(lips, [np.round(np.concatenate([h[LIP_OUT_UP], h[LIP_OUT_LO][::-1]])).astype(np.int32)], 1)
+    img = warped.astype(np.uint8)
+    lab = cv2.cvtColor(img, cv2.COLOR_RGB2LAB).astype(np.float32)
+    med = np.median(lab[lips > 0], 0)
+    lips = cv2.dilate(lips, np.ones((int(5 * f) | 1,) * 2, np.uint8))      # the corners' dark specks too
+    teeth = (lips > 0) & (lab[..., 1] < med[1] - 7) & (lab[..., 0] > med[0] + 10) & (cv2.erode(lips, np.ones((int(7 * f) | 1,) * 2, np.uint8)) > 0)
+    dark = (lips > 0) & (lab[..., 0] < med[0] - 30)                # the mouth's inside
+    # ... and beside the corners, where an open mouth is wider than its landmarks: whiter than the skin around
+    zone = cv2.dilate(lips, np.ones((int(40 * f) | 1, int(9 * f) | 1), np.uint8).T)
+    skin = np.median(lab[(zone > 0) & (lips == 0)], 0)
+    beside = (zone > 0) & (lips == 0) & (lab[..., 0] > skin[0] + 9) & (lab[..., 1] < skin[1] - 6)
+    lips = zone
+    bad = cv2.dilate((teeth | dark | beside).astype(np.uint8), np.ones((int(2 * f) | 1,) * 2, np.uint8)) & lips
+    if bad.sum() < 4 or bad.sum() > 0.15 * lips.sum():
+        return warped
+    return cv2.inpaint(img, bad, 4 * f, cv2.INPAINT_TELEA).astype(np.float32)
+
+
+CREASE = 0.85                             # how much of a smile's folds goes (1: all of that band of detail)
+
+
+def _uncrease(face, donor, amount, size):
+    """a smile's marks around a mouth that was closed: the folds from the nose's wings round the mouth's corners
+    and the bunched cheeks beside them. In that area (not the lips, not a beard) the detail the size of a fold
+    is taken out of the photo and the game texture's own put in its place; finer detail (pores, stubble) and the
+    broad shading stay."""
+    import cv2
+    f = size / TS
+    h = template()['home'] * size
+    c = (h[61] + h[291]) / 2
+    half = np.linalg.norm(h[291] - h[61]) / 2
+    top, low = h[2, 1], h[152, 1]                                    # under the nose .. the chin
+    yy, xx = np.mgrid[:size, :size].astype(np.float32)
+    area = np.clip(1.6 - np.abs(xx - c[0]) / (1.65 * half), 0, 1) * np.clip((yy - top) / (10 * f), 0, 1) \
+        * np.clip((low - yy) / (14 * f), 0, 1)
+    lips = np.zeros((size, size), np.uint8)
+    cv2.fillPoly(lips, [np.round(np.concatenate([h[LIP_OUT_UP], h[LIP_OUT_LO][::-1]])).astype(np.int32)], 1)
+    lips = cv2.GaussianBlur(cv2.dilate(lips, np.ones((int(3 * f) | 1,) * 2, np.uint8)).astype(np.float32), (0, 0), 2 * f)
+    w = (CREASE * cv2.GaussianBlur(area, (0, 0), 4 * f) * (1 - lips) * amount)[..., None]
+    donor = donor.astype(np.float32)
+    band = lambda a, fine: cv2.GaussianBlur(a, (0, 0), fine * f) - cv2.GaussianBlur(a, (0, 0), 16 * f)
+    face = face - w * (band(face, 2.5) - 0.4 * band(donor, 2.5)) * (1, 0.7, 0.7)
+    # the folds themselves are thin lines: along their path the finer detail goes too
+    path = np.zeros((size, size), np.uint8)
+    for line in FOLDS:
+        cv2.polylines(path, [np.round(h[line]).astype(np.int32)], False, 1, int(44 * f), cv2.LINE_AA)
+    w = (cv2.GaussianBlur(path.astype(np.float32), (0, 0), 6 * f) * (1 - lips) * amount)[..., None]
+    return face - 0.9 * w * band(face, 0.9) * (1, 0.8, 0.8)
+
+
 def texture(rgb, opaque, lm, size=MASTER, donor=None, light=0.5):
     """a headshot and its landmarks -> (face texture at `size`, donor key, details for a contact sheet)"""
     import cv2
@@ -686,13 +808,16 @@ def texture(rgb, opaque, lm, size=MASTER, donor=None, light=0.5):
     plab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
     hair = np.median(plab[hair_px], 0) if hair_px.sum() > 300 else None
 
-    warped = np.clip(_warp(rgb, lm, size, cv2.INTER_CUBIC), 0, 255)
+    sm = smile(lm)
+    warped = np.clip(_warp(rgb, lm, size, cv2.INTER_CUBIC, sm), 0, 255)
+    if sm > 0:
+        warped = _no_teeth(warped, size)
     # the photo's own hair over the forehead stays (his hairline); the background and the collar do not
     # (with a margin: at the face's outline the cheek turns away, a few shaded pixels the layout stretches wide)
     out_px = ((cls == 0) | (cls == 4) | ~opaque).astype(np.uint8)
     margin = max(3, int(round(0.03 * np.linalg.norm(lm[234, :2] - lm[454, :2]))) * 2 + 1)      # ~6% of the face's width
-    not_face = _warp(cv2.dilate(out_px, np.ones((margin, margin), np.uint8)).astype(np.float32), lm, size, cv2.INTER_LINEAR)
-    hair_uv = _warp(hair_px.astype(np.float32), lm, size, cv2.INTER_LINEAR) > 0.5
+    not_face = _warp(cv2.dilate(out_px, np.ones((margin, margin), np.uint8)).astype(np.float32), lm, size, cv2.INTER_LINEAR, sm)
+    hair_uv = _warp(hair_px.astype(np.float32), lm, size, cv2.INTER_LINEAR, sm) > 0.5
     hull = Donors._hull(size)
     k1 = int(9 * f) | 1
     wide = cv2.erode(Donors._hull(size, True), np.ones((k1, k1), np.uint8)) > 0
@@ -750,6 +875,10 @@ def texture(rgb, opaque, lm, size=MASTER, donor=None, light=0.5):
     side = np.clip((np.abs(np.mgrid[:size, :size][1] / size - 0.5) - 0.12) / 0.08, 0, 1)
     lmap = (light + (0.9 - light) * side) * (1 - np.clip(beard * 1.5, 0, 1))      # a beard is not a shadow
     face = wlab - (low_p - low_d) * np.stack([lmap, 0.6 * lmap, 0.6 * lmap], -1)
+    if sm > 0:
+        # (stubble too light to count as a beard is still not a fold: where the skin is grainy all over, less goes)
+        stubble = np.clip((grain - 0.85 * BEARD_GRAIN) / (0.4 * BEARD_GRAIN), 0, 1)
+        face = _uncrease(face, out, sm * (1 - np.maximum(np.clip(beard * 1.5, 0, 1), 0.8 * stubble)), size)
     res = face * soft[..., None] + out * (1 - soft[..., None])
     # a beard does not stop where the photo does: it runs on over the donor's skin (towards the ear, under the
     # jaw), each texel taking the nearest photo texel's beard, thinning with the distance
@@ -766,7 +895,7 @@ def texture(rgb, opaque, lm, size=MASTER, donor=None, light=0.5):
         res = res * (1 - on) + cv2.GaussianBlur(smooth.astype(np.float32), (0, 0), 4 * f) * on
     res = cv2.cvtColor(np.clip(res, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
     return res, donor, dict(warped=warped.astype(np.uint8), soft=soft, hair=hair, skin=skin, beard=beard, grain=grain, dark=dark,
-                            beard_share=beard_share, ranked=ranked)
+                            beard_share=beard_share, ranked=ranked, smile=sm)
 
 
 # ---------------------------------------------------------------- a mod's players
