@@ -303,6 +303,33 @@ header's name hash after the name (`sub_001DE170`: -1, then h*33 + each byte): t
 shirts by that name (`sub_00044B10` on the name `sub_00052A90` builds), and a file still holding
 `ana_h.tga` loads but no fan wears it (`jerseys.fan_renamed`).
 
+## Menu pictures (`menuart.py`)
+
+The Studio's Menus page replaces any image of the front end. The images are the named chunks of `Fe/images.cmn`,
+`asynch.cmn`, `stadicon.cmn` and `3DLogos.cmn` (about 1,620 different ones once the copies two bundles share are
+merged). A replacement is `textures/menus/<KEY>_<id>.png`, KEY as for the other art; `<id>` is the game's name for
+the image (`background`, `orb_frame`), with its size added when two images share a name (`can_64x64` the tile,
+`can_128x128` the 3D logo's face). Pictures with the same pixels have one key and change together.
+
+- **Any size.** The renderer takes the PNG as it is and makes its mips; texture coordinates are relative, so a 2x or
+  4x picture covers the same area, sharper (seen in game 2026-12-15: `background` at 1024, `d_slider` at 1024,
+  `orb_frame` at 512 x 128; the wide menu layout stays, it knows the pieces by the original's pixels). The Studio
+  reduces anything past 2048.
+- **Shape.** Many images are stretched: `background` is 512 x 512 drawn 640 x 480. The page gives the size a layout
+  draws each at, and the pixels that is at 1080 lines.
+- **Not replaceable there:** button prompts and controller icons (drawn for the pad in use, `hitz_glyphs.c`), fonts
+  (their sheets are redrawn with the modern glyphs), the title logo and line (Mod page), a team logo the mod already
+  has in `textures/logos/` (Logo tab). The moving picture at the main menu's right is a movie (`Movies/bg.avi`).
+
+**The layouts** (`Fe/packages.cmn`, `.fng`; `feng.py`): `Res` holds `RsNm` (file names) and `RsRq` (count, then 24
+bytes each: hash, name offset, type ...), and an object's `OP` field's 4th word is its index there. Object types: 1
+image, 2 text (`Sj`: 1 centred, 2 right, 4 vertically centred), 3 model, 5 group (children add to its place, size
+and turn). A script's `FI` / `Kd` pairs are its tracks, in this order: colour (4 ints), pivot, place, turn (a
+quaternion), size, then an image's two texture corners (past 0..1 they repeat; a negative size mirrors). A track is a base value
+(time -1), then keys **added** to it: a slide-in ends at base + its last key. Units: 640 x 480, 0, 0 the centre, y
+down, a larger z behind. `menuart.screen()` poses each object at the end of its Init or appearing script; four
+packages in an older format (`FEN\xc7`) are left out.
+
 ## 3D logo models (`logo3d.py`)
 
 Model chunks in `Fe/3DLogos.cmn` ('xoB\xd8' total-8, 'ptSX' total-16; offsets below are from 0x18):

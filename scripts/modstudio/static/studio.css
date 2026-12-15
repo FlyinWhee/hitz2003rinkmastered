@@ -18,14 +18,14 @@ header nav button.on { background:#2c313a; color:var(--text); box-shadow:0 1px 2
 header nav button.on svg { stroke:var(--accent); opacity:1; }
 .modbox { display:flex; align-items:center; gap:8px; padding:3px 4px 3px 10px; border-radius:10px; background:#101215; border:1px solid var(--line); }
 .modbox small { color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.6px; }
-.modbox select { border:0; background:transparent; padding:3px 2px; font-weight:600; max-width:220px; outline:none; }
+.modbox select { border:0; background:transparent; padding:3px 2px; font-weight:600; max-width:220px; min-width:60px; flex:0 1 auto; outline:none; }
 .modbox select option { background:#1d2026; }
 .live { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--dim); white-space:nowrap; padding-right:4px; }
 .live::before { content:''; width:8px; height:8px; border-radius:50%; background:#5d6570; }
 .live.on { color:#9fd49f; } .live.on::before { background:var(--ok); box-shadow:0 0 6px #5cb85c99; }
 .ghost { background:transparent; border-color:transparent; color:var(--dim); padding:4px 9px; font-size:12.5px; border-radius:7px; }
 .ghost:hover { background:#232830; color:var(--text); }
-.modbox .ghost { border-color:#3a404a; }
+.modbox .ghost { border-color:#3a404a; white-space:nowrap; }
 header #save { padding:6px 18px; border-radius:8px; }
 button.primary { background:var(--accent); color:#111; border-color:var(--accent); font-weight:600; }
 button:disabled { opacity:.45; cursor:default; }
@@ -233,7 +233,7 @@ table.watch-t a[data-unwatch]:hover { opacity: 1; }
   .cm-row { grid-template-columns:minmax(0, 1fr) auto; }          /* context | plays, then line | make */
 }
 /* the top bar on narrow windows: the sections as icons (their names are the tooltips), then no brand name */
-@media (max-width: 1120px) { header nav button span { display:none; } header nav button { padding:5px 8px; } }
+@media (max-width: 1380px) { header nav button span { display:none; } header nav button { padding:5px 8px; } }
 @media (max-width: 940px) { .brand b { display:none; } header { gap:10px; } }
 .cm-mode { display:flex; gap:0; } .cm-mode button { flex:1; border-radius:0; } .cm-mode button:first-child { border-radius:6px 0 0 6px; } .cm-mode button:last-child { border-radius:0 6px 6px 0; }
 .cm-mode button.on { background:#2c313a; border-color:var(--accent); color:var(--accent); }

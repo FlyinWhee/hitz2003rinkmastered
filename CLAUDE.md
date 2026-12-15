@@ -142,6 +142,11 @@ will be a download, below). Hands' skin (byte 57) and visors (byte 81) mapped an
 and a hand-set portrait (Players tab), kept apart. To do: a run during NHL import,
 beards' edges, a no-head player's fallback, bundle size with ~700 new faces (+120 MB).
 
+Menu pictures (user, 2026-12-15; docs/MOD_FORMATS.md "Menu pictures"): the Studio's Menus page replaces any front-end
+image at any size, picked on a drawing of the screen or from a list, one by one or many files by name. Double-size
+pictures seen in game (main menu, choose teams). Not covered: fonts, button prompts, the menu movies (bg.avi, the
+moving picture at the menus' right).
+
 Next (user, 2026-12-14), after the public build model (the Def Jam way, in progress):
 - Website content and copy: sections rewritten (some items read as commits, not improvements); sell the mod
   tools (roster + jersey modernisation) with screenshots of the user's NHL 27 mod (shown, never distributed);

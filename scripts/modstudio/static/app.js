@@ -1,16 +1,17 @@
 // Hitz Mod Studio: the page -- the top bar (sections, the mod being edited) and the pages it shows.
-// Teams is the workspace (teams.js); Import, Tools and Mod are pages.js; Commentator is commentator.js.
+// Teams is the workspace (teams.js), Menus the menus' pictures (menus.js); Import, Tools and Mod are pages.js; Commentator is commentator.js.
 import { $, state, api, h, loadData, dirtyTeams } from './core.js';
 import * as teams from './teams.js';
 import { importPage, toolsPage, modPage, importPkg } from './pages.js';
 import { commentatorPage } from './commentator.js';
+import { menusPage } from './menus.js';
 
-const PAGES = { teams: teams.mount, import: importPage, commentator: commentatorPage, tools: toolsPage, mod: modPage };
+const PAGES = { teams: teams.mount, import: importPage, menus: menusPage, commentator: commentatorPage, tools: toolsPage, mod: modPage };
 let cur = null;
 
 async function render() {
   document.querySelectorAll('header nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.page));
-  document.querySelector('main').classList.toggle('ue-full', state.page === 'teams');     // the workspace fills the window
+  document.querySelector('main').classList.toggle('ue-full', state.page === 'teams' || state.page === 'menus');     // the workspace fills the window
   document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px');
   if (cur && cur.destroy) cur.destroy();
   cur = null;

@@ -28,6 +28,7 @@ import jerseys  # noqa: E402
 import modpkg  # noqa: E402
 import commentator  # noqa: E402
 import faces  # noqa: E402
+import menuart  # noqa: E402
 
 _WARMED = set()                    # the mods whose teams' logos are being (or were) made ready
 
@@ -224,6 +225,13 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, png, 'image/png')
                 else:
                     self._send(404, {'error': 'no face'})
+            elif u.path == '/api/menus':                # the menus' images and screens, and what the mod replaces
+                self._send(200, menuart.listing(safe_mod(q['mod']) if q.get('mod') else None))
+            elif u.path == '/api/menus/screen':
+                self._send(200, menuart.screen(q['id']))
+            elif u.path == '/api/menus/img':
+                self._send(200, menuart.image(safe_mod(q['mod']) if q.get('mod') else None, q['id'], q.get('what', 'now'),
+                                              int(q.get('scale', 1)), int(q.get('thumb', 0))), 'image/png')
             elif u.path == '/api/logos':
                 self._send(200, {'teams': logos.listing(safe_mod(q['mod']))})
             elif u.path == '/api/logos/img':
@@ -591,6 +599,18 @@ class Handler(BaseHTTPRequestHandler):
                 lines = []
                 n = jerseys.build(safe_mod(body['mod']), None, log=lines.append)
                 self._send(200, dict(textures=n, log=lines))
+            elif u.path == '/api/menus/set':           # pictures for menu images: one by id, or several by file name
+                mod = safe_mod(body['mod'])
+                if body.get('id'):
+                    r = menuart.set_image(mod, body['id'], __import__('base64').b64decode(body['data'].partition(',')[2]))
+                    self._send(200, dict(done=[r], failed=[]))
+                else:
+                    self._send(200, menuart.set_many(mod, body['files']))
+            elif u.path == '/api/menus/reset':
+                self._send(200, menuart.reset(safe_mod(body['mod']), body['ids']))
+            elif u.path == '/api/menus/zip':           # the pictures to work from, as a .zip
+                self._send(200, menuart.archive(safe_mod(body['mod']) if body.get('mod') else None, body['ids'],
+                                                body.get('scale', 1), body.get('what', 'game')), 'application/zip')
             elif u.path == '/api/mod/info':
                 self._send(200, modpkg.set_info(safe_mod(body['mod']), body.get('fields', {})))
             elif u.path in ('/api/mod/title_image', '/api/mod/title_logo'):   # the screen's picture / the logo (data URL), or none
