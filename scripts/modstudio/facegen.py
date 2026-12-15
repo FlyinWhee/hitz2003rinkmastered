@@ -783,6 +783,8 @@ def _uncrease(face, donor, amount, size):
     lips = np.zeros((size, size), np.uint8)
     cv2.fillPoly(lips, [np.round(np.concatenate([h[LIP_OUT_UP], h[LIP_OUT_LO][::-1]])).astype(np.int32)], 1)
     lips = cv2.GaussianBlur(cv2.dilate(lips, np.ones((int(3 * f) | 1,) * 2, np.uint8)).astype(np.float32), (0, 0), 2 * f)
+    # between the mouth's corners (under the nose, on the chin) there is no fold: a moustache, however light, stays
+    amount = amount * np.clip((np.abs(xx - c[0]) / half - 1.05) / 0.3, 0, 1)
     w = (CREASE * cv2.GaussianBlur(area, (0, 0), 4 * f) * (1 - lips) * amount)[..., None]
     donor = donor.astype(np.float32)
     band = lambda a, fine: cv2.GaussianBlur(a, (0, 0), fine * f) - cv2.GaussianBlur(a, (0, 0), 16 * f)
@@ -792,7 +794,7 @@ def _uncrease(face, donor, amount, size):
     for line in FOLDS:
         cv2.polylines(path, [np.round(h[line]).astype(np.int32)], False, 1, int(44 * f), cv2.LINE_AA)
     w = (cv2.GaussianBlur(path.astype(np.float32), (0, 0), 6 * f) * (1 - lips) * amount)[..., None]
-    return face - 0.9 * w * band(face, 0.9) * (1, 0.8, 0.8)
+    return face - CREASE * w * band(face, 0.9) * (1, 0.8, 0.8)
 
 
 def texture(rgb, opaque, lm, size=MASTER, donor=None, light=0.5):

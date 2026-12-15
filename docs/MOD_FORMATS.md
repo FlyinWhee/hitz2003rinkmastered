@@ -120,8 +120,8 @@ installed in the dev `.venv`; the app's Studio will be a download, CLAUDE.md):
   width as shares of the face's width: at rest about 0 and 0.38, broad smiles 0.06-0.10 and 0.46-0.51) switches on:
   the lips warped on their own, each onto its half of the layout's lips, the teeth left out (`_lip_tris`); teeth still
   showing filled in from the lip or skin around (`_no_teeth`); the folds round the mouth and the bunched cheeks
-  taken out of the fold-sized detail (`_uncrease`, `CREASE`, `FOLDS`), not in a beard or stubble (a moustache
-  stays); and the mouth's and cheeks' landmarks left out of the shape. A big smile still reads a little: the
+  taken out of the fold-sized detail (`_uncrease`, `CREASE`, `FOLDS`), not in a beard or stubble, and not between
+  the mouth's corners (a moustache stays, however light); and the mouth's and cheeks' landmarks left out of the shape. A big smile still reads a little: the
   cheeks' broad shading and the squinted eyes stay.
 - **Shape**: the average NHL-style head, bent: each landmark's offset from where the average headshot puts it
   (`facegen.py calibrate <folder of headshots>`; 422 used) moves the mesh around its home through a smooth
