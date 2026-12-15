@@ -118,7 +118,7 @@ installed in the dev `.venv`; the app's Studio will be a download, CLAUDE.md):
   `<mod>/studio/faces/<key>.png`, for the day mods may carry larger textures), written at 512 as DXT1.
 - **Smiles** (most NHL.com headshots): the game's faces have a closed mouth, so `smile()` (mouth opening and
   width as shares of the face's width: at rest about 0 and 0.38, broad smiles 0.06-0.10 and 0.46-0.51) switches on:
-  the lips warped on their own, each onto its half of the layout's lips, the teeth left out (`_lip_tris`); teeth still
+  the lips warped on their own, each onto its half of the layout's lips, the teeth left out (`_lip_tris`; the lips' thin pale ends too, `LIP_ENDS`, the fuller middle spread over the whole mouth); the game texture's own line between the lips and corner shadows put on them (`_lip_line`: without them the mouth reads as a small pale shape); teeth still
   showing filled in from the lip or skin around (`_no_teeth`); the folds round the mouth and the bunched cheeks
   taken out of the fold-sized detail (`_uncrease`, `CREASE`, `FOLDS`), not in a beard or stubble, and not between
   the mouth's corners (a moustache stays, however light); and the mouth's and cheeks' landmarks left out of the shape. A big smile still reads a little: the

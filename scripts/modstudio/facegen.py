@@ -612,6 +612,16 @@ def smile(lm):
     return float(max(np.clip((gap - 0.012) / 0.03, 0, 1), np.clip((wide - 0.41) / 0.05, 0, 1)))
 
 
+LIP_ENDS = 0.13                           # the share of a smiling lip's length left out at each corner
+
+
+def _span(line, cut):
+    """a line of points, resampled (as many points) over its length less `cut` of it at each end"""
+    d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+    at = np.linspace(cut, 1 - cut, len(line)) * d[-1]
+    return np.stack([np.interp(at, d, line[:, 0]), np.interp(at, d, line[:, 1])], 1)
+
+
 def _lip_tris(img, lm, size, interp, out):
     """the lips warped on their own (over `out`): the photo's upper lip (outer edge to inner edge, the inner
     edge taken a little into the lip: it borders the teeth) onto the layout's upper lip (outer edge to the line
@@ -625,6 +635,9 @@ def _lip_tris(img, lm, size, interp, out):
     for outer, inner in ((LIP_OUT_UP, LIP_IN_UP), (LIP_OUT_LO, LIP_IN_LO)):
         so, si = xy[outer], xy[inner] + 0.3 * (xy[outer] - xy[inner])
         so[0], so[-1], si[0], si[-1] = xy[61], xy[291], xy[61], xy[291]       # the corners: the outer corners
+        # a smile pulls the lips' ends out thin and pale: closed, the mouth would read as only its red middle.
+        # The ends are left out and the fuller rest spread over the layout's whole mouth.
+        so, si = _span(so, LIP_ENDS), _span(si, LIP_ENDS)
         do, di = h[outer].copy(), meet.copy()
         do[0], do[-1], di[0], di[-1] = h[61], h[291], h[61], h[291]
         for i in range(len(outer) - 1):
@@ -763,6 +776,24 @@ def _no_teeth(warped, size):
     return cv2.inpaint(img, bad, 4 * f, cv2.INPAINT_TELEA).astype(np.float32)
 
 
+def _lip_line(face, donor, amount, size):
+    """lips closed by the warp have no line where they meet and no shadow at the corners (the photo's had teeth
+    between them), and read as a small pale shape: the game texture's own line and corners are put on them (its
+    fine shading there, the dark side only)"""
+    import cv2
+    f = size / TS
+    h = template()['home'] * size
+    lips = np.zeros((size, size), np.uint8)
+    cv2.fillPoly(lips, [np.round(np.concatenate([h[LIP_OUT_UP], h[LIP_OUT_LO][::-1]])).astype(np.int32)], 1)
+    zone = cv2.dilate(lips, np.ones((int(5 * f) | 1, int(21 * f) | 1), np.uint8))
+    zone = cv2.GaussianBlur(zone.astype(np.float32), (0, 0), 2 * f)
+    dl = donor[..., 0].astype(np.float32)
+    line = np.minimum(cv2.GaussianBlur(dl, (0, 0), 0.8 * f) - cv2.GaussianBlur(dl, (0, 0), 7 * f), 0)
+    face = face.copy()
+    face[..., 0] += amount * zone * line
+    return face
+
+
 CREASE = 0.85                             # how much of a smile's folds goes (1: all of that band of detail)
 
 
@@ -881,6 +912,7 @@ def texture(rgb, opaque, lm, size=MASTER, donor=None, light=0.5):
         # (stubble too light to count as a beard is still not a fold: where the skin is grainy all over, less goes)
         stubble = np.clip((grain - 0.85 * BEARD_GRAIN) / (0.4 * BEARD_GRAIN), 0, 1)
         face = _uncrease(face, out, sm * (1 - np.maximum(np.clip(beard * 1.5, 0, 1), 0.8 * stubble)), size)
+        face = _lip_line(face, out, sm, size)
     res = face * soft[..., None] + out * (1 - soft[..., None])
     # a beard does not stop where the photo does: it runs on over the donor's skin (towards the ear, under the
     # jaw), each texel taking the nearest photo texel's beard, thinning with the distance
