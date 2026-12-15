@@ -11,7 +11,8 @@ export async function menusPage(el) {
   const data = await api('/api/menus' + (state.mod ? '?mod=' + enc(state.mod) : ''));
   const S = state.menus = state.menus || { mode: 'screens', screen: 'mainmenu.fng', group: 'back', img: null, q: '', back: true, orig: false };
   const byId = {}; let groups = data.groups;
-  const take = d => { d.images.forEach(i => byId[i.id] = i); groups = d.groups; };
+  let movie = true;                             // the moving picture in the backdrop's arc (mod.ini menu_movie)
+  const take = d => { movie = d.movie; d.images.forEach(i => byId[i.id] = i); groups = d.groups; };
   take(data);
   let dead = false;
 
@@ -73,6 +74,14 @@ export async function menusPage(el) {
   let target = null;
   const choose = id => { target = id; const f = $('.mn-file'); f.value = ''; f.multiple = !id; f.click(); };
   $('.mn-file').onchange = e => put(e.target.files, target);
+
+  // the game's video inside the arc, on or off in this mod: off, the arc's own picture has that place to itself
+  const movieBox = () => `<label title="the moving blue picture inside the arc at the right. Off: what you paint inside the arc (d slider) shows instead"><input type="checkbox" class="mn-movie"${movie ? ' checked' : ''}${state.mod ? '' : ' disabled'}> Menu video</label>`;
+  const wireMovie = box => { const c = box.querySelector('.mn-movie'); if (c) c.onchange = async () => {
+    try { await api('/api/mod/info', { mod: state.mod, fields: { menu_movie: c.checked ? '' : '0' } }); }
+    catch (e) { c.checked = !c.checked; say(e.message, true); return; }
+    await refresh(); say(`The menu video is ${movie ? 'on' : 'off'} in this mod. Restart the game to see it.`);
+  }; };
 
   // ---------------------------------------------------------------- the rail
   function rail() {
@@ -145,15 +154,17 @@ export async function menusPage(el) {
     const bare = over || s.id === BACKDROP || s.id === 'title.fng';
     $('.mn-bar').innerHTML = `<b>${h(s.name)}</b><span class="spacer"></span>
       ${bare ? '' : `<label title="the backdrop most screens are drawn over"><input type="checkbox" class="mn-back"${S.back ? ' checked' : ''}> Backdrop</label>`}
+      ${over || s.id === 'title.fng' ? '' : movieBox()}
       <div class="ue-seg"><button data-o="0" class="${S.orig ? '' : 'on'}">This mod</button><button data-o="1" class="${S.orig ? 'on' : ''}">Original</button></div>`;
     if (!$('.mn-screen')) $('.mn-body').innerHTML = `<div class="mn-screen"><canvas></canvas></div>
       <p class="mn-hint">Click a picture to change it; click again for the one behind it. 3D models, movies and what the game fills in while playing are not drawn.</p><div class="mn-strip"></div>`;
+    wireMovie($('.mn-bar'));
     if ($('.mn-back')) $('.mn-back').onchange = e => { S.back = e.target.checked; screenView(); };
     el.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { S.orig = b.dataset.o === '1'; screenView(); });
     const lay = await layout(s.id);
     let L = lay.items;
     if (S.back && !bare)
-      L = (await layout(BACKDROP)).items.filter(t => t.img === 'background' || (t.img === 'polygon_black' && t.w >= W) || (t.img === 'd_slider' && s.id === 'mainmenu.fng')).concat(L);
+      L = (await layout(BACKDROP)).items.filter(t => t.img === 'background' || (t.img === 'polygon_black' && t.w >= W) || t.img === 'd_slider').concat(L);
     const ids = [...new Set(L.map(t => t.img).filter(Boolean))], got = await Promise.all(ids.map(pic));
     if (my !== seq || dead) return;
     items = L; imgs = Object.fromEntries(ids.map((i, k) => [i, got[k]]));
@@ -206,6 +217,8 @@ export async function menusPage(el) {
       g.restore();
     }
     g.globalAlpha = 1;
+    const arc = items.find(t => t.img === 'd_slider');
+    if (arc && movie) { g.font = 'italic 600 11px "Segoe UI", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#7f95b8'; g.fillText('menu video', 285, -225); }
     const mark = (i, c) => { g.strokeStyle = c; g.lineWidth = 1.5;
       items.forEach(t => { if (t.img !== i || t.a < .03) return;
         g.save(); g.translate(t.x, t.y); g.rotate(t.turn); g.strokeRect(-Math.abs(t.w) / 2, -Math.abs(t.h) / 2, Math.abs(t.w), Math.abs(t.h)); g.restore(); }); };
@@ -260,6 +273,7 @@ export async function menusPage(el) {
         ${i.by === 'logos' ? '<p class="tm-note">This is a team logo the mod has already. It is changed on the team\'s Logo tab.</p>' : i.by ? '<p class="tm-note">A picture in the mod\'s textures folder already replaces this one.</p>' : ''}
         <div class="mn-acts"><button class="ue-btn primary mn-rep"${lock ? ' disabled' : ''}>${i.size ? 'Replace…' : 'Choose a picture…'}</button>
           ${i.size ? '<button class="ue-btn mn-undo">Back to the original</button>' : ''}</div>
+        ${i.id === 'd_slider' ? `<p class="tm-note">The game plays a video inside this arc. Turn it off and whatever you paint inside the arc shows in its place; parts left see-through are black.</p><div class="mn-mv">${movieBox()}</div>` : ''}
         <p class="tm-note mn-say"></p></div>
       <div class="tm-sec"><h3>Size</h3>
         <p class="tm-note" style="margin-top:0">${d ? `Shown at ${d.join(' × ')} on the game's 640 × 480 screen: <b>${fit.join(' × ')}</b> pixels at 1080 lines. Larger only shows at a higher Render Scale.`
@@ -270,6 +284,7 @@ export async function menusPage(el) {
     : '<p class="tm-note" style="margin-top:0">No layout names it: the game shows it when it needs it.</p>'}
         ${i.also.length ? `<p class="tm-note">The game has the same picture for ${i.also.map(a => h(label(a))).join(', ')}: they change together.</p>` : ''}</div>`;
     $('.mn-rep').onclick = () => choose(i.id);
+    wireMovie(box);
     if ($('.mn-undo')) $('.mn-undo').onclick = () => reset([i.id]);
     if (!lock) dropOn(box, i.id);
     el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {

@@ -4297,6 +4297,32 @@ static int ws_off_moving(const Nv2aTexture *t, float lo, float hi)
     return moved;
 }
 
+/* the moving picture of the menus' backdrop (bg.fng's bg.avi): the only movie of this shape */
+static int menu_movie_tex(const Nv2aTexture *t)
+{
+    return t && t->width == 256 && t->height == 512 && t->color == 0x25;
+}
+/* mod.ini menu_movie=0: the active mod's menus go without it (its arc picture, D_Slider.tga, covers the same
+ * part of the screen, so a mod paints its own there) */
+static int menu_movie_off(void)
+{
+    static int off = -1;
+    if (off < 0) {
+        extern void hitz_mod_info(const WCHAR *mod_dir, const char *key, char *out, size_t n);
+        extern const WCHAR *hitz_mod_dir(void);
+        const WCHAR *md = hitz_mod_dir();
+        char v[16] = "";
+        if (md) hitz_mod_info(md, "menu_movie", v, sizeof v);
+        off = v[0] == '0';
+        if (off) fprintf(stderr, "[MOD] menu_movie=0: the menus' movie is not drawn\n");
+    }
+    return off;
+}
+
+/* the arc's picture ends 2 units short of the screen's right edge (the movie, behind it, reaches it): without
+ * the movie it is moved those 2 units, so what a mod painted there meets the edge */
+static float menu_arc_shift(float sq) { return menu_movie_off() ? 2.0f / 320.0f * sq : 0.0f; }
+
 /* a menu draw on a wide-menu screen: its squeeze, and its shift in *off (see ws_menu_on) */
 static float ws_menu_place(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *off)
 {
@@ -4314,8 +4340,8 @@ static float ws_menu_place(const RenderTarget *r, const Nv2aBatch *b, const Nv2a
         side = ((float)r->w * s_wsx_applied - (float)r->w) * 0.5f;
         if (hi <= -side || lo >= (float)r->w + side || ((hi <= 0.0f || lo >= (float)r->w) && !ws_off_moving(t, lo, hi)))
             *off = lo >= (float)r->w ? 4.0f : -4.0f;
-        else if (fe == WS_FE_SLIDER || (t && t->width == 256 && t->height == 512 && t->color == 0x25))
-            *off = 1.0f - sq;                                   /* the backdrop's slider and movie: right edge */
+        else if (fe == WS_FE_SLIDER || menu_movie_tex(t))
+            *off = 1.0f - sq + (fe == WS_FE_SLIDER ? menu_arc_shift(sq) : 0.0f);   /* the backdrop's slider and movie: right edge */
         return sq;
     }
     if (s_ws_trace_flip && g.flips == s_ws_trace_flip) {
@@ -4351,6 +4377,7 @@ static float ws_menu_place(const RenderTarget *r, const Nv2aBatch *b, const Nv2a
     if (hi <= 0.0f || lo >= (float)r->w) { *off = lo >= (float)r->w ? 4.0f : -4.0f; return sq; }   /* parked off the
                                                                   4:3 picture: kept off the wide screen too */
     *off = (lo + hi) * 0.5f >= WS_MENU_MID ? 1.0f - sq : -(1.0f - sq);   /* to its own edge */
+    if (fe == WS_FE_SLIDER) *off += menu_arc_shift(sq);
     return sq;
 }
 
@@ -8845,6 +8872,7 @@ static void be_draw(const Nv2aSurface *s, const Nv2aBatch *b)
     if (s_ws_menu && b) {                  /* wide menus: the swoop is drawn in strips */
         const Nv2aBatchExt *x0 = nv2a_pbx_current();
         const Nv2aTexture *t = (x0 && x0->tex_valid[0]) ? &x0->tex[0] : b->texture;
+        if (menu_movie_tex(t) && menu_movie_off()) return;
         if (tex_fe(t) == WS_FE_SWOOP) s_ws_swoop_flip = g.flips;
         if (ws_menu_on() && tex_fe(t) == WS_FE_SWOOP) {
             for (s_ws_pass = 1; s_ws_pass <= 2; s_ws_pass++) be_draw_impl(s, b);

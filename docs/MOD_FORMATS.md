@@ -24,6 +24,7 @@ replaced (the Studio asks first).
 | `title_image` | the whole title screen: a PNG in the mod (e.g. `title/title.png`), made 16:9 (any size; 1920x1080 is plenty). It covers the screen over the black, under the fire and the logo, keeping its shape (a 16:10 or 4:3 screen shows its middle); no line under the logo then unless `subtitle` is set. The exe draws the FE placeholder `256_128.tga` full screen and puts the picture in its place (key `857CD32F93618DB1`) |
 | `title_logo_image` | the HITZ logo replaced: a PNG in the mod (`title/logo.png`, the Studio makes the upload 1260x735, the 420:245 quad the game draws it on: a square PNG is stretched like the game's own square, sideways-squeezed 256x256 texture; any other shape is trimmed and fitted with its proportions kept). The exe puts it in place of `TITLE_SCREEN.tga` (key `F1D422F84530A325`) |
 | `title_fire`, `title_logo`, `title_puck` | `0` hides the title screen's fire, its HITZ logo, or the puck under the logo's year (with or without a `title_image`) |
+| `menu_movie` | `0`: the menus' moving picture (`Movies/bg.avi`, inside the arc at the right of the backdrop) is not drawn (`menu_movie_off`, backend_d3d11.c). The arc's picture, `d_slider` (drawn 300 x 480), covers the same part of the screen: what a mod paints inside the arc shows instead, black where it is see-through |
 | `title_logo_x`, `title_logo_y`, `title_logo_scale` | the logo moved (screen units from where it sits, + right / down; a 16:9 screen is 853 x 480) and scaled; the puck and the fire follow it (they are FIRE GROUP's children, OVER HITZ is moved with them about the group's point -1, 32.5) |
 | `subtitle_x`, `subtitle_y` | the line's centre (default 0, 112; PRESS START is at 0, 140) |
 | `title_crop` | the Studio's own: the picture's pan (pixels at 1920x1080) and zoom over `title/source.png`, which it cuts into `title/title.png` |
@@ -319,7 +320,7 @@ the image (`background`, `orb_frame`), with its size added when two images share
   draws each at, and the pixels that is at 1080 lines.
 - **Not replaceable there:** button prompts and controller icons (drawn for the pad in use, `hitz_glyphs.c`), fonts
   (their sheets are redrawn with the modern glyphs), the title logo and line (Mod page), a team logo the mod already
-  has in `textures/logos/` (Logo tab). The moving picture at the main menu's right is a movie (`Movies/bg.avi`).
+  has in `textures/logos/` (Logo tab). The moving picture at the menus' right is a movie (`Movies/bg.avi`): a mod can switch it off (`menu_movie=0`, the page's Menu video box) and paint inside `d_slider`.
 
 **The layouts** (`Fe/packages.cmn`, `.fng`; `feng.py`): `Res` holds `RsNm` (file names) and `RsRq` (count, then 24
 bytes each: hash, name offset, type ...), and an object's `OP` field's 4th word is its index there. Object types: 1

@@ -400,7 +400,8 @@ def listing(mod):
             e['by'] = 'logos' if own == 'logos' else 'other'
         imgs.append(e)
     used = collections.Counter(i['group'] for i in imgs)
-    return dict(images=imgs, groups=[[k, n] for k, n in GROUPS if used[k]],
+    import modpkg
+    return dict(images=imgs, movie=not (mod and modpkg.info(mod)['menu_movie'] == '0'), groups=[[k, n] for k, n in GROUPS if used[k]],
                 screens=sorted((dict(id=s['id'], name=s['name'], n=s['count']) for s in ix['screens'].values() if s['count']),
                                key=lambda s: (s['name'].split(':')[0] in ('Pop-up', 'In game'), s['name'])))
 
