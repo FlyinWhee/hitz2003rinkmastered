@@ -358,9 +358,9 @@ still be a unit or two off. The pad's buttons inside the fonts and the (TM) (C) 
 
 ## Parts a player can switch off
 
-RINKMASTERED OPTIONS > MODS..., A on the mod in play: the title screen (mod.ini `title_*`, `subtitle*`), menu pictures and
-fonts (`textures/menus`, `textures/menufonts`, `FE/fonts.cmn`, `menu_movie`) and the announcer's calls (`speech/`). Only
-the parts a mod has are listed. The choice is the player's, in settings.ini (`[mods_off]`), never in the mod.
+RINKMASTERED OPTIONS > MODS..., A on the mod in play: the title screen (mod.ini `title_*`, `subtitle*`) and menu pictures and
+fonts (`textures/menus`, `textures/menufonts`, `FE/fonts.cmn`, `menu_movie`). Only the parts a mod has are listed. Teams,
+players and what belongs to them (rosters, logos, uniforms, faces, announcer calls) are the mod itself: no switch. The choice is the player's, in settings.ini (`[mods_off]`), never in the mod.
 
 ## 3D logo models (`logo3d.py`)
 

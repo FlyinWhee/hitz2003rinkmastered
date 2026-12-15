@@ -491,7 +491,7 @@ static void mod_init(void)
         hitz_rings_ensure(s_patch_dir, s_game_dir, s_mod_dir);   /* on-ice rings for pads 5-8 */
         hitz_pad_icons_ensure(s_patch_dir, s_game_dir, s_mod_dir);   /* choose-teams controller icons 5-8 */
         hitz_jerseys_ensure(s_patch_dir, s_game_dir, s_mod_dir);     /* the mod's uniform backs, digits, letters */
-        hitz_speech_ensure(s_patch_dir, s_game_dir, s_mod_off & HITZ_PART_VOICE ? L"" : s_mod_dir);      /* the mod's announcer name calls (hitz_speech_patch.c) */
+        hitz_speech_ensure(s_patch_dir, s_game_dir, s_mod_dir);      /* the mod's announcer name calls (hitz_speech_patch.c) */
         fprintf(stderr, "[PATCH] recomp patches: %S\n", s_patch_dir);
     }
 }
@@ -519,8 +519,8 @@ static void mod_pick(const WCHAR *base)
     fprintf(stderr, "[MOD] active: %S (%S)\n", s_mod_name, s_mod_dir);
     swprintf_s(ini, MAX_PATH, L"%s\\NHLHitz2003\\settings.ini", base);
     s_mod_off = hitz_mod_off_load(ini, s_mod_name);
-    if (s_mod_off) fprintf(stderr, "[MOD] switched off by the player:%s%s%s\n", s_mod_off & HITZ_PART_TITLE ? " title screen" : "",
-                           s_mod_off & HITZ_PART_MENUS ? " menu pictures and fonts" : "", s_mod_off & HITZ_PART_VOICE ? " announcer calls" : "");
+    if (s_mod_off) fprintf(stderr, "[MOD] switched off by the player:%s%s\n", s_mod_off & HITZ_PART_TITLE ? " title screen" : "",
+                           s_mod_off & HITZ_PART_MENUS ? " menu pictures and fonts" : "");
 }
 
 /* "Clear progress" (the recomp's settings screen): every save of the active profile -- the folders and

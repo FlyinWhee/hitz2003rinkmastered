@@ -818,7 +818,6 @@ static const char *mod_help(int k)
 static const struct { unsigned bit; const char *label, *help; } PARTS[HITZ_PARTS] = {
     { HITZ_PART_TITLE, "TITLE SCREEN:", "THE MOD'S OWN TITLE SCREEN" },
     { HITZ_PART_MENUS, "MENU PICTURES AND FONTS:", "THE MOD'S MENU ART, BACKDROPS AND LETTERING" },
-    { HITZ_PART_VOICE, "ANNOUNCER CALLS:", "PLAYER AND TEAM NAMES THE MOD ADDS TO THE COMMENTARY" },
 };
 static unsigned s_parts_off, s_parts_was;    /* the page's switches; as they were when it opened */
 static int s_part[HITZ_PARTS], s_part_n, s_part_sel;   /* the rows: the parts this mod has */

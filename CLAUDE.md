@@ -145,8 +145,8 @@ beards' edges, a no-head player's fallback, bundle size with ~700 new faces (+12
 Menu pictures (user, 2026-12-15; docs/MOD_FORMATS.md "Menu pictures"): the Studio's Menus page replaces any front-end
 image at any size, picked on a drawing of the screen or from a list, one by one or many files by name. Double-size
 pictures seen in game (main menu, choose teams). Not covered: button prompts. Menu fonts (2026-12-15): the page draws screens
-in the game's own fonts and any of the seven can be replaced (`menufonts.py`; seen in game). A mod's title screen, menu art + fonts and
-announcer calls can each be switched off in game (MODS..., A on the mod in play; `[mods_off]`); to do: a mod's own intro movie, with its switch.
+in the game's own fonts and any of the seven can be replaced (`menufonts.py`; seen in game). A mod's title screen and menu art + fonts
+can each be switched off in game (MODS..., A on the mod in play; `[mods_off]`), never its teams, players or announcer calls (user: core); to do: a mod's own intro movie, with its switch.
 After 1.0: drag to focus a custom logo's framing. The menus' movie (bg.avi, in the
 arc at the right) can be switched off per mod (mod.ini menu_movie=0); the arc's picture then fills its place.
 
