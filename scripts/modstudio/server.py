@@ -416,6 +416,39 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(400, {'error': str(e)})
                     return
                 self._send(200, {'ok': True, 'warning': warn})
+            elif u.path == '/api/players/hands':       # {mod}: every player with a made face gets its hands (players.db)
+                import facegen
+                if facegen.available():
+                    raise ValueError(facegen.available())
+                mod = safe_mod(body['mod'])
+                recs, measured, failed = facegen.records(mod), 0, []
+                for k, r in recs.items():               # faces made before hands were recorded: measured now
+                    if r.get('hands'):
+                        continue
+                    own = facegen.photo_path(mod, int(k, 16))
+                    try:
+                        v = facegen.photo_hands(own if os.path.exists(own) else headshot(r['nhl_id']))
+                    except (OSError, ValueError, KeyError, TypeError):
+                        v = None
+                    if v:
+                        r['hands'] = v
+                        measured += 1
+                    else:
+                        failed.append(r.get('name', k))
+                if measured:
+                    facegen.write_records(mod, recs)
+                want = {int(k, 16): r['hands'] for k, r in recs.items() if r.get('hands')}
+                files = hitzdata.read_files(mod)
+                pb, n = files['players.db'], 0
+                for i in range(len(pb) // hitzdata.PLAYER_SIZE):
+                    o = i * hitzdata.PLAYER_SIZE
+                    rec = pb[o:o + hitzdata.PLAYER_SIZE]
+                    v = want.get(hitzdata.name_key(hitzdata._text(rec, 21, 16), hitzdata._text(rec, 4, 16)))
+                    if v and pb[o + 57] != v:
+                        pb[o + 57] = v
+                        n += 1
+                hitzdata.save(mod, {'players.db': pb})
+                self._send(200, {'ok': True, 'faces': len(want), 'measured': measured, 'changed': n, 'failed': failed})
             elif u.path == '/api/players/visor':       # {mod, visor 0-4}: every skater of the mod gets it (players.db)
                 mod, v = safe_mod(body['mod']), int(body['visor'])
                 if not 0 <= v <= 4:

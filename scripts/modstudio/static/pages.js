@@ -159,7 +159,9 @@ function builds(el) {
       <div class="bar" style="margin-top:8px"><button id="lb">Build every team's logos</button><button id="lr">Remove (the game's logos)</button><span class="status" id="lbs"></span></div></div>
     <div class="card"><b>Visors</b> — every skater in the mod gets the same visor on his helmet (goalies keep their mask). One player's own: his team's Players tab.
       <div class="bar" style="margin-top:8px"><select id="vv">${VISORS.map(([v, n]) => `<option value="${v}"${v === 4 ? ' selected' : ''}>${n}</option>`).join('')}</select>
-        <button id="vb">Give every skater this visor</button><span class="status" id="vbs"></span></div></div>`;
+        <button id="vb">Give every skater this visor</button><span class="status" id="vbs"></span></div></div>
+    <div class="card"><b>Hands</b> — every player with a face made on the Faces tab gets hands of his skin tone (faces made before the Studio recorded it are measured from their headshot: no face is made again).
+      <div class="bar" style="margin-top:8px"><button id="hb">Set hands from the faces</button><span class="status" id="hbs"></span></div></div>`;
   const $ = s => el.querySelector(s);
   const run = async (b, st, msg, fn, done) => { $(st).textContent = msg; el.querySelectorAll('button').forEach(x => x.disabled = true);
     try { $(st).textContent = done(await fn()); } catch (e) { $(st).textContent = e.message; }
@@ -170,6 +172,11 @@ function builds(el) {
     if (dirtyTeams().length) { $('#vbs').textContent = 'Save or revert the teams with unsaved changes first.'; return; }
     run('#vb', '#vbs', 'Writing…', async () => { const r = await api('/api/players/visor', { mod: state.mod, visor: +$('#vv').value }); await loadData(); return r; },
       r => `${r.changed} skater(s) changed. Restart the game to see it.`);
+  };
+  $('#hb').onclick = () => {
+    if (dirtyTeams().length) { $('#hbs').textContent = 'Save or revert the teams with unsaved changes first.'; return; }
+    run('#hb', '#hbs', 'Measuring (about a second a face the first time)…', async () => { const r = await api('/api/players/hands', { mod: state.mod }); await loadData(); return r; },
+      r => `${r.faces} face(s): ${r.measured} measured, ${r.changed} player(s) changed${r.failed.length ? `; no face found for ${r.failed.join(', ')}` : ''}. Restart the game to see it.`);
   };
   $('#lr').onclick = () => confirm('Take the logos out of this mod?') && run('#lr', '#lbs', 'Removing…', () => api('/api/logos/remove', { mod: state.mod }), () => 'Removed: the game\'s own logos again.');
 }

@@ -162,10 +162,13 @@ read by the helmet draw (0x1BA3F5): 0 none, else `visor[v & 3]` from `0x30B2CC`:
 (chequered sides), 3 visor4 (plain), 4 visor (the usual: 368 of the game's players; 496 have none). The same clear
 shield, different decals. Imported players used to take both from a random template player of their position.
 Now: the import gives the usual hands (or those of the face made for him) and every skater visor 4; a made face
-records its hands (`facegen.hands_for`: tone L - 1.5 (b - 142) averaged over the photo's forehead and cheeks,
-thresholds `HANDS` from 20 headshots), which the Faces tab puts on the player (saved with the team); the Players
-tab edits both ("Skin (hands)", "Visor"), and Tools > Builds > Visors gives every skater of the mod one visor
-(`/api/players/visor`, players.db written directly). Seen in game: not yet (bare hands show in a fight).
+records its hands (`facegen._hands`: tone L - 1.5 (b - 142) averaged over the photo's forehead and its cheeks under
+the eyes, face skin only, thresholds `HANDS` from 20 headshots; `photo_hands` does it from a photo alone in about
+0.2 s), which the Faces tab puts on the player (saved with the team); the Players tab edits both ("Skin (hands)",
+"Visor"). Tools > Builds: Visors gives every skater of the mod one visor (`/api/players/visor`), Hands gives every
+player with a made face its hands, measuring faces made before hands were recorded from their headshot without
+making them again (`/api/players/hands`; 21 faces in 4 s). Both write players.db directly and reload the Studio's
+data, so they refuse to run over unsaved team edits (a team's save sends the whole league's players). Seen in game: not yet (bare hands show in a fight).
 
 ## Bundles (`RLTE`)
 

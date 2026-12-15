@@ -38,11 +38,11 @@ MODELS = {
     'selfie_multiclass.tflite': 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite',
 }
 # players.db byte 57 (the hand texture: newhand_light, newhand, newhand3, newhand4, light to dark) from the photo's
-# skin (LAB of 255): tone = L - 1.5 (b - 142), yellower skin reading darker than its lightness alone, averaged over
-# the forehead (no beard, but the flash shines on it, darker skin most) and the cheeks (no shine, but stubble).
-# 20 NHL.com headshots: Caufield 187, Larkin 169, Spence 165 | Marner 158, Robertson 155, Kyrou 147 | Mayers 140,
-# Nurse 137, Simmonds 129, Miller 119 | Byfield 101, Kane 101, Jones 100
-HANDS = ((160, 2), (143, 1), (112, 3), (-999, 4))
+# skin (LAB of 255, `photo_hands`): tone = L - 1.5 (b - 142), yellower skin reading darker than its lightness alone,
+# averaged over the forehead (no beard, but the flash shines on it, darker skin most) and the cheeks under the eyes
+# (no shine). 20 NHL.com headshots: Toews 200, Caufield 188, Larkin 177, Spence 172 | Robertson 162, Marner 160,
+# Kyrou 154 | Mayers 150, Nurse 145, Simmonds 133, Miller 130 | Jones 106, Byfield 104, Kane 104
+HANDS = ((166, 2), (152, 1), (118, 3), (-999, 4))
 BEARD_GRAIN = 2.8                         # fine contrast (L of 255) where stubble starts: clean jaws 1.6-2.4, beards 3.9-5.0
 SC = 1 / 0.42                             # renders: head metres -> picture widths
 
@@ -935,7 +935,7 @@ def texture(rgb, opaque, lm, size=MASTER, donor=None, light=0.5):
         res = res * (1 - on) + cv2.GaussianBlur(smooth.astype(np.float32), (0, 0), 4 * f) * on
     res = cv2.cvtColor(np.clip(res, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
     return res, donor, dict(warped=warped.astype(np.uint8), soft=soft, hair=hair, skin=skin, beard=beard, grain=grain, dark=dark,
-                            beard_share=beard_share, ranked=ranked, smile=sm, forehead=_forehead(rgb, lm, cls, opaque))
+                            beard_share=beard_share, ranked=ranked, smile=sm)
 
 
 # ---------------------------------------------------------------- a mod's players
@@ -969,14 +969,38 @@ def make_one(photo, donor=None, shape=True):
     else:
         pos, z = g.pos[g.keys.index(donor)], np.zeros(1)
     return dict(head=g.head_chunk(donor, pos), face=g.face_chunk(donor, small), master=master, small=small, pos=pos,
-                donor=donor, ranked=info['ranked'], z=z, rgb=rgb, hands=hands_for(info['skin'], info['forehead']))
+                donor=donor, ranked=info['ranked'], z=z, rgb=rgb, hands=_hands(rgb, opaque, lm))
 
 
 def hands_for(skin, forehead=None):
-    """players.db byte 57 for the photo's cheeks' and forehead's skin (LAB of 255, `texture`'s details)"""
+    """players.db byte 57 for the photo's cheeks' and forehead's skin (LAB of 255, `_hands`)"""
     tone = lambda c: float(c[0]) - 1.5 * (float(c[2]) - 142)
     t = tone(skin) if forehead is None else (tone(skin) + tone(forehead)) / 2
     return next(v for top, v in HANDS if t >= top)
+
+
+CHEEKS = ([116, 117, 118, 101, 36, 205, 187, 123], [345, 346, 347, 330, 266, 425, 411, 352])
+
+
+def photo_hands(photo):
+    """players.db byte 57 straight from a headshot (path or bytes), without making the face (about 0.2 s, not 4);
+    None when no face is found"""
+    rgb, opaque = load_photo(photo)
+    lm = landmarks(rgb)
+    return None if lm is None else _hands(rgb, opaque, lm)
+
+
+def _hands(rgb, opaque, lm):
+    """byte 57 from the photo's skin: the cheeks under the eyes and the forehead, face skin only"""
+    import cv2
+    cls = classes(rgb)
+    m = np.zeros(rgb.shape[:2], np.uint8)
+    for side in CHEEKS:
+        cv2.fillPoly(m, [cv2.convexHull(np.int32(lm[side, :2]))], 1)
+    m = (m > 0) & (cls == 3) & opaque
+    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB).astype(np.float32)
+    cheeks = np.median(lab[m], 0) if m.sum() > 200 else np.median(lab[(cls == 3) & opaque], 0)
+    return hands_for(cheeks, _forehead(rgb, lm, cls, opaque))
 
 
 def _forehead(rgb, lm, cls, opaque):
