@@ -277,3 +277,6 @@ button.mini { padding:3px 10px; font-size:12.5px; }
 .fc-dn small { font-size:10.5px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .fc-dn.on { border-color:var(--ue-acc, #f0b429); }
 @media (max-width: 1250px) { .fc-pl { grid-template-columns:minmax(110px, 150px) 100px 1fr; gap:8px; } .fc-photo img { width:100px; height:100px; } }
+.fc-src { display: flex; gap: 10px; align-items: flex-start; }
+.fc-src > img { width: 84px; height: 84px; object-fit: cover; border-radius: 6px; background: #8884; flex: none; }
+.fc-src .tm-note { margin-top: 0; }

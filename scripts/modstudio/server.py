@@ -75,7 +75,8 @@ def face_job(mod, players):
             for p in players:
                 _FACEJOB['current'] = 'fetching %s %s' % (p['first'], p['last'])
                 try:
-                    todo.append(dict(p, photo=headshot(p['nhl_id'])))
+                    own = facegen.photo_path(mod, hitzdata.name_key(p['first'], p['last']))
+                    todo.append(dict(p, photo=own, own=True) if os.path.exists(own) else dict(p, photo=headshot(p['nhl_id'])))
                 except (OSError, ValueError, KeyError, TypeError) as e:
                     _FACEJOB['log'].append('%s %s: no headshot (%s)' % (p['first'], p['last'], e))
                     _FACEJOB['done'] += 1
@@ -109,7 +110,7 @@ def face_info(mod):
             out[k]['ranked_names'] = [g.name.get(int(x, 16), '') for x in r.get('ranked', [])]
         except Exception:           # noqa: BLE001 -- no game data: names left out
             pass
-    return {'missing': facegen.available(), 'made': out, 'job': dict(_FACEJOB)}
+    return {'missing': facegen.available(), 'made': out, 'photos': facegen.photos(mod) if mod else {}, 'job': dict(_FACEJOB)}
 
 
 _MODEL = None                      # the skater model as JSON, read once
@@ -207,7 +208,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, dict(_FACEJOB, log=_FACEJOB['log'][-40:]))
             elif u.path == '/api/face/photo.png':       # the NHL.com headshot the face is made from
                 try:
-                    self._send(200, headshot(q['nhl_id']), 'image/png')
+                    own = None
+                    if q.get('mod') and q.get('first'):  # his own picture, if the mod has one
+                        import facegen
+                        own = facegen.photo_path(safe_mod(q['mod']), hitzdata.name_key(q['first'], q.get('last', '')))
+                    self._send(200, open(own, 'rb').read() if own and os.path.exists(own) else headshot(q['nhl_id']), 'image/png')
                 except (OSError, ValueError, KeyError):
                     self._send(404, {'error': 'no headshot'})
             elif u.path == '/api/head/face.png':
@@ -399,6 +404,16 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(409, {'error': str(e)})
                     return
                 self._send(200, {'ok': True})
+            elif u.path == '/api/face/photo':          # {mod, first, last, data}: his own picture ('' : forget it)
+                import facegen
+                b64 = (body.get('data') or '').partition(',')[2]
+                try:
+                    warn = facegen.set_photo(safe_mod(body['mod']), body['first'], body['last'],
+                                             __import__('base64').b64decode(b64) if b64 else None)
+                except ValueError as e:
+                    self._send(400, {'error': str(e)})
+                    return
+                self._send(200, {'ok': True, 'warning': warn})
             elif u.path == '/api/face/forget':         # back to the shared head
                 import facegen
                 try:

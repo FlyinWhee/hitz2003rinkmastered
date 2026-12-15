@@ -974,7 +974,7 @@ def record_path(mod):
 
 
 def records(mod):
-    """{name key (hex): {name, nhl_id, donor (key), chosen (the donor was picked by hand), ranked, made}} of the
+    """{name key (hex): {name, nhl_id, own (made from his own picture, `set_photo`), donor (key), chosen (the donor was picked by hand), ranked, made}} of the
     mod's made faces"""
     import json
     p = record_path(mod)
@@ -995,6 +995,80 @@ def write_records(mod, recs):
     with open(p + '.tmp', 'w') as fh:
         json.dump(recs, fh, indent=1)
     os.replace(p + '.tmp', p)
+
+
+# a player's own picture, used in place of his NHL.com headshot (a smile, glasses, a player the NHL does not list)
+
+def photo_path(mod, key):
+    return os.path.join(hitzdata.MODS, mod, 'studio', 'faces', 'photos', '%08x.png' % key)
+
+
+def photos(mod):
+    """{"First Last": when it was added} of the mod's own pictures"""
+    import json
+    p = os.path.join(hitzdata.MODS, mod, 'studio', 'faces', 'photos', 'photos.json')
+    return json.load(open(p)) if os.path.exists(p) else {}
+
+
+def _write_photos(mod, d):
+    import json
+    p = os.path.join(hitzdata.MODS, mod, 'studio', 'faces', 'photos', 'photos.json')
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p + '.tmp', 'w') as fh:
+        json.dump(d, fh, indent=1)
+    os.replace(p + '.tmp', p)
+
+
+def set_photo(mod, first, last, data):
+    """keeps a picture (its bytes; None: forget it) as the one the player's face is made from: cut square around
+    the face the way NHL.com frames its headshots, what is outside the picture left clear. Returns a warning for
+    a picture that will not work well, or ''. ValueError: not a picture, or no face in it."""
+    import time
+    import cv2
+    name, key = '%s %s' % (first, last), hitzdata.name_key(first, last)
+    known, path = photos(mod), photo_path(mod, key)
+    if data is None:
+        if os.path.exists(path):
+            os.remove(path)
+        if known.pop(name, None) is not None:
+            _write_photos(mod, known)
+        return ''
+    raw = np.frombuffer(data, np.uint8)
+    im = cv2.imdecode(raw, cv2.IMREAD_UNCHANGED)
+    if im is None:
+        raise ValueError('not a picture')
+    if im.ndim == 2 or im.shape[2] != 4:
+        im = cv2.imdecode(raw, cv2.IMREAD_COLOR)                 # (turned the way the camera says)
+        im = np.dstack([im, np.full(im.shape[:2], 255, np.uint8)])
+    if im.dtype != np.uint8:
+        im = (im / 257).astype(np.uint8)
+    big = max(im.shape[:2])
+    if big > 2400:
+        im = cv2.resize(im, None, fx=2400 / big, fy=2400 / big, interpolation=cv2.INTER_AREA)
+    a = im[..., 3:].astype(np.float32) / 255
+    rgb = (im[..., 2::-1] * a + 128 * (1 - a)).astype(np.uint8)
+    lm = landmarks(rgb)
+    if lm is None:
+        raise ValueError('no face found in the picture')
+    fw = float(np.linalg.norm(lm[234, :2] - lm[454, :2]))
+    mid = (lm[234, :2] + lm[454, :2]) / 2
+    side = int(round(2.3 * fw))
+    x0, y0 = int(round(mid[0] - side / 2)), int(round((lm[10, 1] + lm[152, 1]) / 2 - 0.5 * side))
+    cut = np.zeros((side, side, 4), np.uint8)
+    sx0, sy0, sx1, sy1 = max(x0, 0), max(y0, 0), min(x0 + side, im.shape[1]), min(y0 + side, im.shape[0])
+    cut[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = im[sy0:sy1, sx0:sx1]
+    if side > 1024:
+        cut = cv2.resize(cut, (1024, 1024), interpolation=cv2.INTER_AREA)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    cv2.imencode('.png', cut)[1].tofile(path)
+    known[name] = int(time.time())
+    _write_photos(mod, known)
+    warn = []
+    if abs(lm[1, 0] - mid[0]) / fw > 0.09 or abs(lm[234, 1] - lm[454, 1]) / fw > 0.12:
+        warn.append('the face is turned or tilted: one facing the camera works best')
+    if fw < 110:
+        warn.append('the face is small in the picture (%d pixels wide): it will be soft' % fw)
+    return '; '.join(warn)
 
 
 def make(mod, players, shape=True, sheet=None, log=print, batch=8):
@@ -1032,7 +1106,7 @@ def make(mod, players, shape=True, sheet=None, log=print, batch=8):
             continue
         made[key] = (r['head'], r['face'])
         save_master(mod, key, r['master'])
-        recs['%08x' % key] = dict(name=name, nhl_id=p.get('nhl_id'), donor='%08x' % r['donor'], chosen=bool(want is not None and want == r['donor']),
+        recs['%08x' % key] = dict(name=name, nhl_id=p.get('nhl_id'), own=bool(p.get('own')), donor='%08x' % r['donor'], chosen=bool(want is not None and want == r['donor']),
                                   ranked=['%08x' % k for k in r['ranked']], made=int(time.time()))
         out[name] = dict(donor=g.name[r['donor']], z=r['z'], key=key)
         log('%s: hair and sides from %s; most unusual landmark %.1f deviations' % (name, g.name[r['donor']], np.abs(r['z']).max()))
