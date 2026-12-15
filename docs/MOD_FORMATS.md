@@ -155,9 +155,17 @@ headshot" forgets it and fetches the NHL.com portrait again.
 Drawing (0x1B94C0): the head's materials get the player's face texture (pface and phair), the mouth and teeth;
 phair's flag (+4) is 1 = hidden for a player wearing a helmet, 0 when he has none (`[player+0x11C]+0x2D`, or the
 object's `+0x59`, likely the helmet lost in play). The helmet is a separate model, `Equip.pck` he00_0 / he01_0,
-drawn by 0x1E760. players.db byte 57 (1..4) follows the face's skin tone: likely the hands' texture (newhand,
-newhand_light, newhand3, newhand4); not checked in game. Helmet and visor choice per player: not mapped
-(candidates bytes 81, 83; visor.tga .. visor4.tga).
+drawn by 0x1E760. **Hands**: players.db byte 57 picks the hand texture (`sub_00149C00`: name table `0x2F901C`,
+index byte - 1): 1 newhand (the usual), 2 newhand_light, 3 newhand3, 4 newhand4 (darkest; all in Textures.xbt). The
+game sets it sparsely (833 of its players 1; 4 for Grier, Brashear, Laraque, Carter, Weekes...). **Visor**: byte 81,
+read by the helmet draw (0x1BA3F5): 0 none, else `visor[v & 3]` from `0x30B2CC`: 1 visor2 (yellow clips), 2 visor3
+(chequered sides), 3 visor4 (plain), 4 visor (the usual: 368 of the game's players; 496 have none). The same clear
+shield, different decals. Imported players used to take both from a random template player of their position.
+Now: the import gives the usual hands (or those of the face made for him) and every skater visor 4; a made face
+records its hands (`facegen.hands_for`: tone L - 1.5 (b - 142) averaged over the photo's forehead and cheeks,
+thresholds `HANDS` from 20 headshots), which the Faces tab puts on the player (saved with the team); the Players
+tab edits both ("Skin (hands)", "Visor"), and Tools > Builds > Visors gives every skater of the mod one visor
+(`/api/players/visor`, players.db written directly). Seen in game: not yet (bare hands show in a fight).
 
 ## Bundles (`RLTE`)
 

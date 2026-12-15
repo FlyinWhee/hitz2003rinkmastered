@@ -1,7 +1,7 @@
 // Hitz Mod Studio: the pages besides Teams -- Import (league-wide, saved as a whole), Tools (builds for
 // every team, finding a player) and Mod (identity, title screen, package).
 // Each is page(el, app) -> { destroy? }; app: { go(page, team, tab), reload(), loadMods(select) }.
-import { state, api, h, enc, clone, ovr, avg, portraitUrl, teamName, dirtyTeams, loadData, POS, RATINGS } from './core.js';
+import { state, api, h, enc, clone, ovr, avg, portraitUrl, teamName, dirtyTeams, loadData, POS, RATINGS, VISORS } from './core.js';
 
 const needMod = el => { el.innerHTML = '<div class="card">Choose or create a mod first (top right).</div>'; };
 
@@ -156,13 +156,21 @@ function builds(el) {
       <div class="bar" style="margin-top:8px"><button id="ub">Rebuild every team's uniforms</button><span class="status" id="ubs"></span></div></div>
     <div class="card"><b>Logos</b> — each NHL team's current logo from NHL.com (or the team's own, set on its Logo tab), drawn in the game's style at the game's sizes:
       the spinning 3D logo, the menu tiles, records and schedule art, centre ice and pennants.
-      <div class="bar" style="margin-top:8px"><button id="lb">Build every team's logos</button><button id="lr">Remove (the game's logos)</button><span class="status" id="lbs"></span></div></div>`;
+      <div class="bar" style="margin-top:8px"><button id="lb">Build every team's logos</button><button id="lr">Remove (the game's logos)</button><span class="status" id="lbs"></span></div></div>
+    <div class="card"><b>Visors</b> — every skater in the mod gets the same visor on his helmet (goalies keep their mask). One player's own: his team's Players tab.
+      <div class="bar" style="margin-top:8px"><select id="vv">${VISORS.map(([v, n]) => `<option value="${v}"${v === 4 ? ' selected' : ''}>${n}</option>`).join('')}</select>
+        <button id="vb">Give every skater this visor</button><span class="status" id="vbs"></span></div></div>`;
   const $ = s => el.querySelector(s);
   const run = async (b, st, msg, fn, done) => { $(st).textContent = msg; el.querySelectorAll('button').forEach(x => x.disabled = true);
     try { $(st).textContent = done(await fn()); } catch (e) { $(st).textContent = e.message; }
     el.querySelectorAll('button').forEach(x => x.disabled = false); };
   $('#ub').onclick = () => run('#ub', '#ubs', 'Rebuilding (a minute or two)…', () => api('/api/uniform/build_all', { mod: state.mod }), r => `Rebuilt · ${r.textures} textures. Restart the game to see them.`);
   $('#lb').onclick = () => run('#lb', '#lbs', 'Building (about a minute)…', () => api('/api/logos/build', { mod: state.mod }), r => `${r.textures} texture(s), ${r.models} 3D model(s) written.`);
+  $('#vb').onclick = () => {
+    if (dirtyTeams().length) { $('#vbs').textContent = 'Save or revert the teams with unsaved changes first.'; return; }
+    run('#vb', '#vbs', 'Writing…', async () => { const r = await api('/api/players/visor', { mod: state.mod, visor: +$('#vv').value }); await loadData(); return r; },
+      r => `${r.changed} skater(s) changed. Restart the game to see it.`);
+  };
   $('#lr').onclick = () => confirm('Take the logos out of this mod?') && run('#lr', '#lbs', 'Removing…', () => api('/api/logos/remove', { mod: state.mod }), () => 'Removed: the game\'s own logos again.');
 }
 

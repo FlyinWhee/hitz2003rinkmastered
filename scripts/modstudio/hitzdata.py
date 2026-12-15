@@ -8,7 +8,11 @@ Layouts (worked out by comparing in-game screens with the bytes; see gc_db_layou
      44  u8  jersey number      45  u8 position (0 G, 1 C, 2 W, 3 D)
      48  u8 height (cm)         50  u8 height (in)      52  u8 weight (kg)      54  u8 weight (lb)
      56  u8 shoots / catches (0 left, 1 right)
-     57, 58, 81, 82, 83  small enums (appearance / style?), kept from a template player
+     57  u8 hands' skin: the hand texture (sub_00149C00, table 0x2F901C): 1 newhand (the usual), 2 newhand_light,
+         3 newhand3 (darker), 4 newhand4 (darkest); anything else 1
+     81  u8 visor (the helmet draw, 0x1BA3F5): 0 none, else visor[(v & 3)]: 1 visor2, 2 visor3, 3 visor4,
+         4 visor (the game's usual: 368 of its players; 496 have none)
+     58, 82, 83  small enums (style?), kept from a template player
      60, 63, 66, 69, 72, 75, 78  u8 ratings: speed, r63, passing, checking, shooting, toughness, r78
      Raw 0..100. The game shows roughly 30 + 0.7 * raw (85 for raw 79), but not exactly (a table
      or a second byte is involved), so the editor works on the exact raw values.
@@ -31,7 +35,7 @@ PLAYER_SIZE, TEAM_SIZE, ROSTER_SLOTS = 140, 216, 40
 RATINGS = (('speed', 60), ('r63', 63), ('passing', 66), ('checking', 69), ('shooting', 72), ('toughness', 75), ('r78', 78))
 PLAYER_TEXT = (('last', 4, 16), ('first', 21, 16), ('initial', 38, 6))
 PLAYER_U8 = (('number', 44), ('position', 45), ('height_cm', 48), ('height', 50), ('weight_kg', 52), ('weight', 54),
-             ('shoots', 56))
+             ('shoots', 56), ('hands', 57), ('visor', 81))
 POSITIONS = ('G', 'C', 'W', 'D')
 TEAM_TEXT = (('city', 4, 32), ('name', 36, 32), ('full', 68, 40), ('abbr', 108, 4), ('arena', 112, 40),
              ('location', 152, 32))

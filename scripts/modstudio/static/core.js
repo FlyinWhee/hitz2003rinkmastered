@@ -29,6 +29,9 @@ export const portraitUrl = p => `/api/portrait.png?mod=${enc(state.mod)}&first=$
 
 export const RATINGS = [['speed', 'SPD'], ['shooting', 'SHT'], ['passing', 'PAS'], ['checking', 'CHK'], ['toughness', 'TGH'], ['r63', 'R63'], ['r78', 'R78']];
 export const POS = ['G', 'C', 'W', 'D'];
+// players.db byte 57 (the hand texture) and 81 (the visor), lightest hands first; docs/MOD_FORMATS.md
+export const HANDS = [[2, 'Light'], [1, 'Medium (the usual)'], [3, 'Dark'], [4, 'Darkest']];
+export const VISORS = [[0, 'None'], [4, 'Visor (the usual)'], [1, 'Visor, yellow clips'], [2, 'Visor, chequered sides'], [3, 'Visor, plain']];
 // the game's own overall (0x1958E0): skaters speed 4, passing 2, shooting 2, checking 2, toughness 1;
 // goalies 3, 3, 3, 3, 1 -- shown as the game shows ratings (30 + 0.7 x raw)
 export function ovr(p) {

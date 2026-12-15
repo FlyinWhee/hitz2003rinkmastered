@@ -396,6 +396,10 @@ def import_finish(ctx, settings=None):
         tmpl.setdefault(p['position'], []).append(p['index'])
     next_index, next_id = len(players), max(FIRST_NEW_ID, max(p['id'] for p in players) + 1)
     added_before = {}                                  # a re-import updates these (same names: in order)
+    try:                                               # hands from the faces made in the Studio (facegen)
+        made_hands = {int(k, 16): r['hands'] for k, r in json.load(open(os.path.join(hitzdata.MODS, ctx['mod'], 'studio', 'faces.json'))).items() if r.get('hands')}
+    except (OSError, ValueError):
+        made_hands = {}
     for p in players:
         if p['id'] < FIRST_NEW_ID:                     # the game's own (the mod may have left cut ones out)
             continue
@@ -407,6 +411,10 @@ def import_finish(ctx, settings=None):
         s = e['st']
         p = {'index': old['index'] if old else next_index, 'id': old['id'] if old else next_id,
              'template': pool[e['nhl_id'] % len(pool)],
+             # the template's hands and visor are not his: the hands of the face made for him (the usual ones
+             # without), and for a skater the game's usual visor (goalies wear a mask)
+             'hands': made_hands.get(hitzdata.name_key(e['first'], e['last']), 1),
+             'visor': 0 if e['position'] == 0 else 4,
              'first': e['first'], 'last': e['last'], 'initial': (e['first'][:1] + '.') if e['first'] else '',
              'number': e['number'], 'position': e['position'], 'shoots': e['shoots'], 'height': e['height'],
              'height_cm': e['height_cm'], 'weight': e['weight'], 'weight_kg': e['weight_kg'],

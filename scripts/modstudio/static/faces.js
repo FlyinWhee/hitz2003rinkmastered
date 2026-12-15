@@ -15,7 +15,7 @@ export function teamTab(body, ctx) {
   const P = panes(body);
   P.stage.classList.add('tm-stage', 'fc');
   let info = null, sel = null, view = null, poll = null, alive = true, seenDone = -1;
-  const shots = {}, warns = {};       // warns: player id -> what was wrong with his own picture                    // "first last" -> {v (the record's time), urls}
+  const shots = {}, warns = {}, handsSeen = {};   // handsSeen: player -> the face (its time) whose hands he was given       // warns: player id -> what was wrong with his own picture                    // "first last" -> {v (the record's time), urls}
   const team = () => playersOf(state.data.teams[ctx.team]).sort((a, b) => a.position - b.position || a.last.localeCompare(b.last));
   const recOf = p => { const k = keyOf(info.made, p); return k ? { key: k, ...info.made[k] } : null; };
   const running = () => info && info.job.running;
@@ -23,7 +23,18 @@ export function teamTab(body, ctx) {
   const canMake = p => !!(p.nhl_id || own(p));
   const photoUrl = p => `/api/face/photo.png?nhl_id=${p.nhl_id || 0}&${q(p)}&v=${(info.photos || {})[`${p.first} ${p.last}`] || 0}`;
 
-  const load = async () => { info = await api('/api/face/info' + (state.mod ? '?mod=' + enc(state.mod) : '')); };
+  const load = async () => {
+    info = await api('/api/face/info' + (state.mod ? '?mod=' + enc(state.mod) : ''));
+    // a face made since the tab opened gives the player its hands (players.db byte 57: saved with the team)
+    let set = false;
+    for (const p of team()) {
+      const r = recOf(p), id = `${p.first} ${p.last}`, was = handsSeen[id];
+      handsSeen[id] = r ? r.made : 0;
+      if (was === undefined || !r || !r.hands || r.made <= was) continue;     // (the first look only takes note)
+      if (p.hands !== r.hands) { p.hands = r.hands; set = true; }
+    }
+    if (set && ctx.changed) ctx.changed();
+  };
 
   const make = async (ps, donor) => {
     if (!ps.length) return;

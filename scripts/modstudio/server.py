@@ -416,6 +416,19 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(400, {'error': str(e)})
                     return
                 self._send(200, {'ok': True, 'warning': warn})
+            elif u.path == '/api/players/visor':       # {mod, visor 0-4}: every skater of the mod gets it (players.db)
+                mod, v = safe_mod(body['mod']), int(body['visor'])
+                if not 0 <= v <= 4:
+                    raise ValueError('visor 0..4')
+                files = hitzdata.read_files(mod)
+                pb, n = files['players.db'], 0
+                for i in range(len(pb) // hitzdata.PLAYER_SIZE):
+                    o = i * hitzdata.PLAYER_SIZE
+                    if pb[o + 4] and pb[o + 45] != 0 and pb[o + 81] != v:       # a named skater (goalies wear a mask)
+                        pb[o + 81] = v
+                        n += 1
+                hitzdata.save(mod, {'players.db': pb})
+                self._send(200, {'ok': True, 'changed': n})
             elif u.path == '/api/face/forget':         # back to the shared head
                 import facegen
                 try:

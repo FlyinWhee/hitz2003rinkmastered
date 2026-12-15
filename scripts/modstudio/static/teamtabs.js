@@ -1,7 +1,7 @@
 // Hitz Mod Studio: the team tabs besides Uniforms -- Overview, Players, Logo. Each is
 // tab(body, ctx) -> { refresh() }, in the shell's panes (a stage, an inspector at the right).
 // ctx: { team (the slot), changed() (the team page's unsaved marks), nhl (the team's NHL abbreviation or null) }.
-import { state, api, h, enc, logoUrl, portraitUrl, portraitV, ovr, avg, player, playersOf, RATINGS, POS } from './core.js';
+import { state, api, h, enc, logoUrl, portraitUrl, portraitV, ovr, avg, player, playersOf, RATINGS, POS, HANDS, VISORS } from './core.js';
 import { panes } from './shell.js';
 
 const imgOff = `onerror="this.style.visibility='hidden'"`;
@@ -167,7 +167,10 @@ export function players(body, ctx) {
       <div class="tm-sec"><h3>Player</h3><div class="tm-fields">${txt('first', 'First')}${txt('last', 'Last')}
         <label>Number</label><input type="number" min="0" max="99" data-k="number" value="${p.number}">
         <label>Position</label><select data-k="position">${POS.map((n, i) => `<option value="${i}"${p.position === i ? ' selected' : ''}>${n}</option>`).join('')}</select>
-        <label>Hand</label><select data-k="shoots"><option value="0"${p.shoots !== 1 ? ' selected' : ''}>Left</option><option value="1"${p.shoots === 1 ? ' selected' : ''}>Right</option></select></div></div>`;
+        <label>Hand</label><select data-k="shoots"><option value="0"${p.shoots !== 1 ? ' selected' : ''}>Left</option><option value="1"${p.shoots === 1 ? ' selected' : ''}>Right</option></select>
+        <label title="the hands' skin, seen in a fight">Skin (hands)</label><select data-k="hands">${HANDS.map(([v, n]) => `<option value="${v}"${(p.hands >= 1 && p.hands <= 4 ? p.hands : 1) === v ? ' selected' : ''}>${n}</option>`).join('')}</select>
+        ${p.position === 0 ? '' : `<label>Visor</label><select data-k="visor">${VISORS.map(([v, n]) => `<option value="${v}"${(p.visor || 0) === v ? ' selected' : ''}>${n}</option>`).join('')}</select>`}</div>
+        <p class="tm-note">Skin: the hands' texture (a face made for him on the Faces tab sets it). Visor: on his helmet.</p></div>`;
     head(p);
     headshot(p);
     P.insp.querySelectorAll('[data-k]').forEach(i => i.oninput = i.onchange = () => {
