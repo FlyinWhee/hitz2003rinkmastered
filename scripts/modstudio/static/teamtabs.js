@@ -1,7 +1,7 @@
 // Hitz Mod Studio: the team tabs besides Uniforms -- Overview, Players, Logo. Each is
 // tab(body, ctx) -> { refresh() }, in the shell's panes (a stage, an inspector at the right).
 // ctx: { team (the slot), changed() (the team page's unsaved marks), nhl (the team's NHL abbreviation or null) }.
-import { state, api, h, enc, logoUrl, portraitUrl, ovr, avg, player, playersOf, RATINGS, POS } from './core.js';
+import { state, api, h, enc, logoUrl, portraitUrl, portraitV, ovr, avg, player, playersOf, RATINGS, POS } from './core.js';
 import { panes } from './shell.js';
 
 const imgOff = `onerror="this.style.visibility='hidden'"`;
@@ -116,6 +116,35 @@ export function players(body, ctx) {
     bar.querySelectorAll('button').forEach(b => b.onclick = () => headView.view(+b.dataset.deg));
   };
 
+  // the player's headshot: his portrait is cut from it, his face (Faces tab) made from it
+  const headshot = async p => {
+    const btn = P.insp.querySelector('#tmshot'), back = P.insp.querySelector('#tmshotnhl'), f = P.insp.querySelector('#tmshotf'), w = P.insp.querySelector('#tmshotw');
+    if (!btn || !state.mod) { if (btn) btn.hidden = true; return; }
+    const say = t => { w.hidden = !t; w.textContent = t || ''; };
+    const id = `${p.first} ${p.last}`;
+    const set = async data => {
+      btn.disabled = back.disabled = true; say(data ? 'Reading the picture…' : '');
+      let res, made = false;
+      try { const i = await api('/api/face/info?mod=' + enc(state.mod)); made = Object.values(i.made).some(r => r.name === id); } catch (e) { /* no faces here */ }
+      try { res = await api('/api/face/photo', { mod: state.mod, first: p.first, last: p.last, data, headshot: p.headshot || '' }); }
+      catch (e) { say(String(e.message || e)); btn.disabled = back.disabled = false; return; }
+      portraitV[id] = Date.now();
+      if (made) { try { await api('/api/face/make', { mod: state.mod, players: [{ first: p.first, last: p.last, nhl_id: p.nhl_id }] }); } catch (e) { /* a job is running: remade later from the Faces tab */ } }
+      table(); insp();
+      const w2 = P.insp.querySelector('#tmshotw');
+      if (w2) { const t = (res.warning ? `Used, but ${res.warning}. ` : '') + (made ? 'His face is being remade from it.' : '') + ' The game gets the portrait at the next Save & build.'; w2.hidden = false; w2.classList.remove('bad'); w2.textContent = t.trim(); }
+    };
+    btn.onclick = () => f.click();
+    f.onchange = () => { const x = f.files[0]; if (!x) return; const rd = new FileReader(); rd.onload = () => set(rd.result); rd.readAsDataURL(x); };
+    back.onclick = () => set('');
+    try {                              // what can be done here (looked up after the buttons work)
+      const info = await api('/api/face/info?mod=' + enc(state.mod));
+      if (!btn.isConnected) return;
+      if (info.missing) { btn.disabled = true; btn.title = info.missing; }
+      back.hidden = !(info.photos || {})[id] || !p.headshot;
+    } catch (e) { /* left as is */ }
+  };
+
   const insp = () => {
     const p = state.player == null ? null : player(state.player);
     if (!p) { P.insp.innerHTML = '<div class="tm-sec"><p class="tm-note">Pick a player.</p></div>'; return; }
@@ -123,7 +152,11 @@ export function players(body, ctx) {
     P.insp.innerHTML = `<div class="tm-sec"><div class="tm-pl"><img src="${portraitUrl(p)}" alt="" ${imgOff}>
         <div><h3 style="margin:0;text-transform:none;letter-spacing:0;color:var(--ue-text);font-size:17px">${h(p.first)} ${h(p.last)}</h3>
           <div class="muted">#${p.number} · ${POS[p.position]} · ${p.position === 0 ? 'catches' : 'shoots'} ${hand(p)} · ${ftIn(p.height)}, ${p.weight} lb</div>
-          <div style="margin-top:8px;font-size:22px;font-weight:700">${ovr(p)} <small class="muted" style="font-size:12px;font-weight:400">OVR${p.ref_ovr ? ` · NHL 27: ${p.ref_ovr}` : ''}</small></div></div></div></div>
+          <div style="margin-top:8px;font-size:22px;font-weight:700">${ovr(p)} <small class="muted" style="font-size:12px;font-weight:400">OVR${p.ref_ovr ? ` · NHL 27: ${p.ref_ovr}` : ''}</small></div>
+          <div class="tm-shotbtns"><button class="mini" id="tmshot">Change headshot…</button>
+            <button class="mini ghost" id="tmshotnhl" hidden>Back to the NHL headshot</button>
+            <input type="file" id="tmshotf" accept="image/png,image/jpeg,image/webp" hidden></div></div></div>
+        <p class="tm-note bad" id="tmshotw" hidden></p></div>
       <div class="tm-sec"><h3>Head <small class="muted" style="text-transform:none;letter-spacing:0">drag to turn</small></h3>
         <div class="tm-hd3" id="tmhead"></div>
         <div class="tm-headbar" id="tmheadbar" hidden>${[['Front', 0], ['Three-quarter', 40], ['Side', 90], ['Back', 180]].map(([l, d]) => `<button class="mini" data-deg="${d}">${l}</button>`).join('')}</div></div>
@@ -136,6 +169,7 @@ export function players(body, ctx) {
         <label>Position</label><select data-k="position">${POS.map((n, i) => `<option value="${i}"${p.position === i ? ' selected' : ''}>${n}</option>`).join('')}</select>
         <label>Hand</label><select data-k="shoots"><option value="0"${p.shoots !== 1 ? ' selected' : ''}>Left</option><option value="1"${p.shoots === 1 ? ' selected' : ''}>Right</option></select></div></div>`;
     head(p);
+    headshot(p);
     P.insp.querySelectorAll('[data-k]').forEach(i => i.oninput = i.onchange = () => {
       const num = i.type === 'number' || i.tagName === 'SELECT';
       p[i.dataset.k] = num ? +i.value : i.value;

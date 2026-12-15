@@ -4,7 +4,7 @@
 // from. The inspector: his head to turn, the picture it is made from (his own one in place of the headshot: a
 // smile, glasses), and the closest game textures to take the hair and sides from instead.
 // Faces are made in a background job (/api/face/make) and written to the mod right away, like logos.
-import { state, api, h, enc, playersOf, POS } from './core.js';
+import { state, api, h, enc, playersOf, POS, portraitV } from './core.js';
 import { panes } from './shell.js';
 
 const ANGLES = [0, 40, 90];
@@ -57,7 +57,7 @@ export function teamTab(body, ctx) {
           <p class="tm-note">Making ${j.done} / ${j.total}${j.current ? ': ' + h(j.current) : ''}…</p>` : ''}
         ${j.error && mine ? `<p class="tm-note bad">${h(j.error)}</p>` : ''}
         ${!busy && mine && j.log.some(l => /no face|no headshot/.test(l)) ? `<p class="tm-note">${j.log.filter(l => /no face|no headshot/.test(l)).map(h).join('<br>')}</p>` : ''}
-        <p class="tm-note">Made from each player's NHL.com headshot (or a picture of your own: pick the player); hair, ears and neck from the game's closest face. Written to the mod right away (close the game first).</p>`;
+        <p class="tm-note">Made from each player's NHL.com headshot (or one of your own: pick the player); hair, ears and neck from the game's closest face. Written to the mod right away (close the game first).</p>`;
     const m = P.stage.querySelector('#fcmiss'), a = P.stage.querySelector('#fcall');
     if (m) m.onclick = () => make(can.filter(p => !recOf(p)));
     if (a) a.onclick = () => { if (confirm(`Remake the faces of ${can.length} players? A hair donor chosen by hand is kept.`)) make(can); };
@@ -120,10 +120,10 @@ export function teamTab(body, ctx) {
         <div class="tm-headbar" id="fcbar">${[['Front', 0], ['Three-quarter', 40], ['Side', 90], ['Back', 180]].map(([l, d]) => `<button class="mini" data-deg="${d}">${l}</button>`).join('')}</div></div>
       ${info.missing ? '' : `<div class="tm-sec"><h3>Made from</h3>
         <div class="fc-src">${canMake(p) ? `<img src="${photoUrl(p)}" alt="">` : '<span class="muted">no picture</span>'}
-          <div><p class="tm-note">${own(p) ? 'Your own picture.' : p.nhl_id ? 'His NHL.com headshot.' : 'He has no NHL.com headshot.'}
+          <div><p class="tm-note">${own(p) ? 'Your own headshot (his portrait is cut from it too).' : p.nhl_id ? 'His NHL.com headshot.' : 'He has no NHL.com headshot.'}
             A smiling or glasses-wearing headshot makes a weaker face: a picture facing the camera, mouth closed, works best.</p>
-            <button class="mini" id="fcpick" ${busy ? 'disabled' : ''}>Use another picture…</button>
-            ${own(p) && p.nhl_id ? `<button class="mini ghost" id="fcnhl" ${busy ? 'disabled' : ''}>Back to the headshot</button>` : ''}
+            <button class="mini" id="fcpick" ${busy ? 'disabled' : ''}>Change headshot…</button>
+            ${own(p) && p.nhl_id ? `<button class="mini ghost" id="fcnhl" ${busy ? 'disabled' : ''}>Back to the NHL headshot</button>` : ''}
             <input type="file" id="fcfile" accept="image/png,image/jpeg,image/webp" hidden></div></div>
         <p class="tm-note bad" id="fcwarn" ${warns[p.id] ? '' : 'hidden'}>${h(warns[p.id] || '')}</p></div>`}
       ${r && r.ranked && r.ranked.length ? `<div class="tm-sec"><h3>Hair and sides from</h3>
@@ -145,7 +145,7 @@ export function teamTab(body, ctx) {
     const file = P.insp.querySelector('#fcfile'), warnEl = P.insp.querySelector('#fcwarn');
     const setPhoto = async data => {
       let res;
-      try { res = await api('/api/face/photo', { mod: state.mod, first: p.first, last: p.last, data }); }
+      try { res = await api('/api/face/photo', { mod: state.mod, first: p.first, last: p.last, data, headshot: p.headshot || '' }); portraitV[`${p.first} ${p.last}`] = Date.now(); }
       catch (e) { warns[p.id] = String(e.message || e); warnEl.hidden = false; warnEl.textContent = warns[p.id]; return; }
       warns[p.id] = res.warning ? `Used, but ${res.warning}.` : '';
       await load(); await make([p]);

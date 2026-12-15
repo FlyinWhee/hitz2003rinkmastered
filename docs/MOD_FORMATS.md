@@ -143,11 +143,14 @@ head to turn and the eight closest game faces; picking one remakes him with its 
 remakes (`chosen`) until "Back to the automatic choice". What was made is kept in `<mod>/studio/faces.json`
 (name, NHL id, donor, the closest donors, when); `/api/face/forget` puts a player back on the shared head. A write
 fails while the game holds the bundles open: the job says so. The Players tab shows the head to turn too.
-A player's own picture can stand in for his headshot (a smile, glasses, a player with no NHL id): "Use another
-picture…" in the inspector (`/api/face/photo`, `facegen.set_photo`) cuts it square around the face the way NHL.com
-frames its headshots (at most 1024 px), keeps it as `<mod>/studio/faces/photos/<key>.png` (listed in `photos.json`),
-remakes him from it, and warns if the face is turned, tilted or small; "Back to the headshot" forgets it. A remake
-uses it whenever it is there (`own` in faces.json).
+A player's own headshot can stand in for NHL.com's (a smile, glasses, a player with no NHL id): "Change headshot…"
+on the Players tab (by his portrait) or in the Faces tab's inspector (`/api/face/photo`, `facegen.set_photo`) cuts it
+square around the face the way NHL.com frames its headshots (at most 1024 px) and keeps it as
+`<mod>/studio/faces/photos/<key>.png` (listed in `photos.json`). His face is made from it from then on (`own` in
+faces.json; a made face is remade at once), and his portrait is cut from it into `studio/portraits` (NHL.com's
+portrait crop in face widths, `PORTRAIT_CROP`, measured on 21 headshots; the background cleared by the segmenter),
+which the game gets at the next Save & build. It warns if the face is turned, tilted or small. "Back to the NHL
+headshot" forgets it and fetches the NHL.com portrait again.
 
 Drawing (0x1B94C0): the head's materials get the player's face texture (pface and phair), the mouth and teeth;
 phair's flag (+4) is 1 = hidden for a player wearing a helmet, 0 when he has none (`[player+0x11C]+0x2D`, or the

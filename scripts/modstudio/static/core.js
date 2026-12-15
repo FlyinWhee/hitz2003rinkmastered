@@ -23,7 +23,9 @@ export async function api(path, body) {
 }
 export const enc = s => encodeURIComponent(s);
 export const logoUrl = (slot, look = 'face') => `/api/logos/img?mod=${enc(state.mod)}&slot=${slot}&look=${look}`;
-export const portraitUrl = p => `/api/portrait.png?mod=${enc(state.mod)}&first=${enc(p.first)}&last=${enc(p.last)}`;
+// (v: bumped when a player's headshot changes, so the browser fetches his portrait again)
+export const portraitV = {};
+export const portraitUrl = p => `/api/portrait.png?mod=${enc(state.mod)}&first=${enc(p.first)}&last=${enc(p.last)}&v=${portraitV[`${p.first} ${p.last}`] || 0}`;
 
 export const RATINGS = [['speed', 'SPD'], ['shooting', 'SHT'], ['passing', 'PAS'], ['checking', 'CHK'], ['toughness', 'TGH'], ['r63', 'R63'], ['r78', 'R78']];
 export const POS = ['G', 'C', 'W', 'D'];

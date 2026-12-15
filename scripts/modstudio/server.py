@@ -404,12 +404,14 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(409, {'error': str(e)})
                     return
                 self._send(200, {'ok': True})
-            elif u.path == '/api/face/photo':          # {mod, first, last, data}: his own picture ('' : forget it)
+            elif u.path == '/api/face/photo':          # {mod, first, last, data, headshot?}: his own headshot ('': forget it)
                 import facegen
                 b64 = (body.get('data') or '').partition(',')[2]
                 try:
+                    if facegen.available():
+                        raise ValueError(facegen.available())
                     warn = facegen.set_photo(safe_mod(body['mod']), body['first'], body['last'],
-                                             __import__('base64').b64decode(b64) if b64 else None)
+                                             __import__('base64').b64decode(b64) if b64 else None, body.get('headshot'))
                 except ValueError as e:
                     self._send(400, {'error': str(e)})
                     return

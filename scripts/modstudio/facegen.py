@@ -997,7 +997,8 @@ def write_records(mod, recs):
     os.replace(p + '.tmp', p)
 
 
-# a player's own picture, used in place of his NHL.com headshot (a smile, glasses, a player the NHL does not list)
+# a player's own headshot, used in place of his NHL.com one (a smile, glasses, a player the NHL does not list): his
+# face is made from it and his portrait (the game's 64x128 player card) cut from it
 
 def photo_path(mod, key):
     return os.path.join(hitzdata.MODS, mod, 'studio', 'faces', 'photos', '%08x.png' % key)
@@ -1019,19 +1020,54 @@ def _write_photos(mod, d):
     os.replace(p + '.tmp', p)
 
 
-def set_photo(mod, first, last, data):
-    """keeps a picture (its bytes; None: forget it) as the one the player's face is made from: cut square around
-    the face the way NHL.com frames its headshots, what is outside the picture left clear. Returns a warning for
-    a picture that will not work well, or ''. ValueError: not a picture, or no face in it."""
+# NHL.com's portrait crop (nhl.headshot_to_portrait) in face widths (MediaPipe 234-454), measured on 21 headshots
+# (spread 0.02-0.07): centred on the face, 1.61 wide, 2.27 high, its top 0.62 above the hairline landmark (10)
+PORTRAIT_CROP = (1.606, 2.27, 0.617)
+
+
+def portrait(im, lm):
+    """the game's portrait (PIL RGBA, nhl.PW x nhl.PH) from a picture (BGRA) and its landmarks: NHL.com's framing,
+    the background (the segmenter's) and what is outside the picture clear"""
+    import cv2
+    from PIL import Image
+    import nhl
+    a = im[..., 3:].astype(np.float32) / 255
+    rgb = (im[..., 2::-1] * a + 128 * (1 - a)).astype(np.uint8)
+    fg_ = (classes(rgb) != 0) & (im[..., 3] > 128)
+    fg_ = cv2.morphologyEx(fg_.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    fw = float(np.linalg.norm(lm[234, :2] - lm[454, :2]))
+    mid = (lm[234, :2] + lm[454, :2]) / 2
+    cw, ch, up = (v * fw for v in PORTRAIT_CROP)
+    src = np.float32([[mid[0] - cw / 2, lm[10, 1] - up], [mid[0] + cw / 2, lm[10, 1] - up], [mid[0] - cw / 2, lm[10, 1] - up + ch]])
+    dst = np.float32([[0, 0], [nhl.PW, 0], [0, nhl.PH]])
+    m = cv2.getAffineTransform(src, dst)
+    rgba = np.dstack([im[..., 2::-1], fg_ * 255]).astype(np.uint8)
+    out = cv2.warpAffine(rgba, m, (nhl.PW, nhl.PH), flags=cv2.INTER_AREA, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    out[..., 3] = np.where(out[..., 3] >= 128, 255, 0)
+    return Image.fromarray(out, 'RGBA')
+
+
+def set_photo(mod, first, last, data, headshot_url=None):
+    """keeps a picture (its bytes; None: forget it) as the player's headshot: cut square around the face the way
+    NHL.com frames its headshots (what is outside the picture left clear), his face made from it from now on and
+    his portrait cut from it (studio/portraits, built into the game with the mod). Forgetting it puts the NHL.com
+    portrait back (from `headshot_url`, when he has one). Returns a warning for a picture that will not work well,
+    or ''. ValueError: not a picture, or no face in it."""
     import time
     import cv2
+    import nhl
     name, key = '%s %s' % (first, last), hitzdata.name_key(first, last)
     known, path = photos(mod), photo_path(mod, key)
+    pfile = os.path.join(nhl.portrait_dir(mod), nhl.portrait_name(first, last))
     if data is None:
         if os.path.exists(path):
             os.remove(path)
         if known.pop(name, None) is not None:
             _write_photos(mod, known)
+            if os.path.exists(pfile):
+                os.remove(pfile)
+            if headshot_url:
+                nhl.fetch_portraits(mod, [dict(first=first, last=last, headshot=headshot_url)], log=lambda *a: None)
         return ''
     raw = np.frombuffer(data, np.uint8)
     im = cv2.imdecode(raw, cv2.IMREAD_UNCHANGED)
@@ -1061,6 +1097,8 @@ def set_photo(mod, first, last, data):
         cut = cv2.resize(cut, (1024, 1024), interpolation=cv2.INTER_AREA)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     cv2.imencode('.png', cut)[1].tofile(path)
+    os.makedirs(os.path.dirname(pfile), exist_ok=True)
+    portrait(im, lm).save(pfile)
     known[name] = int(time.time())
     _write_photos(mod, known)
     warn = []
