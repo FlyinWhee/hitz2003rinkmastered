@@ -125,8 +125,8 @@ export function players(body, ctx) {
     const id = `${p.first} ${p.last}`;
     const set = async data => {
       btn.disabled = back.disabled = true; say(data ? 'Reading the picture…' : '');
-      try { await api('/api/portrait/set', { mod: state.mod, first: p.first, last: p.last, data, headshot: p.headshot || '' }); }
-      catch (e) { say(String(e.message || e), true); btn.disabled = back.disabled = false; return; }
+      try { await api('/api/portrait/set', { mod: state.mod, first: p.first, last: p.last, data, nhl_id: p.nhl_id || 0 }); }
+      catch (e) { portraitV[id] = Date.now(); table(); say(String(e.message || e), true); btn.disabled = back.disabled = false; return; }
       portraitV[id] = Date.now();
       table(); insp();
       const w2 = P.insp.querySelector('#tmshotw');
@@ -140,7 +140,7 @@ export function players(body, ctx) {
       if (!btn.isConnected) return;
       if (info.missing) { btn.disabled = true; btn.title = info.missing; return; }
       const own = await api('/api/portrait/own', { mod: state.mod });
-      if (btn.isConnected) back.hidden = !own[id] || !p.headshot;
+      if (btn.isConnected) { back.hidden = !own[id]; if (!p.nhl_id) back.textContent = 'Remove my portrait'; }
     } catch (e) { /* left as is */ }
   };
 

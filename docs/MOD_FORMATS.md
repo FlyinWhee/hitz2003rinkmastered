@@ -151,8 +151,10 @@ is there (`own` in faces.json). It warns if the face is turned, tilted or small;
 Only the face: the portrait is apart. "Change portrait…" on the Players tab (`/api/portrait/set`,
 `facegen.set_portrait`) cuts his portrait from a picture with NHL.com's framing (its crop in face widths,
 `PORTRAIT_CROP`, measured on 21 headshots; the background cleared by the segmenter) into `studio/portraits` (hand-set
-ones listed in its `own.json`), which the game gets at the next Save & build; "Back to the NHL portrait" fetches
-NHL.com's again. (For a few hours on 2026-12-14 one button did both: a face picture replaced the portrait too.)
+ones listed in its `own.json`), which the game gets at the next Save & build; "Back to the NHL portrait" (shown for
+any hand-set portrait) fetches NHL.com's again by the player's NHL id (saved players carry the id, not the headshot
+address) and says so if it cannot. (For a few hours on 2026-12-14 one button did both: a face picture replaced the
+portrait, and undoing it left none, the headshot address being missing.)
 
 Drawing (0x1B94C0): the head's materials get the player's face texture (pface and phair), the mouth and teeth;
 phair's flag (+4) is 1 = hidden for a player wearing a helmet, 0 when he has none (`[player+0x11C]+0x2D`, or the

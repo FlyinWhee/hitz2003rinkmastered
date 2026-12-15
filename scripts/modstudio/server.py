@@ -416,14 +416,15 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(400, {'error': str(e)})
                     return
                 self._send(200, {'ok': True, 'warning': warn})
-            elif u.path == '/api/portrait/set':        # {mod, first, last, data, headshot?}: his portrait ('': NHL.com's)
+            elif u.path == '/api/portrait/set':        # {mod, first, last, data, nhl_id?}: his portrait ('': NHL.com's)
                 import facegen
                 if facegen.available():
                     raise ValueError(facegen.available())
                 b64 = (body.get('data') or '').partition(',')[2]
                 try:
+                    url = body.get('headshot') or (HEADSHOT % int(body['nhl_id']) if body.get('nhl_id') else None)
                     facegen.set_portrait(safe_mod(body['mod']), body['first'], body['last'],
-                                         __import__('base64').b64decode(b64) if b64 else None, body.get('headshot'))
+                                         __import__('base64').b64decode(b64) if b64 else None, url)
                 except ValueError as e:
                     self._send(400, {'error': str(e)})
                     return

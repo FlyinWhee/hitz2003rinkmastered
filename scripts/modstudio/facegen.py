@@ -1138,13 +1138,20 @@ def set_portrait(mod, first, last, data, headshot_url=None):
         if os.path.exists(pfile):
             os.remove(pfile)
         own.pop(name, None)
-        if headshot_url:
-            nhl.fetch_portraits(mod, [dict(first=first, last=last, headshot=headshot_url)], log=lambda *a: None)
+        if headshot_url and not nhl.fetch_portraits(mod, [dict(first=first, last=last, headshot=headshot_url)], log=lambda *a: None):
+            _write_own(mod, own)
+            raise ValueError("NHL.com's headshot could not be fetched: he has no portrait now")
     else:
         im, lm = _read_picture(data)
         os.makedirs(os.path.dirname(pfile), exist_ok=True)
         portrait(im, lm).save(pfile)
         own[name] = int(time.time())
+    _write_own(mod, own)
+
+
+def _write_own(mod, own):
+    import json
+    import nhl
     os.makedirs(nhl.portrait_dir(mod), exist_ok=True)
     with open(os.path.join(nhl.portrait_dir(mod), 'own.json'), 'w') as fh:
         json.dump(own, fh, indent=1)
