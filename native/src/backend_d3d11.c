@@ -450,6 +450,8 @@ int hitz_widescreen_frame_wide(void) { return s_wsx_applied > 1.0f && ws_wide_fr
 #define WS_MENU_MID 320.0f            /* a draw centred at or past this belongs to the right */
 static int s_ws_menu;                 /* 1: the main menu's wide layout; 2: the backdrop only */
 static uint32_t s_ws_swoop_flip;      /* the last frame the swoop was drawn on */
+static uint32_t s_ws_movie_flip;      /* the last frame a full-screen movie was drawn on (full_movie_tex) */
+static int s_ws_movie_seen;
 static int s_ws_pass;                 /* 1..3 while the swoop is drawn in strips (left, middle, right) */
 static int ws_fe_kind(uint64_t ph)
 {
@@ -463,6 +465,7 @@ static int ws_menu_on(void)
     static int on = -1;
     if (on < 0) on = cfg_get("wide_menus", 1) != 0;
     if (!on || !s_ws_menu || s_wsx_applied <= 1.0f || ws_wide_frame()) return 0;
+    if (s_ws_movie_seen && g.flips - s_ws_movie_flip <= 1u) return 0;
     return s_ws_menu == 1 || g.flips - s_ws_swoop_flip <= 1u;
 }
 /* recomp_manual.c, at every menu package the game loads (full screens and the ones it loads over them,
@@ -4427,6 +4430,13 @@ static int menu_movie_tex(const Nv2aTexture *t)
 {
     return t && t->width == 256 && t->height == 512 && t->color == 0x25;
 }
+/* a movie played over the whole screen (Options > Movies, the credits): video formats (YUY2, UYVY) are used
+ * by movies only. All of them are 4:3 (640x480, 320x240), so while one plays a wide menu's frame is an ordinary 4:3
+ * one again (ws_menu_on), with black sides, as the intro's: the backdrop would show beside it. */
+static int full_movie_tex(const Nv2aTexture *t)
+{
+    return t && (t->color == 0x24 || t->color == 0x25) && !menu_movie_tex(t);
+}
 /* mod.ini menu_movie=0: the active mod's menus go without it (its arc picture, D_Slider.tga, covers the same
  * part of the screen, so a mod paints its own there) */
 static int menu_movie_off(void)
@@ -4527,6 +4537,10 @@ static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBat
     if (s_wsx_applied <= 1.0f || rt_phys_w(r->w, r->h) == (UINT)((float)r->w * s_scale_f + 0.5f)) return 1.0f;
     sq = 1.0f / s_wsx_applied;
     if (!ws_wide_frame()) {   /* a menu frame: no widened camera, the whole picture is 4:3 */
+        if (s_ws_menu && full_movie_tex((x && x->tex_valid[0]) ? &x->tex[0] : b->texture)
+            && ws_draw_x(b, x, gpu, &lo, &hi) && lo <= 1.0f && hi >= (float)r->w - 1.0f) {
+            s_ws_movie_flip = g.flips; s_ws_movie_seen = 1;
+        }
         if (ws_menu_on()) return ws_menu_place(r, b, x, gpu, off);
         if (s_ws_trace_flip && g.flips == s_ws_trace_flip) fprintf(stderr, "[WS] menu frame: all squeezed\n");
         return sq;
