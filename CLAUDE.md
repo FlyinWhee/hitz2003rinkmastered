@@ -165,8 +165,8 @@ Next (user, 2026-12-14), after the public build model (the Def Jam way, in progr
   carries only the Studio's scripts; its Python + numpy, Pillow, OpenCV, MediaPipe are a pinned pack
   (scripts/make_studio_pack.py -> release studio-sp1, rinktool/studio-pack.json), fetched from the Studio page
   and run as its own process (tool/rinktool/studio.py). Steam library artwork too (2026-12-16): the app ships only our
-  own pictures (tool/art/steamart: drawn ice, the V1 tab); the HITZ logo is read from the player's game files at
-  Add to Steam (tool/rinktool/steamart.py). Backgrounds may be swapped for generated ones (user's idea).
+  own pictures (tool/art/steamart: the user's generated arena picture tool/art/steam_bg.jpg, the V1 tab); the HITZ logo is read from the player's game files at
+  Add to Steam (tool/rinktool/steamart.py).
 - Controllers: phantom pads (the user's Linux PC shows 3 with 1-2 real ones). A pad joins the game only when
   a face button is pressed on it (explicit join), so phantoms never take a player slot.
 - Desktop-mode Linux sound: a local setup issue (Game Mode is fine); not pursued.

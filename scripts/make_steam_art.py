@@ -2,8 +2,8 @@
 
     .venv/Scripts/python scripts/make_steam_art.py [tab] [rink]
 
-Nothing here comes from the game or from a photo: the rink (centre ice from above: skate marks, lines) is drawn
-below and the RINKMASTERED tab is our own lettering (site/assets/lockup.css, drawn by headless
+Nothing here comes from the game: the backgrounds are cut from the owner's own generated arena picture
+(tool/art/steam_bg.jpg; without it a plain sheet of ice is drawn below) and the RINKMASTERED tab is our own lettering (site/assets/lockup.css, drawn by headless
 Edge). The HITZ logo is not shipped: the app takes it from the player's own disc files, puts the tab on it and
 the two over these pictures when it adds the shortcut (tool/rinktool/steamart.py).
 
@@ -222,6 +222,27 @@ def rink():
     grade(flat(s, (460, 215), .085, -7), .95, shade=v).save(OUT / 'header_bg.png', optimize=True)
 
 
+SOURCE = ROOT / 'tool' / 'art' / 'steam_bg.jpg'      # the owner's generated arena picture (2720x1530), ours
+
+
+def picture():
+    """the three backgrounds cut from SOURCE, darkened a little where the logo goes"""
+    src = Image.open(SOURCE).convert('RGB')
+
+    def cut(box, size, shade):
+        a = np.asarray(src.crop(box).resize(size, Image.LANCZOS), np.float32)
+        return Image.fromarray((a * np.clip(shade, 0, 1)[..., None] + .5).astype(np.uint8))
+    s = (1920, 620)                     # Steam lays the logo bottom left
+    x, y = grid(s)
+    cut((0, 380, 2720, 1258), s, 1 - .45 * np.clip(1 - x / .5, 0, 1) * np.clip(y / .5, 0, 1)).save(OUT / 'hero.png', optimize=True)
+    s = (600, 900)                      # the logo over the stands, the ice below
+    x, y = grid(s)
+    cut((850, 0, 1870, 1530), s, .92 - .5 * np.clip(np.hypot(x - .5, y - .5) - .45, 0, 1)).save(OUT / 'capsule_bg.png', optimize=True)
+    s = (920, 430)
+    x, y = grid(s)
+    cut((0, 130, 2720, 1401), s, .85 - .5 * np.clip(np.hypot(x - .5, y - .5) - .40, 0, 1)).save(OUT / 'header_bg.png', optimize=True)
+
+
 def icon():
     ico = Image.open(ROOT / 'native' / 'resources' / 'nhl_hitz_2003.ico')
     ico.size = max(ico.ico.sizes())
@@ -235,6 +256,6 @@ if __name__ == '__main__':
         tab()
         icon()
     if not args or 'rink' in args:
-        rink()
+        picture() if SOURCE.is_file() else rink()
     for f in sorted(OUT.glob('*.png')):
         print(f.name, Image.open(f).size, '%d KB' % (f.stat().st_size >> 10))
