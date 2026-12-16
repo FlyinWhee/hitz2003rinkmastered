@@ -2,6 +2,7 @@
 // every team, finding a player) and Mod (identity, title screen, package).
 // Each is page(el, app) -> { destroy? }; app: { go(page, team, tab), reload(), loadMods(select) }.
 import { state, api, h, enc, clone, ovr, avg, portraitUrl, teamName, dirtyTeams, loadData, POS, RATINGS, VISORS } from './core.js';
+import { startExport } from './exporting.js';
 
 const needMod = el => { el.innerHTML = '<div class="card">Choose or create a mod first (top right).</div>'; };
 
@@ -231,7 +232,7 @@ export async function modPage(el, app) {
     <div class="card"><b>Package</b> <span class="muted">— the whole mod as one file (.hitzmod): rosters, logos, uniforms, art, this page, and the Studio's sources,
       so whoever gets it can play it and keep editing it here. To install one, drop it in the game's mods folder (the game unpacks it at start-up) or open it here.
       Unsaved team changes are not in it.</span>
-      <div class="bar" style="margin-top:8px"><a class="btn primary" href="/api/mod/export?mod=${e}" download="${h(state.mod)}.hitzmod">Export ${h(state.mod)}.hitzmod</a>
+      <div class="bar" style="margin-top:8px"><button class="primary" id="mexp">Export ${h(state.mod)}.hitzmod</button>
         <button id="mimp">Open a package…</button>${m.from_package ? '<span class="tag">installed from a package</span>' : ''}<span class="status" id="mst"></span></div></div>
     <input type="file" id="mfile" accept="image/png" style="display:none"></div>`;
   const $ = s => el.querySelector(s);
@@ -256,6 +257,7 @@ export async function modPage(el, app) {
   $('#tlg').onclick = () => upload('/api/mod/title_logo', 'image/png');
   if ($('#tlgx')) $('#tlgx').onclick = async () => { await api('/api/mod/title_logo', { mod: state.mod, data: '' }); modPage(el, app); };
   $('#mimp').onclick = () => importPkg(app);
+  $('#mexp').onclick = () => startExport(state.mod);
   return {};
 }
 

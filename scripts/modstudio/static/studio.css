@@ -43,6 +43,15 @@ td.starters select { font-size:12px; max-width:132px; margin-right:3px; padding:
 tr.changed td { background:var(--chg); }
 .muted { color:var(--dim); }
 .status { color:var(--dim); font-size:13px; }
+.exp { position:fixed; right:18px; bottom:18px; z-index:1000; width:min(400px, calc(100vw - 36px)); box-sizing:border-box; padding:14px 16px;
+  background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; box-shadow:0 10px 30px #000a; }
+.exp.ok { border-left-color:var(--ok); } .exp.bad { border-left-color:var(--bad); }
+.exp p { margin:6px 0 0; font-size:13px; color:var(--dim); overflow-wrap:anywhere; } .exp p b { color:var(--text); }
+.exp .exp-line { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.exp-row { display:flex; align-items:center; gap:10px; margin-top:10px; }
+.exp-row progress { flex:1; height:10px; accent-color:var(--accent); }
+.exp-pc { min-width:4ch; text-align:right; font-variant-numeric:tabular-nums; }
+.exp-btns { display:flex; gap:8px; margin-top:10px; }
 .pill { display:inline-block; padding:1px 7px; border-radius:9px; background:#2a2e36; font-size:12px; }
 .old { color:var(--bad); text-decoration:line-through; } .new { color:var(--ok); }
 .warn { color:var(--ue-acc); }

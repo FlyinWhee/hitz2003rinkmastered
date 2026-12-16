@@ -109,27 +109,37 @@ def set_subtitle_image(mod, png):
 
 
 # ------------------------------------------------------------------ packages
-def export(mod):
-    """the mod as a .hitzmod (bytes): every file of its folder, mod.ini with its id; pictures stored,
-    the rest deflated"""
+def export(mod, out, progress=None):
+    """the mod as a .hitzmod, written to the open file out: every file of its folder, mod.ini with its id;
+    pictures stored, the rest deflated. progress(bytes done, bytes in all, file) as it goes; what it raises
+    stops the export"""
     d = _dir(mod)
     if not os.path.isdir(d):
         raise ValueError('no mod %s' % mod)
     set_info(mod, {})                                            # [mod] id= is there
     import jerseys
     jerseys.keep_lib_fonts(mod)                                  # the library fonts it uses, along
-    b = io.BytesIO()
-    with zipfile.ZipFile(b, 'w') as z:
-        z.write(os.path.join(d, 'mod.ini'), 'mod.ini', compress_type=zipfile.ZIP_DEFLATED)
-        for root, dirs, files in os.walk(d):
-            dirs.sort()
-            for f in sorted(files):
-                rel = os.path.relpath(os.path.join(root, f), d).replace(os.sep, '/')
-                if rel in SKIP or rel == 'mod.ini' or f.endswith('.tmp'):
-                    continue
-                kind = zipfile.ZIP_STORED if f.lower().endswith(('.png', '.jpg')) else zipfile.ZIP_DEFLATED
-                z.write(os.path.join(root, f), rel, compress_type=kind)
-    return b.getvalue()
+    files = []
+    for root, dirs, names in os.walk(d):
+        dirs.sort()
+        for f in sorted(names):
+            p = os.path.join(root, f)
+            rel = os.path.relpath(p, d).replace(os.sep, '/')
+            if rel not in SKIP and not f.endswith('.tmp'):
+                files.append((rel != 'mod.ini', rel, p, os.path.getsize(p)))
+    files.sort(key=lambda f: f[0])                               # mod.ini first, the rest as walked
+    done, total = 0, sum(f[3] for f in files)
+    tell = progress or (lambda *a: None)
+    tell(0, total, '')
+    with zipfile.ZipFile(out, 'w') as z:
+        for _, rel, p, _size in files:
+            zi = zipfile.ZipInfo.from_file(p, rel, strict_timestamps=False)
+            zi.compress_type = zipfile.ZIP_STORED if rel.lower().endswith(('.png', '.jpg')) else zipfile.ZIP_DEFLATED
+            with open(p, 'rb') as src, z.open(zi, 'w') as dst:
+                while block := src.read(1 << 20):
+                    dst.write(block)
+                    done += len(block)
+                    tell(done, total, rel)
 
 
 def _stamp(data):

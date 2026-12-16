@@ -22,6 +22,11 @@ export async function api(path, body) {
   const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j;
 }
 export const enc = s => encodeURIComponent(s);
+// a file for the user, saved by the server into their Downloads folder (the app's window blocks page downloads)
+export async function saveFile(name, blob) {
+  const r = await fetch('/api/save_file?name=' + encodeURIComponent(name), { method: 'POST', body: blob });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j;
+}
 export const logoUrl = (slot, look = 'face') => `/api/logos/img?mod=${enc(state.mod)}&slot=${slot}&look=${look}`;
 // (v: bumped when a player's headshot changes, so the browser fetches his portrait again)
 export const portraitV = {};

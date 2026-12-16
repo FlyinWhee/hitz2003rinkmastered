@@ -26,6 +26,7 @@ import nhl  # noqa: E402
 import logos  # noqa: E402
 import jerseys  # noqa: E402
 import modpkg  # noqa: E402
+import saving  # noqa: E402
 import commentator  # noqa: E402
 import faces  # noqa: E402
 import menuart  # noqa: E402
@@ -311,15 +312,8 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, open(f, 'rb').read(), 'image/png')
                 else:
                     self._send(404, {'error': 'no picture'})
-            elif u.path == '/api/mod/export':           # the mod as a drop-in package, downloaded
-                mod = safe_mod(q['mod'])
-                data = modpkg.export(mod)
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/zip')
-                self.send_header('Content-Disposition', 'attachment; filename="%s%s"' % (mod, modpkg.EXT))
-                self.send_header('Content-Length', str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
+            elif u.path == '/api/mod/export':           # how the export is getting on (saving.py)
+                self._send(200, saving.status())
             elif u.path == '/api/commentator/info':      # the 13 player contexts, who the announcer called, the mod's takes
                 mod = q.get('mod')
                 self._send(200, commentator.info(safe_mod(mod) if mod else ''))
@@ -366,6 +360,11 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(409, {'error': 'exists', 'id': str(e)})
                     return
                 self._send(200, dict(list_mods(), imported=mid))
+                return
+            if u.path == '/api/save_file':             # a file the page made (raw), into the Downloads folder
+                q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                data = self.rfile.read(int(self.headers.get('Content-Length', 0)))
+                self._send(200, saving.save(q.get('name', ''), data))
                 return
             body = self._body()
             if u.path == '/api/save':
@@ -622,6 +621,12 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/menus/zip':           # the pictures to work from, as a .zip
                 self._send(200, menuart.archive(safe_mod(body['mod']) if body.get('mod') else None, body['ids'],
                                                 body.get('scale', 1), body.get('what', 'game')), 'application/zip')
+            elif u.path == '/api/mod/export':           # the mod as a drop-in package, into the Downloads folder
+                self._send(200, saving.start(safe_mod(body['mod'])))
+            elif u.path == '/api/mod/export_cancel':
+                self._send(200, saving.cancel())
+            elif u.path == '/api/mod/export_show':
+                self._send(200, saving.show())
             elif u.path == '/api/mod/info':
                 self._send(200, modpkg.set_info(safe_mod(body['mod']), body.get('fields', {})))
             elif u.path in ('/api/mod/title_image', '/api/mod/title_logo'):   # the screen's picture / the logo (data URL), or none

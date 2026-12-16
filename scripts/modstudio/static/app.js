@@ -5,6 +5,7 @@ import * as teams from './teams.js';
 import { importPage, toolsPage, modPage, importPkg } from './pages.js';
 import { commentatorPage } from './commentator.js';
 import { menusPage } from './menus.js';
+import { resumeExport } from './exporting.js';
 
 const PAGES = { teams: teams.mount, import: importPage, menus: menusPage, commentator: commentatorPage, tools: toolsPage, mod: modPage };
 let cur = null;
@@ -75,5 +76,5 @@ const [where, a, b] = location.hash.slice(1).split(/[/:]/);
   await loadMods(); await openMod();
   if (where === 'uniforms') { state.page = 'teams'; teams.pickFromHash(a, 'uniforms'); }
   else if (where && PAGES[where]) { state.page = where; if (where === 'teams') teams.pickFromHash(a, b); }
-  render();
+  render(); resumeExport();
 })();

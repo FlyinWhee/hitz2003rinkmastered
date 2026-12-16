@@ -2,7 +2,7 @@
 // Two ways in: Screens draws a menu from its layout, and a click picks the picture under the pointer; Images
 // lists them all by kind. The words are drawn with the game's own fonts (menufonts.py): Fonts, or a click on a
 // word, redraws one of them from a font file. Changes are written to the mod at once (nothing to save).
-import { state, api, h, enc, store } from './core.js';
+import { state, api, h, enc, store, saveFile } from './core.js';
 import { fontBrowse, fontFace } from './fontpick.js';
 
 const W = 640, H = 480;                        // the game's screen units
@@ -75,9 +75,8 @@ export async function menusPage(el) {
     say('Preparing the .zip…');
     const r = await fetch('/api/menus/zip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mod: state.mod, ids, scale, what }) });
     if (!r.ok) { say('The .zip could not be made.', true); return; }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = name + '.zip'; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    say(`${ids.length} picture(s) in ${name}.zip. Edit them, keep their names, then use Load pictures….`);
+    let f; try { f = await saveFile(name + '.zip', await r.blob()); } catch (e) { say(e.message, true); return; }
+    say(`${ids.length} picture(s) saved in ${f.path}. Edit them, keep their names, then use Load pictures….`);
   }
   let target = null;
   const choose = id => { target = id; const f = $('.mn-file'); f.value = ''; f.multiple = !id; f.click(); };
@@ -336,6 +335,10 @@ export async function menusPage(el) {
     : '<p class="tm-note" style="margin-top:0">No layout names it: the game shows it when it needs it.</p>'}
         ${i.also.length ? `<p class="tm-note">The game has the same picture for ${i.also.map(a => h(label(a))).join(', ')}: they change together.</p>` : ''}</div>`;
     $('.mn-rep').onclick = () => choose(i.id);
+    box.querySelectorAll('.mn-dl a').forEach(a => a.onclick = async ev => {
+      ev.preventDefault();
+      try { say('Saved ' + (await saveFile(a.download, await (await fetch(a.href)).blob())).path); } catch (e) { say(e.message, true); }
+    });
     wireMovie(box);
     if ($('.mn-undo')) $('.mn-undo').onclick = () => reset([i.id]);
     if (!lock) dropOn(box, i.id);
