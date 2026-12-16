@@ -151,10 +151,11 @@ def setup(install, source, job, copy_tool=True):
     while not probe.exists() and probe != probe.parent:       # on Bazzite / SteamOS "/" is the read-only system
         probe = probe.parent                                     # and home is another volume)
     free = shutil.disk_usage(probe).free
-    if source and free < 2_400_000_000:
-        raise ValueError('Not enough free space: about 2.4 GB are needed.')
+    if source and free < 3_500_000_000:      # 2.1 GB of game, and about 1.2 GB of tools and build files until it is built
+        raise ValueError('Not enough free space: setup needs about 3.5 GB (the installed game takes about 2.3 GB).')
     install.mkdir(parents=True, exist_ok=True)
     rec = paths.read_record(install)
+    paths.write_record(install, rec)      # the folder is ours from here: a setup that stops halfway can run again in it
     # the public app carries no game program: it builds one here from the disc (gamebuild.py); a private test
     # build of the app may still carry a pre-built one (the payload)
     ready = prebuilt()
@@ -164,6 +165,8 @@ def setup(install, source, job, copy_tool=True):
         from . import gamebuild
         player = gamebuild.build(install, job)
         copy_shader_seed(install)
+        if paths.frozen():      # a source checkout keeps its build, for the next one
+            gamebuild.clean(install, job)
     for sub in ('mods',):
         (paths.data_dir(install) / sub).mkdir(parents=True, exist_ok=True)
     me = paths.self_path()

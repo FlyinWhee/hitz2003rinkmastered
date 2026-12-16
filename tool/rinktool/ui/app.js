@@ -55,7 +55,7 @@ let discOk = false, dirOk = false, dirPath = '';
 async function initSetup() {
   if (!$('#dir').value) $('#dir').value = S.default_dir;
   checkDir();
-  if (S.builds) $('#setup-time').textContent = 'The game is built on this computer from your disc: about 15 to 20 minutes the first time, with a download of about 100 MB of build tools. Nothing else is installed on your computer.';
+  if (S.builds) $('#setup-time').textContent = 'The game is built on this computer from your disc: about 15 to 20 minutes the first time, with a download of about 100 MB of build tools. They are removed when the game is ready.';
   if (!S.can_setup) note('#disc-note', 'This copy of Rinkmastered has no game program in it: build the release player first.', 'bad');
 }
 function note(sel, text, cls) { const n = $(sel); n.textContent = text || ''; n.className = 'note' + (cls ? ' ' + cls : ''); }
@@ -275,7 +275,7 @@ function wire() {
     } catch (e) { toast(e.message, true); }
   };
   $('#repair').onclick = async () => {
-    if (!await ask('Repair the game?', 'Copies the game program in again and checks the imported game files. Saves, settings and mods are kept. If the game files are damaged you will be asked for your disc.', 'Repair')) return;
+    if (!await ask('Repair the game?', (S.builds ? 'Builds the game again (about 15 minutes, with the 100 MB download)' : 'Copies the game program in again') + ' and checks the imported game files. Saves, settings and mods are kept. If the game files are damaged you will be asked for your disc.', 'Repair')) return;
     try {
       await call('start_setup', S.install.path, '');
       show('setup'); document.body.classList.add('setup');

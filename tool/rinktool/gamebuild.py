@@ -8,6 +8,9 @@
         state.json  what the last build was made from (the disc's program, the source), so Repair and an
                     unchanged Update skip the recompile
 
+The packaged app removes this folder and the build tools once the game is in place (clean(), about 1 GB); a failed
+build keeps them, so trying again is quicker. A later Repair or update downloads the tools and builds afresh.
+
 The steps: copy the source, recompile the disc's default.xbe (scripts/prepare.py: parse, disasm,
 identify, abi, recompile; about 9 minutes), compile it with Zig (a minute or two), and put the program
 in <install>/game/. A fresh recompile reproduces the generated C the project tests, byte for byte.
@@ -249,6 +252,13 @@ def build(install, job, force=False):
     state['built'] = time.strftime('%Y-%m-%d %H:%M')
     state_path.write_text(json.dumps(state, indent=1))
     return [f.name for f in outs]
+
+
+def clean(install, job):
+    """after a good build: remove the build folder and the downloaded tools, which playing and mods never need"""
+    job.stage = 'Removing the build tools'
+    for d in (Path(install) / 'build', paths.tool_home() / 'toolchain'):
+        shutil.rmtree(d, ignore_errors=True)
 
 
 if __name__ == '__main__':      # python -m rinktool.gamebuild <install> [--force]: build without the window

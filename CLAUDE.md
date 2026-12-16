@@ -167,6 +167,11 @@ Next (user, 2026-12-14), after the public build model (the Def Jam way, in progr
   and run as its own process (tool/rinktool/studio.py). Steam library artwork too (2026-12-16): the app ships only our
   own pictures (tool/art/steamart: the user's generated arena picture tool/art/steam_bg.jpg, the V1 tab); the HITZ logo is read from the player's game files at
   Add to Steam (tool/rinktool/steamart.py).
+- The app, a future build (user, 2026-12-16): when setup ends, say that the app now lives in the game folder and the
+  download can be deleted, with a button that opens the folder. The message only: no Start menu / desktop shortcut.
+- What stays on disk (user, 2026-12-16: playing plus a mod must not need a large app; the Studio may be heavy): setup
+  removes the build tools and build/ after a good build (gamebuild.clean, about 1 GB). Next: the Linux app (221 MB, mostly
+  QtWebEngine) needs a launcher window without a browser engine, the engine moving into the Studio download.
 - Controllers: phantom pads (the user's Linux PC shows 3 with 1-2 real ones). A pad joins the game only when
   a face button is pressed on it (explicit join), so phantoms never take a player slot.
 - Desktop-mode Linux sound: a local setup issue (Game Mode is fine); not pursued.
