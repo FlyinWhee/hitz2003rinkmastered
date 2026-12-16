@@ -30,6 +30,16 @@ def payload_dir():
     return None
 
 
+def prebuilt():
+    """a private test build of the app carries the game program; the public app builds it from the disc"""
+    d = payload_dir()
+    return d is not None and (d / paths.PLAYER_EXE).is_file()
+
+
+def can_setup():
+    return prebuilt() or (paths.bundle_dir() / 'source').is_dir() or paths.repo_root() is not None
+
+
 PAYLOAD_FILES = ('nhl_hitz_2003.exe', 'SDL3.dll', 'nhl_hitz_2003', 'libSDL3.so.0', 'libdxvk_d3d11.so.0',
                  'libdxvk_dxgi.so.0')
 SHADER_SEED = 'shadercache-seed'    # Linux: shaders compiled on Windows (same cache keys), so few compile here
@@ -147,10 +157,10 @@ def setup(install, source, job, copy_tool=True):
     rec = paths.read_record(install)
     # the public app carries no game program: it builds one here from the disc (gamebuild.py); a private test
     # build of the app may still carry a pre-built one (the payload)
-    prebuilt = payload_dir() is not None and (payload_dir() / paths.PLAYER_EXE).is_file()
-    player = copy_player(install, job) if prebuilt else None
+    ready = prebuilt()
+    player = copy_player(install, job) if ready else None
     info = import_disc(install, source, job) if source else None
-    if not prebuilt:
+    if not ready:
         from . import gamebuild
         player = gamebuild.build(install, job)
         copy_shader_seed(install)
@@ -179,6 +189,8 @@ def uninstall(install, keep_data=True):
     if not (install / paths.RECORD).is_file():
         raise ValueError('That folder is not a Rinkmastered install.')
     shutil.rmtree(paths.game_dir(install), ignore_errors=True)
+    shutil.rmtree(install / 'build', ignore_errors=True)
+    shutil.rmtree(paths.tool_home() / 'toolchain', ignore_errors=True)      # the downloaded build tools
     (install / paths.RECORD).unlink(missing_ok=True)
     if not keep_data:
         shutil.rmtree(paths.data_dir(install), ignore_errors=True)

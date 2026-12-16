@@ -25,6 +25,7 @@ def _log_to_file():
 
 def main(argv=None):
     _log_to_file()
+    paths.find_certificates()
     ap = argparse.ArgumentParser(prog='Rinkmastered', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--play', action='store_true')
@@ -60,6 +61,9 @@ def main(argv=None):
         if not i:
             print('Set up the game first.')
             return 1
+        if not studio.state()['installed']:
+            print('Downloading the Studio (%d MB)' % studio.state()['mb'], flush=True)
+            studio.download(inst.Job())
         url = studio.start(i, a.port)
         print('Rinkmastered Studio on', url, flush=True)
         studio.wait()

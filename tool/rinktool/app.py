@@ -39,6 +39,7 @@ class Api:
         self._window = None
         self._job = None
         self._studio_win = None
+        self._want_studio = False       # --studio, but the Studio is not downloaded yet
 
     # -- state ---------------------------------------------------------------------------------------
     @_safe
@@ -46,7 +47,8 @@ class Api:
         i = paths.current_install()
         d = inst.describe(i)
         return dict(install=d, version=inst.VERSION, platform=paths.WINDOWS and 'windows' or 'linux',
-                    default_dir=str(paths.default_install_dir()), payload=bool(inst.payload_dir()),
+                    default_dir=str(paths.default_install_dir()), can_setup=inst.can_setup(),
+                    builds=not inst.prebuilt(), page='studio' if self._want_studio else '',
                     playing=play.running(), steam_accounts=len(steam.accounts()),
                     updates=update.settings().get('update_feed', '') != '')
 
@@ -132,6 +134,7 @@ class Api:
                 steam.remove(i)
             except RuntimeError:
                 pass
+        studio.remove()
         inst.uninstall(i, keep_data=bool(keep_data))
         return {}
 
@@ -210,6 +213,20 @@ class Api:
 
     # -- Studio --------------------------------------------------------------------------------------
     @_safe
+    def studio_state(self):
+        return studio.state()
+
+    @_safe
+    def studio_download(self):
+        return self._run('studio', studio.download)
+
+    @_safe
+    def studio_remove(self):
+        if self._studio_win is not None:
+            raise RuntimeError('Close the Studio window first.')
+        return studio.remove()
+
+    @_safe
     def studio_open(self, in_browser=False):
         url = studio.start(paths.current_install())
         if in_browser:
@@ -255,13 +272,12 @@ class Api:
 def run(studio_only=False, debug=False):
     api = Api()
     ui = paths.bundle_dir() / 'ui' / 'index.html'
-    if studio_only:
-        i = paths.current_install()
-        if not i:
-            raise SystemExit('Set up the game first: run Rinkmastered without --studio.')
+    i = paths.current_install()
+    if studio_only and i and studio.state()['installed']:
         url = studio.start(i)
         api._window = webview.create_window('Rinkmastered Studio', url, width=1400, height=900, min_size=(900, 600))
     else:
+        api._want_studio = studio_only
         api._window = webview.create_window(TITLE, str(ui), js_api=api, width=1120, height=720, min_size=(860, 600),
                                             background_color='#0d1015')
     webview.start(debug=debug, private_mode=False, gui='qt' if sys.platform.startswith('linux') else None)

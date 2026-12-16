@@ -38,7 +38,7 @@ The tool remembers the install in `%LOCALAPPDATA%\Rinkmastered\location.json`
 |---|---|
 | `Rinkmastered` | the window |
 | `Rinkmastered --play` | starts the game and waits for it (the Steam shortcut runs this) |
-| `Rinkmastered --studio` | the Mod Studio in its own window |
+| `Rinkmastered --studio` | the Mod Studio in its own window (the Studio page, when it is not downloaded yet) |
 | `Rinkmastered --studio --serve [--port N]` | the Studio without a window, for a browser |
 | `Rinkmastered --setup <folder> <disc>` | setup without the window |
 | `Rinkmastered --update` | checks the update address and installs a newer version |
@@ -46,12 +46,26 @@ The tool remembers the install in `%LOCALAPPDATA%\Rinkmastered\location.json`
 From source: `cd tool && ..\.venv\Scripts\python -m rinktool ...`. `RINKMASTERED_INSTALL=<folder>`
 points a source run at an install.
 
+## The Studio (an optional download)
+
+The app carries the Studio's own pages and scripts (a few MB), so they always match its version. What they need
+to run (Python with numpy, Pillow, OpenCV, MediaPipe) is one pinned pack per system, downloaded from the Studio
+page only when the player asks, into `%LOCALAPPDATA%\Rinkmastered\studio\<id>` (`~/.local/share/Rinkmastered`
+on Linux), and removable there. The Studio runs as a program of its own (`rinktool/studio.py`) and ends with the
+app; its messages go to `studio.log`. Adding and switching mods does not need it.
+
+`scripts/make_studio_pack.py` builds the packs from `scripts/studio_pack.lock.json` (every file pinned by
+SHA-256) and writes `rinktool/studio-pack.json`; upload them to the release `studio-<id>`. New packages: change
+`WANT`, run it with `lock`, raise `PACK_ID`. `HITZ_STUDIO_ARCHIVE=<file>` tries a pack before it is uploaded.
+
 ## Steam
 
 `rinktool/steam.py` writes a non-Steam shortcut (binary `shortcuts.vdf`) into every Steam account on
 the computer, with `--play`. Steam rewrites that file when it exits, so the tool closes Steam first
-(`steam -shutdown`, after asking) and starts it again. Artwork, when `tool/art/steam/` has
-`capsule.png` / `header.png` / `hero.png` / `logo.png`, is copied to `config/grid/`.
+(`steam -shutdown`, after asking) and starts it again. The library artwork (cover, wide cover, banner, logo,
+icon) is copied to `config/grid/`; a picture the player set in Steam is kept. `scripts/make_steam_art.py` makes
+it into `tool/art/steam/` from the lockup and the site's captures: game pictures, so not in git. A GitHub build
+takes it from `steam-art.zip` on the release `site-media`.
 
 ## Updates
 
@@ -72,11 +86,11 @@ python3 tool/build.py --appimage               (Linux: tool/dist/Rinkmastered-x8
 
 It needs the release-mode game program first: `native/build-release` (CMake with `-DNHL_RELEASE=ON`)
 on Windows; the Linux program is the DXVK-native build (branch `linux/dxvk-native`). PyInstaller bundles
-the window (`rinktool/ui`), the Studio (`scripts/modstudio`, `mods`, `speech`) and the game program;
-never any game data.
+the window (`rinktool/ui`), the Studio's pages and scripts (`scripts/modstudio`, `mods`, `speech`) and the game
+program. `--public` leaves the game program out (the app builds it from the player's disc, `rinktool/gamebuild.py`).
 
 ## Not yet
 
 - Release key and update address. The swap itself is tested with frozen builds (1.0.0 -> 1.0.1 from a signed local feed: swapped, restarted, game program refreshed, `.old` removed). A windowed build logs to `tool.log` beside location.json.
-- Steam artwork and an icon (`tool/art/`).
+- The app's own icon (`tool/art/rinkmastered.ico` / `.png`).
 - The Linux game program (DXVK-native) and the AppImage build on Linux.

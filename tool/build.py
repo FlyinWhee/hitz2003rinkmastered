@@ -2,8 +2,8 @@
 
     .venv/Scripts/python tool/build.py [--player DIR] [--version X.Y.Z] [--appimage]
 
-It carries (PyInstaller, one file): the window (rinktool/ui), the supported-disc list, the Mod Studio
-(scripts/modstudio, mods, speech) and the game program built in release mode (the payload: on Windows
+It carries (PyInstaller, one file): the window (rinktool/ui), the supported-disc list, the Mod Studio's own
+pages and scripts (scripts/modstudio, mods, speech; what they need to run is a download, rinktool/studio.py) and the game program built in release mode (the payload: on Windows
 native/build-release/Release: nhl_hitz_2003.exe + SDL3.dll; on Linux the DXVK-native build). No game data
 is ever bundled: the tool imports it from the player's own disc.
 
@@ -23,7 +23,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 WIN = sys.platform == 'win32'
 SEP = ';' if WIN else ':'
-HEAVY = ('torch', 'torchaudio', 'speechbrain', 'faster_whisper', 'ctranslate2', 'transformers', 'scipy',
+HEAVY = ('numpy', 'PIL', 'cv2', 'mediapipe', 'resvg_py', 'fontTools', 'sounddevice',      # the Studio's pack
+         'torch', 'torchaudio', 'speechbrain', 'faster_whisper', 'ctranslate2', 'transformers', 'scipy',
          'matplotlib', 'tkinter', 'IPython', 'pytest')
 
 
@@ -106,21 +107,21 @@ def main():
     got = stage_payload(a.player, stage / 'payload', a.public)
     print('payload:', ', '.join(got) or '(none)')
     datas = [(HERE / 'rinktool' / 'ui', 'ui'), (HERE / 'rinktool' / 'supported-disc.json', '.'),
-             (HERE / 'rinktool' / 'toolchain.json', 'rinktool'), (stage / 'studio', 'studio')]
+             (HERE / 'rinktool' / 'toolchain.json', 'rinktool'),
+             (HERE / 'rinktool' / 'studio-pack.json', 'rinktool'), (stage / 'studio', 'studio')]
     if got:
         datas.append((stage / 'payload', 'payload'))
     if a.public:
         print('source:', stage_source(stage / 'source'), 'files')
         datas.append((stage / 'source', 'source'))
     art = HERE / 'art' / 'steam'
-    if art.is_dir():
+    if art.is_dir():       # made by scripts/make_steam_art.py; from the game, so not in git
         datas.append((art, 'steam-art'))
     onedir = a.appimage and not WIN       # an AppImage is already one file: no unpacking at every start
     cmd = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir' if onedir else '--onefile',
            '--name', 'Rinkmastered',
            '--distpath', str(a.out), '--workpath', str(work / 'pyi'), '--specpath', str(work),
-           '--paths', str(HERE), '--paths', str(stage / 'studio' / 'modstudio'), '--paths', str(stage / 'studio' / 'mods'),
-           '--paths', str(stage / 'studio' / 'speech')]
+           '--paths', str(HERE)]
     if WIN:
         cmd.append('--windowed')
     icon = HERE / 'art' / ('rinkmastered.ico' if WIN else 'rinkmastered.png')
@@ -128,8 +129,7 @@ def main():
         cmd += ['--icon', str(icon)]
     for src, dst in datas:
         cmd += ['--add-data', '%s%s%s' % (src, SEP, dst)]
-    for m in ('PIL', 'PIL.Image', 'PIL.ImageDraw', 'PIL.ImageFont', 'PIL.ImageFilter', 'numpy', 'xxhash', 'resvg_py',
-              'webview', 'http.server', 'wave', 'csv', 'statistics', 'unicodedata', 'concurrent.futures', 'filecmp', 'glob', 'base64', 'zipfile', 'datetime', 'collections',
+    for m in ('xxhash', 'webview', 'http.server', 'wave', 'csv', 'statistics', 'unicodedata', 'concurrent.futures', 'filecmp', 'glob', 'base64', 'zipfile', 'datetime', 'collections',
               'math', 'warnings', 'webbrowser', 'argparse', 'json', 'struct', 'io', 'urllib.request', 'urllib.parse'):
         cmd += ['--hidden-import', m]
     if not WIN:      # the Qt web view (app.py); pyinstaller-hooks-contrib brings QtWebEngine's process and data

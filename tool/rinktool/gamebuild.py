@@ -160,7 +160,7 @@ def _recompile(src, xbe, tc, job, log):
         if m and m.group(1) in stages:
             job.done, job.total = stages.index(m.group(1)), len(stages)
             job.stage = 'Recompiling the game from your disc (%d of %d: %s)' % (job.done + 1, len(stages), m.group(1))
-    env = dict(os.environ, PYTHONUNBUFFERED='1', PYTHONIOENCODING='utf-8')
+    env = dict(paths.child_env(), PYTHONUNBUFFERED='1', PYTHONIOENCODING='utf-8')
     # the disc's program beside its parse, where the disassembler looks for it (<stem>_analysis.json)
     shutil.copy2(xbe, src / 'game_files' / 'default.xbe')
     _run(tc['python'] + ['-u', src / 'scripts' / 'prepare.py'], job, src, env, log, seen)
@@ -178,7 +178,7 @@ def _zig_wrappers(d, zig):
 def _compile_windows(install, src, tc, job, log):
     bdir = install / 'build' / 'win'
     w = _zig_wrappers(install / 'build' / 'zig', tc['zig'])
-    env = dict(os.environ)
+    env = paths.child_env()
     env['PATH'] = str(Path(tc['ninja']).parent) + os.pathsep + env.get('PATH', '')
     job.stage, job.done, job.total = 'Compiling the game: configuring', 0, 0
     _run([tc['cmake'], '-S', (src / 'native').as_posix(), '-B', bdir.as_posix(), '-G', 'Ninja',
@@ -197,7 +197,7 @@ def _compile_windows(install, src, tc, job, log):
 
 
 def _compile_linux(install, src, tc, job, log):
-    env = dict(os.environ, HITZ_ZIG=str(tc['zig']), LINUX_SDK=str(tc['linux_sdk']))
+    env = dict(paths.child_env(), HITZ_ZIG=str(tc['zig']), LINUX_SDK=str(tc['linux_sdk']))
     job.stage, job.done, job.total = 'Compiling the game', 0, 0
     _run(tc['python'] + ['-u', src / 'native/linux-dxvk/build_linux.py', '-O2', '--link',
                          '-j', str(max(2, (os.cpu_count() or 4) - 1))], job, src, env, log)

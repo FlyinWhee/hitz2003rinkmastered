@@ -64,6 +64,33 @@ def self_path():
     return None
 
 
+def child_env():
+    """the environment for a program of its own (a Python, a compiler) started from the packaged app: without
+    the app's library path and PyInstaller's variables, which would make it load the app's libraries"""
+    env = dict(os.environ)
+    if frozen():
+        for k in [k for k in env if k.startswith(('_MEI', '_PYI'))]:
+            env.pop(k)
+        if not WINDOWS:
+            old = env.pop('LD_LIBRARY_PATH_ORIG', None)
+            env.pop('LD_LIBRARY_PATH', None)
+            if old:
+                env['LD_LIBRARY_PATH'] = old
+    return env
+
+
+def find_certificates():
+    """Linux: a packaged Python looks for the web's root certificates where its build machine kept them; point
+    it (and the programs it starts) at this system's"""
+    if WINDOWS or not frozen() or os.environ.get('SSL_CERT_FILE'):
+        return
+    for p in ('/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt', '/etc/ssl/ca-bundle.pem',
+              '/etc/ssl/cert.pem', '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem'):
+        if os.path.isfile(p):
+            os.environ['SSL_CERT_FILE'] = p
+            return
+
+
 def remembered_install():
     try:
         return Path(json.loads((tool_home() / 'location.json').read_text())['install'])

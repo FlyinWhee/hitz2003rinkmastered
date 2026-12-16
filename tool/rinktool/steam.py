@@ -3,9 +3,12 @@
 Steam keeps them in userdata/<account>/config/shortcuts.vdf (binary VDF) and rewrites that file when it
 exits, so the shortcut is written while Steam is closed: the tool asks it to close first. The shortcut
 starts the tool with --play, which starts the game and waits for it (Steam sees the game running the
-whole time). Artwork, when the tool carries some, goes to config/grid/<id>*.png.
+whole time). The library artwork (tool/art/steam, scripts/make_steam_art.py) goes to config/grid/<id>*.png; a
+picture the player set in Steam is never replaced.
 """
 import binascii
+import hashlib
+import json
 import os
 import shutil
 import struct
@@ -185,7 +188,53 @@ def _signed(u):
 
 def art_dir():
     d = paths.bundle_dir() / 'steam-art'
+    if not d.is_dir() and paths.repo_root():
+        d = paths.repo_root() / 'tool' / 'art' / 'steam'
     return d if d.is_dir() else None
+
+
+# our file -> Steam's: portrait capsule, wide capsule, the page's banner, the logo over it, the list's icon
+ART = (('capsule.png', 'p'), ('header.png', ''), ('hero.png', '_hero'), ('logo.png', '_logo'), ('icon.png', '_icon'))
+LOGO_AT = {'nVersion': 1, 'logoPosition': {'pinnedPosition': 'BottomLeft', 'nWidthPct': 34, 'nHeightPct': 60}}
+
+
+def _digest(p):
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def put_art(grid, sid, ours):
+    """the artwork into an account's grid folder; `ours` (file name -> digest) tells our pictures of last time
+    from the player's own, which stay. Returns what is ours now."""
+    a = art_dir()
+    if not a:
+        return ours
+    grid.mkdir(parents=True, exist_ok=True)
+    now = {}
+    for src, suffix in ART:
+        if not (a / src).is_file():
+            continue
+        stem = '%d%s' % (sid, suffix)
+        own = [f for f in (grid / (stem + e) for e in ('.png', '.jpg', '.jpeg', '.webp'))
+               if f.is_file() and _digest(f) not in (ours.get(f.name), _digest(a / src))]
+        if own:
+            continue
+        shutil.copy2(a / src, grid / (stem + '.png'))
+        now[stem + '.png'] = _digest(a / src)
+    pos = grid / ('%d.json' % sid)
+    if '%d_logo.png' % sid in now and not pos.exists():      # where the logo lies on the banner
+        pos.write_text(json.dumps(LOGO_AT))
+        now[pos.name] = _digest(pos)
+    elif pos.exists() and _digest(pos) == ours.get(pos.name):
+        now[pos.name] = ours[pos.name]
+    return now
+
+
+def drop_art(grid, ours):
+    """our pictures out of the grid folder, unless they were changed since"""
+    for name, d in ours.items():
+        f = grid / name
+        if f.is_file() and _digest(f) == d:
+            f.unlink()
 
 
 def add(install):
@@ -198,29 +247,31 @@ def add(install):
     exe, opts, start = target(install)
     sid = short_id(exe, NAME)
     done = []
+    was = paths.read_record(install).get('steam') or {}
+    art = {}
     for root, acc in accs:
         f = acc / 'config' / 'shortcuts.vdf'
         m = load(f)
         sc = m.setdefault('shortcuts', {})
         keep = [v for v in sc.values() if not (isinstance(v, dict) and v.get('AppName') == NAME)]
+        grid = acc / 'config' / 'grid'
+        ours = (was.get('art') or {}).get(acc.name, {})
+        if was.get('id') not in (None, sid):      # the app moved: the old id's pictures go
+            drop_art(grid, ours)
+            ours = {}
+        art[acc.name] = put_art(grid, sid, ours)
+        icon = grid / ('%d_icon.png' % sid)
         entry = {'appid': _signed(sid), 'AppName': NAME, 'Exe': '"%s"' % exe, 'StartDir': '"%s"' % start,
-                 'icon': str(exe) if paths.WINDOWS else '', 'ShortcutPath': '', 'LaunchOptions': opts,
+                 'icon': str(icon) if icon.is_file() else str(exe) if paths.WINDOWS else '', 'ShortcutPath': '', 'LaunchOptions': opts,
                  'IsHidden': 0, 'AllowDesktopConfig': 1, 'AllowOverlay': 1, 'OpenVR': 0, 'Devkit': 0,
                  'DevkitGameID': '', 'DevkitOverrideAppID': 0, 'LastPlayTime': 0, 'FlatpakAppID': '',
                  'tags': {}}
         keep.append(entry)
         m['shortcuts'] = {str(i): v for i, v in enumerate(keep)}
         save(f, m)
-        a = art_dir()
-        if a:
-            g = acc / 'config' / 'grid'
-            g.mkdir(parents=True, exist_ok=True)
-            for src, suffix in (('capsule.png', 'p'), ('header.png', ''), ('hero.png', '_hero'), ('logo.png', '_logo')):
-                if (a / src).is_file():
-                    shutil.copy2(a / src, g / ('%d%s.png' % (sid, suffix)))
         done.append(acc.name)
     rec = paths.read_record(install)
-    rec['steam'] = dict(accounts=done, id=sid, exe=str(exe), added=time.strftime('%Y-%m-%d %H:%M'))
+    rec['steam'] = dict(accounts=done, id=sid, art=art, exe=str(exe), added=time.strftime('%Y-%m-%d %H:%M'))
     paths.write_record(install, rec)
     return done
 
@@ -228,7 +279,9 @@ def add(install):
 def remove(install):
     if running():
         raise RuntimeError('steam_running')
+    ours = (paths.read_record(install).get('steam') or {}).get('art') or {}
     for root, acc in accounts():
+        drop_art(acc / 'config' / 'grid', ours.get(acc.name, {}))
         f = acc / 'config' / 'shortcuts.vdf'
         if not f.is_file():
             continue

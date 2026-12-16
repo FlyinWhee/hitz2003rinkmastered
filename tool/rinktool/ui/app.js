@@ -42,7 +42,7 @@ function show(p) {
   document.body.classList.toggle('setup', p === 'setup');
   $$('.page').forEach((el) => el.classList.toggle('on', el.id === 'page-' + p));
   $$('.nav__item').forEach((b) => b.classList.toggle('on', b.dataset.page === p));
-  ({ play: refreshPlay, mods: refreshMods, steam: refreshSteam, settings: refreshSettings, setup: initSetup }[p] || (() => {}))();
+  ({ play: refreshPlay, mods: refreshMods, studio: refreshStudio, steam: refreshSteam, settings: refreshSettings, setup: initSetup }[p] || (() => {}))();
 }
 
 async function refresh() {
@@ -55,13 +55,14 @@ let discOk = false, dirOk = false, dirPath = '';
 async function initSetup() {
   if (!$('#dir').value) $('#dir').value = S.default_dir;
   checkDir();
-  if (!S.payload) note('#disc-note', 'This copy of Rinkmastered has no game program in it: build the release player first.', 'bad');
+  if (S.builds) $('#setup-time').textContent = 'The game is built on this computer from your disc: about 15 to 20 minutes the first time, with a download of about 100 MB of build tools. Nothing else is installed on your computer.';
+  if (!S.can_setup) note('#disc-note', 'This copy of Rinkmastered has no game program in it: build the release player first.', 'bad');
 }
 function note(sel, text, cls) { const n = $(sel); n.textContent = text || ''; n.className = 'note' + (cls ? ' ' + cls : ''); }
 function gate() {
   $('#step-dir').classList.toggle('done', dirOk);
   $('#step-disc').classList.toggle('done', discOk);
-  $('#setup-go').disabled = !(dirOk && discOk && S.payload);
+  $('#setup-go').disabled = !(dirOk && discOk && S.can_setup);
 }
 async function checkDir() {
   try {
@@ -157,6 +158,41 @@ async function refreshMods() {
   if (!m.mods.length) list.insertAdjacentHTML('beforeend', '<div class="empty">No mods yet. Add a .hitzmod, or make one in the Studio.</div>');
 }
 
+// ---------------------------------------------------------------- studio
+let studioBusy = false;
+async function refreshStudio() {
+  if (studioBusy) return;
+  try {
+    const s = await call('studio_state');
+    $('#studio-get-row').hidden = s.installed;
+    $('#studio-open-row').hidden = $('#studio-tip').hidden = !s.installed;
+    $('#studio-remove').hidden = !s.removable;
+    $('#studio-get').textContent = s.update ? 'Update the Studio' : 'Download the Studio';
+    const disk = s.disk_mb >= 1000 ? (s.disk_mb / 1000).toFixed(1) + ' GB' : s.disk_mb + ' MB';
+    note('#studio-note', s.installed ? '' : `An optional download: ${s.mb} MB, ${disk} on your drive. You only need it to make or edit mods, not to play with them.`);
+  } catch (e) { note('#studio-note', e.message, 'bad'); }
+}
+async function studioGet() {
+  studioBusy = true;
+  $('#studio-get-row').hidden = true;
+  try {
+    await call('studio_download');
+    const j = await runJob('#studio-bar', '#studio-stage', '#studio-progress');
+    if (j.error) toast(j.error, j.error !== 'Cancelled.'); else toast('The Studio is ready.');
+  } catch (e) { toast(e.message, true); }
+  studioBusy = false;
+  $('#studio-progress').hidden = true;
+  refreshStudio();
+}
+async function studioOpen(inBrowser) {
+  const b = [$('#studio-go'), $('#studio-browser')];
+  b.forEach((x) => (x.disabled = true));
+  note('#studio-note', 'Starting the Studio…');
+  try { await call('studio_open', inBrowser); } catch (e) { toast(e.message, true); }
+  note('#studio-note', '');
+  b.forEach((x) => (x.disabled = false));
+}
+
 // ---------------------------------------------------------------- steam
 async function refreshSteam() {
   try {
@@ -221,8 +257,15 @@ function wire() {
   };
   $('#mod-folder').onclick = () => call('open_folder', 'mods').catch((e) => toast(e.message, true));
   $('#mod-refresh').onclick = refreshMods;
-  $('#studio-go').onclick = () => call('studio_open', false).catch((e) => toast(e.message, true));
-  $('#studio-browser').onclick = () => call('studio_open', true).catch((e) => toast(e.message, true));
+  $('#studio-go').onclick = () => studioOpen(false);
+  $('#studio-browser').onclick = () => studioOpen(true);
+  $('#studio-get').onclick = studioGet;
+  $('#studio-cancel').onclick = () => call('cancel_job');
+  $('#studio-remove').onclick = async () => {
+    if (!await ask('Remove the Studio?', 'Frees the space it takes. Your mods stay, and you can download it again.', 'Remove')) return;
+    try { await call('studio_remove'); } catch (e) { toast(e.message, true); }
+    refreshStudio();
+  };
   $('#steam-add').onclick = steamAdd;
   $('#steam-remove').onclick = async () => {
     try {
@@ -299,5 +342,5 @@ window.addEventListener('pywebviewready', async () => {
   wire();
   pads();
   try { await refresh(); } catch (e) { toast(e.message, true); }
-  show(S.install ? 'play' : 'setup');
+  show(S.install ? (S.page || 'play') : 'setup');
 });

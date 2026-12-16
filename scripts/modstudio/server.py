@@ -691,6 +691,14 @@ def main():
     print('Hitz Mod Studio on', url)
     if not a.no_browser:
         webbrowser.open(url)
+    if os.environ.get('HITZ_STUDIO_HOSTED'):          # started by the Rinkmastered app: end when it does
+        import threading
+
+        def gone():
+            while os.read(0, 1024):
+                pass
+            os._exit(0)
+        threading.Thread(target=gone, daemon=True, name='host').start()
     srv.serve_forever()
 
 

@@ -8,7 +8,7 @@ Every head of the game has the same 546 vertices, triangles and uvs, so the game
   * the shape: the average head of the ~500 NHL-style heads, bent to the photo's proportions (each landmark's
     offset from where the average headshot puts it; depth trusted half).
 
-Needs opencv and mediapipe (not in the Studio's own environment yet); the two mediapipe models are fetched once
+Needs opencv and mediapipe (in the app's Studio pack, scripts/make_studio_pack.py); the two mediapipe models are fetched once
 into the Studio's cache.
 
     python facegen.py template                    learn data/face_template.npz (once; ~2 min)

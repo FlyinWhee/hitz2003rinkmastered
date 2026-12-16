@@ -157,9 +157,11 @@ Next (user, 2026-12-14), after the public build model (the Def Jam way, in progr
 - Studio: commentator clips uploaded per player (today Fish Audio is the only real input); low priority, a
   whole custom commentator (every clip); uniforms for non-NHL teams (a scope choice: the uniform / logo
   pipeline is keyed by NHL abbreviation, not a technical wall); Export mod in the top nav, not only Mod.
-- TODO, the Studio as a download in the app (user, 2026-12-14): the launcher fetches the Mod Studio on request
-  instead of shipping it to every player. The face generator's packages (opencv, mediapipe, ~100 MB or more)
-  are the reason: most players never open the Studio. Today tool/ carries the Studio inside the one exe.
+- The Studio as a download in the app: BUILT (2026-12-15, tested on Windows; not uploaded, not run on Linux). The app
+  carries only the Studio's scripts; its Python + numpy, Pillow, OpenCV, MediaPipe are a pinned pack
+  (scripts/make_studio_pack.py -> release studio-sp1, rinktool/studio-pack.json), fetched from the Studio page
+  and run as its own process (tool/rinktool/studio.py). Steam library artwork too (scripts/make_steam_art.py ->
+  tool/art/steam, not in git; a GitHub build takes steam-art.zip from the site-media release).
 - Controllers: phantom pads (the user's Linux PC shows 3 with 1-2 real ones). A pad joins the game only when
   a face button is pressed on it (explicit join), so phantoms never take a player slot.
 - Desktop-mode Linux sound: a local setup issue (Game Mode is fine); not pursued.

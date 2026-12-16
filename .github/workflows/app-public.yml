@@ -46,7 +46,16 @@ jobs:
       - name: Python packages
         run: |
           python -m pip install -q --upgrade pip
-          python -m pip install -q pyinstaller pywebview pillow numpy xxhash resvg_py
+          python -m pip install -q pyinstaller pywebview xxhash
+
+      - name: Steam artwork (from the site-media release, when it has the pack; the app works without)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p tool/art/steam
+          gh release download site-media --repo "$GITHUB_REPOSITORY" --pattern steam-art.zip --dir "$RUNNER_TEMP" \
+            && python -m zipfile -e "$RUNNER_TEMP/steam-art.zip" tool/art/steam || { rm -rf tool/art/steam; echo "no Steam artwork"; }
 
       - name: Build the app (public: no game program)
         run: python tool/build.py --public --version "${{ inputs.version }}" --out "${{ runner.temp }}/out"
@@ -73,6 +82,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - name: The Studio's pack runs here (built from its lock; its packages and the Studio's modules load)
+        run: |
+          cp tool/rinktool/studio-pack.json "$RUNNER_TEMP/studio-pack.json"
+          python scripts/make_studio_pack.py linux
+          cp "$RUNNER_TEMP/studio-pack.json" tool/rinktool/studio-pack.json      # the published pack stays the pin
+          mkdir "$RUNNER_TEMP/sp" && tar -xJf build/toolchain/rinkmastered-studio-linux-*.tar.xz -C "$RUNNER_TEMP/sp"
+          cd scripts/modstudio
+          "$RUNNER_TEMP/sp/python/bin/python3" -c "import cv2, mediapipe, resvg_py, server, facegen; from mediapipe.tasks.python import vision; print(facegen.available() or 'ok')"
 
       - name: SDL3 build dependencies
         run: |
@@ -103,7 +121,16 @@ jobs:
       - name: Python packages
         run: |
           python -m pip install -q --upgrade pip
-          python -m pip install -q pyinstaller "pywebview[qt]" PyQt6 PyQt6-WebEngine qtpy pillow numpy xxhash resvg_py
+          python -m pip install -q pyinstaller "pywebview[qt]" PyQt6 PyQt6-WebEngine qtpy xxhash
+
+      - name: Steam artwork (from the site-media release, when it has the pack; the app works without)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p tool/art/steam
+          gh release download site-media --repo "$GITHUB_REPOSITORY" --pattern steam-art.zip --dir "$RUNNER_TEMP" \
+            && python -m zipfile -e "$RUNNER_TEMP/steam-art.zip" tool/art/steam || { rm -rf tool/art/steam; echo "no Steam artwork"; }
 
       - name: Build the AppImage (public: no game program, SDL3 for the game)
         run: |

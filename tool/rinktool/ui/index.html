@@ -63,7 +63,7 @@
           <div class="step__n">3</div>
           <div class="step__body">
             <h2>Install</h2>
-            <p class="muted">Takes a minute or two. Nothing else is installed on your computer.</p>
+            <p class="muted" id="setup-time">Takes a minute or two. Nothing else is installed on your computer.</p>
             <button class="btn btn--primary btn--big" id="setup-go" disabled>Install</button>
           </div>
         </li>
@@ -117,11 +117,21 @@
         <p>Make and edit mods: rosters from the NHL, team names and arenas, logos, uniforms and goalie gear, title
           screens and the announcer's name calls. It edits the same mods folder the game reads, so a change is one
           game restart away.</p>
-        <div class="row">
+        <p class="note" id="studio-note"></p>
+        <div class="row" id="studio-get-row" hidden>
+          <button class="btn btn--primary btn--big" id="studio-get">Download the Studio</button>
+        </div>
+        <div class="progress" id="studio-progress" hidden>
+          <div class="progress__label" id="studio-stage"></div>
+          <div class="bar"><i id="studio-bar"></i></div>
+          <button class="btn btn--ghost" id="studio-cancel">Cancel</button>
+        </div>
+        <div class="row" id="studio-open-row" hidden>
           <button class="btn btn--primary btn--big" id="studio-go">Open the Studio</button>
           <button class="btn" id="studio-browser">Open in my browser</button>
+          <button class="btn btn--ghost" id="studio-remove" hidden>Remove the download</button>
         </div>
-        <p class="muted small">Using it a lot? Start it on its own: <code>Rinkmastered --studio</code>.</p>
+        <p class="muted small" id="studio-tip" hidden>Using it a lot? Start it on its own: <code>Rinkmastered --studio</code>.</p>
       </div>
     </section>
 
@@ -130,7 +140,7 @@
       <header class="head"><h1>Steam</h1></header>
       <div class="panel">
         <p>Adds NHL Hitz 2003 Rinkmastered to your Steam library as a non-Steam game, so it starts from Steam and
-          from Game Mode on a Steam Deck. Steam has to close for a moment while the shortcut is written; it is
+          from Game Mode on a Steam Deck, with its own cover, banner and logo. Steam has to close for a moment while the shortcut is written; it is
           started again afterwards.</p>
         <p class="note" id="steam-note"></p>
         <div class="row">
