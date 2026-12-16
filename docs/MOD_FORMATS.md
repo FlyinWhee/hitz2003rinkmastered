@@ -331,6 +331,24 @@ quaternion), size, then an image's two texture corners (past 0..1 they repeat; a
 down, a larger z behind. `menuart.screen()` poses each object at the end of its Init or appearing script; four
 packages in an older format (`FEN\xc7`) are left out.
 
+## Menu frames
+
+The menus' boxes are built from some 20 small tiles (`main_*`, `plus_01`, `mini_folder`, `t_horizontal_small`), shared by
+about 150 screens, that overlap each other: harmless in black, but see-through tiles would show each overlap twice as
+dense. A mod that makes them see-through sets in mod.ini:
+
+| key | |
+|---|---|
+| `menu_frame_layer=1` | the frame tiles are drawn as one layer (`backend_d3d11.c`, `s_pack_kit`): a pixel is covered once however many tiles lie on it |
+| `menu_band=RRGGBBAA` | the colour of the thin black strips that plug gaps between tiles: the band's own colour and density |
+| `menu_panel=RRGGBBAA` | the panels' fill; the layouts draw most of them at half strength |
+
+`polygon_black` is the strips, the panels AND the screen's own black (640 x 480), so replacing that picture recolours the
+whole background; the two colours above leave the full-screen black alone. Strip or panel goes by size: up to 34 units thin
+is a strip. Without `menu_frame_layer` nothing changes in how the menus are drawn. The tiles are known by the names the Studio gives their files.
+`scripts/menu_frames.py <mod>` draws a glass set (prototype). Seen in game: main menu, its help page, choose teams, options,
+game options, choose season, season setup, choose user teams and its pop-up.
+
 ## Menu fonts (`menufonts.py`)
 
 The menus' words are drawn with the seven fonts of `Fe/fonts.cmn`. Two do most of it: `title_18` (Headings, the

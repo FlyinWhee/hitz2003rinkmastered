@@ -91,6 +91,8 @@ typedef struct {
     uint8_t ms, dirty;               /* drawn with MSAA / drawn to since the last resolve */
 } RenderTarget;
 static void rt_resolve(RenderTarget *r);
+static void kit_flush(void);       /* a mod's menu frame layer, laid over its picture */
+static int s_kit_fresh = 1;                  /* the next tile starts an empty layer */
 static RenderTarget *s_asp_last;
 
 /* Small cache of D3D11 state objects keyed by a memcmp-able struct. */
@@ -2720,6 +2722,7 @@ typedef struct {
     uint8_t blank;                   /* a texture the recomp shows as plain black (the loading card) */
     uint8_t marker;                  /* the old controls screen's bracket: drawn = that screen is up */
     uint8_t fe;                      /* a menu backdrop piece (WS_FE_*): wide menus place it themselves */
+    uint8_t kit;                     /* a mod's menu frame tile, drawn into the frame layer */
 } TexEntry;
 
 static TexEntry s_tex[MAX_TEX];
@@ -2854,7 +2857,7 @@ static int td_match(const char *list, uint32_t off)
  * folder RECOMP_TEXPACK, or %LOCALAPPDATA%\NHLHitz2003\texture_pack, are used in place of the decoded texture.
  * The replacement may be any size; the game's texture coordinates are scaled by the original size, so
  * a 4x image simply samples sharper. Pack textures always get a mip chain. */
-typedef struct { uint64_t hash; uint8_t cat, ice; char path[MAX_PATH]; } PackFile;   /* cat: 0 rink, 1 logos, 2 jerseys, 3 glow, 4 other, 5 mod;
+typedef struct { uint64_t hash; uint8_t cat, ice, kit; char path[MAX_PATH]; } PackFile;   /* cat: 0 rink, 1 logos, 2 jerseys, 3 glow, 4 other, 5 mod;
                                                                                    ice: a mod's centre ice (<key>_<team>_ice<n>) */
 static PackFile *s_pack;
 static int s_npack, s_pack_init, s_nmodtex;
@@ -2905,6 +2908,26 @@ static uint64_t mod_tex_key(const Nv2aTexture *t)
     return texture_memory_hash((const unsigned char *)xbox_GetMemoryOffset() + t->offset, n);
 }
 
+/* A mod's menu frames as one layer (mod.ini menu_frame_layer=1). The game builds its frames from tiles that
+ * overlap (straights, corners, T pieces: Fe/images.cmn main_*): black on black, nobody sees it. A mod's
+ * see-through tiles would show every overlap twice as dense, so their draws go to a layer of their own,
+ * each pixel keeping the strongest of the tiles over it (the lines win over the band), and what is new in
+ * the layer is laid over the picture before the next draw that is not a frame tile (words and pictures are
+ * drawn between the tiles of one frame, so the layer remembers what it has laid down until a panel starts
+ * another frame). The tiles' pictures are premultiplied when loaded, so "strongest" is right for colour and
+ * coverage alike.
+ * polygon_black is three things to the game: the screen's own black (640 x 480: never touched), the panels'
+ * fill (menu_panel=RRGGBBAA) and thin strips that plug the gaps between tiles (menu_band=RRGGBBAA: they
+ * join the layer as more band). */
+static uint32_t s_kit_col[2];                /* menu_band, menu_panel as RRGGBBAA; 0: the game's black */
+static int s_pack_kit;                       /* the mod asked for it: its frame tiles are marked while scanning */
+static int kit_name(const char *n)           /* the frame tiles, by the names the Studio gives their files */
+{
+    static const char *const pre[] = { "main_t_", "main_top_", "main_bot", "main_side", "main_horizontal", "plus_01", "mini_folder", "t_horizontal_small" };
+    size_t k;
+    for (k = 0; k < sizeof pre / sizeof pre[0]; k++) if (!_strnicmp(n, pre[k], strlen(pre[k]))) return 1;
+    return 0;
+}
 static int s_pack_no_menus;                  /* the mod's menu pictures and fonts are switched off: their folders are passed over */
 static void pack_scan(const char *dir, int depth, int cat)
 {
@@ -2958,6 +2981,7 @@ static void pack_scan(const char *dir, int depth, int cat)
                 const char *u = strrchr(fd.cFileName, '_');
                 s_pack[s_npack].ice = cat == 5 && u && !_strnicmp(u, "_ice", 4) && isdigit((unsigned char)u[4]) && u[5] == '.';
             }
+            s_pack[s_npack].kit = (uint8_t)(cat == 5 && s_pack_kit && kit_name(fd.cFileName + 17));
             snprintf(s_pack[s_npack].path, MAX_PATH, "%s", full);
             s_npack++;
         }
@@ -3082,6 +3106,14 @@ static int pack_read_dds(const char *path, PackImg *im)
 }
 
 /* Read a pack image: a .dds as stored, anything else decoded by WIC. */
+static void pack_premul(int i, PackImg *im)   /* a frame tile (kit): colour times coverage */
+{
+    uint8_t *p = (uint8_t *)im->buf;
+    size_t k, n = (size_t)im->w * im->h;
+    if (!s_pack[i].kit || im->fmt != DXGI_FORMAT_B8G8R8A8_UNORM || !p) return;
+    for (k = 0; k < n; k++, p += 4) { unsigned a = p[3]; p[0] = (uint8_t)((p[0] * a + 127) / 255); p[1] = (uint8_t)((p[1] * a + 127) / 255); p[2] = (uint8_t)((p[2] * a + 127) / 255); }
+}
+
 static int pack_read(IWICImagingFactory *fac, const char *path, PackImg *im)
 {
     size_t m = strlen(path);
@@ -3127,6 +3159,22 @@ static void pack_init(void)
             WideCharToMultiByte(CP_UTF8, 0, mod, -1, name, sizeof name, NULL, NULL);
             snprintf(dir + strlen(dir), sizeof dir - strlen(dir), "\\NHLHitz2003\\mods\\%s\\textures", name);
             s_pack_no_menus = (hitz_mod_off() & HITZ_PART_MENUS) != 0;
+            {
+                extern const WCHAR *hitz_mod_dir(void);
+                char v[8] = "";
+                if (hitz_mod_dir()) hitz_mod_info(hitz_mod_dir(), "menu_frame_layer", v, sizeof v);
+                s_pack_kit = v[0] == '1' && !s_pack_no_menus;
+                if (s_pack_kit) {
+                    static const char *const key[2] = { "menu_band", "menu_panel" };
+                    int q;
+                    for (q = 0; q < 2; q++) {
+                        char c[16] = "";
+                        hitz_mod_info(hitz_mod_dir(), key[q], c, sizeof c);
+                        s_kit_col[q] = strlen(c) == 8 ? (uint32_t)strtoul(c, NULL, 16) : 0;
+                    }
+                    fprintf(stderr, "[MOD] menu_frame_layer=1: the menu frames are drawn as one layer (band %08X, panels %08X)\n", s_kit_col[0], s_kit_col[1]);
+                }
+            }
             pack_scan(dir, 1, 5);
             s_pack_no_menus = 0;
             {   /* mod.ini pictures named by key rather than by texture hash (hitz_fe_patch.c patch_title):
@@ -3247,6 +3295,7 @@ static DWORD WINAPI pack_worker(LPVOID unused)
         LeaveCriticalSection(&s_pack_qlock);
         t0 = qpc_us();
         ok = pack_read(fac, s_pack[i].path, &s_pack_job[i]);
+        if (ok) pack_premul(i, &s_pack_job[i]);
         if (ok && !(s_pack_job[i].fmt == DXGI_FORMAT_B8G8R8A8_UNORM && s_pack_job[i].mips == 1)) {
             ok = pack_gpu_make(i, &s_pack_job[i], &s_pack_job_gpu[i]);
             free(s_pack_job[i].buf);
@@ -3426,6 +3475,7 @@ static PackGpu *pack_gpu_get(int i, PackGpu *tmp, int *owned)
     if (!s_pack_fac) s_pack_fac = pack_factory();
     t0 = qpc_us();
     ok = pack_read(s_pack_fac, s_pack[i].path, &im);
+    if (ok) pack_premul(i, &im);
     s_pack_load_us += qpc_us() - t0;
     s_pack_load_n++;
     if (!ok) return NULL;
@@ -3734,6 +3784,7 @@ static TexEntry *get_texture(const Nv2aTexture *t)
     e->blank = ph && hitz_glyphs_is_blank(ph);
     e->marker = ph && hitz_glyphs_is_clear(ph);
     e->fe = ws_fe_kind(ph);
+    e->kit = (uint8_t)(pi >= 0 && s_pack[pi].kit);
     e->sample = span ? sample_span((const uint8_t *)xbox_GetMemoryOffset() + t->offset, span) : 0;
     e->full_us = t0;
     e->hash_flip = g.flips;
@@ -4117,6 +4168,7 @@ static void be_clear(const Nv2aSurface *s, const Nv2aRenderState *rs,
     RenderTarget *r;
 
     if (!init_window_and_device()) return;
+    kit_flush(); s_kit_fresh = 1;
     gpu_time_begin();
     if (s_scale_applied != s_scale || s_msaa_applied != s_msaa || s_wsx_applied != s_wsx_want) rt_reset_all();
     tex_flush_if_changed();
@@ -4524,6 +4576,224 @@ static int tex_fe(const Nv2aTexture *t)
         if (s_tex[i].off == t->offset && s_tex[i].color == t->color && s_tex[i].w == t->width
             && s_tex[i].h == t->height && s_tex[i].pitch == t->pitch) return s_tex[i].fe;
     return 0;
+}
+
+static int tex_kit(const Nv2aTexture *t)
+{
+    int i;
+    if (!t || !s_pack_kit) return 0;
+    for (i = 0; i < s_ntex; i++)
+        if (s_tex[i].off == t->offset && s_tex[i].color == t->color && s_tex[i].w == t->width
+            && s_tex[i].h == t->height && s_tex[i].pitch == t->pitch) return s_tex[i].kit;
+    return 0;
+}
+
+/* the frame layer (see s_pack_kit) */
+static int s_kit_draw;                       /* the draw being made is a frame tile (2: a strip of band) */
+static RenderTarget *s_kit_rt;               /* whose picture the layer holds tiles for; NULL: it is empty */
+static uint32_t s_kit_va;
+static ID3D11Texture2D *s_kit_tex, *s_kit_done;   /* the layer; what of it is in the picture already */
+static ID3D11RenderTargetView *s_kit_rtv, *s_kit_drtv;
+static ID3D11ShaderResourceView *s_kit_srv, *s_kit_dsrv;
+static ID3D11ShaderResourceView *s_kit_black;   /* the colour this polygon_black draw takes; NULL: its own */
+static UINT s_kit_w, s_kit_h;
+static ID3D11BlendState *s_kit_max, *s_kit_over;
+static ID3D11VertexShader *s_kit_vs;
+static ID3D11PixelShader *s_kit_ps;
+static int s_kit_fail;
+/* The strips of a frame, where they went on the screen. The game draws a strip late, over lines it has to
+ * hide, with words or logos drawn in between: those lines would be in the picture already. A menu draws the
+ * same pieces every frame, so the last frame's strips say which lines never to lay down. */
+#define KIT_STRIPS 64
+typedef struct { int group, nth; float x0, x1, y0, y1; } KitStrip;   /* 0..1 of the picture */
+static KitStrip s_kit_strip[2][KIT_STRIPS];
+static int s_kit_nstrip[2], s_kit_cur, s_kit_group, s_kit_nth;
+static float s_kit_box[4];                   /* the strip being drawn: x, x, y, y in the game's units */
+static ID3D11PixelShader *s_kit_ps1;
+static void kit_frame(void)                  /* a new frame */
+{
+    s_kit_cur ^= 1; s_kit_nstrip[s_kit_cur] = 0; s_kit_group = 0; s_kit_nth = 0; s_kit_fresh = 1;
+}
+static void kit_strip(const RenderTarget *r, float sq, float off)
+{
+    KitStrip *k;
+    if (s_kit_nstrip[s_kit_cur] < KIT_STRIPS) {
+        k = &s_kit_strip[s_kit_cur][s_kit_nstrip[s_kit_cur]++];
+        if (sq == 0.0f) sq = 1.0f;
+        k->group = s_kit_group; k->nth = s_kit_nth;
+        k->x0 = ((s_kit_box[0] / (float)r->w * 2.0f - 1.0f) * sq + off + 1.0f) * 0.5f;
+        k->x1 = ((s_kit_box[1] / (float)r->w * 2.0f - 1.0f) * sq + off + 1.0f) * 0.5f;
+        k->y0 = s_kit_box[2] / (float)r->h; k->y1 = s_kit_box[3] / (float)r->h;
+    }
+    s_kit_nth++;
+}
+static int kit_begin(RenderTarget *r)        /* the layer, at this target's size; 0: the tile is drawn as ever */
+{
+    D3D11_TEXTURE2D_DESC td;
+    static const float zero[4] = { 0, 0, 0, 0 };
+    if (s_kit_fail || !(r->ms ? r->mtex : r->tex)) return 0;
+    if (!s_kit_vs) {
+        static const char src[] =
+            "Texture2D t0 : register(t0); Texture2D t1 : register(t1);\n"
+            "float4 vs_kit(uint id : SV_VertexID) : SV_Position { return float4(float2((id << 1) & 2, id & 2) * float2(2, -2) + float2(-1, 1), 0, 1); }\n"
+            "float4 ps_kit(float4 p : SV_Position) : SV_Target {\n"     /* what takes the picture from "done over it" to "layer over it" */
+            "  float4 n = t0.Load(int3(p.xy, 0)), m = t1.Load(int3(p.xy, 0));\n"
+            "  n.rgb = min(n.rgb, n.a); m.rgb = min(m.rgb, m.a);\n"        /* a tile fading in: its colour was not faded with it */
+            "  if (n.a - m.a < 0.002 && all(n.rgb - m.rgb < 0.002)) discard;\n"
+            "  float q = m.a > 0.998 ? 1 : (1 - n.a) / (1 - m.a);\n"
+            "  return float4(saturate(n.rgb - m.rgb * q), 1 - q); }\n"
+            "float4 ps_kit1(float4 p : SV_Position) : SV_Target { return t0.Load(int3(0, 0, 0)); }\n";
+        D3D11_BLEND_DESC bl;
+        ID3DBlob *b;
+        s_kit_fail = 1;
+        if (!(b = compile_hlsl_src(src, sizeof src - 1, "vs_kit", "vs_4_0"))) return 0;
+        if (FAILED(ID3D11Device_CreateVertexShader(g.dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &s_kit_vs))) { ID3D10Blob_Release(b); return 0; }
+        ID3D10Blob_Release(b);
+        if (!(b = compile_hlsl_src(src, sizeof src - 1, "ps_kit", "ps_4_0"))) return 0;
+        if (FAILED(ID3D11Device_CreatePixelShader(g.dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &s_kit_ps))) { ID3D10Blob_Release(b); return 0; }
+        ID3D10Blob_Release(b);
+        if (!(b = compile_hlsl_src(src, sizeof src - 1, "ps_kit1", "ps_4_0"))) return 0;
+        if (FAILED(ID3D11Device_CreatePixelShader(g.dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &s_kit_ps1))) { ID3D10Blob_Release(b); return 0; }
+        ID3D10Blob_Release(b);
+        memset(&bl, 0, sizeof bl);
+        bl.RenderTarget[0].BlendEnable = TRUE;
+        bl.RenderTarget[0].SrcBlend = bl.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
+        bl.RenderTarget[0].SrcBlendAlpha = bl.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+        bl.RenderTarget[0].BlendOp = bl.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_MAX;
+        bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+        if (FAILED(ID3D11Device_CreateBlendState(g.dev, &bl, &s_kit_max))) return 0;
+        bl.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA; bl.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+        bl.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO; bl.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        if (FAILED(ID3D11Device_CreateBlendState(g.dev, &bl, &s_kit_over))) return 0;
+        s_kit_fail = 0;
+    }
+    ID3D11Texture2D_GetDesc(r->ms ? r->mtex : r->tex, &td);
+    if (!s_kit_tex || td.Width != s_kit_w || td.Height != s_kit_h) {
+        if (s_kit_srv) ID3D11ShaderResourceView_Release(s_kit_srv);
+        if (s_kit_rtv) ID3D11RenderTargetView_Release(s_kit_rtv);
+        if (s_kit_tex) ID3D11Texture2D_Release(s_kit_tex);
+        if (s_kit_dsrv) ID3D11ShaderResourceView_Release(s_kit_dsrv);
+        if (s_kit_drtv) ID3D11RenderTargetView_Release(s_kit_drtv);
+        if (s_kit_done) ID3D11Texture2D_Release(s_kit_done);
+        s_kit_srv = s_kit_dsrv = NULL; s_kit_rtv = s_kit_drtv = NULL; s_kit_tex = s_kit_done = NULL; s_kit_rt = NULL; s_kit_fresh = 1;
+        td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1; td.SampleDesc.Quality = 0;
+        td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE; td.CPUAccessFlags = 0; td.MiscFlags = 0;
+        if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &td, NULL, &s_kit_tex)) ||
+            FAILED(ID3D11Device_CreateRenderTargetView(g.dev, (ID3D11Resource *)s_kit_tex, NULL, &s_kit_rtv)) ||
+            FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)s_kit_tex, NULL, &s_kit_srv)) ||
+            FAILED(ID3D11Device_CreateTexture2D(g.dev, &td, NULL, &s_kit_done)) ||
+            FAILED(ID3D11Device_CreateRenderTargetView(g.dev, (ID3D11Resource *)s_kit_done, NULL, &s_kit_drtv)) ||
+            FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)s_kit_done, NULL, &s_kit_dsrv))) { s_kit_fail = 1; return 0; }
+        s_kit_w = td.Width; s_kit_h = td.Height;
+    }
+    if (s_kit_fresh || s_kit_va != r->va) {
+        batch_flush();
+        ID3D11DeviceContext_ClearRenderTargetView(g.ctx, s_kit_rtv, zero);
+        ID3D11DeviceContext_ClearRenderTargetView(g.ctx, s_kit_drtv, zero);
+        s_kit_fresh = 0; s_kit_group++; s_kit_nth = 0;
+    }
+    s_kit_rt = r; s_kit_va = r->va;
+    return 1;
+}
+/* a polygon_black draw: 0 the screen's own black, 1 a strip between tiles, 2 a panel */
+static int kit_black(const Nv2aBatch *b, const Nv2aBatchExt *x)
+{
+    float lo, hi, y0 = 1e30f, y1 = -1e30f;
+    int gpu = x && x->gpu;
+    uint32_t i;
+    if (!ws_draw_x(b, x, gpu, &lo, &hi)) return 0;
+    if (gpu) {
+        const Nv2aGpuVs *gv = x->gpu;
+        const float *k = (const float *)(gv->block + GVS_OFF_CONST);
+        const uint32_t *ad = (const uint32_t *)(gv->block + GVS_OFF_ATTR), *ix = (const uint32_t *)(gv->block + GVS_OFF_IDX);
+        uint32_t sz = ad[2] >> 8;
+        for (i = 0; i < gv->nidx && i < 4096u; i++) {
+            uint64_t a = (uint64_t)ad[0] + (uint64_t)ix[i] * ad[1];
+            float p[4] = { 0, 0, 0, 1 }, sy;
+            if (sz > 4u || a + sz * 4u > gv->block_bytes) break;
+            memcpy(p, gv->block + a, sz * 4u);
+            sy = (k[4] * p[0] + k[5] * p[1] + k[6] * p[2] + k[7] * p[3]) / k[15] + k[74 * 4 + 1];
+            if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+        }
+    } else for (i = 0; i < b->count; i++) {
+        if (b->vertices[i].y < y0) y0 = b->vertices[i].y;
+        if (b->vertices[i].y > y1) y1 = b->vertices[i].y;
+    }
+    s_kit_box[0] = lo; s_kit_box[1] = hi; s_kit_box[2] = y0; s_kit_box[3] = y1;
+    if (hi - lo >= 600.0f && y1 - y0 >= 440.0f) return 0;
+    return hi - lo <= 34.5f || y1 - y0 <= 34.5f ? 1 : 2;
+}
+static ID3D11ShaderResourceView *kit_colour(int q)   /* menu_band (its layer wants it premultiplied) / menu_panel, one pixel */
+{
+    static ID3D11ShaderResourceView *sv[2];
+    uint32_t c = s_kit_col[q], a = c & 255, r = c >> 24, gn = c >> 16 & 255, b = c >> 8 & 255, px;
+    D3D11_TEXTURE2D_DESC td;
+    D3D11_SUBRESOURCE_DATA sd;
+    ID3D11Texture2D *t;
+    if (!c || sv[q]) return sv[q];
+    if (!q) { r = r * a / 255; gn = gn * a / 255; b = b * a / 255; }
+    px = a << 24 | r << 16 | gn << 8 | b;
+    memset(&td, 0, sizeof td); memset(&sd, 0, sizeof sd);
+    td.Width = td.Height = td.MipLevels = td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
+    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    sd.pSysMem = &px; sd.SysMemPitch = 4;
+    if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &td, &sd, &t))) return NULL;
+    if (FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)t, NULL, &sv[q]))) sv[q] = NULL;
+    ID3D11Texture2D_Release(t);
+    return sv[q];
+}
+static void kit_hide(void)                   /* the strips still to come in this frame of the menu: into the layer now */
+{
+    const KitStrip *k = s_kit_strip[s_kit_cur ^ 1];
+    ID3D11ShaderResourceView *sv = kit_colour(0), *nos = NULL;
+    int i, n = s_kit_nstrip[s_kit_cur ^ 1], any = 0;
+    if (!sv) return;
+    for (i = 0; i < n; i++) {
+        D3D11_VIEWPORT vp;
+        if (k[i].group != s_kit_group || k[i].nth < s_kit_nth) continue;
+        vp.TopLeftX = k[i].x0 * (float)s_kit_w; vp.Width = (k[i].x1 - k[i].x0) * (float)s_kit_w;
+        vp.TopLeftY = k[i].y0 * (float)s_kit_h; vp.Height = (k[i].y1 - k[i].y0) * (float)s_kit_h;
+        vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
+        if (vp.Width < 1.0f || vp.Height < 1.0f || vp.TopLeftX < -8000.0f || vp.TopLeftX > 16000.0f || vp.TopLeftY < -8000.0f || vp.TopLeftY > 16000.0f) continue;
+        if (!any) {
+            bind_targets(g.ctx, 1, &s_kit_rtv, NULL);
+            bind_blend(g.ctx, NULL, NULL, 0xFFFFFFFFu);
+            bind_ps(g.ctx, s_kit_ps1, NULL, 0);
+            bind_pssrv(g.ctx, 0, 1, &sv);
+            any = 1;
+        }
+        bind_viewports(g.ctx, 1, &vp);
+        batch_draw_immediate(g.ctx, 3, 0);
+    }
+    if (any) bind_pssrv(g.ctx, 0, 1, &nos);
+}
+static void kit_flush(void)                  /* what is new in the layer over its picture */
+{
+    RenderTarget *r = s_kit_rt;
+    D3D11_VIEWPORT vp;
+    ID3D11RenderTargetView *rtv;
+    ID3D11ShaderResourceView *nos[2] = { NULL, NULL }, *two[2];
+    if (!r) return;
+    s_kit_rt = NULL;
+    rtv = r->ms ? r->mrtv : r->rtv;
+    if (!rtv) return;
+    bind_depth(g.ctx, NULL, 0);
+    bind_raster(g.ctx, NULL);
+    bind_layout(g.ctx, NULL);
+    bind_topology(g.ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    bind_vs(g.ctx, s_kit_vs, NULL, 0);
+    kit_hide();
+    bind_targets(g.ctx, 1, &rtv, NULL);
+    bind_blend(g.ctx, s_kit_over, NULL, 0xFFFFFFFFu);
+    vp.TopLeftX = 0.0f; vp.TopLeftY = 0.0f; vp.Width = (float)s_kit_w; vp.Height = (float)s_kit_h; vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
+    bind_viewports(g.ctx, 1, &vp);
+    bind_ps(g.ctx, s_kit_ps, NULL, 0);
+    two[0] = s_kit_srv; two[1] = s_kit_dsrv;
+    bind_pssrv(g.ctx, 0, 2, two);
+    batch_draw_immediate(g.ctx, 3, 0);
+    bind_pssrv(g.ctx, 0, 2, nos);
+    batch_copy(g.ctx, (ID3D11Resource *)s_kit_done, (ID3D11Resource *)s_kit_tex);
+    r->dirty = 1;
 }
 
 static int tex_mat(const Nv2aTexture *t)
@@ -6505,7 +6775,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
         if (!srv && !src) srv = zeta_as_texture(b->texture);
         if (!srv && !src) {
             TexEntry *e = get_texture(b->texture);
-            if (e) srv = e->srv;
+            if (e) srv = s_kit_black ? s_kit_black : e->srv;
         }
         if (srv) {
             smp = get_sampler(b->texture);
@@ -6549,7 +6819,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
                 if (!sv && !src) sv = zeta_as_texture(&x->tex[st]);
                 if (!sv && !src) {
                     TexEntry *e = get_texture(&x->tex[st]);
-                    if (e) sv = e->srv;
+                    if (e) sv = s_kit_black && !st ? s_kit_black : e->srv;
                 }
             }
             if (sv) {
@@ -6721,13 +6991,15 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     {   /* RECOMP_D3D11_NOZRT=<va>[,<va>...] (diagnostic): draw to these render targets with no depth buffer */
         static char *nz = (char *)-1;
         int usez = (rs->zeta_va && r->dsv) ? 1 : 0;
+        int kit = s_kit_draw && kit_begin(r);          /* a mod's frame tile: into the frame layer */
+        if (kit) { usez = 0; rtv = s_kit_rtv; if (s_kit_draw == 2) kit_strip(r, dc.pad1, dc.pad2); }
         if (nz == (char *)-1) nz = getenv("RECOMP_D3D11_NOZRT");
         if (nz && usez) {
             char hx[12]; snprintf(hx, sizeof hx, "%08X", s->color_va);
             if (strstr(nz, hx)) usez = 0;
         }
         bind_targets(g.ctx, 1, &rtv, usez ? r->dsv : NULL);
-        bind_blend(g.ctx, s_rf_draw ? s_rf_opaque : get_blend(rs, r->color_format), bf, 0xFFFFFFFFu);
+        bind_blend(g.ctx, kit ? (s_kit_draw == 2 ? NULL : s_kit_max) : s_rf_draw ? s_rf_opaque : get_blend(rs, r->color_format), bf, 0xFFFFFFFFu);
         if (s_rf_draw) {                              /* the blurred picture for the combiner shader */
             ID3D11ShaderResourceView *c2[3] = { s_rf_ssrv, s_rf_hsrv, s_rf_hsrv ? s_rf_p.srv : NULL };
             ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &s_rf_srv);
@@ -8696,6 +8968,7 @@ static void be_flip(void)
     RenderTarget *best = NULL;
     int i;
 
+    if (s_pack_kit) { kit_flush(); kit_frame(); }
     s_sched_di = 0;
     ws_hud_frame_end();
     {   /* RECOMP_WS_TRACE: arm a one-frame trace when the flag file shows up (checked every 30 frames) */
@@ -8931,6 +9204,16 @@ static void be_flip(void)
 static void be_draw(const Nv2aSurface *s, const Nv2aBatch *b)
 {
     uint64_t t0 = qpc_us();
+    if (s_pack_kit && b && s) {            /* a mod's frame tiles gather in their layer; anything else lays it down first */
+        const Nv2aBatchExt *xk = nv2a_pbx_current();
+        const Nv2aTexture *tk = (xk && xk->tex_valid[0]) ? &xk->tex[0] : b->texture;
+        int kit = tex_kit(tk), blk = !kit && tex_fe(tk) == WS_FE_BLACK ? kit_black(b, xk) : 0;
+        s_kit_black = blk ? kit_colour(blk - 1) : NULL;
+        if (blk == 1 && s_kit_black) kit = 2;       /* a strip hides the lines under it, as the game's black did */
+        if (s_kit_rt && (!kit || s->color_va != s_kit_va)) kit_flush();
+        if (blk == 2) s_kit_fresh = 1;         /* a panel covers what was there: its frame is a new one */
+        s_kit_draw = kit;
+    }
     if (s_ws_menu && b) {                  /* wide menus: the swoop is drawn in strips */
         const Nv2aBatchExt *x0 = nv2a_pbx_current();
         const Nv2aTexture *t = (x0 && x0->tex_valid[0]) ? &x0->tex[0] : b->texture;
@@ -8944,6 +9227,7 @@ static void be_draw(const Nv2aSurface *s, const Nv2aBatch *b)
         }
     }
     be_draw_impl(s, b);
+    s_kit_draw = 0; s_kit_black = NULL;
     s_draw_us += qpc_us() - t0;
     {   /* RECOMP_D3D11_SNAP=<fromflip>,<toflip>,<step>[,<rtva hex>[,<first>]]: diagnostic. On dump flips in [fromflip,toflip)
          * write render target <rtva> (default 809AC000) after every <step>-th draw of the frame, as

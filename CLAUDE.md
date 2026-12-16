@@ -147,6 +147,8 @@ image at any size, picked on a drawing of the screen or from a list, one by one 
 pictures seen in game (main menu, choose teams). Not covered: button prompts. Menu fonts (2026-12-15): the page draws screens
 in the game's own fonts and any of the seven can be replaced (`menufonts.py`; seen in game). A mod's title screen and menu art + fonts
 can each be switched off in game (MODS..., A on the mod in play; `[mods_off]`), never its teams, players or announcer calls (user: core); to do: a mod's own intro movie, with its switch.
+See-through menu frames (2026-12-15, from the user's design; docs/MOD_FORMATS.md "Menu frames"): `menu_frame_layer=1`
+plus a band and a panel colour in mod.ini, tiles by `scripts/menu_frames.py` (prototype in nhl-test, not in the Studio yet).
 After 1.0: drag to focus a custom logo's framing. The menus' movie (bg.avi, in the
 arc at the right) can be switched off per mod (mod.ini menu_movie=0); the arc's picture then fills its place.
 
