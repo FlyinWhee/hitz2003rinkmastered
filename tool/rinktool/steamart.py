@@ -11,7 +11,7 @@ import zlib
 from pathlib import Path
 
 LOCKUP = (1000, 541)                # logo + tab: the whole canvas
-LOGO_H = 475                        # the logo fills its top: its shape on the title screen
+LOGO_H = 469                        # the logo fills its top: the puck's rim ends where the locked V1's does
 TITLE_LOGO = 0x658D8E60             # TITLE_SCREEN.tga in Fe/asynch.cmn (its name's hash)
 PLACES = {                          # picture: (background, lockup width, centre x, centre y)
     'capsule.png': ('capsule_bg.png', 560, 300, 255),

@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'tool' / 'art' / 'steamart'
 sys.path.insert(0, str(ROOT / 'tool'))
-from rinktool.steamart import LOCKUP, LOGO_H  # noqa: E402
+from rinktool.steamart import LOCKUP  # noqa: E402
 
 EDGE = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 
@@ -40,7 +40,7 @@ def tab():
 <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@1,100..125,900&display=block" rel="stylesheet">
 <link rel="stylesheet" href="%s"><link rel="stylesheet" href="%s">
 <style>html, body { margin: 0; background: transparent !important; overflow: hidden } body::before, body::after { display: none !important }
-.lockup { --lw: 470px !important; position: absolute !important; left: 0; top: 0; filter: none !important }
+.lockup { --lw: 470px !important; --outline: 1.12 !important; position: absolute !important; left: 0; top: 0; filter: none !important }
 .lockup-logo { height: %fpx !important } %s { opacity: 0 }</style></head>
 <body><div class="lockup"><div class="lockup-logo"></div><span class="ed-tab">%s</span><span class="ed-tab ed-front">%s</span></div>
 <script>document.fonts.load('italic 900 40px Archivo', 'Rinkmastered').then(function () {
@@ -50,7 +50,7 @@ def tab():
   for (var i = 0; i < 2; i++) { var g = gap.getBoundingClientRect(); tab.style.left = tab.offsetLeft + w * v('--split-x') - (g.left + g.width / 2) + 'px'; }
   tab.style.left = tab.offsetLeft + v('--tab-x') * w + 'px';
   tabs[1].style.left = tab.style.left;
-});</script></body></html>''' % (*css, LOGO_H * 470 / w, hide, word, word)
+});</script></body></html>''' % (*css, 475 * 470 / w, hide, word, word)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             (Path(d) / 't.html').write_text(page, encoding='utf-8')
             subprocess.run([EDGE, '--headless=new', '--disable-gpu', '--user-data-dir=' + d + '/p', '--hide-scrollbars',
