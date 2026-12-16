@@ -78,7 +78,7 @@ FRAME RATE, VSYNC), IMAGE QUALITY (ANTI-ALIASING, SMOOTH EDGES, TEXTURE FILTER, 
 ARENA AND ICE (AMBIENT OCCLUSION, BLOOM, ARENA HAZE, ICE SHEEN, ICE SCRATCHES, ICE WEAR, REFLECTIONS) and GAME
 (SLEEVE NUMBERS, FAST BOOT, SKIP TRIVIA). The lists are `GM_TOP` / `GM_ADV` in `backend_d3d11.c`;
 labels and help lines are `gm_label` / `gm_help`. The presets are the `PRESETS` table (Original: 1x,
-4:3, every enhancement off, fast boot off; Enhanced: the user's own settings as of 2026-12-11, including Contact reflections and both ice options). Fullscreen and vsync are
+4:3, every enhancement off, fast boot off; Enhanced: the user's own settings as of 2026-12-11, including Contact reflections and both ice options, and what a new install starts with: the settings defaults equal it). Fullscreen and vsync are
 not part of a preset. The F1 screen keeps the flat list of every setting.
 
 ## Entry hooks (`native/src/recomp_manual.c`)

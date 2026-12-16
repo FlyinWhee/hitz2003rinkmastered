@@ -65,20 +65,20 @@ at the end ("Keeping the docs current").
 | `[teams] order` (a mod's `mod.ini`) | the NHL teams' order in Choose Teams (the import writes them by city) |
 | `[display] frame_rate` | cap in Hz: 30, 60 (default), 120, 144, 240, 0 uncapped (breaks the game's screen timers) |
 | `[display] vsync` | 1 (default) / 0 |
-| `[display] msaa` | 1, 2, 4 (default), 8 |
-| `[display] anisotropy` | 1 off, 2, 4, 8, 16 (default) |
+| `[display] msaa` | 1, 2 (default), 4, 8 |
+| `[display] anisotropy` | 1 off, 2 (default), 4, 8, 16 |
 | `[post] fxaa` | 1 (default) / 0 |
-| `[post] sharpen` | 0 off (default), 1 low, 2 medium, 3 high |
+| `[post] sharpen` | 0 off, 1 low (default), 2 medium, 3 high |
 | `[post] color` | 0 original (default) / 1 vivid |
 | `[post] ssao` | 0 off, 1 low (default), 2 high |
-| `[post] bloom` | 1 (default) / 0 |
+| `[post] bloom` | 1 / 0 (default) |
 | `[post] haze` | 1 (default) / 0 |
 | `[post] sheen` | 1 (default) / 0 |
 | `[post] scratches` | 1 (default) / 0: the scratched-ice base (marks and frost; the sheet turns a cooler white) |
-| `[post] reflections` | 0 sharp (original), 1 soft (default), 2 softer, 3 contact (sharp at the skates, gone by the knees, like the PS2 version) |
+| `[post] reflections` | 0 sharp (original), 1 soft, 2 softer, 3 contact (default; sharp at the skates, gone by the knees, like the PS2 version) |
 | `[post] wear` | 1 (default): what the skaters do to the ice live: brief cuts behind the skates, snow from hard stops, scuffed creases, and more wear where play has been; 0 off. (The ageing over a period is `[post] scratches`; both start fresh at each intermission.) |
 | `[ice] mode` | 0 (default) / 1 old experimental enhanced ice |
-| `[startup] fast_intro` | 1 (default) fast-forwards the boot screens (x6); 2 skip: x12, hidden (black), the Midway and Black Box logo movies skipped, straight to the intro movie; 0 off |
+| `[startup] fast_intro` | 1 fast-forwards the boot screens (x6); 2 (default) skip: x12, hidden (black), the Midway and Black Box logo movies skipped, straight to the intro movie; 0 off |
 | `[textures] enabled` | upstream hi-res texture pack switch (plus per-category keys) |
 | `[input] native_pads` | 1 native controllers (default), 0 through the emulated USB |
 | `[input] backend` | sdl (default: SDL3, up to 8 controllers) / xinput (4) |

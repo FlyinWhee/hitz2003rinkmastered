@@ -19,6 +19,7 @@
  */
 
 #include <stdio.h>
+#include "hitz_defaults.h"
 #include "hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 #include <stdint.h>
 #include <stddef.h>   /* ptrdiff_t */
@@ -196,7 +197,7 @@ static void skip_intro(void)
         level = 1;
         if (n && n < MAX_PATH - 40) {
             strcat(ini, "\\NHLHitz2003\\settings.ini");
-            level = (int)GetPrivateProfileIntA("startup", "fast_intro", 1, ini);
+            level = (int)GetPrivateProfileIntA("startup", "fast_intro", ENH_FAST_INTRO, ini);
         }
     }
     if (level != 2 || name < 0x10000u || name >= 0x4000000u) return;

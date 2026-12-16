@@ -46,6 +46,7 @@
  * RECOMP_BACKS_TRACE=1 logs the model materials and the arm vertices. */
 #if defined(_WIN32) || defined(HITZ_LINUX)
 #include <windows.h>
+#include "hitz_defaults.h"
 #include "hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 #include <stdint.h>
 #include <stdio.h>
@@ -93,7 +94,7 @@ static int sleeves_on(void)
         s_sleeves = 1;
         if (n && n < MAX_PATH - 40) {
             strcat(ini, "\\NHLHitz2003\\settings.ini");
-            s_sleeves = (int)GetPrivateProfileIntA("display", "sleeve_numbers", 1, ini) != 0;
+            s_sleeves = (int)GetPrivateProfileIntA("display", "sleeve_numbers", ENH_SLEEVES, ini) != 0;
         }
     }
     return s_sleeves;

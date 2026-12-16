@@ -31,6 +31,7 @@
  */
 
 #include <windows.h>
+#include "hitz_defaults.h"
 #include "hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 #include <dbghelp.h>
 #include <stdio.h>
@@ -796,8 +797,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 #endif
 
     {   /* Start-up fast-forward (host_time.c): the boot screens before the first movie run on
-         * timers, ~15 s of logos and legal text. settings.ini [startup] fast_intro=1 (default)
-         * runs every guest clock FAST_INTRO_FACTOR times faster until the first movie opens.
+         * timers, ~15 s of logos and legal text. settings.ini [startup] fast_intro=1
+         * runs every guest clock FAST_INTRO_FACTOR times faster until the first movie opens, 2 (default) twice that, hidden.
          * RECOMP_FAST_INTRO=<factor> overrides it (0 or 1: off). Movies are never skipped. */
         extern void xbox_time_ff_begin(int k);
         enum { FAST_INTRO_FACTOR = 6 };
@@ -807,7 +808,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         if (e && *e) k = atoi(e);
         else if (hitz_base_a(base, sizeof base) && strlen(base) < MAX_PATH - 40) {
             snprintf(ini, sizeof ini, "%s\\NHLHitz2003\\settings.ini", base);
-            int lvl = (int)GetPrivateProfileIntA("startup", "fast_intro", 1, ini);
+            int lvl = (int)GetPrivateProfileIntA("startup", "fast_intro", ENH_FAST_INTRO, ini);
             if (!lvl) k = 0;
             else if (lvl == 2) k = 2 * FAST_INTRO_FACTOR;   /* skip: the logo screens as fast as they load */
         }

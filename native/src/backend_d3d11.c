@@ -22,6 +22,7 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include "hitz_defaults.h"
 #include "hitz_menu.h"
 #include "hitz_home.h"   /* the data folder: %LOCALAPPDATA% or a portable install */
 #include "hitz_glyphs.h"
@@ -414,7 +415,7 @@ static volatile LONG s_ws_init;
 static void ws_init_once(void)
 {
     if (InterlockedCompareExchange(&s_ws_init, 1, 0) != 0) return;
-    s_wide = cfg_get("widescreen", 1);
+    s_wide = cfg_get("widescreen", ENH_WIDESCREEN);
     if (getenv("RECOMP_WIDESCREEN")) s_wide = atoi(getenv("RECOMP_WIDESCREEN"));
     s_wide = s_wide == 4 ? 1 : clampi(s_wide, 0, 3);   /* 4 was 21:9 (dropped): auto */
     ws_update();
@@ -487,14 +488,6 @@ static void ws_swoop_pass(int pass, float *sq, float *off, float *a, float *b)
     }
 }
 
-#ifdef NHL_RELEASE
-#define DEFAULT_FRAME_RATE 60
-#define DEFAULT_HIRES 0
-#else
-#define DEFAULT_FRAME_RATE 60   /* uncapped breaks the game's screen timers */
-#define DEFAULT_HIRES 0   /* the 4x pack is an AI upscale; the original art is the default */
-#endif
-
 /* Render Scale "Auto" (the default): render as many lines as the monitor has, so the picture maps
  * 1:1 to the screen, up to 1080 lines (a factor of 2.25; user, 2026-12-12): a 1440p or 4K panel
  * scales a 1080-line image up. 1x-5x stay available for more. */
@@ -519,36 +512,36 @@ static void settings_load(void)
 {
     const char *e = getenv("RECOMP_D3D11_SCALE");
     int a;
-    s_scale = clampi(cfg_get("resolution_scale", 0), 0, 5);   /* smart default: 0 = Auto */
+    s_scale = clampi(cfg_get("resolution_scale", ENH_SCALE), 0, 5);
     if (e && *e) s_scale = clampi(atoi(e), 0, 5);
     s_scale_f = scale_target();
     s_scale_applied = s_scale;
-    a = cfg_get("msaa", 4);                 /* smart default: 4x MSAA */
+    a = cfg_get("msaa", 1 << ENH_MSAA_I);   /* every default here: the Enhanced presentation (hitz_defaults.h) */
     if (getenv("RECOMP_D3D11_MSAA")) a = atoi(getenv("RECOMP_D3D11_MSAA"));
     s_msaa = a >= 8 ? 8 : a >= 4 ? 4 : a >= 2 ? 2 : 1;
     s_msaa_applied = s_msaa;
-    s_stretch = cfg_get("stretch", 0) != 0;
-    s_hud_edges = cfg_get("hud_edges", 1) != 0;
+    s_stretch = cfg_get("stretch", ENH_STRETCH) != 0;
+    s_hud_edges = cfg_get("hud_edges", ENH_HUD_EDGES) != 0;
     ws_init_once();
-    s_pp_fxaa = cfg_get_s("post", "fxaa", 1) != 0;
-    s_pp_sharp = clampi(cfg_get_s("post", "sharpen", 0), 0, 3);
-    s_pp_color = cfg_get_s("post", "color", 0) != 0;
-    s_ssao = clampi(cfg_get_s("post", "ssao", 1), 0, 2);
-    s_bloom = clampi(cfg_get_s("post", "bloom", 1), 0, 1);
-    s_haze = clampi(cfg_get_s("post", "haze", 1), 0, 1);
-    s_sheen = clampi(cfg_get_s("post", "sheen", 1), 0, 1);
-    s_scratches = clampi(cfg_get_s("post", "scratches", 1), 0, 1);
-    s_wear = clampi(cfg_get_s("post", "wear", 1), 0, 1);
+    s_pp_fxaa = cfg_get_s("post", "fxaa", ENH_FXAA) != 0;
+    s_pp_sharp = clampi(cfg_get_s("post", "sharpen", ENH_SHARPEN), 0, 3);
+    s_pp_color = cfg_get_s("post", "color", ENH_COLOR) != 0;
+    s_ssao = clampi(cfg_get_s("post", "ssao", ENH_SSAO), 0, 2);
+    s_bloom = clampi(cfg_get_s("post", "bloom", ENH_BLOOM), 0, 1);
+    s_haze = clampi(cfg_get_s("post", "haze", ENH_HAZE), 0, 1);
+    s_sheen = clampi(cfg_get_s("post", "sheen", ENH_SHEEN), 0, 1);
+    s_scratches = clampi(cfg_get_s("post", "scratches", ENH_SCRATCHES), 0, 1);
+    s_wear = clampi(cfg_get_s("post", "wear", ENH_WEAR), 0, 1);
     if (getenv("RECOMP_SCRATCHES")) s_scratches = clampi(atoi(getenv("RECOMP_SCRATCHES")), 0, 1);   /* test override, not saved */
     if (getenv("RECOMP_WEAR")) s_wear = clampi(atoi(getenv("RECOMP_WEAR")), 0, 1);   /* test override, not saved */
-    s_rblur = clampi(cfg_get_s("post", "reflections", 1), 0, 3);
+    s_rblur = clampi(cfg_get_s("post", "reflections", ENH_REFLECTIONS), 0, 3);
     if (getenv("RECOMP_REFLECTIONS")) s_rblur = clampi(atoi(getenv("RECOMP_REFLECTIONS")), 0, 3);   /* test override, not saved */
-    s_ice_mode = cfg_get_s("ice", "mode", 0) != 0;
+    s_ice_mode = cfg_get_s("ice", "mode", ENH_ICE) != 0;
     if (getenv("RECOMP_ICE_STRENGTH")) s_ice_strength = (float)atof(getenv("RECOMP_ICE_STRENGTH"));
     if (getenv("RECOMP_ICE_SCALE")) s_ice_scale = (float)atof(getenv("RECOMP_ICE_SCALE"));
     {   /* the game's frame rate is the rate of the display it is told it has; saved as that number of hertz */
         const char *present = getenv("RECOMP_PRESENT_HZ");
-        int hz = present ? atoi(present) : cfg_get("frame_rate", DEFAULT_FRAME_RATE), i, best = 0, bd = 1 << 30;
+        int hz = present ? atoi(present) : cfg_get("frame_rate", (int)SET_FPS_HZ[ENH_FPS_I]), i, best = 0, bd = 1 << 30;
         s_present_override = present ? (atoi(present) > 0 ? atoi(present) : 0) : -1;
         if (hz >= 360) hz = 0; /* legacy "uncapped up to 360" setting */
         for (i = 0; i < 6; i++)
@@ -556,7 +549,7 @@ static void settings_load(void)
         s_fpsi = best;
         if (SET_FPS_HZ[best] && SET_FPS_HZ[best] != 60) xbox_set_vblank_hz(SET_FPS_HZ[best]);
     }
-    a = cfg_get("anisotropy", 16);          /* smart default: 16x anisotropic */
+    a = cfg_get("anisotropy", 1 << ENH_ANISO_I);
     if (getenv("RECOMP_D3D11_ANISO")) a = atoi(getenv("RECOMP_D3D11_ANISO"));
     s_aniso = a >= 16 ? 16 : a >= 8 ? 8 : a >= 4 ? 4 : a >= 2 ? 2 : 1;
     if (!getenv("RECOMP_D3D11_VSYNC"))
@@ -564,7 +557,7 @@ static void settings_load(void)
     {   /* hi-res texture pack: the master switch and one switch per kind of texture */
         static const char *const k[5] = { "rink", "logos", "jerseys", "glow", "other" };
         int i;
-        s_hires = cfg_get_s("textures", "enabled", DEFAULT_HIRES) != 0;
+        s_hires = cfg_get_s("textures", "enabled", ENH_HIRES) != 0;
         for (i = 0; i < 5; i++) s_cat_on[i] = cfg_get_s("textures", k[i], 1) != 0;
         pack_init();
     }
@@ -628,10 +621,10 @@ static int set_get(int i)
     case IT_SCRATCH: return s_scratches;
     case IT_WEAR: return s_wear;
     case IT_RBLUR: return s_rblur;
-    case IT_INTRO: { int v = cfg_get_s("startup", "fast_intro", 1); return v < 0 ? 0 : v > 2 ? 2 : v; }
+    case IT_INTRO: { int v = cfg_get_s("startup", "fast_intro", ENH_FAST_INTRO); return v < 0 ? 0 : v > 2 ? 2 : v; }
     case IT_STRETCH: return s_stretch ? 1 : 0;
     case IT_HUD: return s_hud_edges;
-    case IT_SLEEVE: return cfg_get("sleeve_numbers", 1) ? 1 : 0;
+    case IT_SLEEVE: return cfg_get("sleeve_numbers", ENH_SLEEVES) ? 1 : 0;
     case IT_TRIVIA: return cfg_get_s("saves", "skip_trivia", 0) ? 1 : 0;
     case IT_VSYNC: return g.vsync ? 1 : 0;
     case IT_HIRES: return s_hires ? 1 : 0;
@@ -866,12 +859,15 @@ static int s_q_mode;                         /* the confirm prompt: 0 exit game,
 
 /* PRESENTATION presets: every setting that changes the look (fullscreen and vsync are the display's
  * business and stay). Original: the game as it shipped, at its own resolution. Enhanced: the
- * recomp's look (the user's picks, 2026-12-11). Anything else shows as Custom. */
+ * recomp's look (the user's picks, 2026-12-11), from hitz_defaults.h, where a missing setting reads from too:
+ * a first launch is Enhanced. Anything else shows as Custom. */
 static const struct { int it, orig, enh; } PRESETS[] = {
-    { IT_RES, 1, 0 }, { IT_WIDE, 0, 1 }, { IT_STRETCH, 0, 0 }, { IT_FPS, 1, 1 }, { IT_AA, 0, 1 },
-    { IT_ANISO, 0, 1 }, { IT_PAA, 0, 1 }, { IT_SHARP, 0, 1 }, { IT_COLOR, 0, 0 }, { IT_SSAO, 0, 1 },
-    { IT_BLOOM, 0, 0 }, { IT_HAZE, 0, 1 }, { IT_SHEEN, 0, 1 }, { IT_SCRATCH, 0, 1 }, { IT_WEAR, 0, 1 }, { IT_RBLUR, 0, 3 },
-    { IT_ICE, 0, 0 }, { IT_HIRES, 0, 0 }, { IT_INTRO, 0, 2 }, { IT_HUD, 0, 1 }, { IT_SLEEVE, 0, 1 },
+    { IT_RES, 1, ENH_SCALE }, { IT_WIDE, 0, ENH_WIDESCREEN }, { IT_STRETCH, 0, ENH_STRETCH }, { IT_FPS, 1, ENH_FPS_I },
+    { IT_AA, 0, ENH_MSAA_I }, { IT_ANISO, 0, ENH_ANISO_I }, { IT_PAA, 0, ENH_FXAA }, { IT_SHARP, 0, ENH_SHARPEN },
+    { IT_COLOR, 0, ENH_COLOR }, { IT_SSAO, 0, ENH_SSAO }, { IT_BLOOM, 0, ENH_BLOOM }, { IT_HAZE, 0, ENH_HAZE },
+    { IT_SHEEN, 0, ENH_SHEEN }, { IT_SCRATCH, 0, ENH_SCRATCHES }, { IT_WEAR, 0, ENH_WEAR }, { IT_RBLUR, 0, ENH_REFLECTIONS },
+    { IT_ICE, 0, ENH_ICE }, { IT_HIRES, 0, ENH_HIRES }, { IT_INTRO, 0, ENH_FAST_INTRO }, { IT_HUD, 0, ENH_HUD_EDGES },
+    { IT_SLEEVE, 0, ENH_SLEEVES },
 };
 #define PRESET_N ((int)(sizeof PRESETS / sizeof PRESETS[0]))
 static int set_get(int i);
@@ -8101,7 +8097,7 @@ static int present_aspect(RenderTarget *r)
          * hidden, until the intro movie opens and the fast-forward ends (host_time.c) */
         extern int xbox_time_ff_active(void);
         static int skip = -1;
-        if (skip < 0) skip = cfg_get_s("startup", "fast_intro", 1) == 2;
+        if (skip < 0) skip = cfg_get_s("startup", "fast_intro", ENH_FAST_INTRO) == 2;
         if (skip && xbox_time_ff_active()) {
             static const float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
             ID3D11DeviceContext_ClearRenderTargetView(g.ctx, s_asp_rtv, black);
