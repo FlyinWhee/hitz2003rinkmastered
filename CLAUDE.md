@@ -182,4 +182,9 @@ Next (user, 2026-12-14), after the public build model (the Def Jam way, in progr
 - Linux has no HLSL compiler: the app ships native/linux-dxvk/shadercache-seed.tar.xz (scripts/shader_seed.py; keyed by the
   HLSL text, so renew it after ANY HLSL change; check_public_app.py --linux fails a build without it). It was missing from
   the first public AppImage: sound and controls, no picture (2026-12-16). RECOMP_NO_HLSL=1 plays the Windows build that way.
-- Desktop-mode Linux sound: a local setup issue (Game Mode is fine); not pursued.
+- Linux, no sound in our game only: the system's per-app mute (PipeWire remembers it, Desktop and Game Mode share it). The
+  user's was muted in Desktop Mode; unmuting it there fixed Game Mode (2026-12-16). Check the [SDL3] audio lines of last_run.log
+  first: a peak above 0, gain 1.00 and the right device mean the game is fine. How it got muted is unknown. Idea: name the
+  stream before audio starts (the name is set with the window, after it), so the mixer shows the game by its own name.
+- Linux public AppImage, user-tested on Bazzite (2026-12-16): built the game from the ISO, picture from the launcher and from
+  Steam Game Mode, sound. Never change how play.py starts the game without a test from Steam there.
