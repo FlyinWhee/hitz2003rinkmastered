@@ -48,7 +48,7 @@ jobs:
           python -m pip install -q --upgrade pip
           python -m pip install -q pyinstaller pywebview xxhash
 
-      - name: Build the app (public: no game program)
+      - name: Build the app (public, no game program)
         run: python tool/build.py --public --version "${{ inputs.version }}" --out "${{ runner.temp }}/out"
 
       - name: Check it carries nothing from the game
@@ -114,7 +114,7 @@ jobs:
           python -m pip install -q --upgrade pip
           python -m pip install -q pyinstaller "pywebview[qt]" PyQt6 PyQt6-WebEngine qtpy xxhash
 
-      - name: Build the AppImage (public: no game program, SDL3 for the game)
+      - name: Build the AppImage (public, no game program, SDL3 for the game)
         run: |
           libs="$RUNNER_TEMP/libs"
           mkdir -p "$libs"
