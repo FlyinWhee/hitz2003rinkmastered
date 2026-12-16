@@ -136,6 +136,8 @@ with no complaint.
   (`[0x4911D4]+0x1C`: 1 franchise, 2 season, 4 tourney) and the slot mode `0x44D8C0` (which the
   slot screen and the central screens' constructors set: 0/1 load/save season, 2/3 playoffs, 4/5
   tourney).
+  The trivia check runs before the game's update, which takes the frame's time off the answer timer and asks in
+  that same frame, so the check subtracts it too (without that the prompt always came first; fixed 2026-12-16).
 - **New seasons / tourneys.** A central screen with `0x44DA50` empty gets the first free slot of
   three (slots are the files' ".N" suffix in the container folder, `kernel_path.c`
   `hitz_save_slots_used`), named as the slot screen names a new slot (`"SEASON %c"` / `"PLAYOFF %c"` /

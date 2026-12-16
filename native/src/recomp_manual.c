@@ -688,8 +688,11 @@ void sub_0001C480_enter(void) { }
 
 /* The trivia screen's update (this = the screen): its "save your settings?" prompt becomes a silent
  * save (hitz_autosave.c), or the whole screen is skipped ([saves] skip_trivia). */
-void hitz_autosave_trivia(uint32_t self);
-void sub_0011D070_enter(void) { hitz_autosave_trivia(g_ecx); }
+void hitz_autosave_trivia(uint32_t self, float dt);
+void sub_0011D070_enter(void)
+{
+    hitz_autosave_trivia(g_ecx, *(volatile float *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u));   /* arg: the frame's time */
+}
 
 /* Choose Teams builds its team list (this = the screen): the mod's extra NHL teams then go in right
  * after the 30 NHL teams (hitz_teams.c, mod.ini [teams] nhl=). */

@@ -760,8 +760,10 @@ static int skip_trivia(void)
  * timer (+0x154) runs out the game asks "WOULD YOU LIKE TO SAVE YOUR GAME SETTINGS AND USER DATA NOW?"
  * (+0x178 = asked) and, on yes (+0x179), opens savesettings.fng. Instead: mark it asked, answer no,
  * leave the screen the way the no button does ("Forward Delay", "Leave All") and save silently. With
- * [saves] skip_trivia=1 that happens on its first frame, before the question is even shown. */
-void hitz_autosave_trivia(uint32_t self)
+ * [saves] skip_trivia=1 that happens on its first frame, before the question is even shown.
+ * We run before the update, which takes the frame's time (dt, its argument) off the timer and asks in that
+ * same frame: the timer must be judged as it will be, not as it is, or the game always asks first. */
+void hitz_autosave_trivia(uint32_t self, float dt)
 {
     float timer, limit;
     uint32_t lb;
@@ -770,7 +772,7 @@ void hitz_autosave_trivia(uint32_t self)
     memcpy(&limit, &lb, 4);
     lb = G32(self + 0x154);
     memcpy(&timer, &lb, 4);
-    if (!skip_trivia() && !(G8(self + 0x15C) && timer < limit)) return;
+    if (!skip_trivia() && !(G8(self + 0x15C) && timer - dt < limit + 0.001f)) return;
     G8(self + 0x178) = 1;
     G8(self + 0x179) = 0;
     fe_post("Forward Delay");
@@ -889,7 +891,7 @@ void hitz_autosave_test(void)
 #include <stdint.h>
 void hitz_autosave_pump(void) { }
 void hitz_autosave_screen(const char *name) { (void)name; }
-void hitz_autosave_trivia(uint32_t self) { (void)self; }
+void hitz_autosave_trivia(uint32_t self, float dt) { (void)self; (void)dt; }
 void hitz_autosave_test(void) { }
 void hitz_autosave_popup(void) { }
 void hitz_season_msg(uint32_t screen, uint32_t *msg) { (void)screen; (void)msg; }
