@@ -42,12 +42,20 @@ def scan(root):
 
 def main():
     bad = []
-    for a in sys.argv[1:] or ['tool/build/stage']:
+    args = [a for a in sys.argv[1:] if a != '--linux'] or ['tool/build/stage']
+    for a in args:
         bad += [a + ': ' + b for b in scan(Path(a))]
+    if '--linux' in sys.argv:      # the shaders Linux cannot compile for itself, right for this source
+        import shader_seed
+        for a in args:
+            seeds = list(Path(a).rglob('shadercache-seed.tar.xz'))
+            if not seeds or shader_seed.check(seeds[0]):
+                print('THE LINUX GAME WOULD SHOW NO PICTURE: no shader seed, or one for other HLSL (scripts/shader_seed.py), in', a)
+                sys.exit(1)
     if bad:
         print('NOT PUBLIC-SAFE:\n  ' + '\n  '.join(bad))
         sys.exit(1)
-    print('public-safe: no game program, disc data or generated code in', ', '.join(sys.argv[1:] or ['tool/build/stage']))
+    print('public-safe: no game program, disc data or generated code in', ', '.join(args))
 
 
 if __name__ == '__main__':

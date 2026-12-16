@@ -1893,7 +1893,17 @@ static int init_window_and_device(void)
     logf_("device up, feature level 0x%X\n", (unsigned)fl);
     video_log_state("device-ready");
     shader_prewarm();
-    if (!init_pipeline()) { g.failed = 1; return 0; }
+    if (!init_pipeline()) {
+        g.failed = 1;
+#ifdef HITZ_LINUX
+        {   /* never a game that only sounds: say why and stop */
+            extern void hitz_linux_fatal(const char *msg);
+            hitz_linux_fatal("The game's graphics could not start: its prepared shaders are missing.\n\n"
+                             "Open the Rinkmastered app and press Play, or use Repair in its settings.");
+        }
+#endif
+        return 0;
+    }
     /* Controller activity does not reset Windows' keyboard/mouse idle timers.
      * Hold both requests on the window/render thread for its lifetime. Windows
      * removes them when this thread/process exits, including forced exits.
@@ -2301,6 +2311,10 @@ static ID3DBlob *compile_hlsl_src(const char *src, size_t len, const char *entry
         InterlockedIncrement((volatile LONG *)&s_sc_miss);
     }
     InterlockedIncrement(&s_sc_compiles);
+    if (getenv("RECOMP_NO_HLSL")) {      /* test aid: as on a Linux PC with no HLSL compiler, the cache only */
+        fprintf(stderr, "[D3DC] RECOMP_NO_HLSL: %s %s is not in the cache\n", entry, target);
+        return NULL;
+    }
     hr = D3DCompile(src, len, "d3d11_backend.hlsl", NULL, NULL,
                     entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &err);
     QueryPerformanceCounter(&q1);

@@ -481,3 +481,11 @@ short GetKeyState(int vk)
     }
     return down ? (short)0x8000 : 0;
 }
+
+/* the game cannot go on: tell the player (a process with no window looks like nothing happened) and end it */
+void hitz_linux_fatal(const char *msg)
+{
+    fprintf(stderr, "[FATAL] %s\n", msg);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "NHL Hitz 2003 Rinkmastered", msg, NULL);
+    _exit(1);
+}

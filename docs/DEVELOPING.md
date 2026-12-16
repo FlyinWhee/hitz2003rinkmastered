@@ -131,6 +131,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_ICE_DEBUG=1/2/3` | old enhanced ice: paint normal / view angle / position |
 | `RECOMP_ICE_LOG=1` | old enhanced ice: periodic log |
 | `RECOMP_ICE_SCALE`, `RECOMP_ICE_STRENGTH` | old enhanced ice tuning |
+| `RECOMP_NO_HLSL=1` | no shader compiles: only what the shader cache holds, as on a Linux PC with no HLSL compiler (checks `scripts/shader_seed.py`'s seed) |
 | `RECOMP_REFLECTIONS=0..3` | overrides `[post] reflections` for this run (not saved): scripted runs without touching settings.ini |
 | `RECOMP_WEAR=0\|1` | the ice wear for this run (overrides `[post] wear`, not saved) |
 | `RECOMP_WEAR_TUNE="cut glint life settled snow gain level width scratch scratch-glint tightness"` | the ice wear's look (defaults `0.35 0.35 4 0 0.55 0.55 0.18 0.028 0.22 0.30 900`; a negative value keeps the default): how white a live skate cut is and how much it catches the lights (both 0: no cuts), the seconds a cut lasts, the level it would settle at instead of vanishing, how white snow is, wear to scratch level, the base scratch level with wear on, a cut's width (world units), how white the scratches and frost are, their glint, the glint's exponent |

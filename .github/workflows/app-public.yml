@@ -123,7 +123,7 @@ jobs:
 
       - name: Check it carries nothing from the game
         run: |
-          python scripts/check_public_app.py tool/build/stage
+          python scripts/check_public_app.py --linux tool/build/stage
           cd "$RUNNER_TEMP" && chmod +x out/Rinkmastered-x86_64.AppImage && out/Rinkmastered-x86_64.AppImage --appimage-extract > /dev/null
           python "$GITHUB_WORKSPACE/scripts/check_public_app.py" "$RUNNER_TEMP/squashfs-root"
 

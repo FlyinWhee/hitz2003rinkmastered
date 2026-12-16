@@ -172,6 +172,11 @@ Next (user, 2026-12-14), after the public build model (the Def Jam way, in progr
 - What stays on disk (user, 2026-12-16: playing plus a mod must not need a large app; the Studio may be heavy): setup
   removes the build tools and build/ after a good build (gamebuild.clean, about 1 GB). Next: the Linux app (221 MB, mostly
   QtWebEngine) needs a launcher window without a browser engine, the engine moving into the Studio download.
+- Captures from the attract mode (user, 2026-12-16; after the Linux fix): a way to run the demo match without its DEMO
+  MODE label on screen, so website screenshots, side-by-sides and the hero banner can be captured unattended.
 - Controllers: phantom pads (the user's Linux PC shows 3 with 1-2 real ones). A pad joins the game only when
   a face button is pressed on it (explicit join), so phantoms never take a player slot.
+- Linux has no HLSL compiler: the app ships native/linux-dxvk/shadercache-seed.tar.xz (scripts/shader_seed.py; keyed by the
+  HLSL text, so renew it after ANY HLSL change; check_public_app.py --linux fails a build without it). It was missing from
+  the first public AppImage: sound and controls, no picture (2026-12-16). RECOMP_NO_HLSL=1 plays the Windows build that way.
 - Desktop-mode Linux sound: a local setup issue (Game Mode is fine); not pursued.

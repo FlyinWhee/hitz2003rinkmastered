@@ -3,17 +3,16 @@ import os
 import subprocess
 
 from . import paths
+from .install import copy_shader_seed, prebuilt
 
 
 def command(install):
     exe = paths.player(install)
     if not exe.is_file():
         raise FileNotFoundError('The game is not set up in ' + str(install))
-    env = dict(os.environ)
-    env.pop('NHLHITZ_BASE', None)
+    env = paths.child_env()      # never the packaged app's own libraries: the game uses the system's
+    env.pop('NHLHITZ_BASE', None)      # the game finds its folder through game/data-dir.txt
     env.pop('NHLHITZ_GAME', None)
-    for k in [k for k in env if k.startswith(('_MEI', '_PYI'))]:
-        env.pop(k)       # the game finds its folder through game/data-dir.txt
     if not paths.WINDOWS:
         gd = str(paths.game_dir(install))
         env['LD_LIBRARY_PATH'] = gd + (':' + env['LD_LIBRARY_PATH'] if env.get('LD_LIBRARY_PATH') else '')
@@ -22,6 +21,8 @@ def command(install):
 
 def start(install):
     cmd, cwd, env = command(install)
+    if not paths.WINDOWS and not prebuilt():      # an install made before the app carried the shaders gets them here
+        copy_shader_seed(install)
     return subprocess.Popen(cmd, cwd=cwd, env=env)
 
 

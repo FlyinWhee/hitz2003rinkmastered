@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import sys
+import tarfile
 import time
 from pathlib import Path
 
@@ -93,13 +94,21 @@ def copy_player(install, job):
 def copy_shader_seed(install, seed=None):
     """Linux: the shaders compiled on Windows (our own HLSL, the same cache keys), so few compile here and none
     needs the HLSL compiler a Linux PC may lack; never over what the game has stored itself"""
-    seed = seed or paths.bundle_dir() / SHADER_SEED
     (paths.game_dir(install)).mkdir(parents=True, exist_ok=True)
     (paths.game_dir(install) / 'data-dir.txt').write_text('..\n')
-    if not seed.is_dir():
+    if paths.WINDOWS:
         return
     cache = paths.data_dir(install) / 'shadercache'
     cache.mkdir(parents=True, exist_ok=True)
+    if seed is None:      # the public app: one archive in the source snapshot (scripts/shader_seed.py)
+        from . import gamebuild
+        with tarfile.open(gamebuild.source_root() / 'native' / 'linux-dxvk' / (SHADER_SEED + '.tar.xz')) as t:
+            for m in t:
+                if m.isfile() and Path(m.name).name == m.name and not (cache / m.name).exists():
+                    (cache / m.name).write_bytes(t.extractfile(m).read())
+        return
+    if not seed.is_dir():
+        return
     for f in seed.iterdir():
         if f.is_file() and not (cache / f.name).exists():
             shutil.copy2(f, cache / f.name)
