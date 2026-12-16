@@ -114,8 +114,8 @@ def main():
     if a.public:
         print('source:', stage_source(stage / 'source'), 'files')
         datas.append((stage / 'source', 'source'))
-    art = HERE / 'art' / 'steam'
-    if art.is_dir():       # made by scripts/make_steam_art.py; from the game, so not in git
+    art = HERE / 'art' / 'steamart'      # the project's own pictures (scripts/make_steam_art.py)
+    if art.is_dir():
         datas.append((art, 'steam-art'))
     onedir = a.appimage and not WIN       # an AppImage is already one file: no unpacking at every start
     cmd = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir' if onedir else '--onefile',

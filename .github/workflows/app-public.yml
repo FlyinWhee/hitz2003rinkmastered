@@ -48,15 +48,6 @@ jobs:
           python -m pip install -q --upgrade pip
           python -m pip install -q pyinstaller pywebview xxhash
 
-      - name: Steam artwork (from the site-media release, when it has the pack; the app works without)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p tool/art/steam
-          gh release download site-media --repo "$GITHUB_REPOSITORY" --pattern steam-art.zip --dir "$RUNNER_TEMP" \
-            && python -m zipfile -e "$RUNNER_TEMP/steam-art.zip" tool/art/steam || { rm -rf tool/art/steam; echo "no Steam artwork"; }
-
       - name: Build the app (public: no game program)
         run: python tool/build.py --public --version "${{ inputs.version }}" --out "${{ runner.temp }}/out"
 
@@ -122,15 +113,6 @@ jobs:
         run: |
           python -m pip install -q --upgrade pip
           python -m pip install -q pyinstaller "pywebview[qt]" PyQt6 PyQt6-WebEngine qtpy xxhash
-
-      - name: Steam artwork (from the site-media release, when it has the pack; the app works without)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p tool/art/steam
-          gh release download site-media --repo "$GITHUB_REPOSITORY" --pattern steam-art.zip --dir "$RUNNER_TEMP" \
-            && python -m zipfile -e "$RUNNER_TEMP/steam-art.zip" tool/art/steam || { rm -rf tool/art/steam; echo "no Steam artwork"; }
 
       - name: Build the AppImage (public: no game program, SDL3 for the game)
         run: |

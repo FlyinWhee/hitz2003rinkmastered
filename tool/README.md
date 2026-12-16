@@ -63,9 +63,10 @@ SHA-256) and writes `rinktool/studio-pack.json`; upload them to the release `stu
 `rinktool/steam.py` writes a non-Steam shortcut (binary `shortcuts.vdf`) into every Steam account on
 the computer, with `--play`. Steam rewrites that file when it exits, so the tool closes Steam first
 (`steam -shutdown`, after asking) and starts it again. The library artwork (cover, wide cover, banner, logo,
-icon) is copied to `config/grid/`; a picture the player set in Steam is kept. `scripts/make_steam_art.py` makes
-it into `tool/art/steam/` from the lockup and the site's captures: game pictures, so not in git. A GitHub build
-takes it from `steam-art.zip` on the release `site-media`.
+icon) is copied to `config/grid/`; a picture the player set in Steam is kept. The app ships only the project's own
+pictures (`tool/art/steamart/`, drawn by `scripts/make_steam_art.py`: ice backgrounds and the RINKMASTERED tab).
+`rinktool/steamart.py` reads the HITZ logo from the player's imported game files, puts the tab on it (lockup V1)
+and lays it over the backgrounds. To change a background, replace `hero.png`, `capsule_bg.png` or `header_bg.png`.
 
 ## Updates
 

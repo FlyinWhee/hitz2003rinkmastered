@@ -3,8 +3,9 @@
 Steam keeps them in userdata/<account>/config/shortcuts.vdf (binary VDF) and rewrites that file when it
 exits, so the shortcut is written while Steam is closed: the tool asks it to close first. The shortcut
 starts the tool with --play, which starts the game and waits for it (Steam sees the game running the
-whole time). The library artwork (tool/art/steam, scripts/make_steam_art.py) goes to config/grid/<id>*.png; a
-picture the player set in Steam is never replaced.
+whole time). The library artwork goes to config/grid/<id>*.png: the project's own pictures (tool/art/steamart) with
+the logo from the player's imported game files, put together here (steamart.py). A picture the player set in
+Steam is never replaced.
 """
 import binascii
 import hashlib
@@ -17,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import paths
+from . import paths, steamart
 
 NAME = 'NHL Hitz 2003 Rinkmastered'
 
@@ -186,11 +187,27 @@ def _signed(u):
     return u - (1 << 32) if u >= 1 << 31 else u
 
 
+_ART = None
+
+
 def art_dir():
+    """the finished artwork (made by add())"""
+    return _ART
+
+
+def make_art(install):
+    """the artwork for this install, in the app's folder; None when the app carries no pictures"""
     d = paths.bundle_dir() / 'steam-art'
     if not d.is_dir() and paths.repo_root():
-        d = paths.repo_root() / 'tool' / 'art' / 'steam'
-    return d if d.is_dir() else None
+        d = paths.repo_root() / 'tool' / 'art' / 'steamart'
+    if not d.is_dir():
+        return None
+    out = paths.tool_home() / 'steam-art'
+    try:
+        steamart.make(d, paths.game_files(install), out)
+    except Exception:      # noqa: BLE001 -- the shortcut matters more than its pictures
+        return None
+    return out
 
 
 # our file -> Steam's: portrait capsule, wide capsule, the page's banner, the logo over it, the list's icon
@@ -246,6 +263,8 @@ def add(install):
         raise RuntimeError('No Steam account was found on this computer. Sign in to Steam once, then try again.')
     exe, opts, start = target(install)
     sid = short_id(exe, NAME)
+    global _ART
+    _ART = make_art(install)
     done = []
     was = paths.read_record(install).get('steam') or {}
     art = {}
