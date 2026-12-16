@@ -303,6 +303,10 @@ its own (`jerseys.fan_file`). Either way the texture inside is renamed `<abbr>_<
 header's name hash after the name (`sub_001DE170`: -1, then h*33 + each byte): the crowd finds its
 shirts by that name (`sub_00044B10` on the name `sub_00052A90` builds), and a file still holding
 `ana_h.tga` loads but no fan wears it (`jerseys.fan_renamed`).
+Placing on the shirt (2026-12-16, `jerseys.fan_rows`): round the crest the sheet's rows go at the crest's
+scale, so a chest band (Montreal, Florida, Minnesota) stays behind the logo; near the hem they go bolder
+and dip about 7 texels in the middle, a V measured on 34 of the game's own fans. The collar is a drawn V
+in the player's two collar colours; the shoulder patches go where Chicago's 2003 fans have theirs.
 
 ## Menu pictures (`menuart.py`)
 

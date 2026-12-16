@@ -2912,7 +2912,14 @@ def gear_arts(art):
 FAN_W, FAN_H, FAN_X1 = 256, 128, 115
 FAN_SLEEVE = (3, 0, 77, 25)                     # the sleeve strip: shoulder at its left, cuff at its right
 FAN_FRONT_X0, FAN_HEM_Y, FAN_YOKE_Y = 0, 127.0, 41.0
-FAN_CREST = (71.0, 66.0, 0.30)                  # centre x, y; texels per sheet pixel of crest_w
+FAN_CHEST_K = 0.35                              # texels per sheet pixel round the crest: a chest band keeps its place behind it
+# the hem dips in the middle to follow his body: the game's own fans, 34 of them measured, about 7 texels
+# in a V from x 33 and 109 to the crest's x; none at the chest (Montreal's band is flat)
+FAN_DIP, FAN_DIP_W, FAN_DIP_Y = 7.0, 38.0, (82.0, 100.0)
+FAN_NECK = ((55.5, 23.0), (72.5, 46.0), (88.5, 23.0))      # the collar's V: its edge on the skin
+FAN_COLLAR = (1.5, 3.5)                         # how far from that edge its inner and outer colours reach
+FAN_PATCH = ((39.5, 33.0), (105.5, 33.0), 0.32) # the shoulder patches (Chicago's own fans); texels per sheet pixel
+FAN_CREST = (71.0, 68.0, 0.30)                  # centre x, y; texels per sheet pixel of crest_w
 FAN_HEM_K, FAN_SLEEVE_K = 0.5, 0.57             # texels per sheet pixel: the hem stripes (bold, as the game's), the sleeve's length
 _FAN = _FANS = None
 FAN_DONOR = 'ana'                              # the crowd picture a team the game has none for starts from
@@ -3000,7 +3007,15 @@ def fan_picture(mod, ab, side, t=None):
     if t is None:
         other = '%s_%s' % (art, 'a' if sd == 'h' else 'h')
         return fans[other][0] if other in fans else fan_file(ab, art, sd, slot)[3]
-    return paint_fan(t, fan_file(ab, art, sd, slot)[3], picture(mod, ab, _full(t)['crest_img'], _is_dark(_full(t)['body'])))
+    return fan_paint(mod, ab, t, fan_file(ab, art, sd, slot)[3])
+
+
+def fan_paint(mod, ab, t, own):
+    """paint_fan with the team's own crest and shoulder patch, picked as the player's are (render)"""
+    t = _full(t)
+    crest = picture(mod, ab, t['crest_img'], _is_dark(t['body']))
+    patch = picture(mod, ab, t['shoulder_img'], _is_dark((t['zone_on'] and t['zone_col']) or t['body'])) if t['shoulder_on'] else None
+    return paint_fan(t, own, crest, patch)
 
 
 def fan_base():
@@ -3033,16 +3048,38 @@ def fan_base():
         neck = ~jersey
         neck[:, :50] = neck[:, 96:] = False
         neck[:25] = neck[52:] = False
-        collar = _dil(neck, 2) & jersey
+        collar = _dil(neck, 4) & jersey
+        cloth[collar] = 0.98      # (the game's collars left their stripes in it)
         _FAN = (cloth.astype(np.float32), jersey, np.median(st, 0).astype(np.uint8), collar)
     return _FAN
 
 
-def paint_fan(t, own, logo=None):
+def fan_rows(t, x, y):
+    """the player sheet's front row (y) shown at each point of the fan's front: round the crest at the
+    crest's scale (so a chest band stays behind it), at the hem bolder (FAN_HEM_K) and dipped"""
+    top, full = FAN_DIP_Y
+    dip = FAN_DIP * (4.0 / 7 - np.clip(np.abs(x - FAN_CREST[0]) / FAN_DIP_W, 0, 1))
+    y = y - dip * np.clip((y - top) / (full - top), 0, 1)
+    cy, fy = min(float(t['crest_y']), 400.0), FAN_CREST[1]
+    knots = ((fy - 60 * FAN_CHEST_K, cy - 60), (fy + 30 * FAN_CHEST_K, cy + 30),
+             (FAN_HEM_Y - 72 * FAN_HEM_K, 440.0), (FAN_HEM_Y, 512.0))
+    return np.interp(y, [k[0] for k in knots], [k[1] for k in knots])
+
+
+def _fan_print(f, pic, cx, cy, w):
+    """a picture printed on the fan's shirt, w texels wide at most, centred at (cx, cy)"""
+    lg = logos._fit(pic.convert('RGBA'), int(w * 4), int(w * 1.15 * 4))
+    lg = lg.resize((max(1, round(lg.width / 4)), max(1, round(lg.height / 4))), Image.LANCZOS)
+    im = Image.fromarray((np.clip(f, 0, 1) * 255 + 0.5).astype(np.uint8)).convert('RGBA')
+    im.alpha_composite(lg, (int(round(cx - lg.width / 2)), int(round(cy - lg.height / 2))))
+    return np.asarray(im, np.float32)[..., :3] / 255
+
+
+def paint_fan(t, own, logo=None, shoulder=None):
     """a fan picture (RGBA uint8) for a template: `own` the game's picture for that team and side (its
     jeans, hands and face are kept)"""
     t = _full(t)
-    cloth, jersey, rest, collar = fan_base()
+    cloth, jersey, rest, _ = fan_base()
     k = 4
     c = np.empty((FAN_H * k, FAN_W * k, 3), np.float32)
     c[:] = rgb(t['body'])
@@ -3057,24 +3094,31 @@ def paint_fan(t, own, logo=None):
         if float(t['zone_arm']) > 0.5 * SHOULDER_X:
             c[arm | strip] = rgb(t['zone_col'])
     hem_l, sleeve_l = stripe_lists(t)
-    for a, b, col, _ in hem_bands(t, hem_l):                # up from the hem
+    row = fan_rows(t, x, y)
+    for a, b, col, _ in hem_bands(t, hem_l):                # up from the hem (a band at the very edge: all below it)
         if col:
-            c[front & (y >= FAN_HEM_Y - (512 - a) * FAN_HEM_K) & (y < FAN_HEM_Y - (512 - b) * FAN_HEM_K)] = rgb(col)
+            c[front & (row >= a) & ((row < b) | (b >= 511))] = rgb(col)
     top = max(min(float(t['sleeve_top']), SHOULDER_X), t['sleeve_x'])
     for a, b, col in _stack(t, sleeve_l, t['sleeve_x'], t['sleeve_scale'], top):   # in from the cuff
         if col:
             c[strip & (x <= sx1 - a * FAN_SLEEVE_K) & (x > sx1 - b * FAN_SLEEVE_K)] = rgb(col)
+    (x0, y0), (xt, yt), (x1, _) = FAN_NECK                  # the collar: along the V, the neck edge's colour, then its own
+    dl = ((yt - y0) * (xt - x) - (xt - x0) * (yt - y)) / np.hypot(yt - y0, xt - x0)
+    dr = ((yt - y0) * (x - xt) - (x1 - xt) * (yt - y)) / np.hypot(yt - y0, x1 - xt)
+    off = np.maximum(dl, dr)                                # texels out from the skin
+    inner, outer = FAN_COLLAR
+    c[front & (off < outer)] = rgb(t['collar'] or t['c2'])
+    if t['collar_in'] and t['collar_in_w'] > 0:
+        c[front & (off < inner)] = rgb(t['collar_in'])
     img = Image.fromarray((c * 255 + 0.5).astype(np.uint8)).resize((FAN_W, FAN_H), Image.BOX)
     f = np.asarray(img, np.float32) / 255
-    f[collar] = rgb(t['collar'] or t['c2'])
     if logo is not None and t['crest_on']:
         cx, cy, ck = FAN_CREST
-        w = max(8.0, float(t['crest_w']) * ck)
-        lg = logos._fit(logo.convert('RGBA'), int(w * k), int(w * 1.15 * k))
-        lg = lg.resize((max(1, lg.width // k), max(1, lg.height // k)), Image.LANCZOS)
-        im = Image.fromarray((f * 255 + 0.5).astype(np.uint8)).convert('RGBA')
-        im.alpha_composite(lg, (int(round(cx - lg.width / 2)), int(round(cy - lg.height / 2))))
-        f = np.asarray(im, np.float32)[..., :3] / 255
+        f = _fan_print(f, logo, cx, cy, max(8.0, float(t['crest_w']) * ck))
+    if shoulder is not None and t['shoulder_on']:
+        *spots, ck = FAN_PATCH
+        for cx, cy in spots:
+            f = _fan_print(f, shoulder, cx, cy, max(6.0, float(t['shoulder_w']) * ck))
     f = np.clip(f * np.clip(cloth, 0, 1.12)[..., None], 0, 1)
     out = own.copy()
     out[:, :FAN_X1, :3] = rest[:, :FAN_X1]
@@ -3166,7 +3210,7 @@ def build(mod, teams=None, log=print):
                     _write(dest, tex[nm + part][1], g if g is not None else tex[nm + part][0],
                            '%s_%s%s' % (ab, nm, part)); n += 1
             _, _, fkeys, fown = ff[sd]                # the crowd's jersey
-            _write(dest, fkeys, paint_fan(t, fown, picture(mod, ab, t['crest_img'], _is_dark(t['body']))), '%s_fan_%s' % (ab, sd)); n += 1
+            _write(dest, fkeys, fan_paint(mod, ab, t, fown), '%s_fan_%s' % (ab, sd)); n += 1
             lines = backs_ini(t, art, sd, mod)
             if lines:
                 ini[nm] = lines
