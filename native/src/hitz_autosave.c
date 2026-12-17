@@ -63,6 +63,8 @@ static DWORD s_t0, s_last;
 static uint8_t s_io_flag;
 static volatile LONG s_active_until;    /* tick: the icon shows while saving (and a little after) */
 static volatile LONG s_active;
+static volatile LONG s_until_set;     /* s_active_until holds a time (it is 0 before the first save) */
+static volatile LONG s_pump_tick;     /* the last time the pump ran (hitz_autosave_active) */
 static DWORD s_progress_due;            /* tick: decide the season / tourney save then (see below) */
 static const char *s_progress_why;
 
@@ -73,7 +75,22 @@ static const char *s_progress_why;
 
 static void push(uint32_t v) { g_esp -= 4; G32(g_esp) = v; }
 
-int hitz_autosave_active(void) { return s_active || (LONG)(GetTickCount() - (DWORD)s_active_until) < 0; }
+/* The icon (renderer thread). Before the first save there is no "until": compared with 0, the clock read as
+ * negative on a PC up more than 24.8 days since its last restart (Windows' fast startup does not restart the
+ * clock), and the icon showed from the start. A save the pump has not driven for 20 s is not running (the pump
+ * gives one up after 15 s): the icon goes, said once in the log, rather than staying up until the game quits. */
+int hitz_autosave_active(void)
+{
+    DWORD now = GetTickCount();
+    if (s_active) {
+        static LONG said;
+        if (now - (DWORD)s_pump_tick < 20000) return 1;
+        if (!InterlockedExchange(&said, 1))
+            fprintf(stderr, "[AUTOSAVE] the save icon was on with no save running (queued %d, busy %d): off\n", s_qn, s_busy);
+        return 0;
+    }
+    return s_until_set && (LONG)(now - (DWORD)s_active_until) < 0;
+}
 
 static const char *type_name(int t)
 {
@@ -93,6 +110,7 @@ static void queue(int type, const char *name, int fresh)
     s_q[s_qn].name[sizeof s_q[s_qn].name - 1] = 0;
     s_q[s_qn].fresh = fresh;
     s_qn++;
+    InterlockedExchange(&s_pump_tick, (LONG)GetTickCount());   /* the 20 s start from the request */
     InterlockedExchange(&s_active, 1);
 }
 
@@ -345,6 +363,7 @@ static void cs_pump(void);
 void hitz_autosave_pump(void)
 {
     DWORD now;
+    InterlockedExchange(&s_pump_tick, (LONG)GetTickCount());
     if (s_progress_due && (int)(GetTickCount() - s_progress_due) >= 0) {
         s_progress_due = 0;
         hitz_autosave_progress(s_progress_why);
@@ -357,6 +376,7 @@ void hitz_autosave_pump(void)
         if (!start(&s_q[0])) { pop(); if (!s_qn) InterlockedExchange(&s_active, 0); return; }
         s_busy = 1; s_frames = 0; s_t0 = now; s_last = 0;
         InterlockedExchange(&s_active_until, (LONG)(now + 1200));   /* the icon shows for at least this long */
+        InterlockedExchange(&s_until_set, 1);
         return;
     }
     if (now - s_last < 15) return;
