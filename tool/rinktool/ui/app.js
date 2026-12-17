@@ -40,6 +40,7 @@ function show(p) {
   if (!S.install && p !== 'setup') p = 'setup';
   page = p;
   document.body.classList.toggle('setup', p === 'setup');
+  document.body.dataset.page = p;          // the backdrop: clear behind Play, blurred behind the rest
   $$('.page').forEach((el) => el.classList.toggle('on', el.id === 'page-' + p));
   $$('.nav__item').forEach((b) => b.classList.toggle('on', b.dataset.page === p));
   ({ play: refreshPlay, mods: refreshMods, studio: refreshStudio, steam: refreshSteam, settings: refreshSettings, setup: initSetup }[p] || (() => {}))();
@@ -110,7 +111,22 @@ async function startSetup(disc) {
 }
 
 // ---------------------------------------------------------------- play
+// the full lockup (the game's logo + the RINKMASTERED tab), made once from the imported game files; the tab alone until then
+async function loadBrand(tries = 0) {
+  if ($('#lockup').classList.contains('lockup--full')) return;
+  try {
+    const b = await call('brand');
+    if (b.lockup) {
+      const img = $('#lockup');
+      img.src = b.lockup;
+      img.classList.replace('lockup--tab', 'lockup--full');
+      img.style.animation = 'none'; void img.offsetWidth; img.style.animation = '';   // settle in again
+    } else if (b.making && tries < 20) setTimeout(() => loadBrand(tries + 1), 1500);
+  } catch (e) { /* the tab stays */ }
+}
+
 async function refreshPlay() {
+  loadBrand();
   try {
     const m = await call('mods');
     const act = m.mods.find((x) => x.id === m.active);

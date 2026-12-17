@@ -203,6 +203,7 @@ def uninstall(install, keep_data=True):
     shutil.rmtree(paths.game_dir(install), ignore_errors=True)
     shutil.rmtree(install / 'build', ignore_errors=True)
     shutil.rmtree(paths.tool_home() / 'toolchain', ignore_errors=True)      # the downloaded build tools
+    (paths.tool_home() / 'lockup.png').unlink(missing_ok=True)               # the app's logo, made from the game files
     (install / paths.RECORD).unlink(missing_ok=True)
     if not keep_data:
         shutil.rmtree(paths.data_dir(install), ignore_errors=True)

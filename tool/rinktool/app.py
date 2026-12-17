@@ -52,6 +52,45 @@ class Api:
                     playing=play.running(), steam_accounts=len(steam.accounts()),
                     updates=update.settings().get('update_feed', '') != '')
 
+    # -- the brand ----------------------------------------------------------------------------------
+    _brand_lock = threading.Lock()
+    _brand_busy = False
+
+    @_safe
+    def brand(self):
+        """the full logo lockup (the game's HITZ logo + the RINKMASTERED tab) as a data URL, once the player's
+        imported game files have given us the logo; made once on a thread (about 7 s) and kept in the app's folder.
+        Until then (or without readable game files) None, and the page shows the tab alone (ui/tab.png)."""
+        import base64
+        out = paths.tool_home() / 'lockup.png'
+        if out.is_file():
+            return {'lockup': 'data:image/png;base64,' + base64.b64encode(out.read_bytes()).decode()}
+        i = paths.current_install()
+        with Api._brand_lock:
+            if i and not Api._brand_busy:
+                Api._brand_busy = True
+                threading.Thread(target=self._make_brand, args=(i, out), daemon=True, name='brand').start()
+        return {'lockup': None, 'making': bool(i)}
+
+    @staticmethod
+    def _make_brand(install, out):
+        from . import steamart
+        try:
+            art = paths.bundle_dir() / 'steam-art'
+            if not art.is_dir() and paths.repo_root():
+                art = paths.repo_root() / 'tool' / 'art' / 'steamart'
+            logo = steamart.game_logo(paths.game_files(install))     # raises when the logo cannot be read
+            mark = steamart.trim(steamart.lockup(art, logo))
+            out.parent.mkdir(parents=True, exist_ok=True)
+            tmp = out.with_suffix('.tmp')
+            steamart.write_png(tmp, mark)
+            os.replace(tmp, out)
+        except Exception:      # noqa: BLE001 -- the tab alone is shown instead
+            traceback.print_exc()
+        finally:
+            with Api._brand_lock:
+                Api._brand_busy = False
+
     # -- dialogs -------------------------------------------------------------------------------------
     @_safe
     def pick_disc_file(self):
@@ -279,5 +318,5 @@ def run(studio_only=False, debug=False):
     else:
         api._want_studio = studio_only
         api._window = webview.create_window(TITLE, str(ui), js_api=api, width=1120, height=720, min_size=(860, 600),
-                                            background_color='#0d1015')
+                                            background_color='#050a12')
     webview.start(debug=debug, private_mode=False, gui='qt' if sys.platform.startswith('linux') else None)

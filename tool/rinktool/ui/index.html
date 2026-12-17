@@ -7,11 +7,11 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<div class="backdrop" aria-hidden="true"><div class="backdrop__img"></div><div class="backdrop__light"></div></div>
 <div class="shell">
   <aside class="nav">
     <div class="brand" aria-label="Rinkmastered">
-      <span class="brand__mark" aria-hidden="true"></span>
-      <span class="brand__word">RINK<b>MASTERED</b></span>
+      <img class="brand__tab" src="tab.png" alt="Rinkmastered">
     </div>
     <nav>
       <button class="nav__item" data-page="play"><span class="ico ico-play"></span>Play</button>
@@ -27,6 +27,7 @@
     <!-- first run: setup -->
     <section class="page" id="page-setup">
       <header class="hero hero--setup">
+        <img class="hero__tab" src="tab.png" alt="">
         <p class="eyebrow">Set up</p>
         <h1>NHL Hitz 2003, <em>Rinkmastered</em></h1>
         <p class="lede">Bring your own copy of the Xbox game. Rinkmastered checks it, takes the game's files from it
@@ -78,9 +79,9 @@
     <!-- play -->
     <section class="page" id="page-play">
       <header class="hero hero--play">
-        <div class="hero__art" aria-hidden="true"></div>
-        <p class="eyebrow">Ready</p>
-        <h1>NHL Hitz 2003</h1>
+        <img class="lockup lockup--tab" id="lockup" src="tab.png" alt="NHL Hitz 2003 Rinkmastered">
+        <h1 class="sr">NHL Hitz 2003 Rinkmastered</h1>
+        <p class="eyebrow">Ready to play</p>
         <p class="lede" id="play-mod">Original rosters</p>
         <div class="row">
           <button class="btn btn--primary btn--big" id="play-go"><span class="ico ico-play"></span>Play</button>
