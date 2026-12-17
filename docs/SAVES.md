@@ -158,8 +158,12 @@ with no complaint.
   this way is repaired by writing the dword sum of the rest at offset 0x18 (it holds the last state
   serialized in that run).
 - **The menus.** The central screens' SAVE entries are deleted from their packages; Options' SAVE
-  OPTIONS is RESET PROGRESS; SKIP TRIVIA (`[saves] skip_trivia`) answers the trivia screen on its first
-  frame. The disk icon: `backend_d3d11.c` `save_icon_frame`, while `hitz_autosave_active()`.
+  OPTIONS is RESET PROGRESS; SKIP TRIVIA (`[saves] skip_trivia`) never opens the trivia screen: back from
+  a match the front end's state 15 (in `132AB0`) queues `bg.fng` and `trivia.fng` (`133708`, the only place trivia is
+  opened; queue call `135D40`), and trivia's end sets state 0x10 (`132190`), which brings the mode's screens back
+  (`138A20`). The wrapper of `135D40` drops the trivia request and sets state 0x10 itself, with the settings save
+  (`hitz_autosave_trivia_queue`; before 2026-12-17 the screen was answered on its first frame, so it still slid in and out).
+  Leaving a match from the pause menu (EXIT GAME) never goes through trivia. The disk icon: `backend_d3d11.c` `save_icon_frame`, while `hitz_autosave_active()`.
 - **Franchise** (built 2026-12-02; reworked 2026-12-11). One `FRANCHISE.db` holds up to five franchise
   teams (on disk a 0x18-byte header, size and signature, then the game's block: a checksum dword, then
   five `0xE04`-byte slots; empty: first dword 0). The game keeps up to 16 franchise teams in memory (the

@@ -694,6 +694,18 @@ void sub_0011D070_enter(void)
     hitz_autosave_trivia(g_ecx, *(volatile float *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u));   /* arg: the frame's time */
 }
 
+/* Queue the next full screen by name (0x135D40, thiscall on the FE state, ret 4; its _enter hook traces
+ * it). With [saves] skip_trivia=1 the after-match trivia.fng (0x2C9BC8, queued only from 0x133708) is
+ * never queued: hitz_autosave_trivia_queue moves the front end on as trivia's end would. */
+extern void sub_00135D40_gen(void);
+int hitz_autosave_trivia_queue(void);
+void sub_00135D40(void)
+{
+    if (*(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u) == 0x002C9BC8u &&
+        hitz_autosave_trivia_queue()) { g_esp += 8; return; }
+    sub_00135D40_gen();
+}
+
 /* Choose Teams builds its team list (this = the screen): the mod's extra NHL teams then go in right
  * after the 30 NHL teams (hitz_teams.c, mod.ini [teams] nhl=). */
 extern void sub_000DBD90_gen(void);

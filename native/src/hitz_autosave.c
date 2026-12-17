@@ -801,6 +801,24 @@ void hitz_autosave_trivia(uint32_t self, float dt)
     fprintf(stderr, "[AUTOSAVE] trivia %s: settings save instead of the prompt\n", skip_trivia() ? "skipped" : "over");
 }
 
+/* Skip trivia without ever showing it. Back from a match the front end's state 15 (in 0x132AB0) queues
+ * bg.fng and trivia.fng (0x133708, the only place trivia is opened) and goes to state 0x13; trivia's end
+ * (0x11CE40, no save asked) sets state 0x10 (0x132190: +0x10 = 0x10, 0x2DFD6C = 0), and state 0x10 brings
+ * back the mode's screens (0x138A20). With [saves] skip_trivia=1 the queue call for trivia.fng (0x135D40,
+ * recomp_manual.c) is dropped and that end is done at once. Returns 1 when the call is to be dropped. */
+int hitz_autosave_trivia_queue(void)
+{
+    uint32_t fe;
+    if (!skip_trivia()) return 0;
+    fe = G32(0x004911D4u);
+    if (!fe) return 0;
+    G32(fe + 0x10) = 0x10;
+    G32(0x002DFD6Cu) = 0;
+    hitz_autosave_settings();
+    fprintf(stderr, "[AUTOSAVE] trivia skipped (never opened): settings save\n");
+    return 1;
+}
+
 static int is_central(const char *n)
 {
     return !_stricmp(n, "seasoncentral.fng") || !_stricmp(n, "playoffcentral.fng") ||
@@ -912,6 +930,7 @@ void hitz_autosave_test(void)
 void hitz_autosave_pump(void) { }
 void hitz_autosave_screen(const char *name) { (void)name; }
 void hitz_autosave_trivia(uint32_t self, float dt) { (void)self; (void)dt; }
+int hitz_autosave_trivia_queue(void) { return 0; }
 void hitz_autosave_test(void) { }
 void hitz_autosave_popup(void) { }
 void hitz_season_msg(uint32_t screen, uint32_t *msg) { (void)screen; (void)msg; }
