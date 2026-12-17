@@ -34,7 +34,7 @@ PLAYER_LINES = {     # tuned by ear against the originals with Leo Carlsson (use
     'p066': '[excited forceful] {F} {L}!',
     'p078': '[calm] by {L}.', 'p080': '[excited] by {L}!', 'p255': '[calm] to {L}.',
     'p177': '[mild excitation] {L}', 'p178': '[celebrating] {L}!', 'p179': '[waiting] {L}...',
-    'p180': '[drawn-out rising scream] {L}...', 'p181': 'Now {L}', 'p182': '[calm] Now {L}',
+    'p180': '[drawn-out rising calm anticipation] {L}...!', 'p181': 'Now {L}', 'p182': '[calm] Now {L}',
 }
 TEAM_LINES = {       # tuned by ear against the originals with the Anaheim Ducks (user, 2026-12-12)
     'p008': '[excited] Tonight from {C}!', 'p065': '[excited] Welcome to {C}!',
