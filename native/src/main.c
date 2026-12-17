@@ -641,6 +641,14 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
             _putenv_s("RECOMP_INPUT_BACKEND", be);
         }
     }
+    if (!getenv("RECOMP_PAD_JOIN")) {   /* [input] join = 1 (default: a controller joins on its first button press) | 0 (on connect) */
+        char ini[MAX_PATH];
+        DWORD n = hitz_base_a(ini, MAX_PATH);
+        if (n && n < MAX_PATH - 40) {
+            strcat(ini, "\\NHLHitz2003\\settings.ini");
+            _putenv_s("RECOMP_PAD_JOIN", GetPrivateProfileIntA("input", "join", 1, ini) ? "1" : "0");
+        }
+    }
     /* The one-CPU dispatch gate: without it DSOUND's ISR runs beside its DPC
      * and the DPC's voice-list walk on the timer thread runs for seconds,
      * which also stops the vblank tick -- 5/10 s in-match freezes. Two match

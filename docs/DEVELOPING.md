@@ -57,6 +57,7 @@ at the end ("Keeping the docs current").
 | `[display] stretch` | 0 (default) / 1 stretch 4:3 to the window |
 | `[controls] vibration1`..`vibration8` | 1 (default) / 0: the rumble the game asks for is dropped for that pad (the controls screen's VIBRATION) |
 | `[controls] pad1`..`pad8` | remapped buttons per pad: eight digits, digit i = the button the game sees for physical button i (0 A, 1 B, 2 X, 3 Y, 4 Black/LB, 5 White/RB, 6 LT, 7 RT); default `01234567`. Applied only while a match is played (the match update ran in the last 100 ms), never in menus or the pause menu (`hitz_pads.c` `controls_apply`) |
+| `[display] pad_notes` | 1 (default): a note at the bottom right when a controller joins (its number); 0 none |
 | `[display] hud_edges` | 1 (default) HUD at the screen edges in wide matches / 0 HUD in the 4:3 middle (`RECOMP_WS_TRACE` logs the `[WS] hud cluster` decisions) |
 | `[display] wide_menus` | 1 (default) the menu screens laid out for a wide screen (every screen with the arc backdrop) / 0 every menu a pillarboxed 4:3 picture; no menu row yet |
 | `[display] sleeve_numbers` | 1 (default) the mod teams' sleeve numbers shown / 0 hidden (SLEEVE NUMBERS in CUSTOMIZE...; the Original presentation sets 0) |
@@ -82,6 +83,7 @@ at the end ("Keeping the docs current").
 | `[textures] enabled` | upstream hi-res texture pack switch (plus per-category keys) |
 | `[input] native_pads` | 1 native controllers (default), 0 through the emulated USB |
 | `[input] backend` | sdl (default: SDL3, up to 8 controllers) / xinput (4) |
+| `[input] join` | 1 (default): a controller gets a player slot on its first button press (not a stick), which is not passed on; 0: on connect (SDL3 only) |
 | `[input] players` | 6 (default, 3v3) / 4 (the original game) / up to 8: controllers past it never connect |
 | `[mods] active` | mod folder name under `%LOCALAPPDATA%\NHLHitz2003\mods`, empty = none |
 | `[mods_off] <mod folder>` | the parts of that mod the player switched off, comma separated: `title`, `menus` (MODS..., A on the mod in play; read at start-up) |
@@ -100,6 +102,8 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_FAST_INTRO=<factor>` | boot fast-forward clock factor (0/1 off) |
 | `RECOMP_NATIVE_PADS=0/1` | overrides `[input] native_pads` |
 | `RECOMP_INPUT_BACKEND=sdl/xinput` | overrides `[input] backend` |
+| `RECOMP_PAD_JOIN=0/1` | overrides `[input] join` |
+| `RECOMP_PAD_VIRTUAL=<file>` | test controllers made by SDL (no hardware), driven by the file's lines as they are added: `add <vid> <pid>` (hex; numbered from 1), `down`/`up <n> <button>` (SDL_GamepadButton: 0 A, 1 B, 2 X, 3 Y, 4 Back, 6 Start, 11-14 D-pad), `axis <n> <axis> <value>` (4 / 5 triggers), `remove <n>` (`sdl3_pads.c` `virt_poll`) |
 | `RECOMP_PLAYERS=<n>` | overrides `[input] players` |
 | `RECOMP_USB_HOTPLUG=0` | turns controller hot-plug off (on by default) |
 | `RECOMP_MENU_AT=<frame>` | opens the settings menu at frame N (scripted testing) |

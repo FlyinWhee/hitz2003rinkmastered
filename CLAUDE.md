@@ -178,8 +178,10 @@ Next (user, 2026-12-14), after the public build model (the Def Jam way, in progr
   that runs is newer than the copy in the game folder (what Steam starts) and offer to replace it, keeping its file name.
 - Captures from the attract mode (user, 2026-12-16; after the Linux fix): a way to run the demo match without its DEMO
   MODE label on screen, so website screenshots, side-by-sides and the hero banner can be captured unattended.
-- Controllers: phantom pads (the user's Linux PC shows 3 with 1-2 real ones). A pad joins the game only when
-  a face button is pressed on it (explicit join), so phantoms never take a player slot.
+- Controllers: phantom pads (the user's Linux PC shows 3 with 1-2 real ones). BUILT (2026-12-17, tested with SDL test
+  pads on Windows; not yet with real pads or on Linux): a pad joins only on a button press (not sticks), the press only
+  wakes it, a dropped pad's slot is kept for its kind, a note stacks at the bottom right ([input] join, [display] pad_notes;
+  docs/ENHANCEMENTS.md). The note's look is a first pass, to be made to suit the game once the behaviour is agreed (user).
 - Linux has no HLSL compiler: the app ships native/linux-dxvk/shadercache-seed.tar.xz (scripts/shader_seed.py; keyed by the
   HLSL text, so renew it after ANY HLSL change; check_public_app.py --linux fails a build without it). It was missing from
   the first public AppImage: sound and controls, no picture (2026-12-16). RECOMP_NO_HLSL=1 plays the Windows build that way.

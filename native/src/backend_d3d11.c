@@ -8870,6 +8870,202 @@ static void save_icon_frame(RenderTarget *best)
     }
 }
 
+/* Controller notes ([display] pad_notes, default 1): when a controller joins (its first button press,
+ * overrides/sdl3_pads.c) a small tile -- a controller and its player number -- slides in at the bottom right
+ * of the screen, stays ~2.5 s and fades; tiles that arrive together stack upwards, older ones gliding up as
+ * newer ones come in. Drawn like the save icon: one generated premultiplied texture per player number. */
+#define PN_TW 192
+#define PN_TH 64
+#define PN_MAX 8
+#define PN_IN_MS 220
+#define PN_LIFE_MS 2600
+#define PN_OUT_MS 450
+static ID3D11Texture2D *s_pn_tex[PN_MAX];
+static ID3D11ShaderResourceView *s_pn_srv[PN_MAX];
+static int s_pn_fail;
+
+static float pn_seg(float px, float py, float ax, float ay, float bx, float by)
+{   /* distance to a segment */
+    float vx = bx - ax, vy = by - ay, wx = px - ax, wy = py - ay, l = vx * vx + vy * vy;
+    float t = l > 0 ? (wx * vx + wy * vy) / l : 0;
+    if (t < 0) t = 0; else if (t > 1) t = 1;
+    wx -= vx * t; wy -= vy * t;
+    return sqrtf(wx * wx + wy * wy);
+}
+
+static float pn_digit(int n, float x, float y)
+{   /* distance to the strokes of digit n (1..8) in a 20 x 32 box, y down */
+    static const float d1[] = { 4,6, 10,0, 10,32 };
+    static const float d2[] = { 2,8, 5,2.5f, 10,0.5f, 15,2.5f, 18,8, 16,14, 2,31.5f, 19,31.5f };
+    static const float d3[] = { 2,1.5f, 18,1.5f, 9,13, 14,14.5f, 18,21, 16.5f,28, 11,31.5f, 5,31, 1.5f,27 };
+    static const float d4[] = { 14,32, 14,0, 1,22, 19.5f,22 };
+    static const float d5[] = { 17.5f,1.5f, 4,1.5f, 2.8f,13.5f, 10,11.5f, 16,14, 18.5f,21, 16.5f,28, 11,31.5f, 5,31, 1.5f,27 };
+    static const float d6[] = { 16.5f,2.5f, 11,0.5f, 5.5f,2.5f, 2.2f,9, 1.5f,18, 2.5f,26, 6.5f,31, 11,31.8f, 16,29, 18.5f,23, 16.5f,17.5f, 11,15, 6,16, 2,20 };
+    static const float d7[] = { 1,1.5f, 19,1.5f, 8,32 };
+    static const float *pts[] = { d1, d2, d3, d4, d5, d6, d7 };
+    static const int cnt[] = { 3, 8, 9, 4, 10, 14, 3 };
+    float d = 1e9f;
+    int i;
+    if (n == 8) {   /* two rings */
+        float a = fabsf(sqrtf((x - 10) * (x - 10) + (y - 8) * (y - 8)) - 7.0f);
+        float b = fabsf(sqrtf((x - 10) * (x - 10) + (y - 23.5f) * (y - 23.5f)) - 8.5f);
+        return a < b ? a : b;
+    }
+    if (n < 1 || n > 7) return d;
+    for (i = 0; i + 1 < cnt[n - 1]; i++) {
+        const float *p = pts[n - 1] + 2 * i;
+        float s = pn_seg(x, y, p[0], p[1], p[2], p[3]);
+        if (s < d) d = s;
+    }
+    return d;
+}
+
+static int pn_make(int slot)
+{   /* a dark see-through rounded tile, a white controller at the left, the player number at the right */
+    static uint32_t px[PN_TW * PN_TH];
+    D3D11_TEXTURE2D_DESC td;
+    D3D11_SUBRESOURCE_DATA sd;
+    int x, y, i, j;
+    if (s_pn_srv[slot]) return 1;
+    if (s_pn_fail) return 0;
+    for (y = 0; y < PN_TH; y++)
+        for (x = 0; x < PN_TW; x++) {
+            float r = 0, a = 0;
+            for (j = 0; j < 4; j++)
+                for (i = 0; i < 4; i++) {
+                    float fx = x + (i + 0.5f) / 4, fy = y + (j + 0.5f) / 4;
+                    float tile = si_rbox(fx, fy, 2, 2, PN_TW - 2, PN_TH - 2, 14);
+                    float white = 0, al = 0;
+                    if (tile <= 0) {
+                        /* the controller: a body and two grips, with a D-pad and four buttons cut out */
+                        float body = si_rbox(fx, fy, 22, 18, 86, 40, 10);
+                        float gl = sqrtf((fx - 32) * (fx - 32) + (fy - 39) * (fy - 39)) - 10;
+                        float gr = sqrtf((fx - 76) * (fx - 76) + (fy - 39) * (fy - 39)) - 10;
+                        float pad = body < gl ? body : gl;
+                        float cut;
+                        int b;
+                        if (gr < pad) pad = gr;
+                        cut = si_rbox(fx, fy, 30.5f, 26, 41.5f, 30, 1);                  /* D-pad */
+                        { float c2 = si_rbox(fx, fy, 34, 22.5f, 38, 33.5f, 1); if (c2 < cut) cut = c2; }
+                        for (b = 0; b < 4; b++) {                                         /* face buttons */
+                            static const float bx[4] = { 76, 82, 76, 70 }, by[4] = { 22.5f, 28, 33.5f, 28 };
+                            float c2 = sqrtf((fx - bx[b]) * (fx - bx[b]) + (fy - by[b]) * (fy - by[b])) - 2.6f;
+                            if (c2 < cut) cut = c2;
+                        }
+                        if (pad <= 0 && cut > 0) white = 1;
+                        /* the player number, 20 x 32 scaled to 22 x 35, right of a thin divider */
+                        if (pn_digit(slot + 1, (fx - 132) / 1.1f, (fy - 14.5f) / 1.1f) * 1.1f <= 2.9f) white = 1;
+                        if (fx >= 106 && fx <= 107.5f && fy >= 16 && fy <= 48) white = 0.45f;
+                        al = 0.78f + 0.22f * white;                                       /* the tile, then the marks on it */
+                        r += white * al;  /* premultiplied: white marks over a near-black tile */
+                        a += al;
+                    } else if (tile <= 2.0f) {
+                        a += 0.35f * (1 - tile / 2.0f);                                    /* a soft rim */
+                    }
+                }
+            r /= 16; a /= 16;
+            {
+                uint32_t A = (uint32_t)(a * 255 + 0.5f), C = (uint32_t)(r * 255 + 0.5f);
+                uint32_t base = (uint32_t)(a * 0.07f * 255 + 0.5f);              /* the tile's own colour: a deep blue-grey */
+                uint32_t R = C + base, G = C + base, B = C + (uint32_t)(a * 0.11f * 255 + 0.5f);
+                if (R > A) R = A;
+                if (G > A) G = A;
+                if (B > A) B = A;
+                px[y * PN_TW + x] = (A << 24) | (R << 16) | (G << 8) | B;
+            }
+        }
+    memset(&td, 0, sizeof td);
+    td.Width = PN_TW; td.Height = PN_TH; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_IMMUTABLE; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    sd.pSysMem = px; sd.SysMemPitch = PN_TW * 4; sd.SysMemSlicePitch = 0;
+    if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &td, &sd, &s_pn_tex[slot])) ||
+        FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)s_pn_tex[slot], NULL, &s_pn_srv[slot]))) {
+        s_pn_fail = 1;
+        return 0;
+    }
+    return 1;
+}
+
+static void pad_note_frame(RenderTarget *best)
+{
+    extern int sdl3_pads_note(void);   /* overrides/sdl3_pads.c */
+    static struct { int slot; DWORD t0; float y; int live; } n[PN_MAX];
+    static int on = -1;
+    static DWORD last;
+    DWORD now = GetTickCount();
+    float dt, h, w, m, gap;
+    UINT W, H;
+    int v, i, any = 0, bound = 0;
+    if (on < 0) on = cfg_get_s("display", "pad_notes", 1) ? 1 : 0;
+    while ((v = sdl3_pads_note()) >= 0) {   /* new joins: a free entry, else the oldest one */
+        int k = -1, o = 0;
+        for (i = 0; i < PN_MAX; i++) if (!n[i].live) { k = i; break; }
+        if (k < 0) { for (i = 1; i < PN_MAX; i++) if (n[i].t0 - n[o].t0 > 0x80000000u) o = i; k = o; }
+        n[k].slot = v & 0xFF; n[k].t0 = now; n[k].live = 1; n[k].y = -1;
+    }
+    dt = last ? (float)(now - last) : 16.0f;
+    last = now;
+    if (!on || !best || !best->rtv) { for (i = 0; i < PN_MAX; i++) n[i].live = 0; return; }
+    for (i = 0; i < PN_MAX; i++) if (n[i].live) { if (now - n[i].t0 >= PN_LIFE_MS + PN_OUT_MS) n[i].live = 0; else any = 1; }
+    if (!any || !cc_setup()) return;
+    W = rt_phys_w(best->w, best->h); H = rt_phys_h(best->h);
+    h = floorf((float)H * 34.0f / 480.0f + 0.5f); w = h * PN_TW / PN_TH;
+    m = floorf((float)H * 22.0f / 480.0f + 0.5f); gap = floorf(h * 0.22f + 0.5f);
+    for (i = 0; i < PN_MAX; i++) {
+        float tgt, x0, y0, a, e, k;
+        int j, above = 0;
+        DWORD age;
+        if (!n[i].live || !pn_make(n[i].slot)) continue;
+        for (j = 0; j < PN_MAX; j++)   /* newer notes sit below this one */
+            if (j != i && n[j].live && (n[j].t0 - n[i].t0 < 0x80000000u) && (n[j].t0 != n[i].t0 || j > i)) above++;
+        tgt = (float)above;
+        if (n[i].y < 0) n[i].y = tgt;
+        k = 1.0f - expf(-dt / 90.0f);                 /* glide up to its place */
+        n[i].y += (tgt - n[i].y) * k;
+        age = now - n[i].t0;
+        e = age < PN_IN_MS ? (float)age / PN_IN_MS : 1.0f;
+        e = 1.0f - (1.0f - e) * (1.0f - e) * (1.0f - e);   /* ease out */
+        a = e;
+        if (age > PN_LIFE_MS) a = 1.0f - (float)(age - PN_LIFE_MS) / PN_OUT_MS;
+        if (a <= 0) continue;
+        x0 = floorf((float)W - m - w + (1.0f - e) * (w * 0.6f) + 0.5f);
+        y0 = floorf((float)H - m - h - n[i].y * (h + gap) + 0.5f);
+        if (!bound) {
+            D3D11_VIEWPORT vp;
+            rt_resolve(best);
+            vp.TopLeftX = 0; vp.TopLeftY = 0; vp.Width = (float)W; vp.Height = (float)H; vp.MinDepth = 0; vp.MaxDepth = 1;
+            batch_flush();
+            ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 1, &best->rtv, NULL);
+            ID3D11DeviceContext_RSSetViewports(g.ctx, 1, &vp);
+            ID3D11DeviceContext_RSSetState(g.ctx, NULL);
+            ID3D11DeviceContext_OMSetDepthStencilState(g.ctx, NULL, 0);
+            ID3D11DeviceContext_OMSetBlendState(g.ctx, s_cc_blend, NULL, 0xFFFFFFFFu);
+            ID3D11DeviceContext_IASetInputLayout(g.ctx, NULL);
+            ID3D11DeviceContext_IASetPrimitiveTopology(g.ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+            ID3D11DeviceContext_VSSetShader(g.ctx, s_cc_vs, NULL, 0);
+            ID3D11DeviceContext_GSSetShader(g.ctx, NULL, NULL, 0);
+            ID3D11DeviceContext_PSSetShader(g.ctx, s_cc_ps, NULL, 0);
+            ID3D11DeviceContext_PSSetSamplers(g.ctx, 0, 1, &s_cc_smp);
+            ID3D11DeviceContext_VSSetConstantBuffers(g.ctx, 0, 1, &s_cc_cb);
+            ID3D11DeviceContext_PSSetConstantBuffers(g.ctx, 0, 1, &s_cc_cb);
+            bound = 1;
+        }
+        {
+            float r[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+            r[0] = x0 / W * 2 - 1; r[1] = 1 - y0 / H * 2; r[2] = (x0 + w) / W * 2 - 1; r[3] = 1 - (y0 + h) / H * 2;
+            r[7] = a;
+            ID3D11DeviceContext_UpdateSubresource(g.ctx, (ID3D11Resource *)s_cc_cb, 0, NULL, r, 0, 0);
+            ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &s_pn_srv[n[i].slot]);
+            ID3D11DeviceContext_Draw(g.ctx, 4, 0);
+        }
+    }
+    if (bound) {
+        ID3D11ShaderResourceView *none = NULL;
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &none);
+        bind_invalidate();
+    }
+}
+
 static uint32_t s_dump_burst_until;   /* RECOMP_FB_DUMP_BURST */
 
 /* Website captures (scripts/site_media.py), written on the render thread at the frame's end.
@@ -9065,6 +9261,7 @@ static void be_flip(void)
     cc_frame(best);                                   /* the controls screen */
     fade_frame(best);                                 /* the loading fade (over everything) */
     save_icon_frame(best);                            /* the autosave disk icon */
+    pad_note_frame(best);                             /* "controller n" notes when a controller joins */
     {   /* RECOMP_MATCH_LOG=1: match-update calls per 30 frames (is play running?) */
         static int ml = -1;
         static unsigned last;

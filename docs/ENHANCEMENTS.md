@@ -63,7 +63,7 @@ away.
 | Studio Commentator page (2026-12-12, first cut, player calls only): each player's 13 announcer contexts, the game's own take (decoded from `BaSpeech`; a reference player's for ones the announcer never called) next to the mod's new take, made with the user's own Fish Audio voice model (text to speech only; key and model in `%LOCALAPPDATA%\NHLHitz2003\studio\fish.json`, never in a mod), the spoken name as written by default (Fish reads most names well; the NHL pronunciation guide's respelling is a button, written in lower case since s3-pro spells capitals out letter by letter); a Pace (Fish `prosody.speed`, default 1.1) and "match the original's length" (a take off by >10% is remade once at a scaled speed); a Whole roster job (server thread, 3 calls at once, `/api/commentator/batch`) that makes every missing take from each player's saved name and lines; a Teams view for the 10 team calls (city, full name, nickname) of renamed or new teams (the game has calls for every slot), with a spoken city and name per team; takes in the mod's voice library `speech/voice/<nhl id | team abbr>/` with `voice.json`, mapped to game ids by the mod's speech players.txt / teams.txt (a re-import that renumbers players keeps their voices). At start-up the exe writes them into its own copy of the announcer bank (`patches\Sound\BaSpeech.hdr/.dat`, `hitz_speech_patch.c`): new ids appended to the player lookups, one cache entry per context, clips ADPCM-encoded and appended to a one-time copy of the .dat; rebuilt only when the takes change. Each team page has a Commentator tab too (`teamTab`): the team's calls, then its players' calls with counts, the same rows, and a "Make the missing calls" job for that team; the voice settings and league-wide jobs stay on the Commentator page. A "One call" mode on that page lists one context (say p180) for a team's or every player, with the default line in all, Redo all listed and A/B (`/api/commentator/context`) | `modstudio.bat`, Commentator tab (`#commentator/<player id>`), team page `#teams/<abbr>/commentator` | `scripts/modstudio/commentator.py`, `static/commentator.js`, `native/src/hitz_speech_patch.c` (called from `kernel_path.c` mod_init); `scripts/speech/` (`speechbank.py` the bank, `fishgen.py` Fish TTS and slot levelling; docs/MOD_FORMATS.md "Speech") | — |
 | Native controllers (no USB bring-up; hot-plug; rumble) | `[input] native_pads` | `hitz_pads.c`, XAPI wrappers in `recomp_manual.c` | native_pads=0 |
 | 6 players, 3v3 (rings, icons, bars, pause screens for pads 5-6; mini games stay at 4) | `[input] players` | `scripts/xbe_patches.py` / `gen_patches.py` set `players8`, `hitz_pads.c`, `hitz_fe_patch.c` (rings, icons); docs/SIX_PLAYER.md | players=4 (or build with `HITZ_PLAYERS8=0`) |
-| SDL3 controllers (up to 8, any kind, Steam Input) | `[input] backend` | `overrides/sdl3_pads.c`, `overrides/xinput_device.c` (SDL3.dll loaded at run time) | backend=xinput |
+| SDL3 controllers (up to 8, any kind, Steam Input), each joining on its first button press, with a note on screen | `[input] backend`, `[input] join`, `[display] pad_notes` | `overrides/sdl3_pads.c`, `overrides/xinput_device.c` (SDL3.dll loaded at run time) | backend=xinput |
 | Controller hot-plug on the USB path (pads 2-4 follow XInput) | — | `ohci.c` (`s_hotplug`) | `RECOMP_USB_HOTPLUG=0` |
 | Controller Back = settings | — | `usb_gamepad.c` (Back hidden from the game), `backend_d3d11.c` `pad_open_poll` | — |
 | last_run.log | — | `main.c` | redirect stderr yourself |
@@ -278,10 +278,21 @@ The host controllers come from SDL3 (`sdl3_pads.c`): SDL3.dll (vendored in
 `native/third_party/SDL3`, copied beside the exe at build time and by the installer) is loaded with
 LoadLibrary, and one thread of ours pumps SDL and publishes an XInput-shaped snapshot per slot, so
 the input library (`overrides/xinput_device.c`, an override of upstream's) converts it as before. Up to 8 controllers of any kind (XInput, PlayStation,
-Switch, generic HID, Steam Input's virtual pads under Steam or Proton); slots are stable (a pad
-keeps its slot until unplugged, a new one takes the lowest free slot, which is also its player
-LED). Without the DLL, or with `[input] backend=xinput` / `RECOMP_INPUT_BACKEND=xinput`, XInput
-(4 pads) as before. The log says which: `[SDL3] gamepads on`, `[SDL3] pad N: <name>`.
+Switch, generic HID, Steam Input's virtual pads under Steam or Proton). A controller joins (gets a
+player slot) only on its first button press (`[input] join`, default 1; 2026-12-17): face buttons, D-pad,
+Start, Back, shoulders, or a trigger pulled from rest; never a stick or a stick click. So a paired
+controller nobody holds (a dongle with its pad off, a stand-in) never takes a slot. The joining press is
+not passed on (nothing reaches the game until it is let go). One press seen on two controllers within
+40 ms joins only the first (a Steam Input stand-in and the pad behind it). Slots are stable: a controller
+that drops out leaves its slot kept for one of the same kind (vendor:product), which takes it back on its
+next press; another takes the lowest slot nobody had (User Control then moves it to its team). The slot is
+also its player LED (none before joining). Each join shows a note at the bottom right: a controller and its
+number, sliding in, stacking upwards when several join together, fading after ~2.5 s (`[display]
+pad_notes`, `backend_d3d11.c` `pad_note_frame`). Axes resting at an extreme when a controller connects
+(sticks, and triggers resting pulled) are ignored for it. The keyboard stays on pad 1 with no join. Without the DLL, or with `[input] backend=xinput` / `RECOMP_INPUT_BACKEND=xinput`, XInput
+(4 pads) as before. The log says which: `[SDL3] gamepads on`, `[SDL3] found <name> (<vendor>:<product>)` for every controller seen,
+`[SDL3] pad N: <name> joined` / `back in its slot`, `disconnected: the slot is kept`. Test controllers with no
+hardware: `RECOMP_PAD_VIRTUAL` (docs/DEVELOPING.md).
 
 With native pads nothing is plugged into the emulated USB controller (`ohci.c`), so there is no
 boot-time enumeration to fail and the start-up fast-forward runs straight through. The old path
