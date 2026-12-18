@@ -784,8 +784,21 @@ The back has little other room: free are about 85x9 px at the hem's middle and 1
 
 Goalies: each team has two gear sets in the same bundle, `<art>_g<item>.tga` and `<art>_g2<item>.tga`
 (item: `mask` 256x128, `pads` 256x256, `blocker`, `glove`, `stickblade` 128x128, `stick` 32x256;
-DXT1, drawn, so ordinary mod textures replace them). Their entries are not found by hashing these
-names: `gear_index()` scans the chunk names (35 s; the keys are cached in `goalie_keys.json`). The
+DXT1, drawn, so ordinary mod textures replace them). Their entries are keyed by the name without
+`.tga`, as the uniforms' are (`mtl_gpads`, `mtl_g2pads`: the x33 hash of the lower-case name); the
+Studio's `gear_index()` still scans the chunk names (35 s; the keys are cached in `goalie_keys.json`).
+How the game picks them (traced 2026-12-18, read from the code, not yet hooked): one loader sets a
+side's jersey and its goalie gear together, `sub_0014A4D0` (Choose Jerseys on every change, match setup:
+about 20 callers) or `sub_0014A8F0`; both ask `sub_00149640(side, kind, team record, art out, letter
+out, gear out)` for the name parts: the art (`0x300AB8[record +0xD1]`), the jersey letter (kind 0 `H`,
+1 `A`, 2 `3`, a throwback its year from the unlock record's +0x48) and the gear suffix: "" unless the
+side's flag at `[this+0x1E0] + side*0x1C + 0x34`, +0x18 is 1, then "2" (likely the second goalie). The
+names are then `%s_G%sMask` / `Pads` / `Blocker` / `Glove` / `Stick` / `StickBlade` (0x2CD744..), each
+loaded by its hash into the side's slot (`sub_0014A2B0`); at match setup `sub_001B5E80` puts them on the
+goalie model's parts by name (`mask`, `glove`, `blocker`, `pads`). The suffix never depends on the
+jersey, so gear per jersey would be: a wrapper on `sub_00149640` that writes "3" into the gear suffix
+when kind is 2 and the team has alternate gear, plus `<art>_g3<item>` entries added to the bundle the
+way the alternates are (alts.txt). The
 goalie's jersey is the team's own sheet (same bytes, a second entry), so a template covers it. Each
 team picks a kit (`goalie` in `uniforms.json`): `original`, or one of `GOALIE_KITS`, the game's own
 plain sets (black, white with a wood stick, white with black trim) and `white`, stitched from the
