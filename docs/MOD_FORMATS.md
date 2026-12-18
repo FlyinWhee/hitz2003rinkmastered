@@ -600,6 +600,13 @@ did (tor_h, can_h, wsh_h ...): centred at (`shoulder_x`, `shoulder_y`) = (140, 2
 mirrored at 512 - x, the logo fitted in a `shoulder_w` square and turned a quarter so its top points at
 the neck: on the model the sheet's +x runs to the neck at the left patch (measured on the skater's UVs),
 so the left one turns clockwise, the right one anticlockwise (not mirrored).
+`shoulder_at` 'sleeve' (Crest & patches > Shoulder patches > On the sleeves; 2026-12-18, for the rare
+jerseys with a logo between their sleeve stripes) puts the same patches on the sleeves instead: centred at
+(`sleeve_logo_x` px from the cuff, row `sleeve_logo_y` = 250, the outside of the arm) and at 512 - x on the
+other sleeve, turned as on the shoulders (a sleeve's row at the shoulder seam is the shoulder band's row:
+one strip from the cuff to the neck, so its top points at the shoulder). "Centre on the stripes" sets x to
+the middle of the sleeve stripes at that row, a tilt included (`jerseys.sleeve_centre`); the crowd shirts
+put it on their sleeve strip.
 
 In a match the game builds each player's back on the CPU: the team's `_hBAK` with his name (from
 `_hAZ`) and number (from `_h09`) copied in, into a new 16-bit texture per player. The three are read

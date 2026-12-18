@@ -423,6 +423,7 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 hem_y=500, hem_scale=1.0, hem_peak=0, hem_peak_back=0, sleeve_x=26, sleeve_scale=1.0, sleeve_top=128, sock_y=60, sock_scale=1.0,
                 crest_x=256, crest_y=378, crest_w=100, crest_on=True, crest_img='',
                 shoulder_on=False, shoulder_img='', shoulder_x=140, shoulder_y=263, shoulder_w=34,
+                shoulder_at='shoulder', sleeve_logo_x=38, sleeve_logo_y=250,
                 hem_stripes=None, sleeve_stripes=None,
                 side_on=False, side_col='', side_w=22, side_back=14, side_top=322, side_arm=0,
                 collar_in='', collar_in_w=4, tab_on=False, tab_col='', collar_nhl=False, font='', weave=1.4,
@@ -483,6 +484,11 @@ NECK_X = 256
 # at 512 - x, each turned a quarter so its top points at the neck (on the model +x at the left patch,
 # -x at the right: the left turned clockwise, the right anticlockwise; not mirrored)
 SHOULDER_X = 128                       # a sleeve's shoulder edge (from its cuff edge)
+# shoulder_at 'sleeve': the shoulder patches on the sleeves instead (some jerseys carry a logo between
+# their sleeve stripes): one each arm, centred (sleeve_logo_x px from the cuff, row sleeve_logo_y: the
+# outside of the arm ~250) and at 512 - x on the other sleeve, its top toward the shoulder. A sleeve's
+# row r at the shoulder seam is the shoulder band's row r (one strip from the cuff to the neck), so it is
+# turned as the shoulder patches are. The Studio's 'Centre on the stripes' puts it at sleeve_centre.
 # sleeve_top: where a sleeve's 'rest' band (the block style's) stops on its way to the shoulder (sheet
 # px from the cuff; SHOULDER_X = all the way): above it the sleeve is the jersey's colour
 # the name-and-number back (256x256) is upside down like the sheet's back: a front row y is its 512 - y
@@ -575,8 +581,10 @@ def paint_template(t, shade, logo, shoulder=None, pant_pic=None):
     if logo is not None and t['crest_on']:
         img = print_logo(img, logo, t['crest_x'], t['crest_y'], t['crest_w'], shade)
     if shoulder is not None and t['shoulder_on']:
-        img = print_patch(img, shoulder, t['shoulder_x'], t['shoulder_y'], t['shoulder_w'], -90, shade)
-        img = print_patch(img, shoulder, 512 - t['shoulder_x'], t['shoulder_y'], t['shoulder_w'], 90, shade)
+        sx, sy = ((t['sleeve_logo_x'], t['sleeve_logo_y']) if t['shoulder_at'] == 'sleeve'
+                  else (t['shoulder_x'], t['shoulder_y']))
+        img = print_patch(img, shoulder, sx, sy, t['shoulder_w'], -90, shade)
+        img = print_patch(img, shoulder, 512 - sx, sy, t['shoulder_w'], 90, shade)
     if pant_pic is not None:
         img = print_pant(img, pant_pic, t, shade)
     if t['collar_nhl'] and nhl_shield() is not None:
@@ -771,6 +779,21 @@ def _cap_cov(xx, yy, e, y0, y1, r):
 
 
 SLEEVE_TURN = SLEEVE_Y1 - SLEEVE_Y0      # rows once around the arm
+
+
+def sleeve_centre(t, row=None):
+    """the middle of the sleeve stripes (px from the cuff) at a row (default sleeve_logo_y), a tilt
+    included: where shoulder_at 'sleeve' puts its logo when centred"""
+    t = _full(t)
+    row = float(t['sleeve_logo_y'] if row is None else row)
+    widths = [w for w, _ in stripe_lists(t)[1] if w != 'rest']
+    x = float(t['sleeve_x']) + sum(widths) * float(t['sleeve_scale']) / 2
+    tilt = float(t.get('sleeve_tilt') or 0)
+    if tilt and float(t['sleeve_x']) > 0:
+        turn = (row + 0.5 - float(t['sleeve_hi'])) / SLEEVE_TURN
+        x += tilt * ((1 - 4 * abs((turn + 0.5) % 1.0 - 0.5)) if t.get('sleeve_slant') == 'straight'
+                     else float(np.cos(2 * np.pi * turn)))
+    return x
 
 
 def sleeve_band(p, t, a, b, col):
@@ -3257,8 +3280,13 @@ def paint_fan(t, own, logo=None, shoulder=None):
         f = _fan_print(f, logo, cx, cy, max(8.0, float(t['crest_w']) * ck))
     if shoulder is not None and t['shoulder_on']:
         *spots, ck = FAN_PATCH
-        for cx, cy in spots:
-            f = _fan_print(f, shoulder, cx, cy, max(6.0, float(t['shoulder_w']) * ck))
+        if t['shoulder_at'] == 'sleeve':                    # on the sleeve strip, its top toward the shoulder
+            cx = sx1 - float(t['sleeve_logo_x']) * FAN_SLEEVE_K
+            f = _fan_print(f, shoulder.convert('RGBA').rotate(90, resample=Image.BICUBIC, expand=True),
+                           cx, (sy0 + sy1) / 2, max(6.0, float(t['shoulder_w']) * ck))
+        else:
+            for cx, cy in spots:
+                f = _fan_print(f, shoulder, cx, cy, max(6.0, float(t['shoulder_w']) * ck))
     f = np.clip(f * np.clip(cloth, 0, 1.12)[..., None], 0, 1)
     out = own.copy()
     out[:, :FAN_X1, :3] = rest[:, :FAN_X1]

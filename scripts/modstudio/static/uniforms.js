@@ -56,6 +56,9 @@ const MASK_PLACE = [['goalie_mask_size', 'Logo size', 40, 220, 100, 'percent of 
   ['goalie_mask_dy', 'Up / down', -24, 24, 0, 'down the mask']];
 const CREST_PLACE = [['Crest', 'drag it, or scroll over it to resize', [['crest_x', 'Across', 180, 332, 1], ['crest_y', 'Up / down', 300, 470, 1], ['crest_w', 'Size', 40, 190, 1]]],
   ['Shoulder patches', 'one each shoulder, top toward the neck', [['shoulder_x', 'Across', 112, 184, 1], ['shoulder_y', 'Up / down', 236, 292, 1], ['shoulder_w', 'Size', 14, 60, 1]]]];
+// the same patches on the sleeves instead (shoulder_at 'sleeve': a logo between the sleeve stripes)
+const SLEEVE_LOGO_PLACE = ['Shoulder patches', 'on the sleeves: one each arm, top toward the shoulder', [['sleeve_logo_x', 'Along the arm (from cuff)', 4, 124, 1],
+  ['sleeve_logo_y', 'Around the arm (outside 250)', 200, 300, 1], ['shoulder_w', 'Size', 14, 60, 1]]];
 // the shoulder zone (jerseys.ZONE_DEFAULTS): its shape, then where its edges run
 const ZONE_PLACE = [['Front', 'or drag the FRONT line (a V: the neck dot)', [['zone_front', 'Down to (a V: its tip)', 228, 360, 1], ['zone_curve', 'Curve (down at the sides)', 0, 80, 1]]],
   ['Arm', 'or drag the ARM lines and the END line on the sleeves', [['zone_arm', 'Down the arm (0: a cap; 128: the cuff)', 0, 128, 1], ['zone_arm_front', 'Front edge (row)', 190, 346, 1],
@@ -347,11 +350,27 @@ class Editor {
   aspectOf(name) { const p = name && this.art.concat(this.nhl).find(x => x.name === name); return p ? p.h / p.w : this.aspect; }
 
   // the two shoulder patches' boxes on the sheet [x, y, w, h], left first: the logo fitted in a
-  // shoulder_w square, then turned a quarter (its height runs across the sheet)
+  // shoulder_w square, then turned a quarter (its height runs across the sheet); on the sleeves or the shoulders
   shoulderBoxes() {
     const t = this.t(), a = this.aspectOf(t.shoulder_img), s = t.shoulder_w;
     const fw = a >= 1 ? s / a : s, fh = a >= 1 ? s : s * a;
-    return [t.shoulder_x, 512 - t.shoulder_x].map(x => [x - fh / 2, t.shoulder_y - fw / 2, fh, fw]);
+    const [px, py] = this.onSleeves() ? [t.sleeve_logo_x, t.sleeve_logo_y] : [t.shoulder_x, t.shoulder_y];
+    return [px, 512 - px].map(x => [x - fh / 2, py - fw / 2, fh, fw]);
+  }
+
+  onSleeves() { return this.t().shoulder_at === 'sleeve'; }
+  crestPlace() { return this.onSleeves() ? [CREST_PLACE[0], SLEEVE_LOGO_PLACE] : CREST_PLACE; }
+
+  // the middle of the sleeve stripes (px from the cuff) at the logo's row, a tilt included (jerseys.sleeve_centre)
+  sleeveCentre() {
+    const t = this.t(), y = +t.sleeve_logo_y;
+    const sum = this.stripes('sleeve').filter(([w]) => w !== 'rest').reduce((n, [w]) => n + +w, 0);
+    let x = +t.sleeve_x + sum * +t.sleeve_scale / 2;
+    if (t.sleeve_tilt && t.sleeve_x > 0) {
+      const u = (y + 0.5 - t.sleeve_hi) / 158;
+      x += t.sleeve_tilt * (t.sleeve_slant === 'straight' ? 1 - 4 * Math.abs(u + 0.5 - Math.floor(u + 0.5) - 0.5) : Math.cos(2 * Math.PI * u));
+    }
+    return Math.round(clamp(x, 4, 124));
   }
 
   crestBox() {
@@ -415,7 +434,7 @@ class Editor {
     e.preventDefault();
     const t = this.t(), [x0, y0] = this.pt(e);
     const start = { hem_y: t.hem_y, sleeve_x: t.sleeve_x, sleeve_top: t.sleeve_top, sock_y: t.sock_y, crest_x: t.crest_x, crest_y: t.crest_y, crest_w: t.crest_w,
-      shoulder_x: t.shoulder_x, shoulder_y: t.shoulder_y, side_top: t.side_top, pant_x: t.pant_x, pant_img_x: t.pant_img_x, pant_img_y: t.pant_img_y,
+      shoulder_x: t.shoulder_x, shoulder_y: t.shoulder_y, sleeve_logo_x: t.sleeve_logo_x, sleeve_logo_y: t.sleeve_logo_y, side_top: t.side_top, pant_x: t.pant_x, pant_img_x: t.pant_img_x, pant_img_y: t.pant_img_y,
       zone_front: t.zone_front, zone_arm: t.zone_arm, zone_arm_front: t.zone_arm_front, zone_arm_back: t.zone_arm_back, zone_back: t.zone_back, split: this.split };
     const rightSleeve = (kind === 'sleeve' || kind === 'top' || kind === 'shoulder' || kind === 'zend') && x0 > 256;
     this.sel = kind; if (g) g.classList.add('drag');
@@ -435,7 +454,8 @@ class Editor {
       if (kind === 'zback') this.set('zone_back', Math.round(clamp(start.zone_back - dy, 0, 120)));
       if (kind === 'pantpic') { this.set('pant_img_x', Math.round(clamp(start.pant_img_x + dx, 0, 128))); this.set('pant_img_y', Math.round(clamp(start.pant_img_y + dy, 0, 192))); }
       if (kind === 'pant') this.set('pant_x', Math.round(clamp(start.pant_x + dx, 20, 108)));
-      if (kind === 'shoulder') { this.set('shoulder_x', Math.round(clamp(start.shoulder_x + (rightSleeve ? -dx : dx), 112, 184))); this.set('shoulder_y', Math.round(clamp(start.shoulder_y + dy, 236, 292))); }
+      if (kind === 'shoulder' && this.onSleeves()) { this.set('sleeve_logo_x', Math.round(clamp(start.sleeve_logo_x + (rightSleeve ? -dx : dx), 4, 124))); this.set('sleeve_logo_y', Math.round(clamp(start.sleeve_logo_y + dy, 200, 300))); }
+      else if (kind === 'shoulder') { this.set('shoulder_x', Math.round(clamp(start.shoulder_x + (rightSleeve ? -dx : dx), 112, 184))); this.set('shoulder_y', Math.round(clamp(start.shoulder_y + dy, 236, 292))); }
       if (kind === 'split') { this.split = clamp(start.split + dx, 0, 512); this.compareClip(); this.overlay(); }
     };
     const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); this.overlay(); };
@@ -460,7 +480,8 @@ class Editor {
     if (this.sel === 'sock') this.set('sock_y', clamp(t.sock_y + k[1], 0, 127));
     if (this.sel === 'crest') { this.set('crest_x', t.crest_x + k[0]); this.set('crest_y', t.crest_y + k[1]); }
     if (this.sel === 'size') this.set('crest_w', clamp(t.crest_w + k[0] + k[1], 40, 190));
-    if (this.sel === 'shoulder') { this.set('shoulder_x', clamp(t.shoulder_x + k[0], 112, 184)); this.set('shoulder_y', clamp(t.shoulder_y + k[1], 236, 292)); }
+    if (this.sel === 'shoulder' && this.onSleeves()) { this.set('sleeve_logo_x', clamp(t.sleeve_logo_x + k[0], 4, 124)); this.set('sleeve_logo_y', clamp(t.sleeve_logo_y + k[1], 200, 300)); }
+    else if (this.sel === 'shoulder') { this.set('shoulder_x', clamp(t.shoulder_x + k[0], 112, 184)); this.set('shoulder_y', clamp(t.shoulder_y + k[1], 236, 292)); }
   }
 
   set(k, v, fromWheel) {
@@ -692,7 +713,7 @@ class Editor {
         <div${t.tab_on ? '' : ' hidden'}>${colours(COLLAR_ROLES.slice(2))}</div>
         <label class="ue-toggle ue-bigtoggle" style="margin-top:10px"><input type="checkbox" data-nhlon${t.collar_nhl ? ' checked' : ''}> NHL shield (silver), on the front of the collar</label>`)
       + sec('side', 'Side panels', this.sidePanel('side')),
-      sec('pics', 'Crest &amp; patches', `<div class="ue-pics">${this.pictures()}</div>${this.sliders(CREST_PLACE)}`)
+      sec('pics', 'Crest &amp; patches', `<div class="ue-pics">${this.pictures()}</div>${this.sliders(this.crestPlace())}`)
       + sec('sleeve', 'Sleeve stripes', this.stripeList('sleeve') + this.sliders(SLEEVE_PLACE))
       + sec('style', 'Stripe preset', `<p class="ue-note">Fills the hem and sleeve lists; change a stripe to make them your own.</p>${this.stylePicker()}`)
       + sec('cloth', 'Cloth', this.sliders(CLOTH_PLACE)));
@@ -746,6 +767,10 @@ class Editor {
     if (tn) tn.onchange = () => { t.collar_nhl = tn.checked; this.changed(); };
     const sl = B.querySelector('[data-slant]');
     if (sl) sl.onchange = () => { t.sleeve_slant = sl.value; this.changed(); };
+    const sa = B.querySelector('[data-shat]');
+    if (sa) sa.onchange = () => { t.shoulder_at = sa.value; if (sa.value === 'sleeve') t.sleeve_logo_x = this.sleeveCentre(); this.inspector(); this.overlay(); this.changed(); };
+    const sc = B.querySelector('[data-slcentre]');
+    if (sc) sc.onclick = () => { this.set('sleeve_logo_x', this.sleeveCentre()); this.overlay(); };
     const cr = B.querySelector('[data-crest]');
     if (cr) cr.onchange = e => { t.crest_on = e.target.checked; this.changed(); };
     B.querySelectorAll('[data-shoulder]').forEach(x => x.onchange = e => { t.shoulder_on = e.target.checked;
@@ -994,7 +1019,7 @@ class Editor {
   sliders(groups) {
     const t = this.t();
     const toggle = name => name === 'Crest' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-crest${t.crest_on ? ' checked' : ''}> show</label>`
-      : name === 'Shoulder patches' ? `<span style="flex:1"></span><label class="ue-toggle"><input type="checkbox" data-shoulder${t.shoulder_on ? ' checked' : ''}> show</label>`
+      : name === 'Shoulder patches' ? `<span style="flex:1"></span><select data-shat title="where the patches go: the shoulders, or the sleeves (between the sleeve stripes)"><option value="shoulder"${t.shoulder_at !== 'sleeve' ? ' selected' : ''}>On the shoulders</option><option value="sleeve"${t.shoulder_at === 'sleeve' ? ' selected' : ''}>On the sleeves</option></select>${t.shoulder_at === 'sleeve' ? '<button class="ue-btn ghost" data-slcentre title="put it in the middle of the sleeve stripes">Centre on the stripes</button>' : ''}<label class="ue-toggle"><input type="checkbox" data-shoulder${t.shoulder_on ? ' checked' : ''}> show</label>`
       : name === 'Slant' ? `<span style="flex:1"></span><select data-slant title="how a tilted band runs around the arm"><option value="wave"${t.sleeve_slant !== 'straight' ? ' selected' : ''}>Slant: curved</option><option value="straight"${t.sleeve_slant === 'straight' ? ' selected' : ''}>Slant: straight</option></select>` : '';
     return groups.map(([name, note, items]) => `<div class="ue-group">${name ? `<h4>${name} <small>${note}</small>${toggle(name)}</h4>` : note ? `<p class="ue-note">${note}</p>` : ''}
       ${items.map(([k, label, a, b, step, only]) => `<div class="ue-slider"${only ? ` data-only="${only}"${this.hasBlock() ? '' : ' hidden'}` : ''}><label for="r_${k}">${label}</label>
