@@ -139,6 +139,59 @@ def alt_lines(art):
             for part in PARTS if _hash(part % (art, 'h')) in ents]
 
 
+# An alternate's own goalie gear (st['alt_gear'] 'own', st['alt_goalie'] its design: the goalie keys): the
+# game names a side's gear from the same parts as its jersey (sub_00149640, "%s_G%sPads"); when the side
+# wears the alternate and alts.txt lists <art>_g3mask, the exe makes the suffix "3", so the game loads
+# <art>_g3<item>: six entries added as copies of the first goalie's <art>_g<item> (alt_gear_lines), each
+# salted with its own byte (ALT_GEAR_SALT + the art's place among the NHL arts) so its picture is its own.
+# Both goalies wear it with the alternate.
+ALT_GEAR_SALT = 0xC8
+GOALIE_KEYS = ('goalie', 'goalie_cols', 'goalie_style', 'goalie_pattern', 'goalie_wear', 'goalie_look', 'goalie_mask',
+               'goalie_mask_logo', 'goalie_mask_img', 'goalie_mask_outline', 'goalie_mask_size', 'goalie_mask_dx',
+               'goalie_mask_dy')
+
+
+def alt_gear_salt(art):
+    return ALT_GEAR_SALT + sorted(_nhl_arts()).index(art)
+
+
+def alt_gear_lines(art):
+    """alts.txt's lines for an alternate's own gear: '<new hash> <first goalie's hash> <name>' per item"""
+    ents = _bundle()[1]
+    return ['%08X %08X %s' % (_hash('%s_g3%s' % (art, it)), _hash('%s_g%s' % (art, it)), '%s_g3%s' % (art, it))
+            for it in GEAR_ITEMS if _hash('%s_g%s' % (art, it)) in ents]
+
+
+def alt_gear_keys(art):
+    """{item: renderer keys} of the alternate gear copies as the game will hold them (salted)"""
+    import gc_textures
+    import img_chunks
+    import lzss
+    buf, ents = _bundle()
+    out = {}
+    for it in GEAR_ITEMS:
+        e = ents.get(_hash('%s_g%s' % (art, it)))
+        if not e:
+            continue
+        o, u, p = e
+        d = lzss.decompress(buf[o:o + p], u) if p else buf[o:o + u]
+        for c in img_chunks.chunks(d):
+            b, c2 = gc_textures._rebase(d, c)
+            out[it] = gc_textures.xbox_keys(_salted(b, c2, alt_gear_salt(art)), c2)
+            break
+    return out
+
+
+def gear_kit(mod, ab, st):
+    """{item: RGBA} of a goalie design (the goalie keys of st): a plain kit, the modern set, or the team's
+    own 2003 set ('original')"""
+    if st['goalie'] == 'modern':
+        return modern_kit(modern_cols(st), goalie_style(st), st.get('goalie_wear', 1.0), mask_opts(mod, ab, st, modern_cols(st)))
+    if st['goalie'] in GOALIE_KITS:
+        return goalie_kit(st['goalie'])
+    return goalie_pics('original', ab)
+
+
 def texture(name):
     """(picture RGBA array, renderer keys) of one of the game's uniform textures, or None. A twin the
     Studio paints (salt_list) is keyed as the game will hold it: with its one salted byte. An alternate
@@ -245,6 +298,8 @@ def salt_list():
         ents = _bundle()[1]                     # the alternates the game copies from the home ones (texture)
         _SALTS.update({_hash(part % (art, '3')): alt_salt(art) for art in alt_arts()
                        for part in PARTS if _hash(part % (art, 'h')) in ents})
+        _SALTS.update({_hash('%s_g3%s' % (art, it)): alt_gear_salt(art) for art in arts
+                       for it in GEAR_ITEMS if _hash('%s_g%s' % (art, it)) in ents})
     return _SALTS
 
 
@@ -2283,6 +2338,7 @@ def team_state(mod, ab):
                 goalie_mask_outline=bool(st.get('goalie_mask_outline')),
                 goalie_mask_size=st.get('goalie_mask_size', 1.0), goalie_mask_dx=st.get('goalie_mask_dx', 0),
                 goalie_mask_dy=st.get('goalie_mask_dy', 0),
+                alt_gear='own' if st.get('alt_gear') == 'own' else 'team', alt_goalie=st.get('alt_goalie'),
                 home=dict(DEFAULTS, **dict(tp['home'], **migrate(st.get('home', {})))),
                 away=dict(DEFAULTS, **dict(tp['away'], **migrate(st.get('away', {})))))
 
@@ -2297,6 +2353,10 @@ def save_state(mod, ab, state):
         allst[ab]['alt_mode'] = state['alt_mode']
     if state.get('alt'):
         allst[ab]['alt'] = state['alt']
+    if state.get('alt_gear') == 'own':          # the alternate's own goalie gear, and its design (kept when off)
+        allst[ab]['alt_gear'] = 'own'
+    if state.get('alt_goalie'):
+        allst[ab]['alt_goalie'] = {k: v for k, v in state['alt_goalie'].items() if k in GOALIE_KEYS}
     if state.get('goalie_cols'):
         allst[ab]['goalie_cols'] = state['goalie_cols']
     if state.get('goalie_style'):
@@ -3333,8 +3393,7 @@ def build(mod, teams=None, log=print):
             ini.pop('%s_%s' % (art, sd), None)
         st = team_state(mod, ab)
         if st['goalie'] in GOALIE_KITS or st['goalie'] == 'modern':   # both goalies in a plain kit (a set
-            kit = (modern_kit(modern_cols(st), goalie_style(st), st.get('goalie_wear', 1.0), mask_opts(mod, ab, st, modern_cols(st)))
-                   if st['goalie'] == 'modern' else goalie_kit(st['goalie']))
+            kit = gear_kit(mod, ab, st)
             # (one sharing a texture with them -- some classic ones do -- changes with it)
             for g in gear_arts(art):
                 for it, ks in gear_keys()[g].items():
@@ -3412,12 +3471,22 @@ def _build_alt(mod, ab, art, st, dest, ini, tall, alt_on):
     ini.pop(nm, None)
     if am == 'off':
         return 0
+    n = 0
+    if st.get('alt_gear') == 'own':           # its own goalie gear: the six copies, painted (alt_gear_lines)
+        g = dict(st, **{k: v for k, v in (st.get('alt_goalie') or {}).items() if k in GOALIE_KEYS})
+        g['goalie_cols'] = goalie_raw(g.get('goalie_cols'))
+        if am == 'template':                  # its team colours: the alternate's (a blue alternate, blue-based gear)
+            g['home'] = st['alt']
+        kit, keys = gear_kit(mod, ab, g), alt_gear_keys(art)
+        for it, ks in keys.items():
+            if it in kit:
+                _write(dest, ks, kit[it], '%s_%s_g3%s' % (ab, art, it)); n += 1
+        alt_on[ab] = am + '+gear'
     tex = {}
     for part in PARTS:
         r = texture(part % (art, '3'))
         if r is not None:
             tex[part % (art, '3')] = r
-    n = 0
     if am == 'game':                          # as it is (rows below the back when every back is tall)
         if tall and nm in tex and nm + 'BAK' in tex:
             _write(dest, tex[nm + 'BAK'][1], arm_rows(tex[nm][0], tex[nm + 'BAK'][0]), '%s_%sBAK' % (ab, nm)); n += 1
@@ -3456,6 +3525,7 @@ def _alts_write(mod, dest, alt_on, log=print):
     tb = files['teams.db']
     changed = []
     for ab, am in alt_on.items():
+        am = am.split('+')[0]
         o = nhl.SLOT_OF[ab] * hitzdata.TEAM_SIZE + 185
         want = 3 if am != 'off' else 2
         if o < len(tb) and tb[o] in (2, 3) and tb[o] != want:
@@ -3471,13 +3541,17 @@ def _alts_write(mod, dest, alt_on, log=print):
         for ln in open(p, encoding='utf-8'):
             f = ln.split()
             if len(f) == 3 and not f[0].startswith(';'):
-                m = re.fullmatch(r'(?:HE)?([a-z]+?)_?3(?:BAK|09|AZ|A)?', f[2])
+                m = (re.fullmatch(r'(?:HE)?([a-z]+?)_?3(?:BAK|09|AZ|A)?', f[2])
+                     or re.fullmatch(r'([a-z]+)_g3(?:%s)' % '|'.join(GEAR_ITEMS), f[2]))
                 if m and m.group(1) not in built:
                     keep[f[2]] = ln.strip()
     for ab, am in alt_on.items():
         art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
-        if am == 'template' and art in alt_arts():
+        if am.split('+')[0] == 'template' and art in alt_arts():
             for ln in alt_lines(art):
+                keep[ln.split()[2]] = ln
+        if am.endswith('+gear'):
+            for ln in alt_gear_lines(art):
                 keep[ln.split()[2]] = ln
     if keep:
         with open(p, 'w', encoding='utf-8', newline='\n') as fh:

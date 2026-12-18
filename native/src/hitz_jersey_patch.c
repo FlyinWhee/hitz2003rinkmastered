@@ -30,7 +30,14 @@
  * team the Studio lists them in textures/uniforms/alts.txt ("<new hash> <home hash> <name>" per line) and
  * each is added here as a new index row (the index is searched linearly: a row at the end is found like
  * any other) holding a copy of the home entry, salted as salt.txt says so that a picture can tell it
- * from the home one (jerseys.py alt_lines). */
+ * from the home one (jerseys.py alt_lines).
+ *
+ * Alternate goalie gear: a team whose alternate has gear of its own lists its six gear entries the same
+ * way, <art>_g3<item> as copies of <art>_g<item> (jerseys.py alt_gear_lines). The game names a side's gear
+ * from the same parts as its jersey (sub_00149640: "%s_G%sPads", the suffix "" or "2"); the wrapper in
+ * recomp_manual.c asks hitz_jerseys_alt_gear() and makes the suffix "3" when that side wears the
+ * alternate, so the game loads <art>_g3<item> through its own path. The list is read on every start
+ * (also when the bundle is already up to date). */
 #if defined(_WIN32) || defined(HITZ_LINUX)
 #define COBJMACROS
 #include <windows.h>
@@ -54,6 +61,17 @@ typedef void IWICImagingFactory;
 typedef struct { uint64_t key; wchar_t path[MAX_PATH]; } Pic;
 typedef struct { uint32_t hash; uint8_t x; } Salt;
 typedef struct { uint32_t hash, src; } Alt;
+
+/* the arts whose alternate has its own goalie gear (alts.txt names <art>_g3mask), for the hook */
+static char g_alt_gear[64][8];
+static int g_n_alt_gear;
+
+int hitz_jerseys_alt_gear(const char *art)
+{
+    int i;
+    for (i = 0; i < g_n_alt_gear; i++) if (!strcmp(g_alt_gear[i], art)) return 1;
+    return 0;
+}
 
 static uint8_t *jp_read(const wchar_t *path, size_t *n)
 {
@@ -215,13 +233,18 @@ static int jp_alts(const wchar_t *mod_dir, Alt **out, uint64_t *fp)
     *fp += XXH3_64bits(t, n) * 3;
     while (i < n) {
         unsigned long h, sh;
-        char line[128];
+        char line[128], name[64];
         size_t k = 0;
         while (i < n && t[i] != '\n' && k < sizeof line - 1) line[k++] = (char)t[i++];
         while (i < n && t[i] != '\n') i++;
         i++;
         line[k] = 0;
-        if (line[0] != ';' && sscanf(line, "%lx %lx", &h, &sh) == 2) {
+        name[0] = 0;
+        if (line[0] != ';' && sscanf(line, "%lx %lx %63s", &h, &sh, name) >= 2) {
+            size_t ln = strlen(name);
+            if (ln > 7 && ln - 7 < sizeof g_alt_gear[0] && !strcmp(name + ln - 7, "_g3mask") && g_n_alt_gear < 64) {
+                memcpy(g_alt_gear[g_n_alt_gear], name, ln - 7); g_alt_gear[g_n_alt_gear][ln - 7] = 0; g_n_alt_gear++;
+            }
             if (cnt == cap) {
                 Alt *g;
                 cap = cap ? cap * 2 : 32;
@@ -267,6 +290,7 @@ int hitz_jerseys_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const
     swprintf_s(dst, MAX_PATH, L"%s\\JerseysComp.cmn", dir);
     swprintf_s(tmp, MAX_PATH, L"%s\\JerseysComp.cmn.tmp", dir);
     swprintf_s(stamp_path, MAX_PATH, L"%s\\jerseys.stamp", patch_dir);
+    g_n_alt_gear = 0;
     if (!mod_dir || !mod_dir[0]) { jp_remove(dst, stamp_path); return 1; }
 
     /* the mod's uniform pictures, and a fingerprint of them (names, sizes, times) */
@@ -471,4 +495,6 @@ fail:
     DeleteFileW(tmp);
     return 0;
 }
+#else
+int hitz_jerseys_alt_gear(const char *art) { (void)art; return 0; }
 #endif

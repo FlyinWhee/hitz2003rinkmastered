@@ -787,7 +787,7 @@ Goalies: each team has two gear sets in the same bundle, `<art>_g<item>.tga` and
 DXT1, drawn, so ordinary mod textures replace them). Their entries are keyed by the name without
 `.tga`, as the uniforms' are (`mtl_gpads`, `mtl_g2pads`: the x33 hash of the lower-case name); the
 Studio's `gear_index()` still scans the chunk names (35 s; the keys are cached in `goalie_keys.json`).
-How the game picks them (traced 2026-12-18, read from the code, not yet hooked): one loader sets a
+How the game picks them (traced 2026-12-18): one loader sets a
 side's jersey and its goalie gear together, `sub_0014A4D0` (Choose Jerseys on every change, match setup:
 about 20 callers) or `sub_0014A8F0`; both ask `sub_00149640(side, kind, team record, art out, letter
 out, gear out)` for the name parts: the art (`0x300AB8[record +0xD1]`), the jersey letter (kind 0 `H`,
@@ -796,9 +796,14 @@ side's flag at `[this+0x1E0] + side*0x1C + 0x34`, +0x18 is 1, then "2" (likely t
 names are then `%s_G%sMask` / `Pads` / `Blocker` / `Glove` / `Stick` / `StickBlade` (0x2CD744..), each
 loaded by its hash into the side's slot (`sub_0014A2B0`); at match setup `sub_001B5E80` puts them on the
 goalie model's parts by name (`mask`, `glove`, `blocker`, `pads`). The suffix never depends on the
-jersey, so gear per jersey would be: a wrapper on `sub_00149640` that writes "3" into the gear suffix
-when kind is 2 and the team has alternate gear, plus `<art>_g3<item>` entries added to the bundle the
-way the alternates are (alts.txt). The
+jersey. An alternate's own gear (2026-12-18; the Goalies tab on the Alternate side: Team's gear / Its own
+gear, `alt_gear` 'own' and its design `alt_goalie`, the goalie keys, kept when switched off; its team colours
+the alternate's when drawn from a template): the Studio writes six `<art>_g3<item>` copies of the first
+goalie's set into alts.txt (`jerseys.alt_gear_lines`), each salted `ALT_GEAR_SALT` (0xC8) + the art's place
+among the 32 NHL arts, and paints them (`alt_gear_keys`); the exe's wrapper on `sub_00149640` makes the
+suffix "3" when the side wears the alternate and alts.txt lists `<art>_g3mask` (`hitz_jerseys_alt_gear`), so
+both goalies wear it with the alternate and the game loads it through its own path. Home, away and the
+throwbacks keep the team's gear. The
 goalie's jersey is the team's own sheet (same bytes, a second entry), so a template covers it. Each
 team picks a kit (`goalie` in `uniforms.json`): `original`, or one of `GOALIE_KITS`, the game's own
 plain sets (black, white with a wood stick, white with black trim) and `white`, stitched from the

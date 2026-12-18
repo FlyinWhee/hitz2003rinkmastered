@@ -742,6 +742,26 @@ extern void sub_0018EE70_gen(void);
 uint32_t hitz_teams_jerseys(uint32_t team, uint32_t n);
 void sub_0018EE70(void) { uint32_t team = *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u); sub_0018EE70_gen(); g_eax = hitz_teams_jerseys(team, g_eax); }
 
+/* A side's jersey and goalie gear names (thiscall (side, kind, team record, art out, letter out, gear out),
+ * ret 24): the gear suffix ("" or "2") never follows the jersey; when the side wears the alternate (kind 2)
+ * and the mod gives that alternate its own gear, the suffix becomes "3": <art>_G3Pads ... (hitz_jersey_patch.c). */
+extern void sub_00149640_gen(void);
+int hitz_jerseys_alt_gear(const char *art);
+void sub_00149640(void)
+{
+    uint8_t *m = (uint8_t *)(uintptr_t)g_xbox_mem_offset;
+    uint32_t kind = *(volatile uint32_t *)(m + g_esp + 8u);
+    uint32_t art = *(volatile uint32_t *)(m + g_esp + 0x10u), gear = *(volatile uint32_t *)(m + g_esp + 0x18u);
+    sub_00149640_gen();
+    if (kind == 2 && art && gear) {
+        char a[8];
+        int i;
+        for (i = 0; i < 7 && m[art + i]; i++) a[i] = (char)m[art + i];
+        a[i] = 0;
+        if (i && hitz_jerseys_alt_gear(a)) { m[gear] = '3'; m[gear + 1] = 0; }
+    }
+}
+
 static void hitz_load_batch(void)
 {
     hitz_load_batch_depth++;

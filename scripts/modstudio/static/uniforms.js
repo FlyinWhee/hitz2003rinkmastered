@@ -38,6 +38,9 @@ const NUM_PLACE = [['', 'outline widths in sheet px; the glyph fills its box, th
 const NAME_PLACE = [['', '', [['name_out_w', 'Outline width', 0, 6, 1], ['name_h', 'Letter height (px; the game\'s 28)', 24, 38, 1, 'ttf'],
   ['name_size', 'Height (% of its box)', 60, 100, 1, 'ttf'], ['name_width', 'Width (%)', 50, 150, 1, 'ttf'],
   ['name_wt', 'Weight (bolder, px)', 0, 3, 0.5, 'ttf'], ['name_slant', 'Slant (italic, °)', 0, 20, 1, 'ttf']]]];
+// a goalie design's settings (jerseys.GOALIE_KEYS): the team's, or an alternate's own (alt_goalie)
+const GOALIE_KEYS = ['goalie', 'goalie_cols', 'goalie_style', 'goalie_pattern', 'goalie_wear', 'goalie_look', 'goalie_mask',
+  'goalie_mask_logo', 'goalie_mask_img', 'goalie_mask_outline', 'goalie_mask_size', 'goalie_mask_dx', 'goalie_mask_dy'];
 const HELMET_ROLES = [['helmet', 'Shell', true, 'jersey']];
 const ROLES =JERSEY_ROLES.concat(COLLAR_ROLES, ZONE_ROLES, PANT_ROLES, PANT_PIC_ROLES, GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, ANUMROLES, HELMET_ROLES);
 // a sock stripe's colour: one of the template's colours (follows it) or its own
@@ -670,10 +673,12 @@ class Editor {
         <button class="ue-btn" style="width:100%" id="ue-alttmpl">Draw from a template</button>
         ${game ? '<button class="ue-btn ghost" style="width:100%;margin-top:8px" id="ue-altoff">No alternate</button>'
           : has ? `<button class="ue-btn ghost" style="width:100%;margin-top:8px" id="ue-altgame">Use the game's own</button>` : ''}</div></details>`;
+      if (game) B.innerHTML += `<div class="ue-sec ue-plain"><h3>Goalies</h3><div class="ue-sec-in">${this.goalieBody((k, n, inner) => k === 'g_kit' ? inner : `<h4 class="ue-gh">${n}</h4>${inner}`, (a, b) => a + b)}</div></div>`;
       B.querySelector('#ue-alttmpl').onclick = () => this.seg('altmode', 'template');
       const off = B.querySelector('#ue-altoff'), gm = B.querySelector('#ue-altgame');
       if (off) off.onclick = () => this.seg('altmode', 'off');
       if (gm) gm.onclick = () => this.seg('altmode', 'game');
+      if (game) { this.inspectorColorsRebind(); this.goalieBind(); }
       return;
     }
     if (!this.tmplOn()) {
@@ -801,10 +806,11 @@ class Editor {
   // 'g:<item>:<layer>', a team colour of the home uniform, 'away' or a '#hex'; empty = the default).
   // sec / cols: the inspector's (keep mode passes plain ones).
   goalieBody(sec, cols) {
-    const cur = this.st.goalie || 'original', modern = cur === 'modern', wear = Math.round((this.st.goalie_wear ?? 1) * 100);
+    const cur = this.gs().goalie || 'original', modern = cur === 'modern', wear = Math.round((this.gs().goalie_wear ?? 1) * 100);
     const looks = this.goaliePat()[3] || [], look = this.goalieLook(), grouped = modern && look >= 0;
     if (modern && /^g:(pads|blocker|glove|@):/.test(this.active) && (this.active.startsWith('g:@:') !== grouped)) this.active = grouped ? 'g:@:0' : 'g:pads:base';
-    const kit = sec('g_kit', 'Kit', `<div class="ue-gtop"><div class="ue-seg"><button data-gm="modern" class="${modern ? 'on' : ''}">Modern</button><button data-gm="builtin" class="${modern ? '' : 'on'}">Built-in</button></div>
+    if (this.side === 'alt' && !this.gearAlt()) return sec('g_kit', 'Kit', this.gearFor());
+    const kit = sec('g_kit', 'Kit', `${this.gearFor()}<div class="ue-gtop"><div class="ue-seg"><button data-gm="modern" class="${modern ? 'on' : ''}">Modern</button><button data-gm="builtin" class="${modern ? '' : 'on'}">Built-in</button></div>
       ${modern ? `<label class="ue-gstyle">Style <select data-gstyle>${this.meta.goalie_styles.map(([k, n]) => `<option value="${k}"${k === this.goalieStyle() ? ' selected' : ''}>${h(n)}</option>`).join('')}</select></label>
         <label class="ue-gstyle">Sub-style <select data-gpattern>${this.goalieDef()[2].map(([k, n]) => `<option value="${k}"${k === this.goaliePattern() ? ' selected' : ''}>${h(n)}</option>`).join('')}</select></label>
         ${looks.length ? `<label class="ue-gstyle">Colours <select data-glook>${looks.map(([n], i) => `<option value="${i}"${i === look ? ' selected' : ''}>${h(n)}</option>`).join('')}<option value="custom"${look < 0 ? ' selected' : ''}>Every region</option></select></label>` : ''}` : ''}</div>
@@ -815,33 +821,33 @@ class Editor {
       ${modern ? '' : `<div class="ue-gkits">${this.meta.goalie_kits.map(([k, n]) => `<button class="ue-gkit${k === cur ? ' on' : ''}" data-kit="${k}"><b>${h(n)}</b><small>${k === 'original' ? "The team's 2003 art" : "The game's plain set"}</small></button>`).join('')}</div>`}`);
     if (!modern) return kit;
     const item = it => { const [, n] = this.meta.goalie_items.find(x => x[0] === it);
-      const mk = this.goalieMask(), at = this.st.goalie_mask_logo || '', o = (v, l, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`;
+      const mk = this.goalieMask(), at = this.gs().goalie_mask_logo || '', o = (v, l, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`;
       const pics = cur => o('', 'Team logo (by shell colour)', cur) + (this.nhl.length ? `<optgroup label="NHL versions">${this.nhl.map(p => o(h(p.name), h(p.label), cur)).join('')}</optgroup>` : '')
         + (this.art.length ? `<optgroup label="Team pictures">${this.art.map(p => o(h(p.name), h(p.name.replace(/\.(png|svg)$/i, '')), cur)).join('')}</optgroup>` : '');
       const top = it !== 'mask' ? '' : `<div class="ue-gtop"><label class="ue-gstyle">Design <select data-gmask>${this.meta.goalie_masks.map(([k, nm]) => o(k, h(nm), mk[0])).join('')}</select></label>
         <label class="ue-gstyle">Logo <select data-gmlogo>${o('', 'None', at)}${o('top', 'Forehead', at)}${o('sides', 'Both sides', at)}</select></label></div>
-        ${at ? `<div class="ue-gtop"><label class="ue-gstyle">Picture <select data-gmimg>${pics(this.st.goalie_mask_img || '')}</select></label>
-        <label class="ue-gstyle"><input type="checkbox" data-gmout${this.st.goalie_mask_outline ? ' checked' : ''}> Outline</label></div>
-        ${MASK_PLACE.map(([key, label, lo, hi, def, tip]) => { const v = Math.round((this.st[key] ?? (key === 'goalie_mask_size' ? 1 : 0)) * (key === 'goalie_mask_size' ? 100 : 1));
+        ${at ? `<div class="ue-gtop"><label class="ue-gstyle">Picture <select data-gmimg>${pics(this.gs().goalie_mask_img || '')}</select></label>
+        <label class="ue-gstyle"><input type="checkbox" data-gmout${this.gs().goalie_mask_outline ? ' checked' : ''}> Outline</label></div>
+        ${MASK_PLACE.map(([key, label, lo, hi, def, tip]) => { const v = Math.round((this.gs()[key] ?? (key === 'goalie_mask_size' ? 1 : 0)) * (key === 'goalie_mask_size' ? 100 : 1));
           return `<div class="ue-slider" title="${tip}"><label>${label}</label><input type="range" data-gmp="${key}" min="${lo}" max="${hi}" step="1" value="${v}">
             <input type="number" data-gmp="${key}" min="${lo}" max="${hi}" step="1" value="${v}"><button class="ue-iconbtn rs" data-gmp-reset="${key}" title="the usual (${def})">↺</button></div>`; }).join('')}` : ''}`;
       const rows = this.gLayers()[it].map(x => x[0]).filter(ly => it !== 'mask' || !['primary', 'secondary', 'extra'].includes(ly) || mk[2].includes(ly))   // the helmet: its design's stripes only
-        .concat(it === 'mask' && at && this.st.goalie_mask_outline ? ['outline'] : []);
+        .concat(it === 'mask' && at && this.gs().goalie_mask_outline ? ['outline'] : []);
       return sec('g_' + it, h(n), `${top}<div class="ue-colors">${rows.map(ly => this.colorRow(['g:' + it + ':' + ly])).join('')}</div>`); };
     if (grouped) return cols(kit + sec('g_set', 'Pads, blocker and catcher', `<div class="ue-colors">${looks[look][1].map((g, i) => this.colorRow(['g:@:' + i])).join('')}</div>`), item('mask') + item('stick'));
     return cols(kit + item('pads') + item('glove'), item('blocker') + item('mask') + item('stick'));
   }
 
   // the style [key, name, sub-styles] and its sub-style in use; {item: [[layer, label, default, has]]}
-  goalieDef() { const S = this.meta.goalie_styles; return S.find(s => s[0] === this.st.goalie_style) || S[0]; }
+  goalieDef() { const S = this.meta.goalie_styles; return S.find(s => s[0] === this.gs().goalie_style) || S[0]; }
   goalieStyle() { return this.goalieDef()[0]; }
-  goaliePat() { const [, , P, usual] = this.goalieDef(); return P.find(p => p[0] === this.st.goalie_pattern) || P.find(p => p[0] === usual) || P[0]; }
+  goaliePat() { const [, , P, usual] = this.goalieDef(); return P.find(p => p[0] === this.gs().goalie_pattern) || P.find(p => p[0] === usual) || P[0]; }
   goaliePattern() { return this.goaliePat()[0]; }
   gLayers() { return this.goaliePat()[2]; }
   // the helmet's own design [key, name, its layers], chosen apart from the pads' style
-  goalieMask() { const M = this.meta.goalie_masks; return M.find(m => m[0] === this.st.goalie_mask) || M[0]; }
+  goalieMask() { const M = this.meta.goalie_masks; return M.find(m => m[0] === this.gs().goalie_mask) || M[0]; }
   // the look in use (a few colours for the whole set: groups [label, default, [[item, layer]]]); -1: every region on its own
-  goalieLook() { const L = this.goaliePat()[3] || [], v = this.st.goalie_look; return v === 'custom' || !L.length ? -1 : L[+v] ? +v : 0; }
+  goalieLook() { const L = this.goaliePat()[3] || [], v = this.gs().goalie_look; return v === 'custom' || !L.length ? -1 : L[+v] ? +v : 0; }
   gGroup(k) { return (this.goaliePat()[3][this.goalieLook()] || [, []])[1][+k.split(':')[2]]; }
   gDefault(it, ly) { return this.gLayers()[it].find(x => x[0] === ly)[2]; }
   // a look's colours on its regions: each group's own default (a region that has it as its default: automatic)
@@ -850,10 +856,10 @@ class Editor {
   // a goalie row's saved colour ('' = its default), and setting it
   gGet(k) {
     if (k.startsWith('g:@:')) { const [, d, [[it, ly]]] = this.gGroup(k), v = this.gGet(`g:${it}:${ly}`) || this.gDefault(it, ly); return v === d ? '' : v; }   // a group: its first region's
-    const [, it, ly] = k.split(':'), c = (this.st.goalie_cols || {})[it]; return (typeof c === 'string' ? (ly === 'base' ? c : '') : (c || {})[ly]) || ''; }
+    const [, it, ly] = k.split(':'), c = (this.gs().goalie_cols || {})[it]; return (typeof c === 'string' ? (ly === 'base' ? c : '') : (c || {})[ly]) || ''; }
   gSet(k, v) {
     if (k.startsWith('g:@:')) { const [, d, regs] = this.gGroup(k); for (const [it, ly] of regs) this.gSet(`g:${it}:${ly}`, (v || d) === this.gDefault(it, ly) ? '' : v || d); return; }
-    const [, it, ly] = k.split(':'), all = this.st.goalie_cols || (this.st.goalie_cols = {});
+    const [, it, ly] = k.split(':'), all = this.gs().goalie_cols || (this.gs().goalie_cols = {});
     if (typeof all[it] !== 'object' || !all[it]) all[it] = typeof all[it] === 'string' ? { base: all[it] } : {};
     if (v) all[it][ly] = v; else delete all[it][ly];
   }
@@ -874,12 +880,32 @@ class Editor {
   modernHex(v) {
     const pick = (t, c, d = 0) => { const x = t[c] || t.body; return d < 3 && x && !x.startsWith('#') ? pick(t, x, d + 1) : x; };
     if (v && v.startsWith('#')) return v;
-    return (v === 'away' ? pick(this.st.away, 'body') : pick(this.st.home, v)) || '#808080';
+    const main = this.gearAlt() && this.st.alt_mode === 'template' ? this.st.alt : this.st.home;   // an alternate's own gear: its colours
+    return (v === 'away' ? pick(this.st.away, 'body') : pick(main, v)) || '#808080';
+  }
+
+  // the goalie design being edited: the alternate's own (on the Alternate side, when it has its own
+  // gear) or the team's (both goalies, every other jersey)
+  gearAlt() { return this.side === 'alt' && this.st.alt_mode !== 'off' && this.st.alt_gear === 'own'; }
+  gs() { return this.gearAlt() ? (this.st.alt_goalie || (this.st.alt_goalie = this.goalieCopy())) : this.st; }
+  goalieCopy() { const o = {}; for (const k of GOALIE_KEYS) if (this.st[k] !== undefined) o[k] = JSON.parse(JSON.stringify(this.st[k])); return o; }
+
+  // the choice on the Alternate side (team's gear or its own), or on home / away the switch to the alternate's
+  gearFor() {
+    if (this.side === 'alt') {
+      const own = this.st.alt_gear === 'own';
+      return `<div class="ue-gtop"><span>Goalie gear with this alternate</span><div class="ue-seg"><button data-altgear="team" class="${own ? '' : 'on'}" title="the goalies keep the team's gear">Team's gear</button><button data-altgear="own" class="${own ? 'on' : ''}" title="a gear set of its own, worn only with this alternate">Its own gear</button></div>
+        ${own ? '<button class="ue-btn ghost" data-gcopy title="start again from the team\'s gear">Copy the team\'s gear</button>' : ''}</div>
+        <p class="ue-note">${own ? 'Both goalies wear this set with the alternate; home, away and the throwbacks keep the team\'s gear.' : "The goalies wear the team's gear with the alternate (edit it on Home or Away). Its own gear: a set worn only with this alternate."}</p>`;
+    }
+    if (this.st.alt_mode !== 'off' && this.st.alt_gear === 'own')
+      return `<div class="ue-gtop"><span>Gear for</span><div class="ue-seg"><button class="on">Regular jerseys</button><button data-gearfor="alt" title="the alternate's own gear">Alternate</button></div></div>`;
+    return '';
   }
 
   // the goalie's pieces in the team's kit, for the 3D view
   gearUrls() {
-    const k = this.st.goalie || 'original', u = {};
+    const k = this.gs().goalie || 'original', u = {};
     for (const it of ['pads', 'blocker', 'glove', 'mask', 'stick', 'stickblade']) u[it] = this.kitUrl(k).replace('/goalie.png?', `/goalie_item.png?item=${it}&`);
     return u;
   }
@@ -892,7 +918,7 @@ class Editor {
       const hex = {};
       for (const [it, lays] of Object.entries(this.gLayers())) { hex[it] = {}; for (const [ly, , d] of lays) { const c = this.gGet(`g:${it}:${ly}`) || d; hex[it][ly] = c ? this.modernHex(c) : ''; } }
       if (hex.mask) hex.mask.outline = this.modernHex(this.gGet('g:mask:outline') || 'away');
-      u += `&style=${this.goalieStyle()}/${this.goaliePattern()}&wear=${this.st.goalie_wear ?? 1}&mod=${encodeURIComponent(this.mod)}&mask=${this.goalieMask()[0]}&logo=${this.st.goalie_mask_logo || ''}&limg=${encodeURIComponent(this.st.goalie_mask_img || '')}&lout=${this.st.goalie_mask_outline ? 1 : 0}&lsz=${this.st.goalie_mask_size ?? 1}&ldx=${this.st.goalie_mask_dx || 0}&ldy=${this.st.goalie_mask_dy || 0}&cols=${encodeURIComponent(JSON.stringify(hex))}`;
+      u += `&style=${this.goalieStyle()}/${this.goaliePattern()}&wear=${this.gs().goalie_wear ?? 1}&mod=${encodeURIComponent(this.mod)}&mask=${this.goalieMask()[0]}&logo=${this.gs().goalie_mask_logo || ''}&limg=${encodeURIComponent(this.gs().goalie_mask_img || '')}&lout=${this.gs().goalie_mask_outline ? 1 : 0}&lsz=${this.gs().goalie_mask_size ?? 1}&ldx=${this.gs().goalie_mask_dx || 0}&ldy=${this.gs().goalie_mask_dy || 0}&cols=${encodeURIComponent(JSON.stringify(hex))}`;
     }
     return u;
   }
@@ -901,32 +927,40 @@ class Editor {
     const B = this.root.querySelector('.ue-insp-body');
     const redraw = () => { this.inspector(); this.refreshGear(); this.footer(); };
     B.querySelectorAll('[data-gm]').forEach(b => b.onclick = () => {
-      const cur = this.st.goalie || 'original';
-      if (b.dataset.gm === 'modern' && cur !== 'modern') { this.gBuiltin = cur; this.st.goalie = 'modern'; redraw(); }
-      if (b.dataset.gm === 'builtin' && cur === 'modern') { this.st.goalie = this.gBuiltin || 'original'; redraw(); }
+      const cur = this.gs().goalie || 'original';
+      if (b.dataset.gm === 'modern' && cur !== 'modern') { this.gBuiltin = cur; this.gs().goalie = 'modern'; redraw(); }
+      if (b.dataset.gm === 'builtin' && cur === 'modern') { this.gs().goalie = this.gBuiltin || 'original'; redraw(); }
     });
-    B.querySelectorAll('.ue-gkit').forEach(b => b.onclick = () => { this.st.goalie = b.dataset.kit; redraw(); });
+    B.querySelectorAll('[data-altgear]').forEach(b => b.onclick = () => {
+      this.st.alt_gear = b.dataset.altgear;
+      if (b.dataset.altgear === 'own' && !this.st.alt_goalie) this.st.alt_goalie = this.goalieCopy();
+      this.changed(false); redraw(); });
+    const gc = B.querySelector('[data-gcopy]');
+    if (gc) gc.onclick = () => { this.st.alt_goalie = this.goalieCopy(); this.changed(false); redraw(); };
+    const gf = B.querySelector('[data-gearfor]');
+    if (gf) gf.onclick = () => { this.tab = 'goalie'; this.seg('side', 'alt'); };
+    B.querySelectorAll('.ue-gkit').forEach(b => b.onclick = () => { this.gs().goalie = b.dataset.kit; redraw(); });
     const sty = B.querySelector('[data-gstyle]');
-    if (sty) sty.onchange = () => { this.st.goalie_style = sty.value; this.st.goalie_pattern = ''; this.st.goalie_look = ''; redraw(); };
+    if (sty) sty.onchange = () => { this.gs().goalie_style = sty.value; this.gs().goalie_pattern = ''; this.gs().goalie_look = ''; redraw(); };
     const pat = B.querySelector('[data-gpattern]');
-    if (pat) pat.onchange = () => { this.st.goalie_pattern = pat.value; this.st.goalie_look = ''; redraw(); };
+    if (pat) pat.onchange = () => { this.gs().goalie_pattern = pat.value; this.gs().goalie_look = ''; redraw(); };
     for (const [sel, key, val] of [['[data-gmask]', 'goalie_mask', e => e.value], ['[data-gmlogo]', 'goalie_mask_logo', e => e.value],
       ['[data-gmimg]', 'goalie_mask_img', e => e.value], ['[data-gmout]', 'goalie_mask_outline', e => e.checked]]) {    // the helmet's design and its logo
       const e = B.querySelector(sel);
-      if (e) e.onchange = () => { this.st[key] = val(e); redraw(); };
+      if (e) e.onchange = () => { this.gs()[key] = val(e); redraw(); };
     }
     for (const [key, , lo, hi, def] of MASK_PLACE) {        // the helmet logo's size and place: dragging: the view; let go: the rest
       const es = [...B.querySelectorAll(`[data-gmp="${key}"]`)], k = key === 'goalie_mask_size' ? 100 : 1, put = (v, done) => {
-        v = Math.min(hi, Math.max(lo, +v || 0)); this.st[key] = v / k; es.forEach(x => { x.value = v; });
+        v = Math.min(hi, Math.max(lo, +v || 0)); this.gs()[key] = v / k; es.forEach(x => { x.value = v; });
         clearTimeout(this._gp); this._gp = setTimeout(() => this.refreshGear(), done ? 0 : 120); this.footer(); };
       es.forEach(x => { x.oninput = () => put(x.value); x.onchange = () => put(x.value, true); });
       const rz = B.querySelector(`[data-gmp-reset="${key}"]`);
       if (rz) rz.onclick = () => put(def, true);
     }
     const lk = B.querySelector('[data-glook]');             // a look: its colours onto the regions; every region: as they are
-    if (lk) lk.onchange = () => { this.st.goalie_look = lk.value; if (lk.value !== 'custom') this.gLook(+lk.value); redraw(); };
+    if (lk) lk.onchange = () => { this.gs().goalie_look = lk.value; if (lk.value !== 'custom') this.gLook(+lk.value); redraw(); };
     const wr = [...B.querySelectorAll('[data-gwear]')], setWear = (v, done) => {       // dragging: the view; let go: the rest
-      v = Math.min(100, Math.max(0, +v || 0)); this.st.goalie_wear = v / 100; wr.forEach(x => { x.value = v; });
+      v = Math.min(100, Math.max(0, +v || 0)); this.gs().goalie_wear = v / 100; wr.forEach(x => { x.value = v; });
       clearTimeout(this._gw); this._gw = setTimeout(() => this.refreshGear(), done ? 0 : 120); this.footer(); };
     wr.forEach(x => { x.oninput = () => setWear(x.value); x.onchange = () => setWear(x.value, true); });
     const wz = B.querySelector('[data-gwear-reset]');
