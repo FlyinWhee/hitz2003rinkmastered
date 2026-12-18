@@ -141,7 +141,8 @@ class Editor {
         <div class="ue-bar">
           <div class="ue-title"><span></span></div>
           <div class="ue-seg" data-g="mode" title="the game's own uniform (home and away swapped), or one drawn from a stripe template"><button data-v="keep">Game's</button><button data-v="template">Template</button></div>
-          <div class="ue-seg" data-g="side"><button data-v="home" title="home: the dark uniform">Home</button><button data-v="away" title="away: the white uniform">Away</button></div>
+          <div class="ue-seg" data-g="side"><button data-v="home" title="home: the dark uniform">Home</button><button data-v="away" title="away: the white uniform">Away</button><button data-v="alt" title="the alternate (third) jersey: offered from the start, no unlock; the unlockable throwbacks stay as they are">Alternate</button></div>
+          <div class="ue-seg" data-g="altmode" title="the alternate jersey: none, the game's own from 2003, or one drawn from a stripe template"><button data-v="off">None</button><button data-v="game">Game's</button><button data-v="template">Template</button></div>
         </div>
         <div class="ue-canvas-wrap"></div>
         <div class="ue-viewbar">
@@ -169,7 +170,7 @@ class Editor {
     if (!c) {
       const st = await this.api('/api/uniform?mod=' + encodeURIComponent(this.mod) + '&abbr=' + ab);
       const extras = {};
-      for (const k of ['palette', 'crest_aspect', 'art', 'nhl', 'fonts', 'own_font', 'ttfs']) { extras[k] = st[k]; delete st[k]; }
+      for (const k of ['palette', 'crest_aspect', 'art', 'nhl', 'fonts', 'own_font', 'ttfs', 'game_alt']) { extras[k] = st[k]; delete st[k]; }
       c = this.uni.cache[ab] = { st, saved: JSON.stringify(st), extras };
       if (extras.ttfs) this.uni.ttfs = extras.ttfs;
     }
@@ -185,29 +186,40 @@ class Editor {
   refresh() { if (this.c) { this.info().mode = this.st.mode; this.render(); } }
 
   t() { return this.st[this.side]; }
+  // the side shown is drawn from a template (home and away: the team's mode; the alternate: its own)
+  tmplOn() { return this.side === 'alt' ? this.st.alt_mode === 'template' : this.st.mode === 'template'; }
+  altName() { return { off: 'none', game: "the game's own", template: 'template' }[this.st.alt_mode] || 'none'; }
   dirty() { return this.saved && JSON.stringify(this.st) !== this.saved; }
   info() { return this.meta.teams.find(x => x.abbr === this.team); }
 
   seg(g, v) {
     if (g === 'mode') { this.st.mode = v; this.render(); }
     if (g === 'side') { this.side = v; this.render(); }
+    if (g === 'altmode') { if (v === 'game' && !this.c.extras.game_alt) return; this.st.alt_mode = v; this.render(); }
     if (g === 'view') { this.view = v; store.set(VIEW, v); this.root.querySelectorAll('.ue-seg[data-g=view] button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); this.stage(); }
   }
 
   // ------------------------------------------------------------------ everything for the team
   render() {
-    const R = this.root, tmpl = this.st.mode === 'template';
-    R.querySelector('.ue-title span').textContent = (tmpl ? 'Template' : "The game's uniform") + ' · ' + (this.side === 'home' ? 'home (dark)' : 'away (white)');
+    const R = this.root, tmpl = this.tmplOn(), alt = this.side === 'alt';
+    R.querySelector('.ue-title span').textContent = alt ? 'Alternate · ' + this.altName()
+      : (tmpl ? 'Template' : "The game's uniform") + ' · ' + (this.side === 'home' ? 'home (dark)' : 'away (white)');
     if (!tmpl && this.view === 'compare') this.view = 'both';
+    if (alt && this.view === 'fan') this.view = 'both';            // the crowd wears home and away only
+    R.querySelector('.ue-seg[data-g=mode]').style.display = alt ? 'none' : '';
+    R.querySelector('.ue-seg[data-g=altmode]').style.display = alt ? '' : 'none';
     R.querySelectorAll('.ue-seg').forEach(g => {
-      const cur = { mode: this.st.mode, side: this.side, view: this.view }[g.dataset.g];
+      const cur = { mode: this.st.mode, altmode: this.st.alt_mode, side: this.side, view: this.view }[g.dataset.g];
       g.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === cur);
-        if (g.dataset.g === 'view' && b.dataset.v === 'compare') b.style.display = tmpl ? '' : 'none'; });
+        if (g.dataset.g === 'view' && b.dataset.v === 'compare') b.style.display = tmpl ? '' : 'none';
+        if (g.dataset.g === 'view' && b.dataset.v === 'fan') b.style.display = alt ? 'none' : '';
+        if (g.dataset.g === 'altmode' && b.dataset.v === 'game') { b.disabled = !this.c.extras.game_alt;
+          b.title = b.disabled ? 'the game has no alternate for this team: draw one from a template' : "the game's own alternate jersey from 2003, as it is"; } });
     });
     R.querySelector('.ue-reg').parentElement.style.display = tmpl ? '' : 'none';
     const to = this.side === 'home' ? 'away' : 'home';
-    R.querySelector('.ue-copy').textContent = `Copy to ${to}, keep its team colours`;
-    R.querySelector('.ue-copyall').textContent = `Copy all to ${to}`;
+    R.querySelector('.ue-copy').textContent = alt ? 'Copy all from home' : `Copy to ${to}, keep its team colours`;
+    R.querySelector('.ue-copyall').textContent = alt ? 'Copy all from away' : `Copy all to ${to}`;
     for (const c of ['.ue-copy', '.ue-copyall']) R.querySelector(c).style.display = tmpl ? '' : 'none';
     this.inspector();
     this.stage();
@@ -231,7 +243,13 @@ class Editor {
   // ------------------------------------------------------------------ stage
   stage() {
     const W = this.root.querySelector('.ue-canvas-wrap');
-    const tmpl = this.st.mode === 'template', gameSide = this.side === 'home' ? 'a' : 'h';    // the game's dark one is worn at home
+    const tmpl = this.tmplOn(), gameSide = this.side === 'alt' ? '3' : this.side === 'home' ? 'a' : 'h';    // the game's dark one is worn at home
+    if (this.side === 'alt' && this.st.alt_mode === 'off') {        // nothing to show: no alternate
+      if (this.viewer) { this.viewer.dispose(); this.viewer = null; }
+      this.img = null; this.svg = null; this.canvas = null;
+      W.innerHTML = `<div class="ue-under"><div class="ue-hint">No alternate jersey: the team has home and away, and the throwbacks a player unlocks.</div></div>`;
+      return;
+    }
     const origUrl = (side, part = '') => `/api/uniform/original.png?abbr=${this.team}&side=${side}${part ? '&part=' + part : ''}`;
     const v = this.view, with3d = v === 'both' || v === '3d', withSheet = v !== '3d' && v !== 'fan';
     // the 3D view is kept when it shows the same model (another team, side or mode): no new WebGL scene,
@@ -249,7 +267,8 @@ class Editor {
     if (withSheet && !tmpl) sheet = `<div class="ue-keepsheet"><img src="${origUrl(gameSide)}" alt=""><img src="${origUrl(gameSide, 'BAK')}" alt=""></div>`;
     if (v === 'fan') sheet = `<div class="ue-fan"><img alt=""><p class="ue-note"></p></div>`;
     W.innerHTML = `<div class="ue-stagebox v-${v}">${with3d ? model : ''}${sheet}</div>
-      <div class="ue-under"><div class="ue-hint">${!tmpl ? "The game's own uniform, as worn " + (this.side === 'home' ? 'at home' : 'away') + ' after the swap'
+      <div class="ue-under"><div class="ue-hint">${!tmpl && this.side === 'alt' ? "The game's own alternate jersey from 2003: offered from the start, no unlock"
+        : !tmpl ? "The game's own uniform, as worn " + (this.side === 'home' ? 'at home' : 'away') + ' after the swap'
         : v === 'fan' ? 'The picture the fans in the stands wear (256 x 128, as the game draws it): the jersey, then the fan’s jeans, hands and face'
         : v === 'compare' ? "Drag the divider: left the game's own, right the template"
         : this.goalieView && v !== 'sheet' ? 'The goalie as a match shows him, in his kit and the template’s jersey'
@@ -301,7 +320,7 @@ class Editor {
     if (!box) return;
     const n = this._fanN = (this._fanN || 0) + 1;
     const r = await fetch('/api/uniform/fan', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mod: this.mod, abbr: this.team, side: this.side, t: this.st.mode === 'template' ? this.t() : null }) });
+      body: JSON.stringify({ mod: this.mod, abbr: this.team, side: this.side, t: this.tmplOn() ? this.t() : null }) });
     if (n !== this._fanN || !box.isConnected) return;
     const img = box.querySelector('img'), note = box.querySelector('p');
     if (!r.ok) { img.style.display = 'none'; note.textContent = 'The game has no fan picture for this team (only its 30 teams of 2003 have one).'; return; }
@@ -343,7 +362,7 @@ class Editor {
   }
 
   overlay() {
-    if (!this.svg || !this.svg.isConnected || this.st.mode !== 'template') return;
+    if (!this.svg || !this.svg.isConnected || !this.tmplOn()) return;
     const t = this.t(), sx = t.sleeve_x;
     const tag = (x, y, s) => `<rect class="tagbg" x="${x}" y="${y - 8}" width="${s.length * 6.2 + 8}" height="15" rx="3"/><text class="tag" x="${x + 4}" y="${y + 3}">${s}</text>`;
     let s = '';
@@ -430,7 +449,7 @@ class Editor {
 
   keys(e) {
     if (!this.root.querySelector('.ue')) { window.removeEventListener('keydown', this._keys); return; }   // the tab was left
-    if (!this.sel || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || this.st.mode !== 'template') return;
+    if (!this.sel || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) || !this.tmplOn()) return;
     const d = e.shiftKey ? 5 : 1, t = this.t();
     const k = { ArrowUp: [0, -d], ArrowDown: [0, d], ArrowLeft: [-d, 0], ArrowRight: [d, 0] }[e.key];
     if (!k) return;
@@ -456,7 +475,7 @@ class Editor {
   }
 
   async preview() {
-    if (this.st.mode !== 'template') return;
+    if (!this.tmplOn()) return;
     if (this.inflight) { this.pending = true; return; }
     this.inflight = true; if (this.canvas) this.canvas.classList.add('busy');
     try {
@@ -572,7 +591,7 @@ class Editor {
         <div class="ue-sample"><input id="ue-sname" class="ue-in" maxlength="16" value="${h(this.sample.name)}" spellcheck="false" title="the name shown" aria-label="Sample name">
           <input id="ue-snum" class="ue-in" type="number" min="0" max="99" value="${this.sample.number}" title="the number shown" aria-label="Sample number"></div>
         <div class="ue-seg ue-look"><button data-look="back" title="the 3D view to the back">Back</button><button data-look="arm" title="the 3D view to a sleeve (again: the other one)">Sleeves ⇄</button></div>
-        <button class="ue-btn ghost ue-numcopy" title="this side's numbers, name and sleeve numbers (fonts, sizes, weights, outlines, places) to the other side; colours too where they are automatic or follow a team colour (they then take the other side's own); picked colours are left as the other side has them. Nothing else changes.">Copy to ${this.side === 'home' ? 'away' : 'home'}</button></div>
+        ${this.side === 'alt' ? '' : `<button class="ue-btn ghost ue-numcopy" title="this side's numbers, name and sleeve numbers (fonts, sizes, weights, outlines, places) to the other side; colours too where they are automatic or follow a team colour (they then take the other side's own); picked colours are left as the other side has them. Nothing else changes.">Copy to ${this.side === 'home' ? 'away' : 'home'}</button>`}</div>
       <p class="ue-note">On the model in the 3D view. px: the back is 256 across; an arm patch 38 x 32.</p>
       ${this.sliders(PLACE_BACKNUM)}${this.sliders(PLACE_NAME)}
       ${t.anum_on ? this.sliders(PLACE_ARMS) : '<div class="ue-group"><h4>Sleeve numbers <small>off: switch them on at the left</small></h4></div>'}`;
@@ -621,7 +640,22 @@ class Editor {
   // The team's colours (from its logo) stay on top; below them a tab per piece of the uniform.
   inspector() {
     const B = this.root.querySelector('.ue-insp-body');
-    if (this.st.mode !== 'template') {
+    if (this.side === 'alt' && this.st.alt_mode !== 'template') {
+      const game = this.st.alt_mode === 'game', has = !!this.c.extras.game_alt;
+      B.innerHTML = `<details class="ue-sec" open><summary>Alternate jersey</summary><div class="ue-sec-in">
+        <p class="ue-note">${game ? "The team wears the game's own alternate jersey from 2003 as its third choice."
+          : 'No alternate: the team has its home and away jerseys.'} An alternate is offered on Choose Jerseys from the start, with no unlock; the throwbacks a player unlocks stay as they are.</p>
+        ${has ? '' : '<p class="ue-note">The game has no alternate for this team: one drawn from a template is added to the game as a new jersey.</p>'}
+        <button class="ue-btn" style="width:100%" id="ue-alttmpl">Draw from a template</button>
+        ${game ? '<button class="ue-btn ghost" style="width:100%;margin-top:8px" id="ue-altoff">No alternate</button>'
+          : has ? `<button class="ue-btn ghost" style="width:100%;margin-top:8px" id="ue-altgame">Use the game's own</button>` : ''}</div></details>`;
+      B.querySelector('#ue-alttmpl').onclick = () => this.seg('altmode', 'template');
+      const off = B.querySelector('#ue-altoff'), gm = B.querySelector('#ue-altgame');
+      if (off) off.onclick = () => this.seg('altmode', 'off');
+      if (gm) gm.onclick = () => this.seg('altmode', 'game');
+      return;
+    }
+    if (!this.tmplOn()) {
       B.innerHTML = `<details class="ue-sec" open><summary>Uniform</summary><div class="ue-sec-in">
         <p class="ue-note">This team wears the game's own uniforms, with home and away swapped: today's NHL wears the dark uniform at home.</p>
         <p class="ue-note">If its uniforms have changed since 2003, draw new ones from a stripe template.</p>
@@ -939,7 +973,7 @@ class Editor {
       if (!confirm(`Remove the picture ${n} from ${this.team}? Uniforms using it go back to the team logo.`)) return;
       const r = await this.api('/api/uniform/art/remove', { mod: this.mod, abbr: this.team, name: n });
       this.art = r.art;
-      for (const sd of ['home', 'away']) for (const k of ['crest_img', 'shoulder_img']) if (this.st[sd][k] === n) this.st[sd][k] = '';
+      for (const sd of ['home', 'away', 'alt']) for (const k of ['crest_img', 'shoulder_img']) if (this.st[sd][k] === n) this.st[sd][k] = '';
       redraw(); this.changed();
     });
     const f = B.querySelector('.ue-artadd input');
@@ -1242,6 +1276,15 @@ class Editor {
 
   // ------------------------------------------------------------------ actions
   copySide(all) {
+    if (this.side === 'alt') {      // the alternate starts from a whole uniform: home's, or (all) away's
+      const from = all ? 'away' : 'home';
+      this.st.alt = JSON.parse(JSON.stringify(this.st[from]));
+      this.changed();
+      this.inspector();
+      this.footer(`The alternate is now a copy of the ${from} jersey (Revert undoes it).`, true);
+      setTimeout(() => this.footer(), 2500);
+      return;
+    }
     const other = this.side === 'home' ? 'away' : 'home', t = this.t();
     if (all) {                      // the whole jersey: the other side becomes this one
       this.st[other] = JSON.parse(JSON.stringify(t));

@@ -736,6 +736,12 @@ void hitz_teams_tourney_pool(uint32_t self);
 void sub_000FF5F0(void) { uint32_t self = g_ecx; sub_000FF5F0_gen(); hitz_teams_playoff_pool(self); }
 void sub_00116E40(void) { uint32_t self = g_ecx; sub_00116E40_gen(); hitz_teams_tourney_pool(self); }
 
+/* A team's jerseys (thiscall (team, with throwbacks), returns the count): a team with art 30+ (a mod's
+ * Vegas and Seattle) can have the alternate too, when its teams.db byte 185 is 3 (hitz_teams.c). */
+extern void sub_0018EE70_gen(void);
+uint32_t hitz_teams_jerseys(uint32_t team, uint32_t n);
+void sub_0018EE70(void) { uint32_t team = *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u); sub_0018EE70_gen(); g_eax = hitz_teams_jerseys(team, g_eax); }
+
 static void hitz_load_batch(void)
 {
     hitz_load_batch_depth++;

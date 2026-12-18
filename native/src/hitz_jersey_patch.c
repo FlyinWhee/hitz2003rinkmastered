@@ -23,7 +23,14 @@
  * per line) and keys their pictures as if one byte of level 0 were XORed with n: the low byte of the
  * last pixel (1555, 8888) or the last byte (DXT: the last block's last index row). Each listed entry
  * is written here with that byte changed, so its bytes, and so its keys, are its own
- * (jerseys.py salt_list). */
+ * (jerseys.py salt_list).
+ *
+ * Alternates: a team whose teams.db byte 185 is 3 offers a third jersey, <art>_3 (its five textures as
+ * the home ones: _3, _3BAK, _309, _3AZ, HE<art>3A). 14 teams have them in the bundle; for any other
+ * team the Studio lists them in textures/uniforms/alts.txt ("<new hash> <home hash> <name>" per line) and
+ * each is added here as a new index row (the index is searched linearly: a row at the end is found like
+ * any other) holding a copy of the home entry, salted as salt.txt says so that a picture can tell it
+ * from the home one (jerseys.py alt_lines). */
 #if defined(_WIN32) || defined(HITZ_LINUX)
 #define COBJMACROS
 #include <windows.h>
@@ -42,10 +49,11 @@ typedef void IWICImagingFactory;
 #include <string.h>
 #include "texture_memory_hash.h"
 
-#define JERSEYS_VERSION 6   /* 3: the digits' and letters' chunk follows their glyph table; 4: taller backs; 5: their outer chunk grows too; 6: twins salted */
+#define JERSEYS_VERSION 7   /* 3: the digits' and letters' chunk follows their glyph table; 4: taller backs; 5: their outer chunk grows too; 6: twins salted; 7: alternates added (alts.txt) */
 
 typedef struct { uint64_t key; wchar_t path[MAX_PATH]; } Pic;
 typedef struct { uint32_t hash; uint8_t x; } Salt;
+typedef struct { uint32_t hash, src; } Alt;
 
 static uint8_t *jp_read(const wchar_t *path, size_t *n)
 {
@@ -192,6 +200,42 @@ static int jp_salts(const wchar_t *mod_dir, Salt **out, uint64_t *fp)
     return cnt;
 }
 
+/* textures/uniforms/alts.txt: the alternates to add as copies of the home entries (see the top); its
+ * bytes join the fingerprint */
+static int jp_alts(const wchar_t *mod_dir, Alt **out, uint64_t *fp)
+{
+    wchar_t path[MAX_PATH];
+    size_t n = 0, i = 0;
+    uint8_t *t;
+    int cnt = 0, cap = 0;
+    *out = NULL;
+    swprintf_s(path, MAX_PATH, L"%s\\textures\\uniforms\\alts.txt", mod_dir);
+    t = jp_read(path, &n);
+    if (!t) return 0;
+    *fp += XXH3_64bits(t, n) * 3;
+    while (i < n) {
+        unsigned long h, sh;
+        char line[128];
+        size_t k = 0;
+        while (i < n && t[i] != '\n' && k < sizeof line - 1) line[k++] = (char)t[i++];
+        while (i < n && t[i] != '\n') i++;
+        i++;
+        line[k] = 0;
+        if (line[0] != ';' && sscanf(line, "%lx %lx", &h, &sh) == 2) {
+            if (cnt == cap) {
+                Alt *g;
+                cap = cap ? cap * 2 : 32;
+                g = (Alt *)realloc(*out, cap * sizeof **out);
+                if (!g) break;
+                *out = g;
+            }
+            (*out)[cnt].hash = (uint32_t)h; (*out)[cnt].src = (uint32_t)sh; cnt++;
+        }
+    }
+    free(t);
+    return cnt;
+}
+
 static void jp_remove(const wchar_t *dst, const wchar_t *stamp)
 {
     if (GetFileAttributesW(dst) != INVALID_FILE_ATTRIBUTES) {
@@ -210,11 +254,13 @@ int hitz_jerseys_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const
     HANDLE fh;
     Pic *pics = NULL;
     Salt *salts = NULL;
-    int npic = 0, cap = 0, i, patched = 0, nsalt = 0, salted = 0;
+    Alt *alts = NULL;
+    uint32_t *rows = NULL, *rhash = NULL;     /* per output row: the input row it copies, its hash */
+    int npic = 0, cap = 0, i, patched = 0, nsalt = 0, salted = 0, nalt = 0, added = 0;
     uint64_t list = 0;
     uint8_t *in = NULL, *old, *out = NULL;
     size_t n = 0, hn = 0, on = 0, ocap;
-    uint32_t count;
+    uint32_t count, count2;
     DWORD t0 = GetTickCount();
 
     swprintf_s(dir, MAX_PATH, L"%s\\Jerseys", patch_dir);
@@ -242,17 +288,18 @@ int hitz_jerseys_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const
     }
     if (!npic) { free(pics); jp_remove(dst, stamp_path); return 1; }
     nsalt = jp_salts(mod_dir, &salts, &list);
+    nalt = jp_alts(mod_dir, &alts, &list);
 
     swprintf_s(src, MAX_PATH, L"%s\\Jerseys\\JerseysComp.cmn", mod_dir);
     if (GetFileAttributesW(src) == INVALID_FILE_ATTRIBUTES) swprintf_s(src, MAX_PATH, L"%s\\Jerseys\\JerseysComp.cmn", game_dir);
-    if (!GetFileAttributesExW(src, GetFileExInfoStandard, &fa)) { free(pics); free(salts); return 0; }
+    if (!GetFileAttributesExW(src, GetFileExInfoStandard, &fa)) { free(pics); free(salts); free(alts); return 0; }
     snprintf(want, sizeof want, "hitz-jerseys %d\n%S\n%lu %lu %lu %lu\n%d %016llX\n", JERSEYS_VERSION, src,
              fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime,
              npic, (unsigned long long)list);
     old = jp_read(stamp_path, &hn);
     if (old && hn < sizeof have) { memcpy(have, old, hn); have[hn] = 0; } else have[0] = 0;
     free(old);
-    if (!strcmp(want, have) && GetFileAttributesW(dst) != INVALID_FILE_ATTRIBUTES) { free(pics); free(salts); return 1; }
+    if (!strcmp(want, have) && GetFileAttributesW(dst) != INVALID_FILE_ATTRIBUTES) { free(pics); free(salts); free(alts); return 1; }
     DeleteFileW(stamp_path);
     DeleteFileW(dst);
 
@@ -260,32 +307,48 @@ int hitz_jerseys_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const
     if (!in || n < 0x20 || memcmp(in, "RLTE", 4)) goto fail;
     memcpy(&count, in + 8, 4);
     if (!count || 0x20 + 16ull * count > n) goto fail;
+    rows = (uint32_t *)malloc((count + (size_t)nalt) * sizeof *rows);
+    rhash = (uint32_t *)malloc((count + (size_t)nalt) * sizeof *rhash);
+    if (!rows || !rhash) goto fail;
+    for (count2 = 0; count2 < count; count2++) { rows[count2] = count2; memcpy(&rhash[count2], in + 0x20 + 16ull * count2, 4); }
+    for (i = 0; i < nalt; i++) {          /* an alternate: a new row, unless the bundle has it already */
+        uint32_t r, have = UINT32_MAX, from = count;
+        for (r = 0; r < count2; r++) {
+            if (rhash[r] == alts[i].hash) have = r;
+            if (r < count && rhash[r] == alts[i].src) from = r;
+        }
+        if (have != UINT32_MAX || from == count) continue;
+        rows[count2] = from; rhash[count2] = alts[i].hash; count2++; added++;
+    }
     {
         IWICImagingFactory *fac = NULL;
-        size_t data0 = (0x20 + 16ull * count + 31) & ~(size_t)31;
+        size_t data0 = (0x20 + 16ull * count2 + 31) & ~(size_t)31;
         HRESULT co = CoInitializeEx(NULL, COINIT_MULTITHREADED);
         if (FAILED(CoCreateInstance(&CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, &IID_IWICImagingFactory, (void **)&fac))) fac = NULL;
         ocap = n + (16u << 20);
         out = (uint8_t *)malloc(ocap);
         if (!out) { if (fac) IWICImagingFactory_Release(fac); goto fail; }
-        memcpy(out, in, 0x20 + 16ull * count);
-        memset(out + 0x20 + 16ull * count, 0, data0 - (0x20 + 16ull * count));
+        memcpy(out, in, 0x20);
+        { uint32_t hs = (uint32_t)(0x20 + 16ull * count2 - 8); memcpy(out + 4, &hs, 4); memcpy(out + 8, &count2, 4); }
+        memset(out + 0x20, 0, data0 - 0x20);
         on = data0;
-        for (i = 0; i < (int)count; i++) {
+        for (i = 0; i < (int)count2; i++) {
             uint8_t *ix = out + 0x20 + 16ull * i;
+            const uint8_t *sx = in + 0x20 + 16ull * rows[i];
             uint32_t off, un, pk, nl, w, h;
             const uint8_t *body;
             uint8_t *raw = NULL, *newb = NULL;
             size_t blen, newlen = 0;
-            memcpy(&off, in + 0x20 + 16ull * i + 4, 4);
-            memcpy(&un, in + 0x20 + 16ull * i + 8, 4);
-            memcpy(&pk, in + 0x20 + 16ull * i + 12, 4);
+            memcpy(ix, &rhash[i], 4);
+            memcpy(&off, sx + 4, 4);
+            memcpy(&un, sx + 8, 4);
+            memcpy(&pk, sx + 12, 4);
+            memcpy(ix + 12, &pk, 4);
             blen = pk ? pk : un;
             if ((size_t)off + blen > n) goto fail_fac;
             body = in + off;
             int si, salt_done = 0;
-            { uint32_t eh; memcpy(&eh, in + 0x20 + 16ull * i, 4);
-              for (si = 0; si < nsalt; si++) if (salts[si].hash == eh) break; }
+            for (si = 0; si < nsalt; si++) if (salts[si].hash == rhash[i]) break;
             /* a texture this mod redraws (only the CPU-read ones: 1555 / 8888), or a twin to salt? */
             if ((fac || si < nsalt) && un >= 64 && un < (64u << 20)) {
                 size_t got = 0;
@@ -386,8 +449,8 @@ fail_fac:
         if (SUCCEEDED(co)) CoUninitialize();
     }
     free(in); in = NULL;
-    if (!patched && !salted) {   /* nothing of the mod's is CPU-read or salted: the renderer's mod textures cover it */
-        free(out); free(pics); free(salts);
+    if (!patched && !salted && !added) {   /* nothing of the mod's is CPU-read, salted or added: the renderer's mod textures cover it */
+        free(out); free(pics); free(salts); free(alts); free(rows); free(rhash);
         jp_remove(dst, stamp_path);
         return 1;
     }
@@ -395,16 +458,16 @@ fail_fac:
     CreateDirectoryW(dir, NULL);
     if (!jp_write(tmp, out, on) || !MoveFileExW(tmp, dst, MOVEFILE_REPLACE_EXISTING) || !jp_write(stamp_path, want, strlen(want))) {
         DeleteFileW(tmp); DeleteFileW(dst); DeleteFileW(stamp_path);
-        free(out); free(pics); free(salts);
+        free(out); free(pics); free(salts); free(alts); free(rows); free(rhash);
         return 0;
     }
-    fprintf(stderr, "[PATCH] jerseys: %d texture(s) from the mod, %d of %d twin(s) salted, written into %S (%lu ms)\n",
-            patched, salted, nsalt, dst, GetTickCount() - t0);
-    free(out); free(pics); free(salts);
+    fprintf(stderr, "[PATCH] jerseys: %d texture(s) from the mod, %d of %d twin(s) salted, %d of %d alternate texture(s) added, written into %S (%lu ms)\n",
+            patched, salted, nsalt, added, nalt, dst, GetTickCount() - t0);
+    free(out); free(pics); free(salts); free(alts); free(rows); free(rhash);
     return 1;
 fail:
     fprintf(stderr, "[PATCH] jerseys: could not build %S; the game's own backs\n", dst);
-    free(in); free(out); free(pics); free(salts);
+    free(in); free(out); free(pics); free(salts); free(alts); free(rows); free(rhash);
     DeleteFileW(tmp);
     return 0;
 }

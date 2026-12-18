@@ -645,6 +645,38 @@ boxes by `font_refit`, is still read but no longer offered); `name_font` '' foll
 An outline's colour `'none'` leaves it out (in a recoloured sheet an inner outline takes the colour
 inside it, an outer one turns see-through).
 
+### Alternate jerseys
+
+The game offers each team its regular jerseys, then the throwbacks a player has unlocked
+(`sub_0018EE70(team, with throwbacks)` counts them; read from the code, 2026-12-18). The regular ones are
+teams.db byte 185 of the team's art record (in-memory record +0xD1): 2 = home and away, 3 = home, away
+and the alternate (kind 2, the five textures `<art>_3`, `_3BAK`, `_309`, `_3AZ`, `HE<art>3A`). The
+alternate needs no unlock. The throwbacks are counted after the regular jerseys (Choose Jerseys: an index
+past them is kind `index - regular + 3`), so one more regular jersey leaves them as they are. On the disc,
+14 teams have 3 (bos buf chi col edm fla la nsh nyr ott phx sj tor van; Utah's is the 2003 Coyotes'
+green); Pittsburgh has the textures but 2. A team whose art is 30 or more (a mod's Vegas and Seattle)
+always got 2. The wrapper `sub_0018EE70` (`hitz_teams_jerseys`) gives it the third when its byte 185 is 3.
+
+The Studio's Uniforms tab has a third side, Alternate, with its own choice (`alt_mode` in
+`studio/uniforms.json`; `alt` holds its template, the home one to start with):
+
+- `off`: no alternate (byte 185 = 2);
+- `game`: the game's own, as it is, for the 15 teams that have one;
+- `template`: drawn from the template like home and away, painted over the game's own alternate where
+  there is one.
+
+The default is what the game does (`jerseys.alt_default`). A build writes byte 185 into the mod's
+`FE/teams.db` for each team built, and the alternate's back moves into `backs.ini` as `[<art>_3]`.
+
+For the 17 teams with no alternate in the bundle (`jerseys.alt_arts`), the textures are added. The Studio
+lists them in `textures/uniforms/alts.txt` (`<new hash> <home hash> <name>` per line). The exe
+(`hitz_jersey_patch.c`) adds each as a new index row at the end of the index, holding a copy of the home
+entry. The game searches the index linearly, so the new rows are found like any other; the header's
+count and index size grow with them. Each copy is salted through `salt.txt` like a twin, with a byte of
+its own art (`jerseys.alt_salt`: 0xA5 plus the art's place, above the twins' 1..64). That way its keys
+are its own even where two teams' home textures are twins. `jerseys.texture()` reads such a name as the
+home texture keyed with that salt, so the Studio paints it like any other.
+
 ### Names and numbers on the back
 
 In a match the game builds each player's back on the CPU (read from the code, 2026-12-06): the team's

@@ -400,7 +400,7 @@ static int pool_add(uint32_t list, uint32_t count_at, uint32_t cap, uint32_t t)
     return 1;
 }
 extern void sub_001A7900(void);   /* the team manager [0x4B4FEC]: a slot's teams.db record (thiscall, slot) */
-static uint32_t team_division(uint32_t t)          /* teams.db byte 184 (0-2 East, 3-5 West) */
+static uint32_t team_record(uint32_t t)            /* a slot's teams.db record (guest address, or 0) */
 {
     uint32_t a = g_eax, b = g_ebx, c = g_ecx, d = g_edx, si = g_esi, di = g_edi, bp = g_ebp, sp = g_esp, rec;
     if (!G32(0x4B4FECu)) return 0;
@@ -408,7 +408,27 @@ static uint32_t team_division(uint32_t t)          /* teams.db byte 184 (0-2 Eas
     g_ecx = G32(0x4B4FECu); tg_push(t); tg_push(0x001A7900u); sub_001A7900();
     rec = g_eax;
     g_eax = a; g_ebx = b; g_ecx = c; g_edx = d; g_esi = si; g_edi = di; g_ebp = bp; g_esp = sp;
-    return rec ? *(volatile uint8_t *)((uintptr_t)g_xbox_mem_offset + rec + 0xB8u) : 0;
+    return rec;
+}
+#define G8(a) (*(volatile uint8_t *)((uintptr_t)g_xbox_mem_offset + (uint32_t)(a)))
+static uint32_t team_division(uint32_t t)          /* teams.db byte 184 (0-2 East, 3-5 West) */
+{
+    uint32_t rec = team_record(t);
+    return rec ? G8(rec + 0xB8u) : 0;
+}
+
+/* A team's jerseys (sub_0018EE70, thiscall (team, with unlocked throwbacks), returns how many): the
+ * regular ones are teams.db byte 185 of the record of the team's art (record +0xD1) -- 2 home and
+ * away, 3 with the alternate (<art>_3, no unlock) -- but a team whose art is 30 or more (the fictional
+ * and national teams, so a mod's Vegas and Seattle) always gets 2. The throwbacks are counted after
+ * them (picker: kind = index - regular + 3), so one more regular jersey leaves them as they are. A
+ * team with art 30+ whose byte 185 is 3 (the Studio's alternate, docs/MOD_FORMATS.md) gets its third. */
+uint32_t hitz_teams_jerseys(uint32_t team, uint32_t n)
+{
+    uint32_t rec = team_record(team), art, rec2;
+    if (!rec || (art = G8(rec + 0xD1u)) < 30) return n;
+    rec2 = team_record(art);
+    return rec2 && G8(rec2 + 0xB9u) == 3 ? n + 1 : n;
 }
 void hitz_teams_playoff_pool(uint32_t self)
 {
@@ -436,6 +456,7 @@ void hitz_teams_tourney_pool(uint32_t self)
     if (n) { fprintf(stderr, "[TEAMS] tourney seeding pool: +%d (the mod's extra NHL teams)\n", n); fflush(stderr); }
 }
 #else
+uint32_t hitz_teams_jerseys(uint32_t team, uint32_t n) { (void)team; return n; }
 void hitz_teams_replace_list(uint32_t self) { (void)self; }
 void hitz_teams_playoff_pool(uint32_t self) { (void)self; }
 void hitz_teams_tourney_pool(uint32_t self) { (void)self; }
