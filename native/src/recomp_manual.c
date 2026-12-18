@@ -81,6 +81,9 @@ extern HITZ_TLS uint32_t g_ebp;
 extern ptrdiff_t g_xbox_mem_offset;
 
 extern recomp_func_t recomp_lookup_kernel(uint32_t xbox_va);
+extern recomp_func_t recomp_lookup(uint32_t xbox_va);
+void recomp_icall_fail_log(uint32_t va);
+recomp_func_t recomp_lookup_manual(uint32_t xbox_va);
 
 /* Widescreen. 0x23E70 builds a perspective matrix: (out, u16 fov, float aspect, near, far),
  * m[0] = cot(fov/2) / aspect, m[5] = -cot(fov/2). Every caller passes 4:3 (the gameplay camera from
@@ -869,8 +872,59 @@ static void hitz_wait_trace(void)
  *       g_eax = result;
  *   }
  */
+/* The arms the recompiler missed in sub_001A4C30's switch (Team Report in Season crashed, 2026-12-18).
+ * The switch (cmp eax, 0x126; jmp [eax*4 + 0x1A598C]) has 0x127 slots, but the recompiler reads
+ * at most 256 jump-table entries, so slots 0x100..0x126 were never lifted and the generated code's
+ * fallback tail call found no function at them. Each arm is `mov [esp+4], handler; jmp common`
+ * (C7 44 24 04 imm32 E9 rel32): done here, read from the game's own bytes. The only switch over 256. */
+#define BIGSW_TABLE 0x001A598Cu
+#define BIGSW_FIRST 0x100u
+#define BIGSW_LAST  0x126u
+static void bigsw_arm(uint32_t n)
+{
+    uint8_t *m = (uint8_t *)(uintptr_t)g_xbox_mem_offset;
+    uint32_t arm = *(uint32_t *)(m + BIGSW_TABLE + n * 4u), target;
+    recomp_func_t fn;
+    if (m[arm] != 0xC7 || m[arm + 1] != 0x44 || m[arm + 2] != 0x24 || m[arm + 3] != 0x04 || m[arm + 8] != 0xE9) {
+        fprintf(stderr, "[BIGSW] slot %03X: arm %08X is not mov/jmp\n", (unsigned)n, (unsigned)arm);
+        g_esp += 4; g_eax = 0; return;
+    }
+    *(uint32_t *)(m + g_esp + 4u) = *(uint32_t *)(m + arm + 4);
+    target = arm + 13u + *(uint32_t *)(m + arm + 9);
+    fn = recomp_lookup_manual(target);
+    if (!fn) fn = recomp_lookup(target);
+    if (fn) { fn(); return; }
+    recomp_icall_fail_log(target); g_esp += 4; g_eax = 0;
+}
+#define BIGSW_FN(n) static void bigsw_##n(void) { bigsw_arm(0x##n##u); }
+BIGSW_FN(100) BIGSW_FN(101) BIGSW_FN(102) BIGSW_FN(103) BIGSW_FN(104) BIGSW_FN(105) BIGSW_FN(106) BIGSW_FN(107)
+BIGSW_FN(108) BIGSW_FN(109) BIGSW_FN(10A) BIGSW_FN(10B) BIGSW_FN(10C) BIGSW_FN(10D) BIGSW_FN(10E) BIGSW_FN(10F)
+BIGSW_FN(110) BIGSW_FN(111) BIGSW_FN(112) BIGSW_FN(113) BIGSW_FN(114) BIGSW_FN(115) BIGSW_FN(116) BIGSW_FN(117)
+BIGSW_FN(118) BIGSW_FN(119) BIGSW_FN(11A) BIGSW_FN(11B) BIGSW_FN(11C) BIGSW_FN(11D) BIGSW_FN(11E) BIGSW_FN(11F)
+BIGSW_FN(120) BIGSW_FN(121) BIGSW_FN(122) BIGSW_FN(123) BIGSW_FN(124) BIGSW_FN(125) BIGSW_FN(126)
+static const recomp_func_t s_bigsw[] = {
+    bigsw_100, bigsw_101, bigsw_102, bigsw_103, bigsw_104, bigsw_105, bigsw_106, bigsw_107,
+    bigsw_108, bigsw_109, bigsw_10A, bigsw_10B, bigsw_10C, bigsw_10D, bigsw_10E, bigsw_10F,
+    bigsw_110, bigsw_111, bigsw_112, bigsw_113, bigsw_114, bigsw_115, bigsw_116, bigsw_117,
+    bigsw_118, bigsw_119, bigsw_11A, bigsw_11B, bigsw_11C, bigsw_11D, bigsw_11E, bigsw_11F,
+    bigsw_120, bigsw_121, bigsw_122, bigsw_123, bigsw_124, bigsw_125, bigsw_126,
+};
+static recomp_func_t bigsw_lookup(uint32_t va)
+{
+    const uint8_t *m = (const uint8_t *)(uintptr_t)g_xbox_mem_offset;
+    uint32_t n;
+    for (n = BIGSW_FIRST; n <= BIGSW_LAST; n++)
+        if (*(const uint32_t *)(m + BIGSW_TABLE + n * 4u) == va && m[va] == 0xC7)
+            return s_bigsw[n - BIGSW_FIRST];
+    return (recomp_func_t)0;
+}
+
 recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
 {
+    if (xbox_va >= 0x001A5700u && xbox_va < 0x001A5987u && g_xbox_mem_offset) {
+        recomp_func_t f = bigsw_lookup(xbox_va);
+        if (f) return f;
+    }
     if (xbox_va == 0x0006CEB0u && hitz_nis_trace_enabled()) return hitz_nis_restore_trace;
     if (xbox_va == 0x00146FF0u) {
         static int trace = -1;
