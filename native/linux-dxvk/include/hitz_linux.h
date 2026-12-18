@@ -79,6 +79,12 @@ int      hl_fprintf(FILE *out, const char *fmt, ...);            /* %S / %ls are
 int      hl_vfprintf(FILE *out, const char *fmt, va_list ap);
 #define fprintf(...)        hl_fprintf(__VA_ARGS__)   /* function-like: "(fprintf)" reaches glibc */
 #define vfprintf(o, f, a)   hl_vfprintf(o, f, a)
+/* snprintf too: the patches' rebuild stamps hold a path written with %S; glibc's read it as 4-byte
+ * characters, failed, and cut every stamp there, so they never changed and nothing was rebuilt when a
+ * mod changed (Linux, 2026-12-18: a repainted team kept its old backs, numbers and letters) */
+int      hl_snprintf(char *d, size_t n, const char *fmt, ...);
+int      hl_vsnprintf(char *d, size_t n, const char *fmt, va_list ap);
+#define snprintf(...)       hl_snprintf(__VA_ARGS__)  /* function-like: "(snprintf)" reaches glibc */
 #define _snwprintf  hl_snwprintf
 #define _wfopen     hl_wfopen
 #define _wfopen_s   hl_wfopen_s

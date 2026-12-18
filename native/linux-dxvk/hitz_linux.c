@@ -11,6 +11,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#undef snprintf     /* this file's own calls are glibc's (hl_snprintf below hands off to it) */
 
 /* ---- 16-bit wide strings ---------------------------------------------------------------- */
 size_t hl_wcslen(const wchar_t *s) { size_t n = 0; while (s[n]) n++; return n; }
@@ -257,6 +258,26 @@ int hl_vfprintf(FILE *out, const char *fmt, va_list ap)
     vsw_core(wo, sizeof wo / sizeof wo[0], wf, ap, 1);
     to8(o8, sizeof o8, wo, 0);
     return fputs(o8, out) < 0 ? -1 : (int)strlen(o8);
+}
+/* snprintf where the format has %S, %C or %ls (UTF-16 here): through the formatter above, as fprintf */
+int hl_vsnprintf(char *d, size_t n, const char *fmt, va_list ap)
+{
+    static __thread wchar_t wf[2048], wo[8192];
+    static __thread char o8[8192 * 3];
+    size_t i, len;
+    if (!ms_wide_spec(fmt)) return vsnprintf(d, n, fmt, ap);
+    for (i = 0; fmt[i] && i + 1 < sizeof wf / sizeof wf[0]; i++) wf[i] = (wchar_t)(unsigned char)fmt[i];
+    wf[i] = 0;
+    vsw_core(wo, sizeof wo / sizeof wo[0], wf, ap, 1);
+    len = to8(o8, sizeof o8, wo, 0);
+    if (d && n) { size_t k = len < n - 1 ? len : n - 1; memcpy(d, o8, k); d[k] = 0; }
+    return (int)len;
+}
+int hl_snprintf(char *d, size_t n, const char *fmt, ...)
+{
+    va_list ap; int r;
+    va_start(ap, fmt); r = hl_vsnprintf(d, n, fmt, ap); va_end(ap);
+    return r;
 }
 int hl_fprintf(FILE *out, const char *fmt, ...)
 {
