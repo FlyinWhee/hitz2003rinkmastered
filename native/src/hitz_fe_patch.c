@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FE_PATCH_VERSION 22  /* 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 23  /* 23: the RINKMASTERED tab under the game's logo; 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -693,9 +693,9 @@ void hitz_fe_patch_set_title_layout(float lx, float ly, float ls, float sx, floa
 
 /* an Image object (a copy of BACK BLACK: its Init only, white) showing resource res, centred at (x, y, z),
  * size w x h, inserted after object `after` */
-static int image_obj(Pkg *pk, int after, uint32_t guid, const char *name, int res, float x, float y, float z, float ww, float hh)
+static int image_obj_of(Pkg *pk, const char *src, int after, uint32_t guid, const char *name, int res, float x, float y, float z, float ww, float hh)
 {
-    int bi = find_obj(pk, "BACK BLACK"), i, j, scripts = 0;
+    int bi = find_obj(pk, src), i, j, scripts = 0;
     Buf b = { 0 }, out = { 0 };
     Flds fs;
     if (bi < 0 || res < 0) return 0;
@@ -733,6 +733,35 @@ static int image_obj(Pkg *pk, int after, uint32_t guid, const char *name, int re
     b_free(&b);
     if (!nodes_insert(&pk->objs, after + 1, "FOb\xea", &out)) { b_free(&out); return 0; }
     return 1;
+}
+static int image_obj(Pkg *pk, int after, uint32_t guid, const char *name, int res, float x, float y, float z, float ww, float hh)
+{
+    return image_obj_of(pk, "BACK BLACK", after, guid, name, res, x, y, z, ww, hh);
+}
+
+/* The edition's tab under the game's own HITZ logo, as the launcher's lockup V1 has it (scripts/make_title_tab.py):
+ * in place of the RINKMASTERED line when the line would read the edition's name and the logo is the game's (no
+ * mod logo picture, the logo shown). A copy of UNDER HITZ (a FIRE GROUP child: it zooms and hides with the logo),
+ * deeper than the logo and the puck, showing title_puck_ps2.tga, which the renderer replaces with the tab
+ * (patches\FE\title_tab.png, written by hitz_fe_patch_ensure; backend_d3d11.c). */
+#include "hitz_title_tab_data.h"
+static int s_title_tab = 1;                  /* the logo is the game's (kernel_path.c clears it for a mod's) */
+void hitz_fe_patch_set_title_tab(int on) { s_title_tab = on ? 1 : 0; }
+static int s_sub_off;                        /* mod.ini subtitle_show=0: nothing under the logo, not even the edition's line */
+void hitz_fe_patch_set_subtitle_off(int off) { s_sub_off = off ? 1 : 0; }
+static int title_tab_on(void) { return s_title_tab && !s_sub_off && !s_subtitle[0] && !s_title_full && !s_sub_w && !s_title_nologo; }
+static char s_tab_png[2][800];               /* the tab's two pictures (plate, letters), when it is in use (for the renderer) */
+const char *hitz_title_tab_png(int front) { return s_tab_png[front ? 1 : 0][0] ? s_tab_png[front ? 1 : 0] : NULL; }
+#define TITLE_TAB_RAISE 10.0f                /* the whole logo moves up this much with the tab: clear of PRESS START (user) */
+static int title_tab(Pkg *pk)
+{   /* two layers, as on the lockup: the plate behind the logo and the puck, the letters in front of them; inserted
+     * after FIRE GROUP (its children follow it), the letters first so the plate ends up first */
+    int fg = find_obj(pk, "FIRE GROUP");
+    if (fg < 0) return 0;
+    return image_obj_of(pk, "UNDER HITZ", fg, GUID_BASE + 0x44, "RINKMASTERED TAB LETTERS", add_resource(pk, TITLE_TEX, 1),
+                        HITZ_TITLE_TAB_X, HITZ_TITLE_TAB_Y, HITZ_TITLE_TAB_ZF, HITZ_TITLE_TAB_W, HITZ_TITLE_TAB_H) &&
+           image_obj_of(pk, "UNDER HITZ", fg, GUID_BASE + 0x43, "RINKMASTERED TAB", add_resource(pk, SUBTITLE_TEX, 1),
+                        HITZ_TITLE_TAB_X, HITZ_TITLE_TAB_Y, HITZ_TITLE_TAB_Z, HITZ_TITLE_TAB_W, HITZ_TITLE_TAB_H);
 }
 
 static int patch_title_line(Pkg *pk);
@@ -836,11 +865,14 @@ static int patch_title(Pkg *pk)
     if (s_title_full && bi >= 0 && !image_obj(pk, bi, GUID_BASE + 0x42, "MOD TITLE IMAGE", add_resource(pk, TITLE_TEX, 1),
                                               0.0f, 0.0f, 1100.0f, 640.0f, 480.0f))
         return 0;
-    if (s_logo_dx != 0.0f || s_logo_dy != 0.0f || s_logo_sc != 1.0f) {
-        /* FIRE GROUP sits at (-1, 32.5) (its children: the pucks, the fire, the logo's under layer); OVER HITZ
-         * is scaled about the same point so the two layers stay together */
-        place_obj(pk, "FIRE GROUP", -1.0f, 32.5f, s_logo_dx, s_logo_dy, s_logo_sc);
-        place_obj(pk, "OVER HITZ", -1.0f, 32.5f, s_logo_dx, s_logo_dy, s_logo_sc);
+    {
+        float ldy = s_logo_dy - (title_tab_on() ? TITLE_TAB_RAISE : 0.0f);   /* with the tab under it, the logo sits higher */
+        if (s_logo_dx != 0.0f || ldy != 0.0f || s_logo_sc != 1.0f) {
+            /* FIRE GROUP sits at (-1, 32.5) (its children: the pucks, the fire, the logo's under layer); OVER HITZ
+             * is scaled about the same point so the two layers stay together */
+            place_obj(pk, "FIRE GROUP", -1.0f, 32.5f, s_logo_dx, ldy, s_logo_sc);
+            place_obj(pk, "OVER HITZ", -1.0f, 32.5f, s_logo_dx, ldy, s_logo_sc);
+        }
     }
     if (s_title_nofire) hide_obj(pk, "FE_Flame_Puck(24)");
     if (s_title_nologo) { hide_obj(pk, "OVER HITZ"); hide_obj(pk, "UNDER HITZ"); }
@@ -856,7 +888,9 @@ static int patch_title_line(Pkg *pk)
     Buf b = { 0 }, out = { 0 };
     Flds fs;
     if (si < 0) return 0;
+    if (s_sub_off) return 1;                           /* the mod shows nothing under its logo */
     if (s_sub_w) return title_image(pk, si);           /* a picture takes the line's place */
+    if (title_tab_on()) return title_tab(pk);          /* the edition's tab under the game's logo */
     if (!line[0]) return 1;
     if (w * scale > 520.0f) scale = 520.0f / w;
     if (!clone_object(&pk->objs.v[si].d, &b, GUID_BASE + 0x40, "MOD SUBTITLE", line, s_sub_x, s_sub_y - 140.0f, -1) ||
@@ -1815,6 +1849,24 @@ int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, cons
         if (GetFileAttributesW(tmp) != INVALID_FILE_ATTRIBUTES && (in = read_all(tmp, &n)) != NULL) { ital_load(in, n); free(in); n = 0; }
     }
     swprintf_s(fe, MAX_PATH, L"%s\\FE", patch_dir);
+    s_tab_png[0][0] = s_tab_png[1][0] = 0;
+    if (title_tab_on()) {   /* the tab's pictures, for the renderer: written when missing or not this build's */
+        static const wchar_t *const nm[2] = { L"title_tab.png", L"title_tab_letters.png" };
+        static const unsigned char *const dt[2] = { k_title_tab_png, k_title_tab_front_png };
+        static const DWORD sz[2] = { HITZ_TITLE_TAB_PNG_SIZE, HITZ_TITLE_TAB_FRONT_PNG_SIZE };
+        int q;
+        CreateDirectoryW(patch_dir, NULL);
+        CreateDirectoryW(fe, NULL);
+        for (q = 0; q < 2; q++) {
+            wchar_t tp[MAX_PATH];
+            WIN32_FILE_ATTRIBUTE_DATA ta;
+            swprintf_s(tp, MAX_PATH, L"%s\\%s", fe, nm[q]);
+            if ((GetFileAttributesExW(tp, GetFileExInfoStandard, &ta) && !ta.nFileSizeHigh && ta.nFileSizeLow == sz[q]) ||
+                write_all(tp, dt[q], sz[q]))
+                WideCharToMultiByte(CP_ACP, 0, tp, -1, s_tab_png[q], (int)sizeof s_tab_png[q], NULL, NULL);   /* the renderer's pack paths are ANSI */
+        }
+        if (!s_tab_png[0][0] || !s_tab_png[1][0]) s_tab_png[0][0] = s_tab_png[1][0] = 0;
+    }
     swprintf_s(dst, MAX_PATH, L"%s\\packages.cmn", fe);
     swprintf_s(tmp, MAX_PATH, L"%s\\packages.cmn.tmp", fe);
     swprintf_s(stamp_path, MAX_PATH, L"%s\\menus.stamp", patch_dir);
@@ -1822,9 +1874,10 @@ int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, cons
         fprintf(stderr, "[PATCH] menus: %S not found; original menus\n", src);
         return 0;
     }
-    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s%s|%s|%dx%d|title %d%d%d%d %.1f %.1f %.3f %.1f %.1f|font %08X\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
+    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s%s|%s|%dx%d|title %d%d%d%d %.1f %.1f %.3f %.1f %.1f|tab %d %d %d %.2f %.2f %.2f %.1f %.1f %.1f|line %d|font %08X\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
              HITZ_FULL_NAME, HITZ_OPTIONS_NAME, controls_poc() ? " controls-poc" : "", s_subtitle, s_sub_w, s_sub_h,
-             s_title_full, s_title_nofire, s_title_nologo, s_title_nopuck, s_logo_dx, s_logo_dy, s_logo_sc, s_sub_x, s_sub_y, (unsigned)s_ital_sig, src,
+             s_title_full, s_title_nofire, s_title_nologo, s_title_nopuck, s_logo_dx, s_logo_dy, s_logo_sc, s_sub_x, s_sub_y,
+             title_tab_on(), HITZ_TITLE_TAB_PNG_SIZE, HITZ_TITLE_TAB_FRONT_PNG_SIZE, HITZ_TITLE_TAB_X, HITZ_TITLE_TAB_Y, HITZ_TITLE_TAB_W, TITLE_TAB_RAISE, HITZ_TITLE_TAB_Z, HITZ_TITLE_TAB_ZF, !s_sub_off, (unsigned)s_ital_sig, src,
              fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
     old = read_all(stamp_path, &hn);
     if (old && hn < sizeof have) { memcpy(have, old, hn); have[hn] = 0; } else have[0] = 0;
@@ -1940,6 +1993,9 @@ int hitz_rings_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const w
  * found by the name in the chunk they point to. */
 #include "hitz_pad_icons_data.h"
 #define PAD_ICONS_VERSION 2   /* 2: all eight pads in the modern design (scripts/make_pad_icons.py) */
+
+/* pad i's icon (128x128 RGBA, straight alpha), for the controller notes (backend_d3d11.c pn_make) */
+const unsigned char *hitz_pad_icon(int i) { return i >= 0 && i < HITZ_PAD_ICON_COUNT ? k_pad_icon_rgba[i] : NULL; }
 
 static int pad_icons_one(const wchar_t *patch_dir, const wchar_t *game_dir, const wchar_t *mod_dir, const wchar_t *file)
 {

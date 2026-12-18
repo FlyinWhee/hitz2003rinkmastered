@@ -401,6 +401,8 @@ extern void hitz_fe_patch_set_subtitle(const char *s);                  /* hitz_
 extern void hitz_fe_patch_set_subtitle_image(int w, int h);
 extern void hitz_fe_patch_set_title(int full, int fire, int logo, int puck);
 extern void hitz_fe_patch_set_title_layout(float lx, float ly, float ls, float sx, float sy);
+extern void hitz_fe_patch_set_title_tab(int on);   /* the edition's tab under the game's own logo */
+extern void hitz_fe_patch_set_subtitle_off(int off);   /* subtitle_show=0: nothing under the logo */
 extern int hitz_mods_unpack(const WCHAR *mods_dir);                      /* hitz_mods.c */
 #include "../src/hitz_mods.h"
 /* the parts of the mod in play that the player switched off (hitz_mods.h); fixed for the whole run */
@@ -443,6 +445,9 @@ static void mod_init(void)
         hitz_mod_info(s_mod_dir, "subtitle", sub, sizeof sub);
         hitz_fe_patch_set_subtitle(sub);
         if (sub[0]) fprintf(stderr, "[MOD] subtitle: %s\n", sub);
+        hitz_mod_info(s_mod_dir, "subtitle_show", sub, sizeof sub);
+        hitz_fe_patch_set_subtitle_off(sub[0] == '0');
+        if (sub[0] == '0') fprintf(stderr, "[MOD] subtitle_show=0: nothing under the logo\n");
         hitz_mod_info(s_mod_dir, "subtitle_image", sub, sizeof sub);
         if (sub[0] && !strstr(sub, "..") && !strchr(sub, ':')) {   /* its size, from the PNG's header */
             WCHAR png[MAX_PATH], rel[96];
@@ -467,6 +472,11 @@ static void mod_init(void)
         hitz_mod_info(s_mod_dir, "title_logo", lo, sizeof lo);
         hitz_mod_info(s_mod_dir, "title_puck", pu, sizeof pu);
         hitz_fe_patch_set_title(ti[0] != 0, fi[0] != '0', lo[0] != '0', pu[0] != '0');
+        {   /* a logo picture of the mod's own: no edition tab under it (the line stays) */
+            char li[96];
+            hitz_mod_info(s_mod_dir, "title_logo_image", li, sizeof li);
+            hitz_fe_patch_set_title_tab(li[0] == 0);
+        }
         {   /* where the logo (with its fire) and the line go: screen units from the centre, + right / down */
             static const char *const key[5] = { "title_logo_x", "title_logo_y", "title_logo_scale", "subtitle_x", "subtitle_y" };
             float v[5] = { 0.0f, 0.0f, 1.0f, 0.0f, 112.0f };

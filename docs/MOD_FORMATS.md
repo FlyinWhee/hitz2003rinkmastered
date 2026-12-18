@@ -19,7 +19,8 @@ replaced (the Studio asks first).
 |---|---|
 | `id` | the folder's name |
 | `title` | the name on RINKMASTERED OPTIONS > MODS... and in the Studio (capitals, 26 characters in game) |
-| `subtitle` | the title screen's line under the logo: capitals, `' '`..`'Z'`, shrunk to fit 520 units; without one the line reads RINKMASTERED |
+| `subtitle` | the title screen's line under the logo: capitals, `' '`..`'Z'`, shrunk to fit 520 units; without one, under the game's own logo, the edition's tab (the launcher's lockup V1; the logo then sits 10 units higher), under a mod's `title_logo_image` the line RINKMASTERED |
+| `subtitle_show` | `0`: nothing under the logo, neither the mod's line or picture nor the edition's line or tab (the Studio's title editor, Show > line) |
 | `subtitle_image` | a PNG in the mod (`title/subtitle.png`) in the line's place, 34 units high, at most 420 wide; the Studio also writes it as `textures/title/<key>_subtitle.png` for `title_puck_ps2.tga` (keys `B6FA7ED2CD786FBF`, `ED76EDEEEAB80935`) |
 | `title_image` | the whole title screen: a PNG in the mod (e.g. `title/title.png`), made 16:9 (any size; 1920x1080 is plenty). It covers the screen over the black, under the fire and the logo, keeping its shape (a 16:10 or 4:3 screen shows its middle); no line under the logo then unless `subtitle` is set. The exe draws the FE placeholder `256_128.tga` full screen and puts the picture in its place (key `857CD32F93618DB1`) |
 | `title_logo_image` | the HITZ logo replaced: a PNG in the mod (`title/logo.png`, the Studio makes the upload 1260x735, the 420:245 quad the game draws it on: a square PNG is stretched like the game's own square, sideways-squeezed 256x256 texture; any other shape is trimmed and fitted with its proportions kept). The exe puts it in place of `TITLE_SCREEN.tga` (key `F1D422F84530A325`) |

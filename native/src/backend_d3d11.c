@@ -2870,8 +2870,10 @@ static int td_match(const char *list, uint32_t off)
  * folder RECOMP_TEXPACK, or %LOCALAPPDATA%\NHLHitz2003\texture_pack, are used in place of the decoded texture.
  * The replacement may be any size; the game's texture coordinates are scaled by the original size, so
  * a 4x image simply samples sharper. Pack textures always get a mip chain. */
-typedef struct { uint64_t hash; uint8_t cat, ice, kit; char path[MAX_PATH]; } PackFile;   /* cat: 0 rink, 1 logos, 2 jerseys, 3 glow, 4 other, 5 mod;
-                                                                                   ice: a mod's centre ice (<key>_<team>_ice<n>) */
+typedef struct { uint64_t hash; uint8_t cat, ice, kit, now; char path[MAX_PATH]; } PackFile;   /* cat: 0 rink, 1 logos, 2 jerseys, 3 glow, 4 other, 5 mod;
+                                                                                   ice: a mod's centre ice (<key>_<team>_ice<n>);
+                                                                                   now: loaded when first drawn, never in the background (a mod's title
+                                                                                   pictures: not one frame of the game's own first) */
 static PackFile *s_pack;
 static int s_npack, s_pack_init, s_nmodtex;
 
@@ -2995,6 +2997,7 @@ static void pack_scan(const char *dir, int depth, int cat)
                 s_pack[s_npack].ice = cat == 5 && u && !_strnicmp(u, "_ice", 4) && isdigit((unsigned char)u[4]) && u[5] == '.';
             }
             s_pack[s_npack].kit = (uint8_t)(cat == 5 && s_pack_kit && kit_name(fd.cFileName + 17));
+            s_pack[s_npack].now = 0;
             snprintf(s_pack[s_npack].path, MAX_PATH, "%s", full);
             s_npack++;
         }
@@ -3209,7 +3212,7 @@ static void pack_init(void)
                     if (GetFileAttributesA(full) == INVALID_FILE_ATTRIBUTES) { fprintf(stderr, "[MOD] %s %s not found\n", K[q].ini, full); continue; }
                     if ((s_npack & 255) == 0) s_pack = (PackFile *)realloc(s_pack, sizeof(PackFile) * (size_t)(s_npack + 256));
                     if (!s_pack) { s_npack = 0; break; }
-                    s_pack[s_npack].hash = K[q].key; s_pack[s_npack].cat = 5; s_pack[s_npack].ice = 0;
+                    s_pack[s_npack].hash = K[q].key; s_pack[s_npack].cat = 5; s_pack[s_npack].ice = 0; s_pack[s_npack].kit = 0; s_pack[s_npack].now = 1;
                     snprintf(s_pack[s_npack].path, MAX_PATH, "%s", full);
                     s_npack++;
                     fprintf(stderr, "[MOD] %s: %s\n", K[q].ini, full);
@@ -3218,6 +3221,22 @@ static void pack_init(void)
             s_nmodtex = s_npack - before;
             if (s_nmodtex) fprintf(stderr, "[MOD] %d replacement texture(s) from %s\n", s_nmodtex, dir);
         }
+    }
+    {   /* the edition's tab under the game's title logo (hitz_fe_patch.c title_tab): its plate in place of
+         * title_puck_ps2.tga (both its keys, as a mod's subtitle_image), its letters in place of 256_128.tga (a mod's
+         * title_image, never with the tab); loaded at once like a mod's title pictures */
+        extern const char *hitz_title_tab_png(int front);
+        static const uint64_t tk[3] = { 0xB6FA7ED2CD786FBFull, 0xED76EDEEEAB80935ull, HITZ_TITLE_TEX_KEY };   /* the plate: title_puck_ps2's two keys; the letters: 256_128 */
+        const char *tp = hitz_title_tab_png(0);
+        int q;
+        for (q = 0; q < 3 && tp; q++) {
+            if ((s_npack & 255) == 0) s_pack = (PackFile *)realloc(s_pack, sizeof(PackFile) * (size_t)(s_npack + 256));
+            if (!s_pack) { s_npack = 0; break; }
+            s_pack[s_npack].hash = tk[q]; s_pack[s_npack].cat = 5; s_pack[s_npack].ice = 0; s_pack[s_npack].kit = 0; s_pack[s_npack].now = 1;
+            snprintf(s_pack[s_npack].path, MAX_PATH, "%s", q < 2 ? tp : hitz_title_tab_png(1));
+            s_npack++; s_nmodtex++;                       /* not the hi-res pack (pack_installed) */
+        }
+        if (tp) fprintf(stderr, "[D3D11] title screen: the RINKMASTERED tab (%s)\n", tp);
     }
 }
 
@@ -3472,7 +3491,7 @@ static PackGpu *pack_gpu_get(int i, PackGpu *tmp, int *owned)
         p->last_use = g.flips;
         return p;
     }
-    if (s_pack_async) {
+    if (s_pack_async && !s_pack[i].now) {
         if (InterlockedCompareExchange(&s_pack_st[i], 1, 0) == 0) {
             EnterCriticalSection(&s_pack_qlock);
             if ((s_pack_qtail + 1) % PACK_QUEUE == s_pack_qhead) s_pack_st[i] = 0;   /* full: asked again on a later use */
@@ -3500,6 +3519,7 @@ static PackGpu *pack_gpu_get(int i, PackGpu *tmp, int *owned)
     if (!ok) return NULL;
     if (s_pack_cache_on) {
         s_pack_gpu_bytes += p->bytes;
+        if (s_pack_async) s_pack_st[i] = 1;            /* in the cache, as a worker's would be */
         pack_gpu_trim();
     }
     return p;
@@ -4528,7 +4548,8 @@ static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBat
     {   /* a mod's title picture (hitz_fe_patch.c patch_title, a full-screen quad): it is 16:9, so it keeps
            its shape and covers the screen; a narrower screen (16:10, 4:3) shows its middle */
         const Nv2aTexture *tt = (x && x->tex_valid[0]) ? &x->tex[0] : b->texture;
-        if (tt && tt->width == 256 && tt->height == 128 && tt->color == 0x0E && mod_tex_key(tt) == HITZ_TITLE_TEX_KEY) {
+        if (tt && tt->width == 256 && tt->height == 128 && tt->color == 0x0E && mod_tex_key(tt) == HITZ_TITLE_TEX_KEY
+            && ws_draw_x(b, x, gpu, &lo, &hi) && hi - lo >= 0.9f * (float)r->w) {   /* full screen: not the title tab's letters (hitz_fe_patch.c title_tab) */
             float c = (16.0f / 9.0f) / ws_present_aspect();
             s_ws_title_flip = g.flips; s_ws_title_seen = 1;   /* the frame is presented whole, not as 4:3 */
             return c > 1.0f ? c : 1.0f;
@@ -8920,9 +8941,15 @@ static float pn_digit(int n, float x, float y)
     return d;
 }
 
+#define PN_IS 0.56f                 /* the pad icon's scale on the tile, and its top left */
+#define PN_IX 16.0f
+#define PN_IY 3.5f
+const unsigned char *hitz_pad_icon(int i);   /* hitz_fe_patch.c: the choose-teams icons */
 static int pn_make(int slot)
-{   /* a dark see-through rounded tile, a white controller at the left, the player number at the right */
+{   /* a dark see-through rounded tile, the pad's icon at the left (the one choose teams shows, in its colour), the
+     * player number at the right */
     static uint32_t px[PN_TW * PN_TH];
+    const unsigned char *ic = hitz_pad_icon(slot);
     D3D11_TEXTURE2D_DESC td;
     D3D11_SUBRESOURCE_DATA sd;
     int x, y, i, j;
@@ -8937,22 +8964,6 @@ static int pn_make(int slot)
                     float tile = si_rbox(fx, fy, 2, 2, PN_TW - 2, PN_TH - 2, 14);
                     float white = 0, al = 0;
                     if (tile <= 0) {
-                        /* the controller: a body and two grips, with a D-pad and four buttons cut out */
-                        float body = si_rbox(fx, fy, 22, 18, 86, 40, 10);
-                        float gl = sqrtf((fx - 32) * (fx - 32) + (fy - 39) * (fy - 39)) - 10;
-                        float gr = sqrtf((fx - 76) * (fx - 76) + (fy - 39) * (fy - 39)) - 10;
-                        float pad = body < gl ? body : gl;
-                        float cut;
-                        int b;
-                        if (gr < pad) pad = gr;
-                        cut = si_rbox(fx, fy, 30.5f, 26, 41.5f, 30, 1);                  /* D-pad */
-                        { float c2 = si_rbox(fx, fy, 34, 22.5f, 38, 33.5f, 1); if (c2 < cut) cut = c2; }
-                        for (b = 0; b < 4; b++) {                                         /* face buttons */
-                            static const float bx[4] = { 76, 82, 76, 70 }, by[4] = { 22.5f, 28, 33.5f, 28 };
-                            float c2 = sqrtf((fx - bx[b]) * (fx - bx[b]) + (fy - by[b]) * (fy - by[b])) - 2.6f;
-                            if (c2 < cut) cut = c2;
-                        }
-                        if (pad <= 0 && cut > 0) white = 1;
                         /* the player number, 20 x 32 scaled to 22 x 35, right of a thin divider */
                         if (pn_digit(slot + 1, (fx - 132) / 1.1f, (fy - 14.5f) / 1.1f) * 1.1f <= 2.9f) white = 1;
                         if (fx >= 106 && fx <= 107.5f && fy >= 16 && fy <= 48) white = 0.45f;
@@ -8964,14 +8975,31 @@ static int pn_make(int slot)
                     }
                 }
             r /= 16; a /= 16;
-            {
-                uint32_t A = (uint32_t)(a * 255 + 0.5f), C = (uint32_t)(r * 255 + 0.5f);
-                uint32_t base = (uint32_t)(a * 0.07f * 255 + 0.5f);              /* the tile's own colour: a deep blue-grey */
-                uint32_t R = C + base, G = C + base, B = C + (uint32_t)(a * 0.11f * 255 + 0.5f);
-                if (R > A) R = A;
-                if (G > A) G = A;
-                if (B > A) B = A;
-                px[y * PN_TW + x] = (A << 24) | (R << 16) | (G << 8) | B;
+            {   /* the tile and its number (premultiplied: white marks over a deep blue-grey), then the pad's icon over it */
+                float pr = r + a * 0.07f, pg = r + a * 0.07f, pb = r + a * 0.11f, pa = a;
+                if (ic) {   /* the choose-teams icon (128 x 128, straight alpha), its rows 14..116 fitted to the tile's height */
+                    float sx = (x + 0.5f - PN_IX) / PN_IS - 0.5f, sy = (y + 0.5f - PN_IY) / PN_IS + 14.0f - 0.5f;
+                    int x0 = (int)floorf(sx), y0 = (int)floorf(sy), u, w2;
+                    float fx2 = sx - x0, fy2 = sy - y0, c[4] = { 0, 0, 0, 0 };
+                    for (w2 = 0; w2 < 2; w2++)
+                        for (u = 0; u < 2; u++) {
+                            int xx = x0 + u, yy = y0 + w2, q;
+                            float k2 = (u ? fx2 : 1 - fx2) * (w2 ? fy2 : 1 - fy2), al2;
+                            if (xx < 0 || yy < 0 || xx > 127 || yy > 127) continue;
+                            al2 = ic[(yy * 128 + xx) * 4 + 3] / 255.0f;
+                            for (q = 0; q < 3; q++) c[q] += k2 * al2 * ic[(yy * 128 + xx) * 4 + q] / 255.0f;
+                            c[3] += k2 * al2;
+                        }
+                    pr = c[0] + pr * (1 - c[3]); pg = c[1] + pg * (1 - c[3]); pb = c[2] + pb * (1 - c[3]); pa = c[3] + pa * (1 - c[3]);
+                }
+                {
+                    uint32_t A = (uint32_t)(pa * 255 + 0.5f), R = (uint32_t)(pr * 255 + 0.5f), G = (uint32_t)(pg * 255 + 0.5f), B = (uint32_t)(pb * 255 + 0.5f);
+                    if (A > 255) A = 255;
+                    if (R > A) R = A;
+                    if (G > A) G = A;
+                    if (B > A) B = A;
+                    px[y * PN_TW + x] = (A << 24) | (R << 16) | (G << 8) | B;
+                }
             }
         }
     memset(&td, 0, sizeof td);

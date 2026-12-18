@@ -223,7 +223,7 @@ export async function modPage(el, app) {
         <div class="mf"><span>Logo</span><div class="bar" style="margin:0"><button id="tlg">${m.has_logo_image ? 'Replace…' : 'Your own…'}</button>${m.has_logo_image ? '<button id="tlgx">The game\'s logo</button>' : '<span class="muted">the game\'s</span>'}</div></div>
         <label class="mf"><span>Logo size <b id="tscv"></b></span><input id="tsc" type="range" min="0.3" max="2" step="0.01" style="width:160px"></label>
         <div class="mf"><span>Show</span><div class="bar" style="margin:0">
-          <label><input type="checkbox" id="tsl"> logo</label><label><input type="checkbox" id="tsp"> puck</label><label><input type="checkbox" id="tsf"> fire</label>
+          <label><input type="checkbox" id="tsl"> logo</label><label><input type="checkbox" id="tsp"> puck</label><label><input type="checkbox" id="tsf"> fire</label><label title="the line (or picture) under the logo; without it, nothing shows there"><input type="checkbox" id="tsu"> line</label>
           <button id="trs">Reset positions</button></div></div>
       </div>
       <div class="mfs">${fld('subtitle', m.has_image ? 'Line under the logo (the picture shows instead)' : 'Line under the logo', m.has_title_image ? 'none' : 'RINKMASTERED', '320px')}
@@ -278,7 +278,7 @@ function titleEditor(el, m, app) {
   let A = 16 / 9, W = cv.width;
   const num = (v, d) => (v === '' || v == null || isNaN(+v)) ? d : +v;
   const L = { x: num(m.title_logo_x, 0), y: num(m.title_logo_y, 0), s: num(m.title_logo_scale, 1), sx: num(m.subtitle_x, 0), sy: num(m.subtitle_y, 112),
-    logo: m.title_logo !== '0', puck: m.title_puck !== '0', fire: m.title_fire !== '0' };
+    logo: m.title_logo !== '0', puck: m.title_puck !== '0', fire: m.title_fire !== '0', line: m.subtitle_show !== '0' };
   let crop = (m.title_crop || '0 0 1').split(' ').map(Number); if (crop.length < 3 || crop.some(isNaN)) crop = [0, 0, 1];
   const img = src => { const i = new Image(); i.onload = draw; i.src = src; return i; };
   const v = Date.now(), I = { logo: img(`/api/mod/title_asset?mod=${e}&what=logo&v=${v}`),
@@ -293,6 +293,7 @@ function titleEditor(el, m, app) {
   const logoBox = () => { const c = at(5, -32.5), w = 420 * L.s, h = 245 * L.s; return { x: c.x - w / 2, y: c.y - h / 2, w, h }; };
   const lineText = () => ($('#mf_subtitle').value.trim() || (m.has_title_image ? '' : 'RINKMASTERED')).toUpperCase();
   const lineBox = () => {
+    if (!L.line) return null;
     if (I.sub && I.sub.naturalWidth) { let h = 34, w = h * I.sub.naturalWidth / I.sub.naturalHeight; if (w > 420) { h *= 420 / w; w = 420; } return { x: L.sx - w / 2, y: L.sy - h / 2, w, h, pic: 1 }; }
     const t = lineText(); if (!t) return null;
     const ti = textImg(t); if (!ti.naturalWidth) return null;
@@ -334,7 +335,7 @@ function titleEditor(el, m, app) {
     api('/api/mod/info', { mod: state.mod, fields: {
       title_logo_x: L.x ? r(L.x) : '', title_logo_y: L.y ? r(L.y) : '', title_logo_scale: L.s !== 1 ? String(Math.round(L.s * 100) / 100) : '',
       subtitle_x: L.sx ? r(L.sx) : '', subtitle_y: L.sy !== 112 ? r(L.sy) : '',
-      title_logo: L.logo ? '' : '0', title_puck: L.puck ? '' : '0', title_fire: L.fire ? '' : '0' } }).catch(x => alert(x.message)); }, 300); };
+      title_logo: L.logo ? '' : '0', title_puck: L.puck ? '' : '0', title_fire: L.fire ? '' : '0', subtitle_show: L.line ? '' : '0' } }).catch(x => alert(x.message)); }, 300); };
   const saveCrop = () => { clearTimeout(window._tsc); window._tsc = setTimeout(() =>
     api('/api/mod/title_crop', { mod: state.mod, x: crop[0], y: crop[1], z: crop[2] }).catch(x => alert(x.message)), 400); };
   let drag = null;
@@ -354,7 +355,7 @@ function titleEditor(el, m, app) {
   cv.onwheel = ev => { if (!I.bg) return; ev.preventDefault(); crop[2] = Math.max(1, Math.min(6, crop[2] * (ev.deltaY < 0 ? 1.06 : 1 / 1.06))); draw(); saveCrop(); };
   const sc = $('#tsc'); sc.value = L.s; $('#tscv').textContent = Math.round(L.s * 100) + '%';
   sc.oninput = () => { L.s = +sc.value; $('#tscv').textContent = Math.round(L.s * 100) + '%'; draw(); save(); };
-  [['#tsl', 'logo'], ['#tsp', 'puck'], ['#tsf', 'fire']].forEach(([id, k]) => { const c = $(id); c.checked = L[k]; c.onchange = () => { L[k] = c.checked; draw(); save(); }; });
+  [['#tsl', 'logo'], ['#tsp', 'puck'], ['#tsf', 'fire'], ['#tsu', 'line']].forEach(([id, k]) => { const c = $(id); c.checked = L[k]; c.onchange = () => { L[k] = c.checked; draw(); save(); }; });
   $('#trs').onclick = () => { Object.assign(L, { x: 0, y: 0, s: 1, sx: 0, sy: 112 }); sc.value = 1; $('#tscv').textContent = '100%'; draw(); save(); };
   draw();
   return draw;     // the line's text changed: redraw

@@ -86,6 +86,7 @@ static int s_join = 1;            /* [input] join (RECOMP_PAD_JOIN): 1 a control
 
 /* joins for the on-screen notes (backend_d3d11.c), a small ring read by the render thread */
 static volatile LONG s_note_w, s_note_r;
+static int s_joined_any;              /* a controller has joined this session (the first gets no note) */
 static int s_note[16];
 static void note(int slot, int back)
 {
@@ -156,11 +157,14 @@ static void join(int di)
     s_slot[k].rumble[0] = s_slot[k].rumble[1] = s_slot[k].sent[0] = s_slot[k].sent[1] = 0;
     s_slot[k].dev = di; s_slot[k].kept = 0; s_slot[k].vid = d->vid; s_slot[k].pid = d->pid;
     d->slot = k;
-    d->quiet = s_join ? 1 : 0;    /* the joining press is not passed on */
+    d->quiet = s_join && s_joined_any ? 1 : 0;    /* the joining press is not passed on, except the session's first
+                                                   * controller's: its press is the player starting the game (Start at the title) */
     LeaveCriticalSection(&s_lock);
     fprintf(stderr, "[SDL3] pad %d: %s (%04x:%04x) %s\n", k + 1, dev_name(d), d->vid, d->pid,
             !s_join ? "connected" : back ? "back in its slot" : "joined");
-    if (s_join) note(k, back);
+    /* no note for the session's first controller: the player starting the game knows it is theirs */
+    if (s_join && s_joined_any) note(k, back);
+    s_joined_any = 1;
 }
 
 /* Close the controllers that went away (a joined one's slot is kept for its kind); open new ones. With

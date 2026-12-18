@@ -457,7 +457,8 @@ static int has_files(const wchar_t *mod_dir, const wchar_t *rel)
 unsigned hitz_mod_parts(const wchar_t *mod_dir)
 {
     static const char *const title[] = { "subtitle", "subtitle_image", "title_image", "title_logo_image", "title_fire", "title_logo",
-                                         "title_puck", "title_logo_x", "title_logo_y", "title_logo_scale", "subtitle_x", "subtitle_y" };
+                                         "title_puck", "title_logo_x", "title_logo_y", "title_logo_scale", "subtitle_x", "subtitle_y",
+                                         "subtitle_show" };
     char v[96];
     unsigned p = 0;
     size_t k;

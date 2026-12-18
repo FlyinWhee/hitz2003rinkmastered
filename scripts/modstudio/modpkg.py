@@ -29,7 +29,7 @@ import hitzdata
 FIELDS = ('title', 'subtitle', 'subtitle_image', 'author', 'version', 'description',
           # the title screen (hitz_fe_patch.c patch_title; kernel_path.c mod_init reads them)
           'title_image', 'title_logo_image', 'title_fire', 'title_logo', 'title_puck', 'menu_movie',
-          'title_logo_x', 'title_logo_y', 'title_logo_scale', 'subtitle_x', 'subtitle_y',
+          'title_logo_x', 'title_logo_y', 'title_logo_scale', 'subtitle_x', 'subtitle_y', 'subtitle_show',
           'title_crop')       # the Studio's own: the background's pan and zoom (x y zoom) over title/source.png
 TITLE_PNG, TITLE_SRC = 'title/title.png', 'title/source.png'       # the screen (1920x1080) and what it is cut from
 LOGO_PNG, LOGO_SRC = 'title/logo.png', 'title/logo_source.png'     # the logo as the game draws it (420:245) and as given
