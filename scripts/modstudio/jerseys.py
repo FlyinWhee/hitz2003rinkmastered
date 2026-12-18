@@ -342,7 +342,7 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 pants='#1F1F1F', gloves='', socks='', helmet='', glove_cuff='', glove_fingers='',
                 sock_stripes=None,
                 num_fill='', num_in='', num_out='', name_fill='', name_out='',
-                hem_y=500, hem_scale=1.0, sleeve_x=26, sleeve_scale=1.0, sleeve_top=128, sock_y=60, sock_scale=1.0,
+                hem_y=500, hem_scale=1.0, hem_peak=0, hem_peak_back=0, sleeve_x=26, sleeve_scale=1.0, sleeve_top=128, sock_y=60, sock_scale=1.0,
                 crest_x=256, crest_y=378, crest_w=100, crest_on=True, crest_img='',
                 shoulder_on=False, shoulder_img='', shoulder_x=140, shoulder_y=263, shoulder_w=34,
                 hem_stripes=None, sleeve_stripes=None,
@@ -472,9 +472,9 @@ def paint_template(t, shade, logo, shoulder=None, pant_pic=None):
     zone_paint(p, t)                                        # the shoulders and arms
     side_panels(p, t)                                       # under the hem stripes and sleeve bands
     for a, b, col, front in hem_bands(t, hem_l):
-        p.rect(128, a, 384, b, col)                         # front
+        hem_band(p, a, b, col, 128, 384, t['hem_peak'])                     # front
         if not front:
-            p.rect(128, 512 - b, 384, 512 - a, col)         # back, upside down
+            hem_band(p, a, b, col, 128, 384, t['hem_peak_back'], back=True)  # back, upside down
     top = max(min(float(t['sleeve_top']), SHOULDER_X), t['sleeve_x'])
     for a, b, col in _stack(t, sleeve_l, t['sleeve_x'], t['sleeve_scale'], top):
         sleeve_band(p, t, a, b, col)
@@ -600,7 +600,7 @@ def paint_template_back(t, shade):
         p.rect(256 - bw, 0, 256, 512 - t['side_top'], col)
     for a, b, col, front in hem_bands(t, stripe_lists(t)[0]):  # over the panels
         if not front:
-            p.rect(0, 512 - b, 256, 512 - a, col)
+            hem_band(p, a, b, col, 0, 256, t['hem_peak_back'], back=True)
     zone_back_paint(p, t)
     return p.out()
 
@@ -627,6 +627,32 @@ def hem_bands(t, hem):
     else:
         out = _stack(t, hem, t['hem_y'], t['hem_scale'], 288)
     return [(a, b, c, f) for (a, b, c), f in zip(out, front)]
+
+
+def hem_band(p, a, b, col, x0, x1, peak, back=False):
+    """a hem stripe (front rows a..b) across x0..x1; peak: px it rises at the middle, straight down to the
+    side seams (the Avalanche's pointed hem; 0: straight). A band at the bottom edge keeps it. back: the
+    sheet's upside-down back (its hem at row 0)"""
+    if not col:
+        return
+    peak = float(peak or 0)
+    if peak <= 0:
+        if back:
+            p.rect(x0, 512 - b, x1, 512 - a, col)
+        else:
+            p.rect(x0, a, x1, b, col)
+        return
+    half = (x1 - x0) / 2
+    off = peak * np.clip(1 - np.abs(p.xx + 0.5 - (x0 + half)) / half, 0, 1)
+    py = p.yy + 0.5
+    if back:
+        lo, hi = 512 - b + off, (512 - a + off)
+        lo = np.where(b >= 511, -1.0, lo)
+    else:
+        lo, hi = a - off, (b - off)
+        hi = np.where(b >= 511, 513.0, hi)
+    cov = np.clip(np.minimum(py - lo, hi - py) + 0.5, 0, 1) * (p.xx >= x0) * (p.xx < x1)
+    p.blend(cov.astype(np.float32), col)
 
 
 def side_panels(p, t):
@@ -2049,7 +2075,8 @@ TEMPLATES = {
     'BUF': _pair('classic', '#003087', '#FFB81C', W_, '#003087'),
     'CGY': _pair('classic', '#C8102E', '#111111', '#F1BE48', '#111111'),
     'CAR': _pair('classic', '#CE1126', '#111111', W_, '#111111'),
-    'COL': _pair('classic', '#6F263D', '#236192', W_, '#236192'),
+    'COL': _pair('classic', '#6F263D', '#236192', W_, '#236192',
+                 hem_stripes=[('rest', 'c2'), (5, 'c3')], hem_y=488, hem_peak=30, hem_peak_back=30),   # pointed hem
     'CBJ': _pair('single', '#002654', '#CE1126', W_, '#002654'),
     'DAL': _pair('single', '#006847', '#111111', W_, '#111111'),
     'EDM': _pair('classic', '#00205B', '#FF4C00', W_, '#00205B'),
@@ -3095,6 +3122,9 @@ def paint_fan(t, own, logo=None, shoulder=None):
             c[arm | strip] = rgb(t['zone_col'])
     hem_l, sleeve_l = stripe_lists(t)
     row = fan_rows(t, x, y)
+    if float(t['hem_peak'] or 0) > 0:                       # the pointed hem (sheet px: the fan's front is the sheet's)
+        rise = float(t['hem_peak']) * np.clip(1 - np.abs(x - FAN_CREST[0]) / FAN_CREST[0], 0, 1)
+        row = np.where(row > 400, row + rise, row)
     for a, b, col, _ in hem_bands(t, hem_l):                # up from the hem (a band at the very edge: all below it)
         if col:
             c[front & (row >= a) & ((row < b) | (b >= 511))] = rgb(col)

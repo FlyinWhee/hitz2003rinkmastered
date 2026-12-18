@@ -46,7 +46,8 @@ const TEAM_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent st
 // the goalie's: the home uniform's colours, and the away uniform's jersey (usually the white)
 const GOALIE_ROLES = [['body', 'Home jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent'], ['away', 'Away jersey']];
 const STRIPE_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent'], ['pants', 'Pants'], ['socks', 'Sock'], ['none', 'No colour (a gap)']];
-const HEM_PLACE = [['', '', [['hem_scale', 'Size', 0.4, 2.5, 0.05]]]];
+const HEM_PLACE = [['', '', [['hem_scale', 'Size', 0.4, 2.5, 0.05]]],
+  ['Point', 'the stripes rise to a point at the middle (the Avalanche)', [['hem_peak', 'Front: rise (0: straight)', 0, 60, 1], ['hem_peak_back', 'Back: rise', 0, 60, 1]]]];
 const SLEEVE_PLACE = [['', 'or drag the CUFF line on the sheet', [['sleeve_x', 'From cuff', 0, 110, 1], ['sleeve_scale', 'Size', 0.4, 2.5, 0.05],
     ['sleeve_top', 'Block top', 40, 128, 1, 'block']]],
   ['Slant', 'row: back 208, outside 250, front 283, underarm 308', [['sleeve_tilt', 'Tilt (0: none)', -60, 60, 1], ['sleeve_hi', 'Highest at', 188, 346, 1]]]];
@@ -351,9 +352,10 @@ class Editor {
       s += `<g class="ue-split" data-h="split"><line x1="${this.split}" y1="0" x2="${this.split}" y2="512"/><line class="hit" x1="${this.split}" y1="0" x2="${this.split}" y2="512" stroke="transparent" stroke-width="18"/><circle cx="${this.split}" cy="256" r="9"/></g>`;
     } else {
       const [cx, cy, cw, ch] = this.crestBox();
-      s += `<g class="ue-h" data-h="hem"><line class="hit" x1="128" y1="${t.hem_y}" x2="384" y2="${t.hem_y}"/><line class="line" x1="128" y1="${t.hem_y}" x2="384" y2="${t.hem_y}"/>${tag(132, t.hem_y - 12, 'HEM')}</g>`;
-      s += `<line x1="128" y1="${512 - t.hem_y}" x2="384" y2="${512 - t.hem_y}" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
-      s += `<line x1="520" y1="${512 - t.hem_y}" x2="776" y2="${512 - t.hem_y}" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
+      const pf = +t.hem_peak || 0, pb = +t.hem_peak_back || 0, by = 512 - t.hem_y;   // the pointed hem: a chevron
+      s += `<g class="ue-h" data-h="hem"><line class="hit" x1="128" y1="${t.hem_y}" x2="384" y2="${t.hem_y}"/><polyline class="line" points="128,${t.hem_y} 256,${t.hem_y - pf} 384,${t.hem_y}"/>${tag(132, t.hem_y - 12, 'HEM')}</g>`;
+      s += `<polyline points="128,${by} 256,${by + pb} 384,${by}" fill="none" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
+      s += `<polyline points="520,${by} 648,${by + pb} 776,${by}" fill="none" stroke="#e8b53c60" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`;
       const slant = y => { const u = (y - t.sleeve_hi) / 158; return t.sleeve_slant === 'straight' ? 1 - 4 * Math.abs(u + 0.5 - Math.floor(u + 0.5) - 0.5) : Math.cos(2 * Math.PI * u); };
       const wave = (x, dir) => { const pts = []; for (let y = 188; y <= 346; y += 2) pts.push(`${x + dir * (t.sleeve_tilt || 0) * slant(y)},${y}`); return pts.join(' '); };
       for (const x of [sx, 512 - sx]) s += `<g class="ue-h" data-h="sleeve"><line class="hit" x1="${x}" y1="188" x2="${x}" y2="346"/>${t.sleeve_tilt && sx > 0 ? `<polyline class="line" points="${wave(x, x < 256 ? 1 : -1)}"/>` : `<line class="line" x1="${x}" y1="188" x2="${x}" y2="346"/>`}${tag(x < 256 ? x + 4 : x - 52, 200, 'CUFF')}</g>`;

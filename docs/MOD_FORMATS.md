@@ -572,6 +572,13 @@ rows run evenly around the arm (measured on the skater), so this is a flat cut t
 `'straight'`: straight lines instead of the wave, peaking at `sleeve_hi` and falling evenly both ways around
 the arm to the opposite side (a V on the sheet).
 
+Pointed hem (`hem_peak`, `hem_peak_back`, `hem_band()`; the Avalanche's): the hem stripes rise to a point at the
+middle of the front (and the back), `hem_peak` px at the centre and straight down to the side seams, anti-aliased
+along the slope. A band that reaches the bottom edge (a leading `rest`) keeps its straight bottom; only its top
+rises. 0: straight stripes, drawn as before. The crowd shirts follow the front's (`paint_fan`: the same rise in
+sheet rows, on top of their usual hem dip). The Studio: Hem stripes > Point; the HEM line on the sheet is drawn as
+a chevron.
+
 Stripes: a template's hem stripes and sleeve bands are its own lists (`hem_stripes`, `sleeve_stripes`:
 width px or `rest`, colour role or hex, or `none`: a gap that keeps its width and shows what is under
 it, such as an arm band), edited like the socks'; empty, they are its style's, and a
