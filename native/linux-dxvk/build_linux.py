@@ -42,7 +42,7 @@ LIBS = {
 }
 GAME = ['native/src/' + f for f in ('main.c', 'recomp_manual.c', 'hitz_nis.c', 'hitz_pads.c', 'hitz_autosave.c',
         'hitz_teams.c', 'backend_d3d11.c', 'hitz_menu.c', 'hitz_fe_patch.c', 'hitz_jersey_patch.c',
-        'hitz_speech_patch.c', 'hitz_backs.c', 'hitz_headview.c', 'hitz_glyphs.c', 'hitz_mods.c',
+        'hitz_speech_patch.c', 'hitz_backs.c', 'hitz_headview.c', 'hitz_glyphs.c', 'hitz_mods.c', 'hitz_movie.c',
         'mmio_linux.c', 'linux_gpu_wait.c')] + \
        ['native/linux-dxvk/' + f for f in ('hitz_linux.c', 'hitz_png.c', 'hitz_linux_win.c', 'apu_sdl3.c', 'hitz_linux_stubs.c', 'hitz_linux_d3dc.c')]
 EXTRA_INC = ['tools/xboxrecomp/src/apu', 'tools/xboxrecomp/src/usb', 'tools/xboxrecomp/src/input/mapping']

@@ -26,6 +26,7 @@ import nhl  # noqa: E402
 import logos  # noqa: E402
 import jerseys  # noqa: E402
 import modpkg  # noqa: E402
+import movie  # noqa: E402
 import saving  # noqa: E402
 import commentator  # noqa: E402
 import faces  # noqa: E402
@@ -301,6 +302,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, ratings.load_settings(safe_mod(q['mod'])))
             elif u.path == '/api/mod/info':             # mod.ini [mod]: the mod's identity
                 self._send(200, modpkg.info(safe_mod(q['mod'])))
+            elif u.path == '/api/mod/intro_movie':      # the mod's intro movie and its conversion's progress
+                self._send(200, movie.status(safe_mod(q['mod'])))
+            elif u.path == '/api/mod/intro_movie.jpg':  # a frame of it
+                p = os.path.join(movie._dir(safe_mod(q['mod'])), 'intro.jpg')
+                if os.path.exists(p):
+                    self._send(200, open(p, 'rb').read(), 'image/jpeg')
+                else:
+                    self._send(404, {'error': 'no picture'})
             elif u.path == '/api/mod/title_asset':      # the title screen editor's pictures (bg, logo, fire, puck)
                 b = modpkg.title_asset(safe_mod(q['mod']), q.get('what', ''), q.get('t', ''))
                 if b:
@@ -361,6 +370,26 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(409, {'error': 'exists', 'id': str(e)})
                     return
                 self._send(200, dict(list_mods(), imported=mid))
+                return
+            if u.path == '/api/mod/intro_movie':        # a video (the raw file, any size): converted in the background
+                q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                mod = safe_mod(q['mod'])
+                n = int(self.headers.get('Content-Length', 0))
+                os.makedirs(movie._dir(mod), exist_ok=True)
+                tmp = os.path.join(movie._dir(mod), 'upload.tmp')
+                with open(tmp, 'wb') as f:
+                    while n > 0:
+                        b = self.rfile.read(min(n, 1 << 20))
+                        if not b:
+                            break
+                        f.write(b)
+                        n -= len(b)
+                try:
+                    self._send(200, movie.convert(mod, tmp, os.path.basename(q.get('name', 'video')), q.get('size', '720')))
+                except ValueError as e:
+                    if os.path.exists(tmp):
+                        os.remove(tmp)
+                    self._send(400, {'error': str(e)})
                 return
             if u.path == '/api/save_file':             # a file the page made (raw), into the Downloads folder
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -641,6 +670,8 @@ class Handler(BaseHTTPRequestHandler):
                 b64 = (body.get('data') or '').partition(',')[2]
                 fn = modpkg.set_title_image if u.path.endswith('image') else modpkg.set_title_logo
                 self._send(200, fn(safe_mod(body['mod']), __import__('base64').b64decode(b64) if b64 else None))
+            elif u.path == '/api/mod/intro_movie_remove':   # back to the game's own intro movie
+                self._send(200, movie.remove(safe_mod(body['mod'])))
             elif u.path == '/api/mod/title_crop':      # the picture's pan and zoom
                 self._send(200, modpkg.set_title_crop(safe_mod(body['mod']), body.get('x', 0), body.get('y', 0), body.get('z', 1)))
             elif u.path == '/api/mod/subtitle_image':   # a picture for the title screen (data URL), or none

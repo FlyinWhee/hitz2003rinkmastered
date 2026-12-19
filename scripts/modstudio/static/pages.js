@@ -213,18 +213,21 @@ export async function modPage(el, app) {
     <div class="card"><b>Identity</b> <span class="muted">— shown in the game's RINKMASTERED OPTIONS &gt; MODS... page and here. Saved as you type.</span>
       <div class="mfs">${fld('title', 'Title', state.mod)}${fld('author', 'Author', 'who made it')}${fld('version', 'Version', '1.0', '90px')}</div>
       <label class="mf"><span>Description</span><textarea id="mf_description" rows="2" placeholder="what it changes">${h(m.description || '')}</textarea></label></div>
+    <div class="card" id="imv"><b>Intro movie</b> <span class="muted">— plays before the title screen in place of the game's own.
+      Any video file, up to 5:55 long: converted for the game, shown whole on any screen (black bars where the shapes differ), with its sound.
+      A button press skips it, as with the game's. Players can switch it off in MODS....</span>
+      <div class="imv-body"></div></div>
     <div class="card"><b>Title screen</b> <span class="muted">— what shows after the intro movie. Drag the picture to frame it (the wheel zooms),
       drag the logo and the line under it anywhere: the fire and the puck follow the logo. Sizes and text are measured from the game; the dashed lines are where narrower screens end
       (a 16:10 screen shows the middle of the picture). The fire is a marker: the game makes its flames as it runs.</span>
-      <div class="bar" style="margin:4px 0"><span class="muted">Screen</span><button id="ta169" class="on">16:9</button><button id="ta1610">16:10</button></div>
+      <div class="bar" style="margin:4px 0"><span class="muted">Screen</span><button id="ta169" class="on">16:9</button><button id="ta1610">16:10</button><span style="flex:1"></span><button id="trs" title="put the logo and the line back where the game has them">Reset positions</button></div>
       <div class="tse-wrap"><canvas id="tse" width="960" height="540"></canvas></div>
       <div class="mfs">
         <div class="mf"><span>Picture (16:9, fills the screen)</span><div class="bar" style="margin:0"><button id="tbg">${m.has_title_image ? 'Replace…' : 'Choose…'}</button>${m.has_title_image ? '<button id="tbgx">Remove</button>' : '<span class="muted">none: black</span>'}</div></div>
         <div class="mf"><span>Logo</span><div class="bar" style="margin:0"><button id="tlg">${m.has_logo_image ? 'Replace…' : 'Your own…'}</button>${m.has_logo_image ? '<button id="tlgx">The game\'s logo</button>' : '<span class="muted">the game\'s</span>'}</div></div>
         <label class="mf"><span>Logo size <b id="tscv"></b></span><input id="tsc" type="range" min="0.3" max="2" step="0.01" style="width:160px"></label>
-        <div class="mf"><span>Show</span><div class="bar" style="margin:0">
-          <label><input type="checkbox" id="tsl"> logo</label><label><input type="checkbox" id="tsp"> puck</label><label><input type="checkbox" id="tsf"> fire</label><label title="the line (or picture) under the logo; without it, nothing shows there"><input type="checkbox" id="tsu"> line</label>
-          <button id="trs">Reset positions</button></div></div>
+        <div class="mf"><span>Show on the title screen</span><div class="ts-show">
+          <label><input type="checkbox" id="tsl"> Logo</label><label><input type="checkbox" id="tsp"> Puck</label><label><input type="checkbox" id="tsf"> Fire</label><label title="the line (or picture) under the logo; without it, nothing shows there"><input type="checkbox" id="tsu"> Line under the logo</label></div></div>
       </div>
       <div class="mfs">${fld('subtitle', m.has_image ? 'Line under the logo (the picture shows instead)' : 'Line under the logo', m.has_title_image ? 'none' : 'RINKMASTERED', '320px')}
         <div class="mf"><span>Line as a picture</span><div class="bar" style="margin:0">${m.has_image ? `<img class="msub" src="/api/mod/subtitle.png?mod=${e}&v=${Date.now()}">` : '<span class="muted">none</span>'}
@@ -237,6 +240,7 @@ export async function modPage(el, app) {
     <input type="file" id="mfile" accept="image/png" style="display:none"></div>`;
   const $ = s => el.querySelector(s);
   const prev = titleEditor(el, m, app);
+  introMovie($('#imv .imv-body'));
   const save = () => { clearTimeout(window._ms); window._ms = setTimeout(async () => {
     const fields = {}; ['title', 'author', 'version', 'subtitle', 'description'].forEach(k => fields[k] = $('#mf_' + k).value);
     try { await api('/api/mod/info', { mod: state.mod, fields }); $('#mst').textContent = 'Saved.';
@@ -379,4 +383,52 @@ export function importPkg(app) {
     catch (e) { alert('Could not open the package: ' + e.message); }
   };
   f.click();
+}
+
+// the Mod page's intro movie card: a video converted by the Studio (movie.py) into movies/intro.mpg
+function introMovie(box) {
+  const mod = state.mod, e = enc(mod);
+  let timer = 0;
+  const clock = t => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
+  const pick = () => {
+    const f = document.createElement('input'); f.type = 'file'; f.accept = 'video/*,.mkv,.avi,.mov,.mp4,.webm,.mpg,.m4v,.wmv';
+    f.onchange = async () => {
+      const file = f.files[0]; if (!file) return;
+      const size = box.querySelector('.imv-size') ? box.querySelector('.imv-size').value : '720';
+      box.innerHTML = `<div class="muted" style="margin-top:8px">Sending ${h(file.name)} to the Studio…</div>`;
+      try {
+        const r = await fetch(`/api/mod/intro_movie?mod=${e}&size=${size}&name=${enc(file.name)}`, { method: 'POST', body: file });
+        const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText);
+        show(j);
+      } catch (x) { show(null, x.message); }
+    };
+    f.click();
+  };
+  const sizeSel = cur => `<label class="mf" style="margin:0"><span>Size</span><select class="imv-size" title="the biggest it is made: never enlarged">
+      <option value="720"${cur !== '1080' ? ' selected' : ''}>Up to 1280 x 720</option><option value="1080"${cur === '1080' ? ' selected' : ''}>Up to 1920 x 1080 (larger file)</option></select></label>`;
+  const show = (st, err) => {
+    clearTimeout(timer);
+    const job = (st && st.job) || {}, mv = st && st.movie;
+    if (job.state === 'running') {
+      box.innerHTML = `<div class="imv-row"><div class="imv-prog"><div style="width:${job.pct || 0}%"></div></div>
+        <span class="muted">Converting ${h(job.name || '')}: ${job.pct || 0}%</span></div>`;
+      timer = setTimeout(() => api('/api/mod/intro_movie?mod=' + e).then(s2 => show(s2), x => show(null, x.message)), 700);
+      return;
+    }
+    const fail = err || (job.state === 'error' ? job.msg : '');
+    if (mv) {
+      const mb = (mv.bytes / 1048576).toFixed(0);
+      box.innerHTML = `<div class="imv-row">${mv.has_thumb ? `<img class="imv-thumb" src="/api/mod/intro_movie.jpg?mod=${e}&v=${Date.now()}">` : ''}
+        <div><div><b>${h(mv.source || 'intro.mpg')}</b></div>
+        <div class="muted">${mv.seconds ? clock(mv.seconds) : ''}${mv.w ? ` · ${mv.w} x ${mv.h}` : ''}${mv.fps ? ` · ${mv.fps} fps` : ''} · ${mv.sound ? 'with sound' : 'no sound'} · ${mb} MB</div>
+        <div class="bar" style="margin:8px 0 0">${sizeSel(mv.size)}<button class="imv-pick">Replace…</button><button class="imv-x">The game's movie</button></div></div></div>`;
+    } else {
+      box.innerHTML = `<div class="bar" style="margin:8px 0 0"><span class="muted">None: the game's own intro movie plays.</span>${sizeSel('720')}<button class="imv-pick">Choose a video…</button></div>`;
+    }
+    if (fail) box.insertAdjacentHTML('beforeend', `<div class="imv-err">${h(fail)}</div>`);
+    box.querySelector('.imv-pick').onclick = pick;
+    const x = box.querySelector('.imv-x');
+    if (x) x.onclick = async () => show(await api('/api/mod/intro_movie_remove', { mod }));
+  };
+  api('/api/mod/intro_movie?mod=' + e).then(s2 => show(s2), x => show(null, x.message));
 }

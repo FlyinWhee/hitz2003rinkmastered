@@ -406,6 +406,8 @@ extern void hitz_fe_patch_set_case(const char *spec, const char *keep);   /* men
 extern void hitz_fe_patch_set_subtitle_off(int off);   /* subtitle_show=0: nothing under the logo */
 extern int hitz_mods_unpack(const WCHAR *mods_dir);                      /* hitz_mods.c */
 #include "../src/hitz_mods.h"
+extern void hitz_movie_init(const wchar_t *mod_dir, unsigned off);   /* hitz_movie.c: a mod's intro movie */
+extern int hitz_movie_long(void);   /* ... longer than the game's */
 /* the parts of the mod in play that the player switched off (hitz_mods.h); fixed for the whole run */
 static unsigned s_mod_off;
 unsigned hitz_mod_off(void) { return s_mod_off; }
@@ -538,7 +540,8 @@ static void mod_pick(const WCHAR *base)
     fprintf(stderr, "[MOD] active: %S (%S)\n", s_mod_name, s_mod_dir);
     swprintf_s(ini, MAX_PATH, L"%s\\NHLHitz2003\\settings.ini", base);
     s_mod_off = hitz_mod_off_load(ini, s_mod_name);
-    if (s_mod_off) fprintf(stderr, "[MOD] switched off by the player:%s%s\n", s_mod_off & HITZ_PART_TITLE ? " title screen" : "",
+    hitz_movie_init(s_mod_dir, s_mod_off);   /* hitz_movie.c: the mod's intro movie */
+    if (s_mod_off) fprintf(stderr, "[MOD] switched off by the player:%s%s%s\n", s_mod_off & HITZ_PART_MOVIE ? " intro movie" : "", s_mod_off & HITZ_PART_TITLE ? " title screen" : "",
                            s_mod_off & HITZ_PART_MENUS ? " menu pictures and fonts" : "");
 }
 
@@ -1018,6 +1021,13 @@ translate:
         } else {
             swprintf_s(host_path_buf, buf_size, L"%s\\%s", base_dir, remainder_wide);
             if (base_dir == s_game_dir && remainder_wide[0]) {
+                if (!_wcsicmp(remainder_wide, L"movies\\FMV.avi") && hitz_movie_long()) {
+                    /* the game's movie runs hidden under the mod's as the screen's clock: its longest one (6 min), so
+                       the title does not come up first; skipped when the mod's ends */
+                    wcscpy_s(remainder_wide, MAX_PATH, L"Movies\\Mocap.avi");
+                    swprintf_s(host_path_buf, buf_size, L"%s\\%s", base_dir, remainder_wide);
+                    fprintf(stderr, "[MOVIE] the game's intro movie runs as Mocap.avi under the mod's\n");
+                }
                 const WCHAR *layer[2] = { s_patch_dir, s_mod_dir };     /* the recomp's patches (built from the mod's files), then the mod */
                 for (int k = 0; k < 2; k++) {
                     WCHAR modded[MAX_PATH];

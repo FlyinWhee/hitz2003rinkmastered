@@ -147,7 +147,7 @@ Menu pictures (user, 2026-12-15; docs/MOD_FORMATS.md "Menu pictures"): the Studi
 image at any size, picked on a drawing of the screen or from a list, one by one or many files by name. Double-size
 pictures seen in game (main menu, choose teams). Not covered: button prompts. Menu fonts (2026-12-15): the page draws screens
 in the game's own fonts and any of the seven can be replaced (`menufonts.py`; seen in game). A mod's title screen and menu art + fonts
-can each be switched off in game (MODS..., A on the mod in play; `[mods_off]`), never its teams, players or announcer calls (user: core); to do: a mod's own intro movie, with its switch.
+can each be switched off in game (MODS..., A on the mod in play; `[mods_off]`), never its teams, players or announcer calls (user: core); a mod's own intro movie (movies/intro.mpg, any length; the Studio converts any video) with its switch: built 2026-12-19, tested by scripts, not yet by the user.
 See-through menu frames (2026-12-15, from the user's design; docs/MOD_FORMATS.md "Menu frames"): `menu_frame_layer=1`
 plus a band and a panel colour in mod.ini, tiles by `scripts/menu_frames.py` (a prototype, not in the Studio; nhl-test put back to the game's frames).
 PAUSED (user, 2026-12-15): modding the menus and UI is out of 1.0, a deep rabbit hole. What exists stays (Menus page, fonts,

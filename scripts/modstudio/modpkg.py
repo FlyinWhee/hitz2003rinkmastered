@@ -135,7 +135,7 @@ def export(mod, out, progress=None):
     with zipfile.ZipFile(out, 'w') as z:
         for _, rel, p, _size in files:
             zi = zipfile.ZipInfo.from_file(p, rel, strict_timestamps=False)
-            zi.compress_type = zipfile.ZIP_STORED if rel.lower().endswith(('.png', '.jpg')) else zipfile.ZIP_DEFLATED
+            zi.compress_type = zipfile.ZIP_STORED if rel.lower().endswith(('.png', '.jpg', '.mpg')) else zipfile.ZIP_DEFLATED
             with open(p, 'rb') as src, z.open(zi, 'w') as dst:
                 while block := src.read(1 << 20):
                     dst.write(block)

@@ -84,6 +84,10 @@ int xa2_is_active(void) { return g_init; }
 int xa2_submit_samples(const int16_t *samples, int num_samples)
 {
     if (!g_init || !g_stream || num_samples <= 0) return 0;
+    {   /* a mod's intro movie (native/src/hitz_movie.c): its sound instead of the game's while it plays */
+        extern const int16_t *hitz_movie_audio(const int16_t *in, int n);
+        if (num_samples > 0 && num_samples <= 8192) samples = hitz_movie_audio(samples, num_samples);
+    }
     if (!SDL_PutAudioStreamData(g_stream, samples, num_samples * A3_CHANNELS * (int)sizeof(int16_t))) {
         fprintf(stderr, "[SDL3] audio queue failed: %s\n", SDL_GetError());
         return 0;

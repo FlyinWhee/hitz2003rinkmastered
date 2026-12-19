@@ -27,11 +27,11 @@ import make_toolchain as mt
 ROOT = mt.ROOT
 LOCK = ROOT / 'scripts' / 'studio_pack.lock.json'
 MANIFEST = ROOT / 'tool' / 'rinktool' / 'studio-pack.json'
-PACK_ID = 'sp1'
+PACK_ID = 'sp2'   # sp2: + imageio-ffmpeg (the intro movie's converter, movie.py)
 RELEASE_URL = 'https://github.com/FlyinWhee/hitz2003rinkmastered/releases/download/studio-%s/' % PACK_ID
 # the headless OpenCV: the same cv2 without window support (no Qt / X11 libraries needed on Linux)
 WANT = ['pillow==13.0.0', 'numpy==2.5.5', 'xxhash==4.1.0', 'resvg_py==0.5.0', 'mediapipe==1.4.0',
-        'opencv-contrib-python-headless==5.1.0.95']
+        'opencv-contrib-python-headless==5.1.0.95', 'imageio-ffmpeg==0.8.2']   # ffmpeg: a mod's intro movie
 REPLACED = ('opencv_contrib_python-',)          # mediapipe asks for the full one: the headless one stands in
 PLATFORMS = {'windows': ['win_amd64'],
              'linux': ['manylinux_2_28_x86_64', 'manylinux_2_27_x86_64', 'manylinux_2_17_x86_64', 'manylinux2014_x86_64']}

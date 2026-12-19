@@ -816,6 +816,7 @@ static const char *mod_help(int k)
 static const struct { unsigned bit; const char *label, *help; } PARTS[HITZ_PARTS] = {
     { HITZ_PART_TITLE, "TITLE SCREEN:", "THE MOD'S OWN TITLE SCREEN" },
     { HITZ_PART_MENUS, "MENU PICTURES AND FONTS:", "THE MOD'S MENU ART, BACKDROPS AND LETTERING" },
+    { HITZ_PART_MOVIE, "INTRO MOVIE:", "THE MOD'S OWN MOVIE BEFORE THE TITLE SCREEN" },
 };
 static unsigned s_parts_off, s_parts_was;    /* the page's switches; as they were when it opened */
 static int s_part[HITZ_PARTS], s_part_n, s_part_sel;   /* the rows: the parts this mod has */
@@ -2671,7 +2672,9 @@ static ID3D11DepthStencilState *get_depth(const Nv2aRenderState *rs, int has_dep
         d.FrontFace.StencilDepthFailOp = d.BackFace.StencilDepthFailOp = D3D11_STENCIL_OP_KEEP;
         d.FrontFace.StencilPassOp = d.BackFace.StencilPassOp = D3D11_STENCIL_OP_KEEP;
         if ((key[5] & 0xFF00u) == 0xA000u) {       /* post mark: its bit where the draw passes depth */
-            d.StencilEnable = TRUE; d.StencilReadMask = 0xFF; d.StencilWriteMask = (UINT8)(key[5] & 0xFFu);
+            /* the ice (0x40) also clears the player bit: the mirrored players under the translucent ice set it, and the
+               reflections' whole outline then lost the sheen, scratches and wear (flat grey shapes from above) */
+            d.StencilEnable = TRUE; d.StencilReadMask = 0xFF; d.StencilWriteMask = (key[5] & 0xFFu) == 0x40u ? 0xC0u : (UINT8)(key[5] & 0xFFu);
             d.FrontFace.StencilPassOp = d.BackFace.StencilPassOp = D3D11_STENCIL_OP_REPLACE;
         }
     }
@@ -5251,7 +5254,7 @@ static const char k_hlsl_ao[] =
 "  float3 dv = float3(ndc.x * scl.x, -ndc.y * scl.y, 1.0);\n"
 "  float dz = dot(dv, vr2.xyz), cz = -dot(vt.xyz, vr2.xyz);\n"
 "  if (dz > -1e-5) return 1.0;\n"
-"  float zi = -cz / dz, z = lin(d) / prm.z;\n"
+"  float zi = -cz / dz, z = hz.z != 0.0 ? abs((hz.y - d * hz.w) / (d * hz.z - hz.x)) : lin(d) / prm.z;\n"
 "  return saturate((z - zi) * -dz / prm.y); }\n"
 "float4 rhgt(float4 sp, bool ms) { int2 c = int2(sp.xy) * 2;\n"
 "  float h = min(rh(c, ms), rh(c + int2(1, 0), ms));\n"
@@ -6165,6 +6168,7 @@ static void ssao_run(RenderTarget *r)
  * ice is laid over softens: its own lines and logos, and everything drawn after it, stay sharp. */
 static ID3D11ShaderResourceView *s_rf_srv;   /* this frame's blurred copy, or NULL */
 static ID3D11ShaderResourceView *s_rf_ssrv, *s_rf_hsrv;   /* contact: the sharp copy and the heights, or NULL */
+static int s_rf_exact = 1;   /* contact: the camera from the ice draw's composite (RECOMP_RCONTACT_GUEST=1: the old way) */
 static uint32_t s_pl_flip = 0xFFFFFFFFu, s_pl_done = 0xFFFFFFFFu;   /* contact: plain ice drawn / copied (flips) */
 static float s_rf_tune[5] = { -1, -1, -1, -1, -1 };   /* RECOMP_RCONTACT: height scale, blur reach, fade reach, fade, depth ratio */
 static uint32_t s_rf_flip = 0xFFFFFFFFu;
@@ -6183,7 +6187,7 @@ static int refl_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState 
     xi = nv2a_pbx_current();
     return tex_mat(xi && xi->tex_valid[0] ? &xi->tex[0] : b->texture) == 1;
 }
-static void refl_prepass(RenderTarget *r)
+static void refl_prepass(RenderTarget *r, float zscale)
 {
     ID3D11ShaderResourceView *cs, *none = NULL;
     D3D11_MAPPED_SUBRESOURCE mp;
@@ -6219,7 +6223,8 @@ static void refl_prepass(RenderTarget *r)
         static float last_m[16], last_v[16];
         static int have_m, have_v;
         const Nv2aBatchExt *xi = nv2a_pbx_current();
-        int own = 0;
+        int own = 0, exact = 0;
+        float ex[6] = { 0, 0, 0, 0, 0, 0 };
         for (i = 0; i < 16; i++) { m[i] = gm[i]; v[i] = gm[16 + i]; }
         /* the guest's matrices are blank or stale on some frames: contact then fell back to the full reflections for
            a frame (the ice blink, 2026-12-19: "camera ok 0" each time). The view comes from this ice draw's own
@@ -6234,6 +6239,44 @@ static void refl_prepass(RenderTarget *r)
                 for (j = 0; j < 3; j++) { for (i = 0; i < 3; i++) v[i * 4 + j] = c[j * 4 + i]; v[12 + j] = c[j * 4 + 3]; }
                 v[3] = v[7] = v[11] = 0.0f; v[15] = 1.0f;
                 own = 1;
+                {   /* and the projection, exact, from the composite (rows 0..3 screen x, y, z, w = viewport x
+                     * projection x model-view): times the model-view's inverse gives viewport x projection, its
+                     * view-z terms the field of view and the depth. The guest's projection at 0x359720 is not the
+                     * one drawn (a fixed 1.25 / 2, and replays change its depth terms): contact reflections and
+                     * the game's shadows vanished in replays (user, 2026-12-19) */
+                    float q[16], pz[4][2];
+                    int rr;
+                    memcpy(q, xi->gpu->block, sizeof q);
+                    for (rr = 0; rr < 4; rr++) {
+                        float a0 = q[rr * 4] * c[0] + q[rr * 4 + 1] * c[1] + q[rr * 4 + 2] * c[2];
+                        float a1 = q[rr * 4] * c[4] + q[rr * 4 + 1] * c[5] + q[rr * 4 + 2] * c[6];
+                        float a2 = q[rr * 4] * c[8] + q[rr * 4 + 1] * c[9] + q[rr * 4 + 2] * c[10];
+                        pz[rr][0] = a2;                                  /* times view z */
+                        pz[rr][1] = q[rr * 4 + 3] - (a0 * c[3] + a1 * c[7] + a2 * c[11]);   /* constant */
+                        if (rr == 0) ex[4] = a0;
+                        if (rr == 1) ex[5] = a1;
+                    }
+                    /* screen x = (ex4 * view x + pz00 * view z) / w, w = pz30 * view z: the centre is pz00 / pz30,
+                       so the shader's ndc x = (ex4 / pz00) * view x / view z, and 1/P00 = |pz00 / ex4| (y alike) */
+                    if (fabsf(pz[3][0]) > 1e-6f && fabsf(ex[4]) > 1e-6f && fabsf(ex[5]) > 1e-6f) {
+                        ex[0] = pz[2][0] * zscale; ex[1] = pz[2][1] * zscale; ex[2] = pz[3][0]; ex[3] = pz[3][1];   /* depth = zscale x screen z / w */
+                        /* the screen's half size over the focal lengths: 1/P00 = (W/2) / |ex4| x |pz30| */
+                        ex[4] = fabsf(pz[0][0] / ex[4]); ex[5] = fabsf(pz[1][0] / ex[5]);
+                        exact = ex[4] > 0.05f && ex[4] < 20.0f && ex[5] > 0.05f && ex[5] < 20.0f;
+                        {
+                            static int nl;
+                            if (nl < 12 && (g.flips % 300u) == 0) {
+                                float dd = 0.99f, zo, zn;
+                                nl++;
+                                zo = fabsf(m[14] / (m[11] * dd - m[10])) / (s_rf_tune[4] > 0 ? s_rf_tune[4] : 0.216f);
+                                zn = fabsf((ex[1] - dd * ex[3]) / (dd * ex[2] - ex[0]));
+                                fprintf(stderr, "[REFL] flip %u exact camera: 1/P00 %.3f (guest %.3f) 1/P11 %.3f (guest %.3f); depth 0.99 = %.3f (old way %.3f); z terms %.4g %.4g %.4g %.4g zscale %.4g\n",
+                                        (unsigned)g.flips, ex[4], m[0] > 0 ? 1.0f / m[0] : 0.0f, ex[5], m[5] != 0 ? 1.0f / fabsf(m[5]) : 0.0f,
+                                        zn, zo, pz[2][0], pz[2][1], pz[3][0], pz[3][1], zscale);
+                            }
+                        }
+                    }
+                }
             }
         }
         if (!own && s_ice_v_ok && s_ice_v_flip == g.flips) for (i = 0; i < 16; i++) v[i] = s_ice_v[i];
@@ -6247,10 +6290,12 @@ static void refl_prepass(RenderTarget *r)
         }
         cz = -(v[12] * v[8] + v[13] * v[9] + v[14] * v[10]);   /* camera height (world z) */
         cam_ok = m[0] > 0.0f && m[5] != 0.0f && m[11] != 0.0f && m[14] != 0.0f && cz > 0.0f;
+        if (!rd && getenv("RECOMP_RCONTACT_GUEST")) s_rf_exact = 0;
         if (!rd++ && getenv("RECOMP_RCONTACT"))
             sscanf(getenv("RECOMP_RCONTACT"), "%f %f %f %f %f", &s_rf_tune[0], &s_rf_tune[1], &s_rf_tune[2], &s_rf_tune[3], &s_rf_tune[4]);
         k[0] = m[10]; k[1] = m[11]; k[2] = m[14];
         k[4] = 1.0f / m[0]; k[5] = 1.0f / fabsf(m[5]);
+        if (exact && s_rf_exact) { k[4] = ex[4]; k[5] = ex[5]; k[16] = ex[0]; k[17] = ex[1]; k[18] = ex[2]; k[19] = ex[3]; }
         k[9] = s_rf_tune[0] > 0 ? s_rf_tune[0] : 2.0f;   /* reflections this far (on the ice) below a skate are told apart */
         k[10] = s_rf_tune[4] > 0 ? s_rf_tune[4] : 0.216f;   /* depth buffer / camera depth (see the shader) */
         for (i = 0; i < 3; i++) { k[24 + i] = v[i]; k[28 + i] = v[4 + i]; k[32 + i] = v[8 + i]; k[36 + i] = v[12 + i]; }
@@ -6992,7 +7037,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     ssao_note_draw(r, b, rs, gpu);       /* ambient occlusion before the first 2D draw */
     refl_plain(r, b, rs);                /* contact: the bare ice, after the plain ice draws */
     s_rf_draw = refl_draw(r, b, rs);     /* soft reflections: the translucent ice layer */
-    if (s_rf_draw) { int gpr = s_rf_flip != g.flips; if (gpr) gp_mark(GP_REFL, 0); refl_prepass(r); if (gpr) gp_mark(GP_REFL, 1); if (!s_rblur || !s_rf_srv) s_rf_draw = 0; }
+    if (s_rf_draw) { int gpr = s_rf_flip != g.flips; if (gpr) gp_mark(GP_REFL, 0); refl_prepass(r, (rs->depth_max > 1.0f) ? 1.0f / rs->depth_max : 1.0f); if (gpr) gp_mark(GP_REFL, 1); if (!s_rblur || !s_rf_srv) s_rf_draw = 0; }
     {
         const Nv2aBatchExt *xm = gpu ? nv2a_pbx_current() : NULL;
         int ok = !s_ao_done && rs->depth_test_enable && !rs->stencil_enable && r->w >= 600;
@@ -7191,8 +7236,8 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
             ic[24] = (float)rt_phys_w(r->w, r->h); ic[25] = (float)rt_phys_h(r->h);
             ic[32] = 1.0f;
             if (s_rf_hsrv) {                          /* contact: blur reach, fade reach (of the height scale), fade */
-                ic[33] = s_rf_tune[1] > 0 ? s_rf_tune[1] : 0.35f;
-                ic[34] = s_rf_tune[2] > 0 ? s_rf_tune[2] : 0.35f;
+                ic[33] = s_rf_tune[1] > 0 ? s_rf_tune[1] : 0.55f;   /* to about the waist and up (user, 2026-12-19; was 0.35, the knee) */
+                ic[34] = s_rf_tune[2] > 0 ? s_rf_tune[2] : 0.85f;
                 ic[35] = s_rf_tune[3] != -1.0f ? s_rf_tune[3] : 1.0f;   /* -2: paint the heights */
             }
         }
@@ -9392,6 +9437,101 @@ static void pad_note_frame(RenderTarget *best)
     }
 }
 
+/* A mod's intro movie (hitz_movie.c), over the whole frame while it plays: opaque black, then the movie whole
+ * (black bars where its shape and the screen's differ), its frame presented whole, not as the menus' 4:3. After
+ * its end the screen stays black until the game (its own movie skipped) moves on. */
+static ID3D11Texture2D *s_mv_tex;
+static ID3D11ShaderResourceView *s_mv_srv, *s_mv_black;
+static ID3D11SamplerState *s_mv_smp;
+static int s_mv_w, s_mv_h, s_mv_have;
+static void movie_frame(RenderTarget *best)
+{
+    extern int hitz_movie_active(void);
+    extern const uint8_t *hitz_movie_frame(int *w, int *h, int *slot, int *ended);
+    extern void hitz_movie_release(int slot);
+    const uint8_t *px;
+    int w = 0, h = 0, slot = -1, ended = 0;
+    UINT W, H;
+    D3D11_VIEWPORT vp;
+    if (!hitz_movie_active()) { s_mv_have = 0; return; }
+    if (!best || !best->rtv || !cc_setup()) return;
+    if (!s_mv_black) {
+        static const uint32_t blk = 0xFF000000u;
+        D3D11_TEXTURE2D_DESC td;
+        D3D11_SUBRESOURCE_DATA sd;
+        D3D11_SAMPLER_DESC sm;
+        ID3D11Texture2D *t = NULL;
+        memset(&td, 0, sizeof td);
+        td.Width = td.Height = 1; td.MipLevels = td.ArraySize = 1; td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_IMMUTABLE; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        sd.pSysMem = &blk; sd.SysMemPitch = 4; sd.SysMemSlicePitch = 4;
+        if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &td, &sd, &t))) return;
+        ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)t, NULL, &s_mv_black);
+        ID3D11Texture2D_Release(t);
+        memset(&sm, 0, sizeof sm);
+        sm.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+        sm.AddressU = sm.AddressV = sm.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sm.MaxLOD = D3D11_FLOAT32_MAX;
+        if (FAILED(ID3D11Device_CreateSamplerState(g.dev, &sm, &s_mv_smp))) s_mv_smp = NULL;
+        if (!s_mv_black || !s_mv_smp) return;
+    }
+    px = hitz_movie_frame(&w, &h, &slot, &ended);
+    if (px) {
+        if (!s_mv_tex || w != s_mv_w || h != s_mv_h) {
+            D3D11_TEXTURE2D_DESC td;
+            if (s_mv_srv) { ID3D11ShaderResourceView_Release(s_mv_srv); s_mv_srv = NULL; }
+            if (s_mv_tex) { ID3D11Texture2D_Release(s_mv_tex); s_mv_tex = NULL; }
+            memset(&td, 0, sizeof td);
+            td.Width = (UINT)w; td.Height = (UINT)h; td.MipLevels = td.ArraySize = 1; td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            if (SUCCEEDED(ID3D11Device_CreateTexture2D(g.dev, &td, NULL, &s_mv_tex)))
+                ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)s_mv_tex, NULL, &s_mv_srv);
+            s_mv_w = w; s_mv_h = h;
+        }
+        if (s_mv_tex) { ID3D11DeviceContext_UpdateSubresource(g.ctx, (ID3D11Resource *)s_mv_tex, 0, NULL, px, (UINT)w * 4u, 0); s_mv_have = s_mv_srv != NULL; }
+        hitz_movie_release(slot);
+    }
+    if (ended) s_mv_have = 0;
+    s_ws_title_flip = g.flips; s_ws_title_seen = 1;             /* the frame presented whole */
+    W = rt_phys_w(best->w, best->h); H = rt_phys_h(best->h);
+    rt_resolve(best);
+    batch_flush();
+    vp.TopLeftX = 0; vp.TopLeftY = 0; vp.Width = (float)W; vp.Height = (float)H; vp.MinDepth = 0; vp.MaxDepth = 1;
+    ID3D11DeviceContext_OMSetRenderTargets(g.ctx, 1, &best->rtv, NULL);
+    ID3D11DeviceContext_RSSetViewports(g.ctx, 1, &vp);
+    ID3D11DeviceContext_RSSetState(g.ctx, NULL);
+    ID3D11DeviceContext_OMSetDepthStencilState(g.ctx, NULL, 0);
+    ID3D11DeviceContext_OMSetBlendState(g.ctx, NULL, NULL, 0xFFFFFFFFu);
+    ID3D11DeviceContext_IASetInputLayout(g.ctx, NULL);
+    ID3D11DeviceContext_IASetPrimitiveTopology(g.ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    ID3D11DeviceContext_VSSetShader(g.ctx, s_cc_vs, NULL, 0);
+    ID3D11DeviceContext_GSSetShader(g.ctx, NULL, NULL, 0);
+    ID3D11DeviceContext_PSSetShader(g.ctx, s_cc_ps, NULL, 0);
+    ID3D11DeviceContext_PSSetSamplers(g.ctx, 0, 1, &s_mv_smp);
+    ID3D11DeviceContext_VSSetConstantBuffers(g.ctx, 0, 1, &s_cc_cb);
+    ID3D11DeviceContext_PSSetConstantBuffers(g.ctx, 0, 1, &s_cc_cb);
+    {
+        float r[8] = { -1, 1, 1, -1, 0, 0, 0, 1 };
+        ID3D11DeviceContext_UpdateSubresource(g.ctx, (ID3D11Resource *)s_cc_cb, 0, NULL, r, 0, 0);
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &s_mv_black);
+        ID3D11DeviceContext_Draw(g.ctx, 4, 0);
+        if (s_mv_have && s_mv_w > 0 && s_mv_h > 0) {
+            float sa = (4.0f / 3.0f) * (s_wsx_applied > 1.0f ? s_wsx_applied : 1.0f), ma = (float)s_mv_w / (float)s_mv_h;
+            float ww = 1.0f, hh = 1.0f;
+            if (ma > sa) hh = sa / ma; else ww = ma / sa;
+            r[0] = -ww; r[1] = hh; r[2] = ww; r[3] = -hh;
+            ID3D11DeviceContext_UpdateSubresource(g.ctx, (ID3D11Resource *)s_cc_cb, 0, NULL, r, 0, 0);
+            ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &s_mv_srv);
+            ID3D11DeviceContext_Draw(g.ctx, 4, 0);
+        }
+    }
+    {
+        ID3D11ShaderResourceView *none = NULL;
+        ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 1, &none);
+        bind_invalidate();
+    }
+}
+
 static uint32_t s_dump_burst_until;   /* RECOMP_FB_DUMP_BURST */
 
 /* Website captures (scripts/site_media.py), written on the render thread at the frame's end.
@@ -9598,6 +9738,7 @@ static void be_flip(void)
             }
         }
     }
+    movie_frame(best);                                /* a mod's intro movie (over the game's) */
     cc_watch();                                       /* is the controls screen up (pause menu too)? */
     cc_frame(best);                                   /* the controls screen */
     fade_frame(best);                                 /* the loading fade (over everything) */

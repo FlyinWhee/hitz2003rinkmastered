@@ -441,6 +441,10 @@ uint32_t hitz_pads_get_state(uint32_t h, uint32_t state_va)
     if (p < HITZ_PADS_MAX) {
         memcpy(s_peek[p], s, 22);      /* the pad as pressed (the controls screen reads this) */
         controls_apply(p, s);          /* the game gets the remapped buttons, during play only */
+        {   /* a mod's intro movie ended: the game's, hidden under it, is skipped as a player skips it (A) */
+            extern int hitz_movie_skip_press(void);
+            if (hitz_movie_skip_press()) s[6] = 0xFF;
+        }
         if (s_title) {                 /* the title screen: A/B/X/Y are Start (wButtons 0x10) */
             int face = s[6] > 0x40 || s[7] > 0x40 || s[8] > 0x40 || s[9] > 0x40;
             if (s_title_end && GetTickCount64() > s_title_end) s_title = 0;

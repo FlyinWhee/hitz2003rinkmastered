@@ -259,7 +259,9 @@ static void fe_trace(const char *what)
         const char *base = strrchr(buf, '\\');
         extern void hitz_autosave_screen(const char *name);   /* hitz_autosave.c */
         extern void hitz_ws_menu_screen(const char *name);    /* backend_d3d11.c: wide menus */
+        extern void hitz_movie_screen(const char *name);      /* hitz_movie.c: a mod's intro movie */
         hitz_ws_menu_screen(base ? base + 1 : buf);
+        hitz_movie_screen(base ? base + 1 : buf);
         hitz_fe_screen(base ? base + 1 : buf);
         hitz_autosave_screen(base ? base + 1 : buf);
         {   /* back on the menus: the match (and the ref) is gone */

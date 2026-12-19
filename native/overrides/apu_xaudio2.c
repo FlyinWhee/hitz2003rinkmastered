@@ -188,6 +188,10 @@ int xa2_submit_samples(const int16_t *samples, int num_samples)
     XAUDIO2_BUFFER xbuf;
     int idx, n, ok = 1;
     HRESULT hr;
+    {   /* a mod's intro movie (native/src/hitz_movie.c): its sound instead of the game's while it plays */
+        extern const int16_t *hitz_movie_audio(const int16_t *in, int n);
+        if (num_samples > 0 && num_samples <= 8192) samples = hitz_movie_audio(samples, num_samples);
+    }
 
     if (!g_xa2_initialized || !g_xa2_source) return 0;
 

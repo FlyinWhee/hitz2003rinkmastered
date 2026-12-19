@@ -1,16 +1,16 @@
 {
-  "id": "sp1",
-  "url": "https://github.com/FlyinWhee/hitz2003rinkmastered/releases/download/studio-sp1/",
+  "id": "sp2",
+  "url": "https://github.com/FlyinWhee/hitz2003rinkmastered/releases/download/studio-sp2/",
   "windows": {
-    "file": "rinkmastered-studio-windows-sp1.tar.xz",
-    "sha256": "2b6e50bbd5ca6d7dda3f4bd04ff19e9ffee0f49365bb5ef41389418e81f076fd",
-    "size": 94111644,
-    "unpacked": 448318991
+    "file": "rinkmastered-studio-windows-sp2.tar.xz",
+    "sha256": "72a97c1ff56d9f1269559bfd6034ac4132741b554bb82e3a50755142489f9f85",
+    "size": 122565736,
+    "unpacked": 553775014
   },
   "linux": {
-    "file": "rinkmastered-studio-linux-sp1.tar.xz",
-    "sha256": "79a2a4270b7a264218e989870a547c0e4b8120a9a0a452f855d9d3bd9a437cdf",
-    "size": 141418120,
-    "unpacked": 657631361
+    "file": "rinkmastered-studio-linux-sp2.tar.xz",
+    "sha256": "0d1dd9739e5879c0792511807d78c5d7cc3a34e0b0cffd979062be7529182936",
+    "size": 191128484,
+    "unpacked": 830356075
   }
 }

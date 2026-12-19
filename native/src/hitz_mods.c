@@ -438,7 +438,7 @@ void hitz_mod_info(const wchar_t *mod_dir, const char *key, char *out, size_t n)
     if (d) { ini_get((const char *)d, sz, key, out, n); free(d); }
 }
 
-static const wchar_t *const PART_NAME[HITZ_PARTS] = { L"title", L"menus" };
+static const wchar_t *const PART_NAME[HITZ_PARTS] = { L"title", L"menus", L"movie" };
 
 static int has_files(const wchar_t *mod_dir, const wchar_t *rel)
 {
@@ -471,6 +471,7 @@ unsigned hitz_mod_parts(const wchar_t *mod_dir)
     hitz_mod_info(mod_dir, "menu_movie", v, sizeof v);
     if (v[0] == '0' || has_files(mod_dir, L"textures\\menus\\*") || has_files(mod_dir, L"textures\\menufonts\\*") ||
         has_files(mod_dir, L"FE\\fonts.cmn")) p |= HITZ_PART_MENUS;
+    if (has_files(mod_dir, L"movies\\intro.mpg")) p |= HITZ_PART_MOVIE;
     return p;
 }
 
