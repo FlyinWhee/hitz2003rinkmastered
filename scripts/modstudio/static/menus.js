@@ -102,7 +102,7 @@ export async function menusPage(el) {
         `<button class="mn-it${s.id === S.screen ? ' on' : ''}" data-s="${h(s.id)}"><span>${h(s.name)}</span>${has.has(s.id) ? dot : ''}<small>${s.n}</small></button>`).join('')
         || '<p class="tm-note">No screen has that name.</p>';
     } else if (S.mode === 'fonts') {
-      $('.mn-list').innerHTML = FN.fonts.map(f => `<button class="mn-it${f.id === S.font ? ' on' : ''}" data-f="${f.id}" title="${h(f.what)}"><span>${h(f.label)}</span>${f.set ? '<i title="redrawn in this mod"></i>' : ''}<small>${f.screens.length}</small></button>`).join('');
+      $('.mn-list').innerHTML = FN.fonts.map(f => `<button class="mn-it${f.id === S.font ? ' on' : ''}" data-f="${f.id}" title="${h(f.what)}"><span>${h(f.label)}</span>${f.set || f.case ? '<i title="changed in this mod"></i>' : ''}<small>${f.screens.length}</small></button>`).join('');
       el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.font = b.dataset.f; S.img = 'font:' + S.font; draw(); });
     } else {
       const n = {}, c = {};
@@ -158,7 +158,7 @@ export async function menusPage(el) {
     return pics.get(k);
   };
   // ---------------------------------------------------------------- the game's fonts
-  const which = (f, orig) => orig || !fonts[f].set ? 'game' : 'now';
+  const which = (f, orig) => orig || !(fonts[f].set || /^(upper|lower)$/.test(fonts[f].case)) ? 'game' : 'now';
   const sheet = (f, orig = S.orig) => {
     const w = which(f, orig), k = w + ':' + f;
     if (!sheets.has(k)) sheets.set(k, new Promise(ok => { const m = new Image(); m.onload = () => { m.k = k + ':' + FN.v; ok(m); }; m.onerror = () => ok(null);
@@ -176,16 +176,60 @@ export async function menusPage(el) {
     }
     return { out, w };
   }
+  // a layout's words in a font's case, as the exe writes them (hitz_fe_patch.c case_text): kept words as listed,
+  // printf codes as they are, Title leaves small words small (not the first)
+  const SMALL = new Set('a an and at by for in of on or the to vs'.split(' '));
+  function caseText(s, mode) {
+    if (!mode) return s;
+    const kept = new Map([...FN.keep_builtin.split(/[ ,]+/), ...(FN.keep || '').split(/[ ,]+/)].filter(Boolean).reverse().map(w => [w.toLowerCase(), w]));
+    let start = true, first = true;
+    return s.replace(/%[-+#0-9.]*[lhL]*[diouxXscfeEgGp%]|[A-Za-z0-9']+|[^A-Za-z0-9']/g, w => {
+      if (w.length > 1 && w[0] === '%') return w;
+      if (!/^[A-Za-z0-9']/.test(w)) { if (/[.!?:\n]/.test(w)) start = true; if (w.includes('\n')) first = true; return w; }
+      const k = kept.get(w.toLowerCase()), lo = w.toLowerCase(), cap = lo.charAt(0).toUpperCase() + lo.slice(1);
+      const out = k && k.length === w.length ? k : mode === 'upper' ? w.toUpperCase() : mode === 'lower' ? lo
+        : mode === 'title' ? (first || !SMALL.has(lo) ? cap : lo) : start ? cap : lo;
+      start = first = false; return out;
+    });
+  }
   // where a text stands: its lines and box, in the game's units
   function textBox(t, orig = S.orig) {
-    const f = fonts[t.font] || fonts.med_ital_15, tab = f[which(f.id, orig)], k = Math.abs(t.k), lines = t.text.split(/\r?\n/).map(s => lay(tab, s));
+    const f = fonts[t.font] || fonts.med_ital_15, tab = f[which(f.id, orig)], k = Math.abs(t.k), txt = orig || t.raw ? t.text : t.hole || caseText(t.text, f.case);
+    const lines = txt.split(/\r?\n/).map(s => lay(tab, s)), X = t.x + (orig ? 0 : t.dx || 0);
     const hh = tab.line * lines.length * k, w = Math.max(...lines.map(l => l.w)) * k;
-    return { f, tab, k, lines, w, hh, x: t.just & 1 ? t.x - w / 2 : t.just & 2 ? t.x - w : t.x, y: t.just & 4 ? t.y - hh / 2 : t.y };
+    return { f, tab, k, lines, w, hh, X, x: t.just & 1 ? X - w / 2 : t.just & 2 ? X - w : X, y: t.just & 4 ? t.y - hh / 2 : t.y };
+  }
+  // lists of centred words keep their left edge in another font or case, as the exe moves them (hitz_fe_patch.c
+  // patch_text): 3 or more of one font and size whose left edges were within 4 units in the game's font
+  function lineUp(L) {
+    // a word with a hole for a picture (3+ spaces, the A button in "PRESS     TO CONTINUE"): the hole keeps its width
+    // and its middle stays on the picture (hitz_fe_patch.c patch_text)
+    const pen = (tab, s, n) => { const l = lay(tab, s.slice(0, n) + '\u0001'); return l.out.length ? l.out[l.out.length - 1][0] - l.out[l.out.length - 1][1][5] : 0; };
+    for (const t of L) {
+      t.hole = null; t.dx = 0;
+      const f = fonts[t.font]; if (!t.text || !f) continue;
+      const now = caseText(t.text, f.case), line = now.split(/\r?\n/)[0], m = /^([^ ].*?)( {3,})(\S)/.exec(line); if (!m) continue;
+      const a = m[1].length, b = a + m[2].length, g = f.game, tab = f[which(f.id, false)], k = Math.abs(t.k);
+      const gap = pen(g, t.text, b) - pen(g, t.text, a), sp = (tab.glyphs[32] || [0, 0, 0, 0, 8])[4] || 8, n = Math.max(1, Math.round(gap / sp));
+      const hole = now.slice(0, a) + ' '.repeat(n) + now.slice(b), w0 = lay(g, t.text.split(/\r?\n/)[0]).w, w1 = lay(tab, hole.split(/\r?\n/)[0]).w;
+      const off = w => t.just & 1 ? -w / 2 : t.just & 2 ? -w : 0;
+      t.hole = hole; t.dx = (off(w0) + pen(g, t.text, a) + gap / 2 - off(w1) - pen(tab, hole, a) - n * sp / 2) * k;
+    }
+    const T = L.filter(t => t.text && !t.hole && t.just & 1 && fonts[t.font]).map(t => {
+      const f = fonts[t.font], k = Math.abs(t.k), a = lay(f.game, t.text.split(/\r?\n/)[0]), b = lay(f[which(f.id, false)], caseText(t.text, f.case).split(/\r?\n/)[0]);
+      const x0 = a.out.length ? a.out[0][1][5] : 0, x1 = b.out.length ? b.out[0][1][5] : 0;
+      return { t, k, left: t.x - a.w * k / 2 + x0 * k, dx: ((b.w - a.w) / 2 - (x1 - x0)) * k };
+    });
+    for (const q of T) {
+      // a list's words start together but their centres differ; like-width words sharing one centre are a centred column
+      const G = T.filter(o => o.t.font === q.t.font && Math.abs(o.k - q.k) < .01 && Math.abs(o.left - q.left) <= 4), xs = G.map(o => o.t.x);
+      q.t.dx = G.length >= 3 && Math.max(...xs) - Math.min(...xs) > 4 ? q.dx : 0;
+    }
   }
   function drawText(g, t, m, orig = S.orig) {
     const b = textBox(t, orig), src = tinted(m, t.col), kx = src.width / b.tab.w, ky = src.height / b.tab.h;
     b.lines.forEach((l, i) => {
-      const x0 = t.just & 1 ? t.x - l.w * b.k / 2 : t.just & 2 ? t.x - l.w * b.k : t.x, y0 = b.y + i * b.tab.line * b.k;
+      const x0 = t.just & 1 ? b.X - l.w * b.k / 2 : t.just & 2 ? b.X - l.w * b.k : b.X, y0 = b.y + i * b.tab.line * b.k;
       l.out.forEach(([x, q]) => { if (q[2] > 0) g.drawImage(src, q[0] * kx, q[1] * ky, q[2] * kx, q[3] * ky, x0 + x * b.k, y0, q[2] * b.k, q[3] * b.k); });
     });
   }
@@ -211,10 +255,10 @@ export async function menusPage(el) {
     const ids = [...new Set(L.map(t => t.img).filter(Boolean))], got = await Promise.all(ids.map(pic));
     const fs = [...new Set(L.filter(t => t.text).map(t => fonts[t.font] ? t.font : 'med_ital_15'))], fgot = await Promise.all(fs.map(f => sheet(f)));
     if (my !== seq || dead) return;
-    items = L; imgs = Object.fromEntries(ids.map((i, k) => [i, got[k]]));
+    lineUp(L); items = L; imgs = Object.fromEntries(ids.map((i, k) => [i, got[k]]));
     inks = Object.fromEntries(fs.map((f, k) => [f, fgot[k]]));
     paint();
-    $('.mn-strip').innerHTML = fs.filter(f => L.some(t => t.text && t.font === f && t.a >= .03)).map(f => `<button class="mn-fc${'font:' + f === S.img ? ' on' : ''}${fonts[f].set ? ' chg' : ''}" data-i="font:${f}" title="${h(fonts[f].what)}">Aa <small>${h(fonts[f].label)}</small></button>`).join('') + '<span class="mn-br"></span>' + [...new Set(L.filter(t => t.img && !t.locked).map(t => t.img))].map(i =>
+    $('.mn-strip').innerHTML = fs.filter(f => L.some(t => t.text && t.font === f && t.a >= .03)).map(f => `<button class="mn-fc${'font:' + f === S.img ? ' on' : ''}${fonts[f].set || fonts[f].case ? ' chg' : ''}" data-i="font:${f}" title="${h(fonts[f].what)}">Aa <small>${h(fonts[f].label)}</small></button>`).join('') + '<span class="mn-br"></span>' + [...new Set(L.filter(t => t.img && !t.locked).map(t => t.img))].map(i =>
       `<button class="mn-c${i === S.img ? ' on' : ''}${byId[i]?.size ? ' chg' : ''}" data-i="${h(i)}" title="${h(label(i))}"><span class="mn-p">${thumb(i, 96)}</span></button>`).join('');
     el.querySelectorAll('.mn-strip [data-i]').forEach(b => {
       b.onclick = () => select(b.dataset.i);
@@ -329,7 +373,8 @@ export async function menusPage(el) {
       <div class="tm-sec"><h3>Size</h3>
         <p class="tm-note" style="margin-top:0">${d ? `Shown at ${d.join(' × ')} on the game's 640 × 480 screen: <b>${fit.join(' × ')}</b> pixels at 1080 lines. Larger only shows at a higher Render Scale.`
     : `Twice the original's size, <b>${i.w * 2} × ${i.h * 2}</b>, shows sharper.`}</p>
-        ${d && i.group !== 'frames' && Math.abs(Math.log((d[0] / d[1]) / (i.w / i.h))) > .04 ? `<p class="tm-note">The game stretches this one. A picture of ${fit.join(' × ')} keeps its shape on screen.</p>` : ''}
+        ${d && d[0] >= 630 && d[1] >= 470 ? `<p class="tm-note">It fills the screen. A 16:9 picture (1920 × 1080, or 2048 × 1152) covers a wide screen; on the screens that keep 4:3 (the franchise globe's, ...) the menus stay in the middle over it.</p>`
+    : d && i.group !== 'frames' && Math.abs(Math.log((d[0] / d[1]) / (i.w / i.h))) > .04 ? `<p class="tm-note">The game stretches this one. A picture of ${fit.join(' × ')} keeps its shape on screen.</p>` : ''}
         <div class="mn-dl">The original, to work from: ${[1, 2, 4].map(n => `<a href="${url(i.id, { what: 'game', scale: n })}" download="${h(i.id)}${n > 1 ? '@' + n + 'x' : ''}.png">${i.w * n} × ${i.h * n}</a>`).join(' ')}</div></div>
       <div class="tm-sec"><h3>Used on</h3>${scr.length ? `<div class="mn-on">${scr.slice(0, 24).map(s => `<button data-go="${h(s.id)}">${h(s.name)}</button>`).join('')}${scr.length > 24 ? `<span class="muted">and ${scr.length - 24} more</span>` : ''}</div>`
     : '<p class="tm-note" style="margin-top:0">No layout names it: the game shows it when it needs it.</p>'}
@@ -353,15 +398,15 @@ export async function menusPage(el) {
     $('.mn-bar').innerHTML = `<b>${h(f.label)}</b><span class="muted">${h(f.what)}</span>`;
     const [a, b] = await Promise.all([sheet(f.id, true), sheet(f.id, false)]);
     if (my !== seq || dead) return;
-    const rows = [...(SAMPLE[f.id] || ['PLEASE WAIT 2026']), 'ABCDEFGHIJKLM', 'NOPQRSTUVWXYZ', ...(f.game.glyphs[97] ? ['abcdefghijklm', 'nopqrstuvwxyz'] : []), '0123456789 !?&%#()'];
-    const show = f.set ? [['This mod', b, false], ['The game', a, true]] : [['The game', a, true]];
+    const sam = SAMPLE[f.id] || ['PLEASE WAIT 2026'], nsam = sam.length, rows = [...sam, 'ABCDEFGHIJKLM', 'NOPQRSTUVWXYZ', ...(f.game.glyphs[97] ? ['abcdefghijklm', 'nopqrstuvwxyz'] : []), '0123456789 !?&%#()'];
+    const show = f.set || f.case ? [['This mod', b, false], ['The game', a, true]] : [['The game', a, true]];
     $('.mn-body').innerHTML = show.map(([n], k) => `<figure class="mn-fs"><figcaption>${n}</figcaption><canvas data-k="${k}"></canvas></figure>`).join('');
     show.forEach(([, m, orig], k) => {
       const cv = $(`.mn-fs canvas[data-k="${k}"]`), tab = f[orig ? 'game' : 'now'], lh = tab.line + 5;
       const w = Math.max(...rows.map(r => lay(tab, r).w)) + 24, s = 2 * Math.min(1.6, 900 / w);
       cv.width = Math.round(w * s); cv.height = Math.round((rows.length * lh + 14) * s); cv.style.width = Math.round(w * s / 2 * 1.25) + 'px';
       const g = cv.getContext('2d'); g.fillStyle = '#16335e'; g.fillRect(0, 0, cv.width, cv.height); g.scale(s, s); g.imageSmoothingQuality = 'high';
-      rows.forEach((r, i) => drawText(g, { text: r, font: f.id, x: 12, y: 8 + i * lh, k: 1, just: 0, col: [255, 255, 255] }, m, orig));
+      rows.forEach((r, i) => drawText(g, { text: r, font: f.id, x: 12, y: 8 + i * lh, k: 1, just: 0, col: [255, 255, 255], raw: i >= nsam }, m, orig));
     });
   }
   let due = 0, busy = null, next = null;
@@ -379,6 +424,16 @@ export async function menusPage(el) {
     rail(); if (S.mode === 'fonts') fontView(); else if (S.mode === 'screens') screenView();
     if (whole) { const m = $('.mn-say')?.textContent; insp(); say(m); }
   }
+  const CASES = [['', 'As written', 'as the game\'s layouts have them'], ['upper', 'UPPER', 'every letter a capital'], ['lower', 'lower', 'no capitals'],
+    ['title', 'Title', 'Each Word Capitalised (not of, the, and...)'], ['sentence', 'Sentence', 'Only the first word capitalised']];
+  async function putCase(body) {
+    say('Writing…');
+    try {
+      const d = await api('/api/menus/case', { mod: state.mod, ...body }); if (dead) return;
+      takeFonts(d); tints.clear(); say('Written. Restart the game to see it.');
+    } catch (e) { if (!dead) say(e.message, true); return; }
+    const m = $('.mn-say')?.textContent; rail(); if (S.mode === 'fonts') fontView(); else if (S.mode === 'screens') screenView(); insp(); say(m);
+  }
   const DIALS = [['size', 'Size', 50, 160, 1, '%'], ['width', 'Width', 40, 200, 1, '%'], ['weight', 'Bolder', 0, 3, .25, ''], ['slant', 'Lean', 0, 25, 1, '°'],
     ['outline', 'Outline', 0, 4, .25, ''], ['space', 'Spacing', -4, 8, .25, ''], ['dy', 'Up / down', -8, 8, .5, '']];
   function fontInsp(box, f) {
@@ -390,6 +445,9 @@ export async function menusPage(el) {
           <label class="mn-ck" title="narrowed, or widened and spaced out, until words are about as long as in the game's font: the menus are laid out for that"><input type="checkbox" data-d="fit"${st.fit ? ' checked' : ''}> Words as long as the game's</label>
           <div class="mn-cols"><label>Letters <input type="color" data-d="fill" value="${st.fill || f.fill}"></label><label>Outline <input type="color" data-d="line" value="${st.line || f.line}"></label></div></div>
         <p class="tm-note">The game colours the letters too (yellow for the one picked): light letters take its colours best.</p>` : ''}
+        ${f.caseable ? `<div class="mn-case"><span>Case</span><div class="ue-filter">${CASES.map(([v, n, tip]) => `<button data-case="${v}" title="${tip}"${(f.case || '') === v ? ' class="on"' : ''}${state.mod ? '' : ' disabled'}>${n}</button>`).join('')}</div></div>
+          <p class="tm-note">The words of the menus' layouts in this font. ${f.case === 'upper' || f.case === 'lower' ? 'The names and words the game fills in follow too.' : f.case ? 'The names and words the game fills in stay as they are.' : ''}</p>
+          <label class="mn-keep"><span>Keep as written</span><input type="text" class="mn-keepw" placeholder="words, e.g. NHL CPU" value="${h(FN.keep || '')}"${state.mod ? '' : ' disabled'} title="kept with this spelling whatever the case (every font); ${h(FN.keep_builtin)} are kept anyway"></label>` : ''}
         <div class="mn-acts">${st ? '<button class="ue-btn mn-fall" title="the same font file for all seven, each in its own style">Use for every menu font</button><button class="ue-btn mn-fx">Back to the game\'s</button>' : ''}${any ? '<button class="ue-btn mn-fxa">All back to the game\'s</button>' : ''}</div>
         ${state.mod ? '' : '<p class="tm-note warn">Choose or create a mod first (top right).</p>'}<p class="tm-note mn-say"></p></div>
       <div class="tm-sec"><h3>Used on</h3><div class="mn-on">${f.screens.slice(0, 24).map(s => `<button data-go="${h(s)}">${h((data.screens.find(x => x.id === s) || {}).name || s)}</button>`).join('') || '<span class="muted">Only while playing.</span>'}${f.screens.length > 24 ? `<span class="muted">and ${f.screens.length - 24} more</span>` : ''}</div>
@@ -403,6 +461,8 @@ export async function menusPage(el) {
       st[k] = v; if (n.type === 'range') n.nextElementSibling.textContent = v + DIALS.find(d => d[0] === k)[5];
       clearTimeout(due); due = setTimeout(() => putFont([f.id], choice()), 250);
     });
+    box.querySelectorAll('[data-case]').forEach(b => b.onclick = () => putCase({ id: f.id, case: b.dataset.case }));
+    if ($('.mn-keepw')) $('.mn-keepw').onchange = e => putCase({ keep: e.target.value });
     if ($('.mn-fall')) $('.mn-fall').onclick = () => putFont(FN.fonts.map(x => x.id), { font: st.font }, true);
     if ($('.mn-fx')) $('.mn-fx').onclick = () => putFont([f.id], null, true);
     if ($('.mn-fxa')) $('.mn-fxa').onclick = () => confirm('Every menu font back to the game\'s own?') && putFont(FN.fonts.map(x => x.id), null, true);

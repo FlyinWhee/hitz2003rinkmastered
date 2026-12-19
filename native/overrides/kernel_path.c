@@ -402,6 +402,7 @@ extern void hitz_fe_patch_set_subtitle_image(int w, int h);
 extern void hitz_fe_patch_set_title(int full, int fire, int logo, int puck);
 extern void hitz_fe_patch_set_title_layout(float lx, float ly, float ls, float sx, float sy);
 extern void hitz_fe_patch_set_title_tab(int on);   /* the edition's tab under the game's own logo */
+extern void hitz_fe_patch_set_case(const char *spec, const char *keep);   /* menu_case, menu_case_keep: the words' case by font */
 extern void hitz_fe_patch_set_subtitle_off(int off);   /* subtitle_show=0: nothing under the logo */
 extern int hitz_mods_unpack(const WCHAR *mods_dir);                      /* hitz_mods.c */
 #include "../src/hitz_mods.h"
@@ -440,6 +441,14 @@ static void mod_init(void)
         hitz_mods_unpack(mods);
     }
     mod_pick(base);
+    hitz_fe_patch_set_case(NULL, NULL);
+    if (s_mod_dir[0] && !(s_mod_off & HITZ_PART_MENUS)) {   /* the menus' words in UPPER / lower / Title / Sentence case, by font */
+        char spec[256], keep[512];
+        hitz_mod_info(s_mod_dir, "menu_case", spec, sizeof spec);
+        hitz_mod_info(s_mod_dir, "menu_case_keep", keep, sizeof keep);
+        hitz_fe_patch_set_case(spec, keep);
+        if (spec[0]) fprintf(stderr, "[MOD] menu_case: %s%s%s%s\n", spec, keep[0] ? " (kept: " : "", keep, keep[0] ? ")" : "");
+    }
     if (s_mod_dir[0] && !(s_mod_off & HITZ_PART_TITLE)) {   /* the mod's subtitle under the title screen's logo (hitz_fe_patch.c) */
         char sub[96];
         hitz_mod_info(s_mod_dir, "subtitle", sub, sizeof sub);

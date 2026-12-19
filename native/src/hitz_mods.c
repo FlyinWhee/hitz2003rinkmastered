@@ -466,6 +466,8 @@ unsigned hitz_mod_parts(const wchar_t *mod_dir)
         hitz_mod_info(mod_dir, title[k], v, sizeof v);
         if (v[0]) p = HITZ_PART_TITLE;
     }
+    hitz_mod_info(mod_dir, "menu_case", v, sizeof v);
+    if (v[0]) p |= HITZ_PART_MENUS;
     hitz_mod_info(mod_dir, "menu_movie", v, sizeof v);
     if (v[0] == '0' || has_files(mod_dir, L"textures\\menus\\*") || has_files(mod_dir, L"textures\\menufonts\\*") ||
         has_files(mod_dir, L"FE\\fonts.cmn")) p |= HITZ_PART_MENUS;

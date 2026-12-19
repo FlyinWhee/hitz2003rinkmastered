@@ -43,6 +43,12 @@ FONTS = {
     'copy_10': ('Small print', 'the legal lines', 4, 14, 0, '#bdbabd', '#000000', '', ()),
     'fixed_scroll': ('Ticker', 'the jukebox\'s song line', 6, 16, 0, '#e7e7e7', '#000000', '@<>\\', ()),
 }
+# the words' case (mod.ini menu_case, menu_case_keep; the exe rewrites the layouts' words, hitz_fe_patch.c
+# patch_case): only fonts with both cases. UPPER and lower also point the font's other letters at these, so the
+# words the game's code fills in (names, teams) follow.
+CASEABLE = ('title_18', 'med_bold_16', 'med_ital_15', 'med_black_16')
+CASES = ('', 'upper', 'lower', 'title', 'sentence')
+KEEP_BUILTIN = 'NHL NHLPA CPU MVP HQ OT AI TV II III IV GM PIM GAA HUD DVD PC USA'   # = CASE_KEEP_BUILTIN
 MARKS = (0x99, 0xA9, 0xAE)      # TM, (c), (R): the game's small ones, always
 OUTLINE = 2.0                   # the originals', in the game's units
 DEFAULT = dict(font='', size=100, width=100, fit=True, weight=0, slant=None, outline=OUTLINE, space=0, dy=0, fill='', line='')
@@ -129,6 +135,65 @@ def settings(mod):
 def lib_fonts(mod):
     """the files of the font library this mod's menus use (jerseys.keep_lib_fonts)"""
     return {v['font'][2:] for v in settings(mod).values() if v['font'].startswith('u:')}
+
+
+def cases(mod):
+    """{font: 'upper' | 'lower' | 'title' | 'sentence'} of mod.ini's menu_case"""
+    import modpkg
+    out = {}
+    for t in (modpkg._ini(mod).get('mod', 'menu_case', fallback='') if mod else '').replace(',', ' ').split():
+        f, _, c = t.partition(':')
+        if f in CASEABLE and c in CASES[1:]:
+            out[f] = c
+    return out
+
+
+def keep_words(mod):
+    import modpkg
+    return modpkg._ini(mod).get('mod', 'menu_case_keep', fallback='') if mod else ''
+
+
+def _swap(table, kern, order, case):
+    """the glyph table and kerning with the small letters pointing at the capitals (upper) or the other way"""
+    if case not in ('upper', 'lower'):
+        return table, kern
+    m = {}
+    for c in order:
+        if not chr(c).isascii() or not chr(c).isalpha():
+            continue
+        t = ord(chr(c).upper() if case == 'upper' else chr(c).lower())
+        if t != c and t in table:
+            m[c] = t
+    new = dict(table)
+    for c, t in m.items():
+        new[c] = table[t]
+    mk = lambda c: m.get(c, c)
+    nk = {c: {p: kern.get(mk(c), {}).get(mk(p), 0.0) for p in before} for c, before in kern.items()}
+    return new, nk
+
+
+def set_case(mod, f, case):
+    """the words of font f in this case ('' as the layouts have them)"""
+    import modpkg
+    if f not in CASEABLE or case not in CASES:
+        raise ValueError('no such case for that font')
+    with _LOCK:
+        cs = cases(mod)
+        was = cs.get(f, '')
+        if case:
+            cs[f] = case
+        else:
+            cs.pop(f, None)
+        modpkg.set_info(mod, dict(menu_case=' '.join('%s:%s' % kv for kv in sorted(cs.items()))))
+        if {was, case} & {'upper', 'lower'}:              # the font itself changes
+            save(mod, [f], settings(mod).get(f))
+
+
+def set_keep(mod, words):
+    """words kept as written, whatever the case (NHL, CPU are kept anyway)"""
+    import modpkg
+    ws = re.findall(r"[A-Za-z0-9']+", str(words or ''))
+    modpkg.set_info(mod, dict(menu_case_keep=' '.join(dict.fromkeys(ws))[:480]))
 
 
 # ------------------------------------------------------------------ drawing
@@ -344,8 +409,8 @@ def draw(f, st, mod):
     return table, kern, sharp, W, H
 
 
-def _entry(f, table, kern, sharp, w, h):
-    """(the bundle entry, its sheet's key)"""
+def _meta(f, table, kern):
+    """the font's glyph table chunk with these places and kerning"""
     src = game()[f]
     m = bytearray(src['meta'])
     ko = struct.unpack_from('<I', m, 16)[0] - 8
@@ -354,6 +419,26 @@ def _entry(f, table, kern, sharp, w, h):
         k0 = struct.unpack_from('<I', m, 48 + 32 * g)[0]
         for k, v in enumerate(kern.get(c, {}).values()):
             struct.pack_into('<f', m, ko + 8 * (k0 + k) + 4, v)
+    return bytes(m)
+
+
+def _plain(f, case):
+    """the game's own font with its letters swapped for this case: (the bundle entry, None)"""
+    import logo3d
+    src = game()[f]
+    table, kern = _swap({c: tuple(g) for c, g in src['glyphs'].items()}, src['kern'], src['order'], case)
+    with open(_disc(), 'rb') as fh:
+        d = fh.read()
+    _, o, n, _p = logo3d.read_bundle(d)[src['i']]
+    e = d[o:o + n]
+    ml = struct.unpack_from('<I', e, 12)[0]
+    return e[:16] + _meta(f, table, kern) + e[16 + ml:], None
+
+
+def _entry(f, table, kern, sharp, w, h):
+    """(the bundle entry, its sheet's key)"""
+    src = game()[f]
+    m = _meta(f, table, kern)
     small = np.asarray(sharp.convert('RGBa').resize((w, h), Image.BOX).convert('RGBA'))
     data = _encode(small)
     sheet = texcodec.xb_chunk(src['name'], src['crc'], w, h, 'DXT3', 2, data)
@@ -382,24 +467,30 @@ def save(mod, ids, st):
     with _LOCK:
         have = settings(mod)
         st = _clean(st) if st and st.get('font') else None
+        cs = cases(mod)
+        swapped = {f for f, c in cs.items() if c in ('upper', 'lower')}
         made = {}
         for f in ids:
             if f not in FONTS:
                 raise ValueError('no such menu font')
             if st:
-                got = draw(f, st, mod)
-                made[f] = _entry(f, *got) + (got[2],)
+                table, kern, sharp, w, h = draw(f, st, mod)
+                table, kern = _swap(table, kern, game()[f]['order'], cs.get(f))
+                made[f] = _entry(f, table, kern, sharp, w, h) + (sharp,)
                 have[f] = st
             else:
                 have.pop(f, None)
+                if f in swapped:
+                    made[f] = _plain(f, cs[f]) + (None,)
         with open(_disc(), 'rb') as fh:
             base = fh.read()
         ents = logo3d.read_bundle(base)
-        if have:
+        inbundle = set(have) | swapped
+        if inbundle:
             old = _load(_mine(mod)) if os.path.exists(_mine(mod)) else {}
             raw = open(_mine(mod), 'rb').read() if old else b''
             repl = {}
-            for f in have:
+            for f in inbundle:
                 i = game()[f]['i']
                 if f in made:
                     repl[i] = made[f][0]
@@ -419,7 +510,8 @@ def save(mod, ids, st):
             if any(n.endswith('_%s.png' % f) for f in ids):
                 os.remove(os.path.join(_tex(mod), n))
         for f, (_, key, sharp) in made.items():
-            sharp.save(os.path.join(_tex(mod), '%016X_%s.png' % (key, f)))
+            if sharp is not None:
+                sharp.save(os.path.join(_tex(mod), '%016X_%s.png' % (key, f)))
         if not os.listdir(_tex(mod)):
             os.rmdir(_tex(mod))
         os.makedirs(os.path.dirname(_file(mod)), exist_ok=True)
@@ -437,15 +529,16 @@ def listing(mod):
     """the fonts with their tables (the Studio lays its drawings out with them) and the mod's choices"""
     import jerseys
     import menuart
-    now, st = current(mod), settings(mod)
+    now, st, cs = current(mod), settings(mod), cases(mod)
     v = int(os.path.getmtime(_mine(mod)) * 1000) if mod and os.path.exists(_mine(mod)) else 0
     used = menuart.font_use()
     table = lambda x: dict(w=x['w'], h=x['h'], line=max(g[3] for c, g in x['glyphs'].items() if c < 127),
                            glyphs={c: [round(q, 3) for q in g] for c, g in x['glyphs'].items()},
                            kern={c: {p: k for p, k in d.items() if k} for c, d in x['kern'].items() if any(d.values())})
     return dict(v=v, fonts=[dict(id=f, label=d[0], what=d[1], lean=d[4], fill=d[5], line=d[6], now=table(now[f]), game=table(game()[f]),
-                                 set=dict(st[f], deg=_deg(f, st[f], mod)) if f in st else None, screens=used.get(f, [])) for f, d in FONTS.items()],
-                default=DEFAULT, range=RANGE, ttfs=jerseys.ttf_list(mod))
+                                 set=dict(st[f], deg=_deg(f, st[f], mod)) if f in st else None, screens=used.get(f, []),
+                                 case=cs.get(f, ''), caseable=f in CASEABLE) for f, d in FONTS.items()],
+                default=DEFAULT, range=RANGE, ttfs=jerseys.ttf_list(mod), keep=keep_words(mod), keep_builtin=KEEP_BUILTIN)
 
 
 def sheet(mod, f, what='now'):

@@ -617,6 +617,13 @@ class Handler(BaseHTTPRequestHandler):
                 mod = safe_mod(body['mod'])
                 menufonts.save(mod, body['ids'], body.get('set'))
                 self._send(200, menufonts.listing(mod))
+            elif u.path == '/api/menus/case':          # a font's words' case, or the words kept as written
+                mod = safe_mod(body['mod'])
+                if 'keep' in body:
+                    menufonts.set_keep(mod, body['keep'])
+                else:
+                    menufonts.set_case(mod, body['id'], body.get('case') or '')
+                self._send(200, menufonts.listing(mod))
             elif u.path == '/api/menus/reset':
                 self._send(200, menuart.reset(safe_mod(body['mod']), body['ids']))
             elif u.path == '/api/menus/zip':           # the pictures to work from, as a .zip

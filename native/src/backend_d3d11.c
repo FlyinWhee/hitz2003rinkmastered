@@ -2870,7 +2870,7 @@ static int td_match(const char *list, uint32_t off)
  * folder RECOMP_TEXPACK, or %LOCALAPPDATA%\NHLHitz2003\texture_pack, are used in place of the decoded texture.
  * The replacement may be any size; the game's texture coordinates are scaled by the original size, so
  * a 4x image simply samples sharper. Pack textures always get a mip chain. */
-typedef struct { uint64_t hash; uint8_t cat, ice, kit, now; char path[MAX_PATH]; } PackFile;   /* cat: 0 rink, 1 logos, 2 jerseys, 3 glow, 4 other, 5 mod;
+typedef struct { uint64_t hash; uint8_t cat, ice, kit, now; float asp; char path[MAX_PATH]; } PackFile;   /* cat: 0 rink, 1 logos, 2 jerseys, 3 glow, 4 other, 5 mod;
                                                                                    ice: a mod's centre ice (<key>_<team>_ice<n>);
                                                                                    now: loaded when first drawn, never in the background (a mod's title
                                                                                    pictures: not one frame of the game's own first) */
@@ -2997,7 +2997,7 @@ static void pack_scan(const char *dir, int depth, int cat)
                 s_pack[s_npack].ice = cat == 5 && u && !_strnicmp(u, "_ice", 4) && isdigit((unsigned char)u[4]) && u[5] == '.';
             }
             s_pack[s_npack].kit = (uint8_t)(cat == 5 && s_pack_kit && kit_name(fd.cFileName + 17));
-            s_pack[s_npack].now = 0;
+            s_pack[s_npack].now = 0; s_pack[s_npack].asp = 0.0f;
             snprintf(s_pack[s_npack].path, MAX_PATH, "%s", full);
             s_npack++;
         }
@@ -3212,7 +3212,7 @@ static void pack_init(void)
                     if (GetFileAttributesA(full) == INVALID_FILE_ATTRIBUTES) { fprintf(stderr, "[MOD] %s %s not found\n", K[q].ini, full); continue; }
                     if ((s_npack & 255) == 0) s_pack = (PackFile *)realloc(s_pack, sizeof(PackFile) * (size_t)(s_npack + 256));
                     if (!s_pack) { s_npack = 0; break; }
-                    s_pack[s_npack].hash = K[q].key; s_pack[s_npack].cat = 5; s_pack[s_npack].ice = 0; s_pack[s_npack].kit = 0; s_pack[s_npack].now = 1;
+                    s_pack[s_npack].hash = K[q].key; s_pack[s_npack].cat = 5; s_pack[s_npack].ice = 0; s_pack[s_npack].kit = 0; s_pack[s_npack].now = 1; s_pack[s_npack].asp = 0.0f;
                     snprintf(s_pack[s_npack].path, MAX_PATH, "%s", full);
                     s_npack++;
                     fprintf(stderr, "[MOD] %s: %s\n", K[q].ini, full);
@@ -3232,7 +3232,7 @@ static void pack_init(void)
         for (q = 0; q < 3 && tp; q++) {
             if ((s_npack & 255) == 0) s_pack = (PackFile *)realloc(s_pack, sizeof(PackFile) * (size_t)(s_npack + 256));
             if (!s_pack) { s_npack = 0; break; }
-            s_pack[s_npack].hash = tk[q]; s_pack[s_npack].cat = 5; s_pack[s_npack].ice = 0; s_pack[s_npack].kit = 0; s_pack[s_npack].now = 1;
+            s_pack[s_npack].hash = tk[q]; s_pack[s_npack].cat = 5; s_pack[s_npack].ice = 0; s_pack[s_npack].kit = 0; s_pack[s_npack].now = 1; s_pack[s_npack].asp = 0.0f;
             snprintf(s_pack[s_npack].path, MAX_PATH, "%s", q < 2 ? tp : hitz_title_tab_png(1));
             s_npack++; s_nmodtex++;                       /* not the hi-res pack (pack_installed) */
         }
@@ -3583,6 +3583,7 @@ static TexEntry *get_texture(const Nv2aTexture *t)
     uint64_t h = 0, t0, ph = 0;
     size_t span, need;
     int pi, pg_owned = 0, remake = 0;
+    uint8_t was_mat;
     PackGpu *pg, pg_tmp;
     uint64_t pg_loads;
 
@@ -3591,6 +3592,7 @@ static TexEntry *get_texture(const Nv2aTexture *t)
         if (s_tex[i].off == t->offset && s_tex[i].color == t->color && s_tex[i].w == t->width
             && s_tex[i].h == t->height && s_tex[i].pitch == t->pitch) { e = &s_tex[i]; break; }
     if (e && e->pack_wait) pack_try_swap(e);
+    was_mat = e ? e->mat : 0;                            /* the ice blink log below */
     /* Hash once per presented frame unless RECOMP_D3D11_HASH_EVERY_USE=1: titles
      * rewrite textures between frames, rarely between two draws of one frame. */
     if (e && !g.hash_every_use && e->hash_flip == g.flips && e->srv) { e->last_use = g.flips; return e; }
@@ -3812,8 +3814,17 @@ static TexEntry *get_texture(const Nv2aTexture *t)
     }
     e->pack_wait = (!pg && pi >= 0 && s_pack_async) ? pi + 1 : 0;
     e->hash = h;
-    e->mat = ph ? (uint8_t)ice_texture_kind(ph) : 0;
-    if (!e->mat && pi >= 0 && s_pack[pi].ice) e->mat = 1;        /* a mod's centre ice on a new texture */
+    {
+        uint8_t was = was_mat;
+        e->mat = ph ? (uint8_t)ice_texture_kind(ph) : 0;
+        if (!e->mat && pi >= 0 && s_pack[pi].ice) e->mat = 1;        /* a mod's centre ice on a new texture */
+        if (was == 1 && e->mat != 1) {   /* [WEAR] the ice blink: an ice texture's new content is not ice */
+            static int nlog;
+            if (nlog++ < 40)
+                fprintf(stderr, "[WEAR] flip %u: ice texture off 0x%08X %ux%u fmt 0x%X changed and is no longer ice (pixel hash %016llX, kind %u)\n",
+                        (unsigned)g.flips, t->offset, t->width, t->height, t->color, (unsigned long long)ph, (unsigned)e->mat);
+        }
+    }
     e->blank = ph && hitz_glyphs_is_blank(ph);
     e->marker = ph && hitz_glyphs_is_clear(ph);
     e->fe = ws_fe_kind(ph);
@@ -4394,6 +4405,40 @@ static int ws_draw_x(const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *
     return *lo <= *hi;
 }
 
+/* the x range any fixed-function draw covers on the 640-wide picture, a 3D model's part too (its vertices
+ * projected, perspective or not); 0 when it cannot be read */
+static int ws_any_x(const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *lo, float *hi)
+{
+    if (ws_draw_x(b, x, gpu, lo, hi)) return 1;
+    *lo = 1e30f; *hi = -1e30f;
+    if (gpu && x && x->gpu && x->gpu->fixed_function && x->gpu->block) {
+        const Nv2aGpuVs *gv = x->gpu;
+        const float *k = (const float *)(gv->block + GVS_OFF_CONST);
+        const uint32_t *ad = (const uint32_t *)(gv->block + GVS_OFF_ATTR);
+        const uint32_t *ix = (const uint32_t *)(gv->block + GVS_OFF_IDX);
+        uint32_t i, n, sz = ad[2] >> 8;
+        if (ad[3] || (ad[2] & 255u) != 2u || sz < 2u || sz > 4u) return 0;
+        n = gv->nidx < 4096u ? gv->nidx : 4096u;
+        for (i = 0; i < n; i++) {
+            uint64_t a = (uint64_t)ad[0] + (uint64_t)ix[i] * ad[1];
+            float p[4] = { 0, 0, 0, 1 }, w, sx;
+            if (a + sz * 4u > gv->block_bytes) break;
+            memcpy(p, gv->block + a, sz * 4u);
+            w = k[12] * p[0] + k[13] * p[1] + k[14] * p[2] + k[15] * p[3];
+            if (w <= 1e-6f) return 0;                             /* behind the eye: not wholly anywhere */
+            sx = (k[0] * p[0] + k[1] * p[1] + k[2] * p[2] + k[3] * p[3]) / w + k[74 * 4];
+            if (sx < *lo) *lo = sx; if (sx > *hi) *hi = sx;
+        }
+    } else if (!gpu) {
+        uint32_t i;
+        for (i = 0; i < b->count; i++) {
+            if (b->vertices[i].x < *lo) *lo = b->vertices[i].x;
+            if (b->vertices[i].x > *hi) *hi = b->vertices[i].x;
+        }
+    }
+    return *lo <= *hi;
+}
+
 /* The main menu's 3D model (globe, Cup, table, trophy, cone, clipboard): every part of it, scaled
  * about the models' common spot on the 4:3 menu (WS_MODEL_X/Y, 640x480 units) and moved to a spot
  * of the wide screen. RECOMP_MENU_MODEL=scale,x,y tries other places (x, y: fractions of the
@@ -4478,6 +4523,7 @@ static int menu_movie_off(void)
 static float menu_arc_shift(float sq) { return menu_movie_off() ? 2.0f / 320.0f * sq : 0.0f; }
 
 /* a menu draw on a wide-menu screen: its squeeze, and its shift in *off (see ws_menu_on) */
+static int ws_wide_backdrop(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *off, float sq, float *ret);
 static float ws_menu_place(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *off)
 {
     float sq = 1.0f / s_wsx_applied, lo, hi, a, bb, side;
@@ -4486,6 +4532,7 @@ static float ws_menu_place(const RenderTarget *r, const Nv2aBatch *b, const Nv2a
     if (s_ws_pass) { ws_swoop_pass(s_ws_pass, &sq, off, &a, &bb); return sq; }
     if (s_ws_menu == 2) {                                       /* the backdrop only: content stays centred */
         if (!ws_draw_x(b, x, gpu, &lo, &hi)) return sq;
+        {   float c; if (ws_wide_backdrop(r, b, x, gpu, off, sq, &c)) return c; }   /* a mod's wide backdrop: its own shape */
         if (lo <= 1.0f && hi >= (float)r->w - 1.0f) return 1.0f;
         /* centred at its size, so the sides show what lies just off the 4:3 picture: a list sliding in
          * from the left is seen entering at the screen's edge, not popping in at the 4:3 edge. What
@@ -4539,12 +4586,68 @@ static float ws_menu_place(const RenderTarget *r, const Nv2aBatch *b, const Nv2a
 static uint32_t s_ws_title_flip;
 static int s_ws_title_seen;
 
+/* the last frame with a mod's wide backdrop (ws_wide_backdrop); a 3D draw of such a frame is cut to the 4:3 middle
+ * (s_ws_clip43, be_draw): the franchise screens park a spinning locker-room model outside the 4:3 picture, partly in
+ * parts no x range can be read from (vertex programs); the flat interface is never cut */
+static uint32_t s_ws_bd_flip;
+static int s_ws_bd_seen, s_ws_clip43;
+static float s_ws_clip_sq = 1.0f;
+
+/* the texture's cache entry shows its replacement picture (not the game's own while the replacement loads) */
+static int tex_repl_ready(const Nv2aTexture *t)
+{
+    int i;
+    for (i = 0; i < s_ntex; i++)
+        if (s_tex[i].off == t->offset && s_tex[i].color == t->color && s_tex[i].w == t->width
+            && s_tex[i].h == t->height && s_tex[i].pitch == t->pitch) return s_tex[i].repl && !s_tex[i].pack_wait;
+    return 0;
+}
+
+/* the width / height of the active mod's picture for this texture (its PNG header, read once), or 0 */
+static float mod_pic_aspect(const Nv2aTexture *t)
+{
+    int i;
+    if (!t || !s_nmodtex || (i = pack_find_mod(mod_tex_key(t))) < 0) return 0.0f;
+    if (s_pack[i].asp == 0.0f) {
+        FILE *f = fopen(s_pack[i].path, "rb");
+        unsigned char h[24];
+        s_pack[i].asp = -1.0f;
+        if (f) {
+            if (fread(h, 1, 24, f) == 24 && !memcmp(h + 1, "PNG", 3) && !memcmp(h + 12, "IHDR", 4)) {
+                uint32_t w = (uint32_t)h[16] << 24 | (uint32_t)h[17] << 16 | (uint32_t)h[18] << 8 | h[19];
+                uint32_t hh = (uint32_t)h[20] << 24 | (uint32_t)h[21] << 16 | (uint32_t)h[22] << 8 | h[23];
+                if (w && hh) s_pack[i].asp = (float)w / (float)hh;
+            }
+            fclose(f);
+        }
+    }
+    return s_pack[i].asp > 0.0f ? s_pack[i].asp : 0.0f;
+}
+
+/* a full-screen draw of a mod's wide picture (1.5 or wider: a backdrop made for wide screens) on a menu frame: it keeps
+ * its shape and covers the screen (*ret, the horizontal factor), on the arc screens and the 4:3 ones alike, and the
+ * frame is presented whole. Until the picture has loaded (async) the game's own 4:3 one would be stretched: off screen */
+static int ws_wide_backdrop(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *off, float sq, float *ret)
+{
+    const Nv2aTexture *tt = (x && x->tex_valid[0]) ? &x->tex[0] : b->texture;
+    float lo, hi, a, c;
+    if (!tt || !s_nmodtex || !ws_draw_x(b, x, gpu, &lo, &hi) || lo > 1.0f || hi < (float)r->w - 1.0f) return 0;
+    if ((a = mod_pic_aspect(tt)) < 1.5f) return 0;
+    if (!tex_repl_ready(tt)) { *off = -4.0f; *ret = sq; return 1; }
+    c = a / ws_present_aspect();
+    s_ws_title_flip = g.flips; s_ws_title_seen = 1;
+    s_ws_bd_flip = g.flips; s_ws_bd_seen = 1;
+    *ret = c > 1.0f ? c : 1.0f;
+    return 1;
+}
+
 static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *off)
 {
     float lo = 1e30f, hi = -1e30f, ylo = 1e30f, yhi = -1e30f, sq;
     int textured, rt_src;
     *off = 0.0f;
     s_ws_ysc = 0.0f; s_ws_yoff = 0.0f;
+    s_ws_clip43 = 0;
     {   /* a mod's title picture (hitz_fe_patch.c patch_title, a full-screen quad): it is 16:9, so it keeps
            its shape and covers the screen; a narrower screen (16:10, 4:3) shows its middle */
         const Nv2aTexture *tt = (x && x->tex_valid[0]) ? &x->tex[0] : b->texture;
@@ -4562,7 +4665,37 @@ static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBat
             && ws_draw_x(b, x, gpu, &lo, &hi) && lo <= 1.0f && hi >= (float)r->w - 1.0f) {
             s_ws_movie_flip = g.flips; s_ws_movie_seen = 1;
         }
+        if (s_ws_bd_seen && g.flips - s_ws_bd_flip <= 1u) {   /* a 3D draw on a frame with a wide backdrop: cut to 4:3 */
+            float l3, h3;
+            if (!ws_draw_x(b, x, gpu, &l3, &h3)) { s_ws_clip43 = 1; s_ws_clip_sq = sq; }
+        }
+        {   /* a 3D model's part wholly outside the 4:3 picture is kept off screen, as the black sides hid it (the
+               franchise screens park a spinning locker-room model at the left; the arc screens' parking of flat art
+               below cannot measure a model's part). [WS43] logs it (at most 40) */
+            float l2, h2;
+            if (!ws_draw_x(b, x, gpu, &l2, &h2) && ws_any_x(b, x, gpu, &l2, &h2) && (h2 < -1.0f || l2 > (float)r->w + 1.0f)) {
+                static int nlog;
+                if (nlog++ < 40)
+                    fprintf(stderr, "[WS43] flip %u: a model part at x %.0f..%.0f of %u kept off screen (arcs %d)\n",
+                            (unsigned)g.flips, (double)l2, (double)h2, (unsigned)r->w, ws_menu_on());
+                *off = l2 > (float)r->w ? 4.0f : -4.0f;
+                return sq;
+            }
+        }
         if (ws_menu_on()) return ws_menu_place(r, b, x, gpu, off);
+        {   /* a screen without the arcs (the franchise globe's, ...) stays 4:3, but a mod's wide picture for its
+               full-screen backdrop covers the screen (ws_wide_backdrop) and the frame is presented whole; the screen's own
+               content stays 4:3 in the middle, and what it parks outside the 4:3 picture stays out of sight as on the
+               arc screens (ws_menu_place), so the frames before and after the arcs leave look alike */
+            float c;
+            if (ws_wide_backdrop(r, b, x, gpu, off, sq, &c)) return c;
+            if (s_ws_bd_seen && g.flips - s_ws_bd_flip <= 1u && ws_draw_x(b, x, gpu, &lo, &hi)) {
+                const Nv2aTexture *tt = (x && x->tex_valid[0]) ? &x->tex[0] : b->texture;
+                float side = ((float)r->w * s_wsx_applied - (float)r->w) * 0.5f;
+                if (hi <= -side || lo >= (float)r->w + side || ((hi <= 0.0f || lo >= (float)r->w) && !ws_off_moving(tt, lo, hi)))
+                    *off = lo >= (float)r->w ? 4.0f : -4.0f;
+            }
+        }
         if (s_ws_trace_flip && g.flips == s_ws_trace_flip) fprintf(stderr, "[WS] menu frame: all squeezed\n");
         return sq;
     }
@@ -4608,6 +4741,11 @@ static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBat
     if (s_ws_trace_flip && g.flips == s_ws_trace_flip)
         fprintf(stderr, "[WS] 2D x %.1f..%.1f y %.1f..%.1f textured %d rt %d\n", lo, hi, ylo, yhi, textured, rt_src);
     if (lo <= 1.0f && hi >= (float)r->w - 1.0f && (!textured || rt_src)) return 1.0f;   /* full-screen effect */
+    if (textured && lo <= hi && (hi <= 0.0f || lo >= (float)r->w)) {   /* parked outside the 4:3 picture (the tutorial's
+                                                       button pictures at x -360): kept off the wide screen too */
+        *off = lo >= (float)r->w ? 4.0f : -4.0f;
+        return sq;
+    }
     if (lo <= hi && ylo <= yhi) *off = ws_hud_offset(lo, ylo, hi, yhi, (float)r->w, (float)r->h, sq);
     return sq;
 }
@@ -5206,6 +5344,10 @@ static int s_ao_m_ok;
 /* the view while the ice was drawn: the game reflects players with a mirrored camera (below the ice),
  * and that view shares the slot, so a snapshot from any 3D draw is sometimes the mirror */
 static float s_ice_v[16];
+typedef struct { uint32_t off; uint16_t w, h; uint8_t fmt, mat; uint16_t n; } DrawTex;
+static DrawTex s_dt[2][48];          /* this frame's and the last frame's 3D textures (by flip parity), for the blink log */
+static int s_dt_n[2];
+static uint32_t s_dt_flip[2];
 static int s_ice_v_ok;
 static float s_ice_p[3]; static int s_ice_p_ok;   /* from the ice draw: 1 / P00, 1 / |P11|, the eye's distance behind the view's origin */
 static uint32_t s_mk_flip;   /* the last frame the ice marks were drawn in */
@@ -5440,7 +5582,21 @@ static int s_wr_fail;
 static float s_wr_tune[11] = { 0.35f, 0.35f, 4.0f, 0.0f, 0.55f, 0.55f, 0.18f, 0.028f, 0.22f, 0.30f, 900.0f };
 
 void hitz_wear_reset(void) { InterlockedExchange(&s_wr_reset, 1); InterlockedExchange(&s_wr_clock, 1); }
-static float wear_now(void) { return 1.0f + (float)g.flips / 60.0f; }
+/* the wear's clock: game time, not frames. The period's elapsed seconds (a float at 0x004921C8, found in bug-capture RAM:
+ * 85.01 at 1:35 of a 3:00 period, frozen while paused, 0 on the menus) move it on, so the cuts settle and the scratches
+ * age only while the game clock runs (they went on ageing on the pause menu, at stoppages and in replays) */
+static float wear_now(void)
+{
+    static uint32_t flip = 0xFFFFFFFFu;
+    static float last, play;
+    if (g.flips != flip) {
+        float v = *(volatile const float *)((uintptr_t)xbox_GetMemoryOffset() + 0x004921C8u), d = v - last;
+        flip = g.flips;
+        if (d > 0.0f && d < 0.5f) play += d;      /* a jump (a new period, a reset) or a stop adds nothing */
+        last = v;
+    }
+    return 1.0f + play;
+}
 static void wear_tune_read(void)
 {
     static int rd;
@@ -6060,7 +6216,35 @@ static void refl_prepass(RenderTarget *r)
         volatile const float *gm = (volatile const float *)((uintptr_t)xbox_GetMemoryOffset() + 0x00359720u);
         float m[16], v[16], cz;
         int i;
+        static float last_m[16], last_v[16];
+        static int have_m, have_v;
+        const Nv2aBatchExt *xi = nv2a_pbx_current();
+        int own = 0;
         for (i = 0; i < 16; i++) { m[i] = gm[i]; v[i] = gm[16 + i]; }
+        /* the guest's matrices are blank or stale on some frames: contact then fell back to the full reflections for
+           a frame (the ice blink, 2026-12-19: "camera ok 0" each time). The view comes from this ice draw's own
+           constants (fixed function: rows 4..6 the model-view, the ice's model the world, as the marks read it),
+           else this frame's ice view, else the guest's; the projection and a view that still fails: the last good */
+        if (xi && xi->gpu && xi->gpu->fixed_function && xi->gpu->block && xi->gpu->block_bytes >= 7u * 16u) {
+            float c[12], n0;
+            int j;
+            memcpy(c, xi->gpu->block + 4 * 16, sizeof c);
+            n0 = c[0] * c[0] + c[1] * c[1] + c[2] * c[2];
+            if (n0 > 0.9f && n0 < 1.1f) {
+                for (j = 0; j < 3; j++) { for (i = 0; i < 3; i++) v[i * 4 + j] = c[j * 4 + i]; v[12 + j] = c[j * 4 + 3]; }
+                v[3] = v[7] = v[11] = 0.0f; v[15] = 1.0f;
+                own = 1;
+            }
+        }
+        if (!own && s_ice_v_ok && s_ice_v_flip == g.flips) for (i = 0; i < 16; i++) v[i] = s_ice_v[i];
+        if (m[0] > 0.0f && m[5] != 0.0f && m[11] != 0.0f && m[14] != 0.0f) { memcpy(last_m, m, sizeof m); have_m = 1; }
+        else if (have_m) memcpy(m, last_m, sizeof m);
+        if (-(v[12] * v[8] + v[13] * v[9] + v[14] * v[10]) > 0.0f) { memcpy(last_v, v, sizeof v); have_v = 1; }
+        else if (have_v) {
+            static int nlog;
+            if (nlog++ < 20) fprintf(stderr, "[REFL] flip %u: no camera from the ice draw or the guest: the last good one is used\n", (unsigned)g.flips);
+            memcpy(v, last_v, sizeof v);
+        }
         cz = -(v[12] * v[8] + v[13] * v[9] + v[14] * v[10]);   /* camera height (world z) */
         cam_ok = m[0] > 0.0f && m[5] != 0.0f && m[11] != 0.0f && m[14] != 0.0f && cz > 0.0f;
         if (!rd++ && getenv("RECOMP_RCONTACT"))
@@ -6111,6 +6295,17 @@ static void refl_prepass(RenderTarget *r)
             }
             ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 5, n2);
         }
+    }
+    if (s_rblur == 3 && !s_rf_hsrv) {   /* [REFL] a frame without contact: it falls back to the full reflections (the ice
+                                           blink, 2026-12-19); which part was missing. With RECOMP_BUGCAP_RING a capture (3 a run) */
+        static int nlog, ncap;
+        if (nlog++ < 40)
+            fprintf(stderr, "[REFL] flip %u: no contact this frame (camera wanted %d, camera ok %d, bare ice copied %d (last %u), blur %d, depth %d, 3D post %d)\n",
+                    (unsigned)g.flips, need_cam, cam_ok, s_pl_done == g.flips, (unsigned)s_pl_done, s_rf_srv != NULL, r->dtex != NULL, post3d_on());
+        if (getenv("RECOMP_BUGCAP_RING") && ncap < 3 && g.flips > 600) { ncap++; InterlockedExchange(&s_bugcap_req, 1); }
+        /* not the full reflections for that frame (a strong mirror flashing in, the blink): the bare ice instead, so the
+           reflections are only missing for a frame (a match's first frame has no camera to go by) */
+        if (s_pl_done == g.flips && s_rf_p.srv) s_rf_srv = s_rf_p.srv;
     }
     bind_invalidate();
     constants_invalidate();
@@ -6394,6 +6589,77 @@ static void bugcap_frame(RenderTarget *best)
     }
     if (at == -2) { const char *e = getenv("RECOMP_BUGCAP_AT"); at = e ? atoi(e) : -1; }
     if (at >= 0 && g.flips == (uint32_t)at) s_bugcap_req = 1;
+    {   /* RECOMP_BUGCAP_RING=<n> (up to 600): keep the last n frames on the GPU at half size (a mip of the frame, made by
+           GenerateMips on a copy: no shader pass, the game's state untouched); F12 writes them all (ring_*.bmp), to catch a
+           one-frame fault (the ice blink) with a press within n / 60 seconds */
+        static int rn = -1, head, have;
+        static ID3D11Texture2D *ring[600], *mipt;
+        static ID3D11ShaderResourceView *mips;
+        static uint32_t ring_flip[600], rw, rh;
+        static DXGI_FORMAT rf;
+        D3D11_TEXTURE2D_DESC td;
+        if (rn < 0) { const char *e = getenv("RECOMP_BUGCAP_RING"); rn = e ? atoi(e) : 0; if (rn > 600) rn = 600; if (rn < 0) rn = 0; }
+        if (rn && best && best->tex) {
+            int i;
+            ID3D11Texture2D_GetDesc(best->tex, &td);
+            if (td.Width != rw || td.Height != rh || td.Format != rf || td.SampleDesc.Count != 1) {
+                for (i = 0; i < rn; i++) if (ring[i]) { ID3D11Texture2D_Release(ring[i]); ring[i] = NULL; }
+                if (mips) { ID3D11ShaderResourceView_Release(mips); mips = NULL; }
+                if (mipt) { ID3D11Texture2D_Release(mipt); mipt = NULL; }
+                head = have = 0; rw = td.Width; rh = td.Height; rf = td.Format;
+            }
+            if (td.SampleDesc.Count == 1 && td.Width >= 2 && td.Height >= 2) {
+                if (!mipt) {   /* the frame's copy with a half-size mip */
+                    D3D11_TEXTURE2D_DESC md = td;
+                    D3D11_SHADER_RESOURCE_VIEW_DESC sd;
+                    md.MipLevels = 2; md.Usage = D3D11_USAGE_DEFAULT; md.CPUAccessFlags = 0;
+                    md.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE; md.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+                    memset(&sd, 0, sizeof sd);
+                    sd.Format = td.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS ? DXGI_FORMAT_B8G8R8A8_UNORM
+                              : td.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS ? DXGI_FORMAT_R8G8B8A8_UNORM : td.Format;
+                    sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D; sd.Texture2D.MipLevels = 2;
+                    if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &md, NULL, &mipt))) mipt = NULL;
+                    else if (FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)mipt, &sd, &mips))) {
+                        ID3D11Texture2D_Release(mipt); mipt = NULL; mips = NULL;
+                    }
+                }
+                if (mipt && !ring[head]) {
+                    D3D11_TEXTURE2D_DESC hd = td;
+                    hd.Width = td.Width / 2; hd.Height = td.Height / 2; hd.MipLevels = 1;
+                    hd.Usage = D3D11_USAGE_DEFAULT; hd.BindFlags = 0; hd.CPUAccessFlags = 0; hd.MiscFlags = 0;
+                    if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &hd, NULL, &ring[head]))) ring[head] = NULL;
+                }
+                if (mipt && ring[head]) {
+                    batch_flush();
+                    ID3D11DeviceContext_CopySubresourceRegion(g.ctx, (ID3D11Resource *)mipt, 0, 0, 0, 0, (ID3D11Resource *)best->tex, 0, NULL);
+                    ID3D11DeviceContext_GenerateMips(g.ctx, mips);
+                    ID3D11DeviceContext_CopySubresourceRegion(g.ctx, (ID3D11Resource *)ring[head], 0, 0, 0, 0, (ID3D11Resource *)mipt, 1, NULL);
+                    ring_flip[head] = g.flips;
+                    head = (head + 1) % rn;
+                    if (have < rn) have++;
+                }
+            }
+        }
+        if (rn && s_bugcap_req && have && hitz_base_a(base, sizeof base) && strlen(base) <= MAX_PATH - 64) {
+            const char *keep = g.dump_prefix;
+            int i;
+            GetLocalTime(&st);
+            snprintf(path, sizeof path, "%s\\NHLHitz2003\\bugcap", base);
+            CreateDirectoryA(path, NULL);
+            snprintf(path, sizeof path, "%s\\NHLHitz2003\\bugcap\\%04u%02u%02u-%02u%02u%02u-ring", base, st.wYear, st.wMonth,
+                     st.wDay, st.wHour, st.wMinute, st.wSecond);
+            CreateDirectoryA(path, NULL);
+            g.dump_prefix = "";
+            for (i = 0; i < have; i++) {
+                int k = (head - have + i + rn) % rn;
+                char nm[MAX_PATH + 96];
+                snprintf(nm, sizeof nm, "%s\\ring_%03d_f%u", path, i, (unsigned)ring_flip[k]);
+                if (ring[k]) dump_tex(ring[k], nm, 0);
+            }
+            g.dump_prefix = keep;
+            fprintf(stderr, "[BUGCAP] flip %u: the last %d frames saved to %s\n", (unsigned)g.flips, have, path);
+        }
+    }
     if (!InterlockedExchange(&s_bugcap_req, 0)) return;
     if (!hitz_base_a(base, sizeof base) || strlen(base) > MAX_PATH - 64) return;
     GetLocalTime(&st);
@@ -6772,6 +7038,21 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
                 }
             }
         }
+        if (r->w >= 600 && rs->depth_test_enable) {   /* the textures of this frame's 3D draws (the blink log lists them) */
+            const Nv2aBatchExt *xt = nv2a_pbx_current();
+            const Nv2aTexture *tt = xt && xt->tex_valid[0] ? &xt->tex[0] : b->texture;
+            int cur = g.flips & 1, q;
+            if (s_dt_flip[cur] != g.flips) { s_dt_flip[cur] = g.flips; s_dt_n[cur] = 0; }
+            if (tt) {
+                for (q = 0; q < s_dt_n[cur]; q++)
+                    if (s_dt[cur][q].off == tt->offset && s_dt[cur][q].w == tt->width && s_dt[cur][q].h == tt->height) { s_dt[cur][q].n++; break; }
+                if (q == s_dt_n[cur] && q < 48) {
+                    s_dt[cur][q].off = tt->offset; s_dt[cur][q].w = (uint16_t)tt->width; s_dt[cur][q].h = (uint16_t)tt->height;
+                    s_dt[cur][q].fmt = (uint8_t)tt->color; s_dt[cur][q].mat = (uint8_t)tex_mat(tt); s_dt[cur][q].n = 1;
+                    s_dt_n[cur]++;
+                }
+            }
+        }
         if (!s_ice_v_ok && (s_scratches || s_wear) && r->w >= 600) {      /* why the ice gave no view (the blink log) */
             const Nv2aBatchExt *xi = nv2a_pbx_current();
             if (tex_mat(xi && xi->tex_valid[0] ? &xi->tex[0] : b->texture) == 1) {
@@ -7070,6 +7351,23 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
         rc.left = (LONG)((a + 1.0f) * 0.5f * pw + 0.5f); rc.right = (LONG)((bb + 1.0f) * 0.5f * pw + 0.5f);
         rc.top = 0; rc.bottom = (LONG)rt_phys_h(r->h);
         if (sc[k]) { bind_raster(g.ctx, sc[k]); ID3D11DeviceContext_RSSetScissorRects(g.ctx, 1, &rc); }
+    }
+    if (s_ws_clip43 && !s_ws_pass) {       /* a 3D draw of a frame with a mod's wide backdrop: cut to the 4:3 middle */
+        static ID3D11RasterizerState *sc43[2][8], *from[2][8];
+        ID3D11RasterizerState *cur = get_raster(rs, gpu), *use = NULL;
+        D3D11_RASTERIZER_DESC rd;
+        D3D11_RECT rc;
+        float pw = (float)rt_phys_w(r->w, r->h);
+        int k = gpu ? 1 : 0, j;
+        for (j = 0; j < 8 && from[k][j]; j++) if (from[k][j] == cur) { use = sc43[k][j]; break; }
+        if (!use && cur && j < 8) {
+            ID3D11RasterizerState_GetDesc(cur, &rd);
+            rd.ScissorEnable = TRUE;
+            if (SUCCEEDED(ID3D11Device_CreateRasterizerState(g.dev, &rd, &sc43[k][j]))) { from[k][j] = cur; use = sc43[k][j]; }
+        }
+        rc.left = (LONG)((1.0f - s_ws_clip_sq) * 0.5f * pw + 0.5f); rc.right = (LONG)((1.0f + s_ws_clip_sq) * 0.5f * pw + 0.5f);
+        rc.top = 0; rc.bottom = (LONG)rt_phys_h(r->h);
+        if (use) { bind_raster(g.ctx, use); ID3D11DeviceContext_RSSetScissorRects(g.ctx, 1, &rc); }
     }
     vp.TopLeftX = vp.TopLeftY = 0.0f;
     vp.Width = (float)rt_phys_w(r->w, r->h); vp.Height = (float)rt_phys_h(r->h);
@@ -9249,6 +9547,21 @@ static void be_flip(void)
         fprintf(stderr, "[WEAR] flip %u: the ice marks were not drawn (post this frame %d, done %d, 3D seen %d, ice view %d, last ice view %u; ice draws without a view %u, state %X, camera z %g)\n",
                 (unsigned)g.flips, s_ao_flip == g.flips, s_ao_done, s_ao_seen, s_ice_v_ok, (unsigned)s_ice_v_flip,
                 s_mk_dflip == g.flips ? (unsigned)s_mk_dn : 0u, (unsigned)s_mk_dbits, (double)s_mk_dcz);
+        {   /* the 3D textures of this frame and the one before (mat 1 = ice); with RECOMP_BUGCAP_RING an automatic
+               capture of the last frames (3 a run) */
+            static int auto_n;
+            int f2, q;
+            for (f2 = 0; f2 < 2; f2++) {
+                int c = (g.flips - (uint32_t)f2) & 1;
+                if (s_dt_flip[c] != g.flips - (uint32_t)f2) continue;
+                fprintf(stderr, "[WEAR]   flip %u's 3D textures:", (unsigned)(g.flips - (uint32_t)f2));
+                for (q = 0; q < s_dt_n[c]; q++)
+                    fprintf(stderr, " %08X %ux%u f%02X%s x%u", s_dt[c][q].off, s_dt[c][q].w, s_dt[c][q].h, s_dt[c][q].fmt,
+                            s_dt[c][q].mat == 1 ? " ICE" : "", s_dt[c][q].n);
+                fprintf(stderr, "\n");
+            }
+            if (getenv("RECOMP_BUGCAP_RING") && auto_n < 3) { auto_n++; InterlockedExchange(&s_bugcap_req, 1); }
+        }
     }
     rt_resolve(best);
     capture_requested_frame(best);

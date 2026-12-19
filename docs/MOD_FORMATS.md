@@ -25,6 +25,8 @@ replaced (the Studio asks first).
 | `title_image` | the whole title screen: a PNG in the mod (e.g. `title/title.png`), made 16:9 (any size; 1920x1080 is plenty). It covers the screen over the black, under the fire and the logo, keeping its shape (a 16:10 or 4:3 screen shows its middle); no line under the logo then unless `subtitle` is set. The exe draws the FE placeholder `256_128.tga` full screen and puts the picture in its place (key `857CD32F93618DB1`) |
 | `title_logo_image` | the HITZ logo replaced: a PNG in the mod (`title/logo.png`, the Studio makes the upload 1260x735, the 420:245 quad the game draws it on: a square PNG is stretched like the game's own square, sideways-squeezed 256x256 texture; any other shape is trimmed and fitted with its proportions kept). The exe puts it in place of `TITLE_SCREEN.tga` (key `F1D422F84530A325`) |
 | `title_fire`, `title_logo`, `title_puck` | `0` hides the title screen's fire, its HITZ logo, or the puck under the logo's year (with or without a `title_image`) |
+| `menu_case` | the menus' words' case by font, e.g. `title_18:upper med_bold_16:title` (`upper`, `lower`, `title`, `sentence`; the Studio's Menus > Fonts > Case). The exe rewrites the layouts' words (`patch_case`, hitz_fe_patch.c); see "Menu fonts" |
+| `menu_case_keep` | words kept as written whatever the case, e.g. `NHL McDavid` (NHL, CPU, MVP, OT and a few more are kept anyway) |
 | `menu_movie` | `0`: the menus' moving picture (`Movies/bg.avi`, inside the arc at the right of the backdrop) is not drawn (`menu_movie_off`, backend_d3d11.c). The arc's picture, `d_slider` (drawn 300 x 480), covers the same part of the screen: what a mod paints inside the arc shows instead, black where it is see-through |
 | `title_logo_x`, `title_logo_y`, `title_logo_scale` | the logo moved (screen units from where it sits, + right / down; a 16:9 screen is 853 x 480) and scaled; the puck and the fire follow it (they are FIRE GROUP's children, OVER HITZ is moved with them about the group's point -1, 32.5) |
 | `subtitle_x`, `subtitle_y` | the line's centre (default 0, 112; PRESS START is at 0, 140) |
@@ -354,6 +356,11 @@ is a strip. Without `menu_frame_layer` nothing changes in how the menus are draw
 `scripts/menu_frames.py <mod>` draws a glass set (prototype). Seen in game: main menu, its help page, choose teams, options,
 game options, choose season, season setup, choose user teams and its pop-up.
 
+A full-screen backdrop (`background`, `background2`, ...) can be 16:9. On the screens with the arcs it fills the wide
+screen anyway; on the screens that stay 4:3 (the franchise globe's) the renderer draws a mod's wide picture covering the
+screen and presents that frame whole, the screen's own content squeezed into the 4:3 middle as before (`ws_squeeze`,
+`mod_pic_aspect`: the picture's shape from its PNG header, 1.5 or wider).
+
 ## Menu fonts (`menufonts.py`)
 
 The menus' words are drawn with the seven fonts of `Fe/fonts.cmn`. Two do most of it: `title_18` (Headings, the
@@ -379,10 +386,33 @@ still be a unit or two off. The pad's buttons inside the fonts and the (TM) (C) 
 (`data/buttons/`, made by `scripts/make_glyphs.py`). The exe measures the labels it adds to the menus in the mod's font
 (`hitz_fe_patch.c` `ital_load`).
 
+The words' case (Case: As written, UPPER, lower, Title, Sentence) is a choice per font, for the four with both cases
+(`title_18`, `med_bold_16`, `med_ital_15`, `med_black_16`; the other three have capitals only). Two parts:
+- The layouts' words: the exe rewrites the text of every object in that font as it patches the menus (`menu_case`,
+  `patch_case`): same length, in place. Title leaves a, an, and, at, by, for, in, of, on, or, the, to, vs small (not the
+  first word); Sentence capitalises the first word and the one after `.` `!` `?` `:`. Kept words (`menu_case_keep`, plus
+  NHL, NHLPA, CPU, MVP, HQ, OT, AI, TV, II, III, IV, GM, PIM, GAA, HUD, DVD, PC, USA) keep their spelling; printf codes
+  (`%d`, `%s`) are left alone.
+- The words the game's code fills in (names, teams, values) are not in the layouts. For UPPER and lower the Studio points
+  the font's other letters at these in the mod's `FE/fonts.cmn` (the game's own sheet when the font is not redrawn), so
+  they follow; for Title and Sentence they stay as the game writes them.
+The main menu's first entry is one of those: its code sets it to "exhibition" (or "quick start") from the game's own
+strings, so the exe gives those two strings the Menu items font's case in memory (`case_literals`).
+The menus switch (below) turns both off.
+
+Lists stay lined up (`patch_text`, hitz_fe_patch.c; the Studio's drawings do the same, `lineUp` in menus.js). Most words
+are centred objects (Sj 5) placed so that, in the game's font and spelling, a list's left edges meet; a word of another
+width (a mod's font, or a case) moves its left edge by half the difference. So the exe measures each centred word as the
+game had it (the game's `fonts.cmn`) and as it is now (the mod's), and moves the words of a list (3 or more of one parent,
+font and size whose left edges were within 4 units) to keep their left edge. A lone centred word (a heading) keeps its centre, and so do words that share one centre (the pause menu: like-width words whose left edges meet by chance).
+Some words leave a hole for a picture: Choose Teams' `PRESS     TO CONTINUE` has the A button in its run of spaces. For a
+word with 3 or more spaces in a row, the exe sets as many spaces as keep the hole's width in the font shown and moves the
+word so the hole's middle stays where it was.
+
 ## Parts a player can switch off
 
 RINKMASTERED OPTIONS > MODS..., A on the mod in play: the title screen (mod.ini `title_*`, `subtitle*`) and menu pictures and
-fonts (`textures/menus`, `textures/menufonts`, `FE/fonts.cmn`, `menu_movie`). Only the parts a mod has are listed. Teams,
+fonts (`textures/menus`, `textures/menufonts`, `FE/fonts.cmn`, `menu_movie`, `menu_case`). Only the parts a mod has are listed. Teams,
 players and what belongs to them (rosters, logos, uniforms, faces, announcer calls) are the mod itself: no switch. The choice is the player's, in settings.ini (`[mods_off]`), never in the mod.
 
 ## 3D logo models (`logo3d.py`)

@@ -77,3 +77,9 @@
   .mn-insp { grid-column:2; border-left:0; border-top:1px solid var(--ue-line); }
   .mn-screen { width:min(100%, max(320px, calc((62vh - var(--hdr, 53px) - 110px) * 4 / 3))); }
 }
+/* a font's words' case */
+.mn-case { display:flex; align-items:center; gap:10px; margin-top:12px; flex-wrap:wrap; }
+.mn-case > span, .mn-keep > span { color:var(--ue-dim); font-size:12.5px; min-width:64px; }
+.mn-case .ue-filter { flex-wrap:wrap; }
+.mn-keep { display:flex; align-items:center; gap:10px; margin:6px 0 4px; }
+.mn-keep input { flex:1; min-width:0; }

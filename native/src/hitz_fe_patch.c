@@ -26,8 +26,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
+#include <stddef.h>
 
-#define FE_PATCH_VERSION 23  /* 23: the RINKMASTERED tab under the game's logo; 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 27  /* 27: a centred column of like-width words is not a list; 26: a word's hole for a picture stays on it; 25: lists of words kept lined up in a mod's font or case; 24: a mod's words' case by font (menu_case); 23: the RINKMASTERED tab under the game's logo; 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -1708,6 +1710,373 @@ static int patch_controllers(Pkg *pk)
     return moved > 0;
 }
 
+/* ------------------------------------------------------------------ the words' case, by font */
+/* A mod's menu_case (mod.ini; the Studio's Fonts): per font, its layout words in UPPER, lower, Title or
+ * Sentence case, as "title_18:title med_bold_16:upper". Words of menu_case_keep (and a few the game means in
+ * capitals: NHL, CPU, ...) keep their spelling; printf codes (%d, %s) are left alone. Only the four fonts with
+ * both cases (the others have no small letters). The words the game's code fills in are the font's business:
+ * the Studio points its small letters at the capitals for UPPER (menufonts.py). Same length, changed in place. */
+#define CASE_KEEP_BUILTIN "NHL NHLPA CPU MVP HQ OT AI TV II III IV GM PIM GAA HUD DVD PC USA"
+static char s_case[256], s_case_keep[512];
+void hitz_fe_patch_set_case(const char *spec, const char *keep)
+{
+    snprintf(s_case, sizeof s_case, "%s", spec ? spec : "");
+    snprintf(s_case_keep, sizeof s_case_keep, "%s", keep ? keep : "");
+}
+static uint32_t case_sig(void)   /* for the rebuild stamp */
+{
+    uint32_t h = 2166136261u;
+    const char *p;
+    for (p = s_case; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
+    h = (h ^ '|') * 16777619u;
+    for (p = s_case_keep; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
+    return s_case[0] ? h : 0;
+}
+static int case_mode(const char *font, size_t fl)   /* 1 upper, 2 lower, 3 title, 4 sentence; 0 none */
+{
+    static const char *const fonts[] = { "title_18", "med_bold_16", "med_ital_15", "med_black_16" };
+    static const char *const modes[] = { "upper", "lower", "title", "sentence" };
+    const char *p = s_case;
+    size_t k, ok = 0;
+    for (k = 0; k < 4; k++) if (fl == strlen(fonts[k]) && !_strnicmp(font, fonts[k], fl)) ok = 1;
+    if (!ok) return 0;
+    while (*p) {
+        const char *t = p, *c;
+        size_t tl;
+        while (*p && *p != ' ' && *p != ',') p++;
+        tl = (size_t)(p - t);
+        while (*p == ' ' || *p == ',') p++;
+        c = memchr(t, ':', tl);
+        if (!c || (size_t)(c - t) != fl || _strnicmp(t, font, fl)) continue;
+        for (k = 0; k < 4; k++)
+            if ((size_t)(t + tl - c - 1) == strlen(modes[k]) && !_strnicmp(c + 1, modes[k], strlen(modes[k]))) return (int)k + 1;
+    }
+    return 0;
+}
+static int case_alnum(uint16_t c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '\''; }
+static uint16_t case_up(uint16_t c) { return c >= 'a' && c <= 'z' ? (uint16_t)(c - 32) : c; }
+static uint16_t case_lo(uint16_t c) { return c >= 'A' && c <= 'Z' ? (uint16_t)(c + 32) : c; }
+/* the kept spelling of w[0..n) from a list of words, or NULL */
+static const char *case_kept(const char *list, const uint16_t *w, size_t n)
+{
+    const char *p = list;
+    while (*p) {
+        const char *t;
+        size_t k;
+        while (*p == ' ' || *p == ',') p++;
+        t = p;
+        while (*p && *p != ' ' && *p != ',') p++;
+        if ((size_t)(p - t) != n) continue;
+        for (k = 0; k < n && case_lo(w[k]) == case_lo((uint8_t)t[k]); k++) ;
+        if (k == n) return t;
+    }
+    return NULL;
+}
+static void case_text(uint16_t *s, size_t n, int mode)
+{
+    static const char *const small = "a an and at by for in of on or the to vs";
+    size_t i = 0, k;
+    int start = 1, first = 1;
+    while (i < n && s[i]) {
+        uint16_t c = s[i];
+        if (c == '%') {                               /* a printf code (%d, %s, %2.1f, %%): as it is */
+            size_t j = i + 1;
+            while (j < n && s[j] && s[j] < 128 && strchr("-+#0123456789.", (char)s[j])) j++;
+            while (j < n && s[j] && s[j] < 128 && strchr("lhL", (char)s[j])) j++;
+            if (j < n && s[j] && s[j] < 128 && strchr("diouxXscfeEgGp%", (char)s[j])) { i = j + 1; continue; }
+        }
+        if (!case_alnum(c)) {
+            if (c == '.' || c == '!' || c == '?' || c == ':' || c == '\n') start = 1;
+            if (c == '\n') first = 1;
+            i++;
+            continue;
+        }
+        for (k = i; k < n && s[k] && case_alnum(s[k]); k++) ;
+        {
+            const char *kept = case_kept(CASE_KEEP_BUILTIN, s + i, k - i);
+            size_t j;
+            if (!kept) kept = case_kept(s_case_keep, s + i, k - i);
+            if (kept) for (j = i; j < k; j++) s[j] = (uint8_t)kept[j - i];
+            else for (j = i; j < k; j++) {
+                int cap = mode == 1 || ((mode == 3 && (first || !case_kept(small, s + i, k - i))) || (mode == 4 && start)) && j == i;
+                s[j] = cap ? case_up(s[j]) : case_lo(s[j]);
+            }
+        }
+        start = first = 0;
+        i = k;
+    }
+}
+/* Words the game's code writes into the layouts, from its own strings: the main menu's first entry is set to
+ * "exhibition" (or "quick start" while that is held) when the menu is built (0x000FBB60, sub_0017F6C0). They take
+ * the case of their font (med_bold_16) in the game's memory, checked byte for byte first. */
+extern ptrdiff_t g_xbox_mem_offset;
+static void case_literals(void)
+{
+    static const struct { uint32_t va; const char *s; } L[] = { { 0x002CC9F0u, "exhibition" }, { 0x002CC9E4u, "quick start" } };
+    int mode = s_case[0] ? case_mode("med_bold_16", 11) : 0;
+    size_t k, q, n;
+    if (!g_xbox_mem_offset) return;
+    for (k = 0; k < sizeof L / sizeof L[0]; k++) {
+        char *m = (char *)((uintptr_t)g_xbox_mem_offset + L[k].va);
+        uint16_t w[32];
+        n = strlen(L[k].s);
+        if (_strnicmp(m, L[k].s, n) || m[n]) continue;   /* not this game's build */
+        for (q = 0; q < n; q++) w[q] = (uint8_t)L[k].s[q];
+        w[n] = 0;
+        if (mode) case_text(w, n, mode);
+        for (q = 0; q < n; q++) m[q] = (char)w[q];
+    }
+}
+
+/* The menu fonts' glyph tables, the game's and the active mod's (FE/fonts.cmn), to measure words: an entry is
+ * [0x80015011 len][0x00015010 ml: -1, count, kern count, 0x1c, kern offset (+8), 32-byte glyphs from +20: u16 code,
+ * u16 kern count, f32 x y w h advance offset, u32 first kern][pairs: u32 before, f32 move] then its gmIX sheet. */
+typedef struct { uint16_t p, c; float v; } FKern;
+typedef struct { char name[20]; float adv[256], xo[256], w[256]; uint8_t has[256]; FKern *k; int nk; } FFont;
+static FFont s_ff[2][8];        /* [0] the game's, [1] the mod's */
+static int s_nff[2];
+static uint32_t s_ff_sig;       /* the mod's tables (the menus' stamp) */
+static void fonts_load(int which, const uint8_t *b, size_t n)
+{
+    size_t p;
+    int i;
+    for (i = 0; i < s_nff[which]; i++) free(s_ff[which][i].k);
+    s_nff[which] = 0;
+    if (which) s_ff_sig = 0;
+    for (p = 0; b && p + 64 < n && s_nff[which] < 8; p += 4) {
+        uint32_t id, id2, len, ml, cnt, nk, ko, g;
+        const uint8_t *m, *tex;
+        FFont *f;
+        size_t l;
+        memcpy(&id, b + p, 4); memcpy(&id2, b + p + 8, 4);
+        if (id != 0x80015011u || id2 != 0x00015010u) continue;
+        memcpy(&len, b + p + 4, 4); memcpy(&ml, b + p + 12, 4);
+        if (len > n - p - 8 || ml > len - 8 || ml < 20 || len - 8 - ml < 40) continue;
+        m = b + p + 16; tex = m + ml;
+        if (memcmp(tex, "gmIX", 4)) continue;
+        f = &s_ff[which][s_nff[which]];
+        memset(f, 0, sizeof *f);
+        for (l = 0; l < sizeof f->name - 1 && tex[12 + l] && tex[12 + l] != '.'; l++) f->name[l] = (char)tex[12 + l];
+        memcpy(&cnt, m + 4, 4); memcpy(&nk, m + 8, 4); memcpy(&ko, m + 16, 4);
+        f->k = nk && nk < 100000 ? (FKern *)calloc(nk, sizeof(FKern)) : NULL;
+        for (g = 0; g < cnt && 20 + 32 * (g + 1) <= ml; g++) {
+            const uint8_t *q = m + 20 + 32 * g;
+            uint16_t c, cn;
+            uint32_t k0, j;
+            memcpy(&c, q, 2); memcpy(&cn, q + 2, 2); memcpy(&k0, q + 28, 4);
+            if (c > 255) continue;
+            f->has[c] = 1;
+            memcpy(&f->w[c], q + 12, 4); memcpy(&f->adv[c], q + 20, 4); memcpy(&f->xo[c], q + 24, 4);
+            if (which) s_ff_sig = s_ff_sig * 33u + (uint32_t)(f->adv[c] * 16.0f) + (uint32_t)(f->xo[c] * 64.0f) + c;
+            for (j = 0; f->k && j < cn && (size_t)k0 + j < nk && ko - 8 + 8 * (k0 + j) + 8 <= ml; j++) {
+                FKern *e = &f->k[f->nk++];
+                uint32_t pb;
+                memcpy(&pb, m + ko - 8 + 8 * (k0 + j), 4); memcpy(&e->v, m + ko - 8 + 8 * (k0 + j) + 4, 4);
+                e->p = (uint16_t)pb; e->c = c;
+            }
+        }
+        s_nff[which]++;
+        p += 4 + (len & ~3u);
+    }
+}
+static const FFont *font_of(int which, const char *name, size_t nl)
+{
+    int i;
+    if (which && !s_nff[1]) which = 0;
+    for (i = 0; i < s_nff[which]; i++)
+        if (strlen(s_ff[which][i].name) == nl && !_strnicmp(s_ff[which][i].name, name, nl)) return &s_ff[which][i];
+    return which ? font_of(0, name, nl) : NULL;
+}
+/* a line's width as the game centres it (up to the last glyph's right edge) and its first glyph's offset */
+static float font_width(const FFont *f, const uint16_t *t, float *first)
+{
+    float pen = 0, w = 0;
+    int prev = -1, i, k;
+    *first = 0;
+    for (i = 0; t[i] && t[i] != '\n'; i++) {
+        int c = t[i] < 256 && f->has[t[i]] ? t[i] : ' ';
+        for (k = 0; k < f->nk; k++) if (f->k[k].c == c && f->k[k].p == prev) { pen += f->k[k].v; break; }
+        if (i == 0) *first = f->xo[c];
+        w = pen + f->xo[c] + f->w[c];
+        pen += f->adv[c];
+        prev = c;
+    }
+    return w;
+}
+/* the pen after the first n characters (advances and kerning) */
+static float font_pen(const FFont *f, const uint16_t *t, int n)
+{
+    float pen = 0;
+    int prev = -1, i, k;
+    for (i = 0; i < n && t[i]; i++) {
+        int c = t[i] < 256 && f->has[t[i]] ? t[i] : ' ';
+        for (k = 0; k < f->nk; k++) if (f->k[k].c == c && f->k[k].p == prev) { pen += f->k[k].v; break; }
+        pen += f->adv[c];
+        prev = c;
+    }
+    return pen;
+}
+static float obj_scale(const Buf *o)   /* the Init script's size key (fifth Kd: id, w, h): a text's scale */
+{
+    Flds fs;
+    float w = 1.0f;
+    int i, j, nk = 0;
+    if (!f_parse(o->p, o->n, &fs)) { free(fs.f); return w; }
+    for (i = 0; i < fs.n; i++)
+        if (f_is(&fs.f[i], "Scrp")) {
+            Flds sf;
+            f_parse(fs.f[i].v, fs.f[i].n, &sf);
+            for (j = 0; j < sf.n; j++) if (f_is(&sf.f[j], "Kd") && ++nk == 5 && sf.f[j].n >= 12) memcpy(&w, sf.f[j].v + 4, 4);
+            free(sf.f);
+            break;
+        }
+    free(fs.f);
+    return w > 0.01f && w < 20.0f ? w : 1.0f;
+}
+
+/* Every text object of the package: its words in its font's case (menu_case), then the lists kept lined up.
+ * The layouts centre most words (Sj 5), each at the place where its LEFT edge lines up with its neighbours' in the
+ * game's font and spelling; a word of another width (a mod's font, another case) moves its left edge by half the
+ * difference. So the words of a list (3 or more of one parent, font and size whose left edges are within 4 units,
+ * measured as the game had them) are moved to keep their left edge; a lone centred word (a heading) keeps its centre.
+ * Returns the number of objects changed. */
+typedef struct { int i; uint32_t parent; const char *font; size_t fl; float x, k, left, dx; int just, list; uint16_t old[128], now[128]; } TextObj;
+static int patch_text(Pkg *pk)
+{
+    Node *res = top_find(pk, "Res\xcc");
+    const uint8_t *names = NULL, *rq = NULL;
+    uint32_t nl = 0, count = 0;
+    TextObj *T;
+    int i, j, nt = 0, changed = 0;
+    if (!res || res->d.n < 16 || memcmp(res->d.p, "RsNm", 4)) return 0;
+    nl = rd32(res->d.p + 4);
+    if (8 + (size_t)nl + 12 > res->d.n || memcmp(res->d.p + 8 + nl, "RsRq", 4)) return 0;
+    names = res->d.p + 8;
+    rq = res->d.p + 8 + nl + 8;
+    count = rd32(rq);
+    if ((size_t)(rq - res->d.p) + 4 + 24 * (size_t)count > res->d.n) return 0;
+    T = (TextObj *)calloc((size_t)pk->objs.n + 1, sizeof(TextObj));
+    if (!T) return 0;
+    for (i = 0; i < pk->objs.n; i++) {
+        Flds od;
+        const Fld *st = NULL;
+        uint32_t r = 0xFFFFFFFFu, o, parent = 0, just = 0;
+        int mode;
+        const char *nm, *stem, *dot;
+        if (memcmp(pk->objs.v[i].tag, "FOb\xea", 4)) continue;
+        if (!obj_od(&pk->objs.v[i].d, &od)) { free(od.f); continue; }
+        for (j = 0; j < od.n; j++) {
+            if (f_is(&od.f[j], "OP") && od.f[j].n >= 16) r = rd32(od.f[j].v + 12);
+            else if (f_is(&od.f[j], "St")) st = &od.f[j];
+            else if (f_is(&od.f[j], "PA") && od.f[j].n >= 4) parent = rd32(od.f[j].v);
+            else if (f_is(&od.f[j], "Sj") && od.f[j].n >= 4) just = rd32(od.f[j].v);
+        }
+        if (st && r < count && (o = rd32(rq + 4 + 24 * r + 4)) < nl) {
+            TextObj *t = &T[nt];
+            size_t n = st->n / 2 < 127 ? st->n / 2 : 127, q;
+            nm = (const char *)names + o;
+            stem = nm;
+            for (; *nm && nm < (const char *)names + nl; nm++) if (*nm == '\\' || *nm == '/') stem = nm + 1;
+            dot = strchr(stem, '.');
+            t->i = i; t->parent = parent; t->just = (int)just; t->font = stem; t->fl = dot ? (size_t)(dot - stem) : strlen(stem);
+            for (q = 0; q < n; q++) t->old[q] = t->now[q] = (uint16_t)(st->v[2 * q] | st->v[2 * q + 1] << 8);
+            mode = s_case[0] ? case_mode(t->font, t->fl) : 0;
+            if (mode) {
+                case_text(t->now, n, mode);
+                for (q = 0; q < n; q++) {
+                    if (t->old[q] == t->now[q]) continue;
+                    ((uint8_t *)st->v)[2 * q] = (uint8_t)t->now[q]; ((uint8_t *)st->v)[2 * q + 1] = (uint8_t)(t->now[q] >> 8);
+                    changed++;
+                }
+            }
+            nt++;
+        }
+        free(od.f);
+    }
+    /* A word with a hole for a picture ("PRESS     TO CONTINUE", the A button in the gap: 3 or more spaces): as many
+     * spaces as keep the hole's width in the font shown, and the object moved so the hole's middle stays on the picture. */
+    for (j = 0; j < nt; j++) {
+        TextObj *t = &T[j];
+        const FFont *g = font_of(0, t->font, t->fl), *f = font_of(1, t->font, t->fl);
+        int a = -1, b = -1, q, n, len;
+        float x, k, w0, w1, x0, x1, gap, sp, c0, c1, off0, off1;
+        char txt[128];
+        Buf nb = { 0 };
+        if (!g || !f) continue;
+        for (q = 0; t->now[q] && t->now[q] != '\n'; q++)
+            if (t->now[q] == ' ' && t->now[q + 1] == ' ' && t->now[q + 2] == ' ') {
+                if (a < 0) a = q;
+                while (t->now[q + 1] == ' ') q++;
+                b = q + 1;
+                break;
+            }
+        if (a <= 0 || !t->now[b] || t->now[b] == '\n') continue;
+        for (len = 0; t->now[len]; len++) if (t->now[len] > 255) break;
+        if (t->now[len]) continue;
+        k = obj_scale(&pk->objs.v[t->i].d);
+        x = obj_x(&pk->objs.v[t->i].d);
+        gap = font_pen(g, t->old, b) - font_pen(g, t->old, a);          /* the hole, in the game's font */
+        sp = f->adv[' '] > 0.5f ? f->adv[' '] : 8.0f;
+        n = (int)floorf(gap / sp + 0.5f);
+        if (n < 1) n = 1;
+        if (len - (b - a) + n > 126) continue;
+        for (q = 0; q < a; q++) txt[q] = (char)t->now[q];
+        for (q = 0; q < n; q++) txt[a + q] = ' ';
+        for (q = b; q <= len; q++) txt[a + n + q - b] = (char)t->now[q];
+        w0 = font_width(g, t->old, &x0);
+        { uint16_t nw[128]; int L2 = (int)strlen(txt); for (q = 0; q <= L2; q++) nw[q] = (uint8_t)txt[q];
+          w1 = font_width(f, nw, &x1);
+          c1 = font_pen(f, nw, a) + n * sp / 2; }
+        c0 = font_pen(g, t->old, a) + gap / 2;
+        off0 = t->just & 1 ? -w0 / 2 : t->just & 2 ? -w0 : 0;
+        off1 = t->just & 1 ? -w1 / 2 : t->just & 2 ? -w1 : 0;
+        if (clone_object(&pk->objs.v[t->i].d, &nb, obj_guid(&pk->objs.v[t->i].d), NULL, txt, (off0 + c0 - off1 - c1) * k, 0.0f, -1)) {
+            b_free(&pk->objs.v[t->i].d);
+            pk->objs.v[t->i].d = nb;
+            t->old[0] = 0;                                            /* done: not part of a list */
+            changed++;
+        } else b_free(&nb);
+    }
+    /* measure the centred ones, as the game had them and as they are now */
+    for (j = 0; j < nt; j++) {
+        TextObj *t = &T[j];
+        const FFont *g = font_of(0, t->font, t->fl), *f = font_of(1, t->font, t->fl);
+        float x0, x1, w0, w1;
+        if (!(t->just & 1) || !g || !f || !t->old[0]) continue;
+        t->k = obj_scale(&pk->objs.v[t->i].d);
+        t->x = obj_x(&pk->objs.v[t->i].d);
+        w0 = font_width(g, t->old, &x0);
+        w1 = font_width(f, t->now, &x1);
+        t->left = t->x - w0 * t->k / 2 + x0 * t->k;
+        t->dx = ((w1 - w0) / 2 - (x1 - x0)) * t->k;
+        t->list = 1;
+    }
+    for (j = 0; j < nt; j++) {
+        int n = 0, q;
+        float lo = T[j].x, hi = T[j].x;
+        if (!T[j].list) continue;
+        for (q = 0; q < nt; q++)
+            if (T[q].list && T[q].parent == T[j].parent && T[q].fl == T[j].fl && !_strnicmp(T[q].font, T[j].font, T[j].fl) &&
+                fabsf(T[q].k - T[j].k) < 0.01f && fabsf(T[q].left - T[j].left) <= 4.0f) {
+                n++;
+                if (T[q].x < lo) lo = T[q].x;
+                if (T[q].x > hi) hi = T[q].x;
+            }
+        /* a list's words start together but their centres differ; words of like width that share one
+         * centre (the pause menu's STATS CENTRAL, USER CONTROL, CONTROLLERS) are a centred column */
+        if (n >= 3 && hi - lo > 4.0f && fabsf(T[j].dx) >= 0.25f) {
+            Buf nb = { 0 };
+            if (clone_object(&pk->objs.v[T[j].i].d, &nb, obj_guid(&pk->objs.v[T[j].i].d), NULL, NULL, T[j].dx, 0.0f, -1)) {
+                b_free(&pk->objs.v[T[j].i].d);
+                pk->objs.v[T[j].i].d = nb;
+                changed++;
+            } else b_free(&nb);
+        }
+    }
+    free(T);
+    return changed;
+}
+
 /* ------------------------------------------------------------------ the bundle (RLTE) */
 typedef struct { const char *name; size_t nl; uint32_t h; Buf d; } Ent;
 
@@ -1781,6 +2150,17 @@ uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n)
         }
         pkg_free(&pk);
     }
+    for (i = 0; i < ne && ok && (s_case[0] || s_nff[1]); i++) {   /* the words' case and lists (after the patches: they find words by name) */
+        Pkg pk;
+        Buf nb = { 0 };
+        if (!e[i].nl || !pkg_parse(e[i].d.p, e[i].d.n, &pk)) continue;
+        if (patch_text(&pk)) {
+            pkg_build(&pk, &nb);
+            b_free(&e[i].d);
+            e[i].d = nb;
+        }
+        pkg_free(&pk);
+    }
     if (ok && done == 2) {
         static const uint8_t z[20] = { 0 };
         head = 0x20 + 16 * (size_t)ne;
@@ -1843,10 +2223,14 @@ int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, cons
         if (GetFileAttributesW(src) == INVALID_FILE_ATTRIBUTES) src[0] = 0;
     }
     if (!src[0]) swprintf_s(src, MAX_PATH, L"%s\\FE\\packages.cmn", game_dir);
+    case_literals();
     ital_load(NULL, 0);
+    fonts_load(0, NULL, 0); fonts_load(1, NULL, 0);
+    swprintf_s(tmp, MAX_PATH, L"%s\\FE\\fonts.cmn", game_dir);   /* the game's fonts: words measured as the layouts were made */
+    if ((in = read_all(tmp, &n)) != NULL) { fonts_load(0, in, n); free(in); n = 0; }
     if (mod_dir && mod_dir[0] && !(hitz_mod_off() & HITZ_PART_MENUS)) {   /* a mod's menu fonts: the labels this patch places are measured in them */
         swprintf_s(tmp, MAX_PATH, L"%s\\FE\\fonts.cmn", mod_dir);
-        if (GetFileAttributesW(tmp) != INVALID_FILE_ATTRIBUTES && (in = read_all(tmp, &n)) != NULL) { ital_load(in, n); free(in); n = 0; }
+        if (GetFileAttributesW(tmp) != INVALID_FILE_ATTRIBUTES && (in = read_all(tmp, &n)) != NULL) { ital_load(in, n); fonts_load(1, in, n); free(in); n = 0; }
     }
     swprintf_s(fe, MAX_PATH, L"%s\\FE", patch_dir);
     s_tab_png[0][0] = s_tab_png[1][0] = 0;
@@ -1874,10 +2258,10 @@ int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, cons
         fprintf(stderr, "[PATCH] menus: %S not found; original menus\n", src);
         return 0;
     }
-    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s%s|%s|%dx%d|title %d%d%d%d %.1f %.1f %.3f %.1f %.1f|tab %d %d %d %.2f %.2f %.2f %.1f %.1f %.1f|line %d|font %08X\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
+    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s%s|%s|%dx%d|title %d%d%d%d %.1f %.1f %.3f %.1f %.1f|tab %d %d %d %.2f %.2f %.2f %.1f %.1f %.1f|line %d|font %08X %08X|case %08X\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
              HITZ_FULL_NAME, HITZ_OPTIONS_NAME, controls_poc() ? " controls-poc" : "", s_subtitle, s_sub_w, s_sub_h,
              s_title_full, s_title_nofire, s_title_nologo, s_title_nopuck, s_logo_dx, s_logo_dy, s_logo_sc, s_sub_x, s_sub_y,
-             title_tab_on(), HITZ_TITLE_TAB_PNG_SIZE, HITZ_TITLE_TAB_FRONT_PNG_SIZE, HITZ_TITLE_TAB_X, HITZ_TITLE_TAB_Y, HITZ_TITLE_TAB_W, TITLE_TAB_RAISE, HITZ_TITLE_TAB_Z, HITZ_TITLE_TAB_ZF, !s_sub_off, (unsigned)s_ital_sig, src,
+             title_tab_on(), HITZ_TITLE_TAB_PNG_SIZE, HITZ_TITLE_TAB_FRONT_PNG_SIZE, HITZ_TITLE_TAB_X, HITZ_TITLE_TAB_Y, HITZ_TITLE_TAB_W, TITLE_TAB_RAISE, HITZ_TITLE_TAB_Z, HITZ_TITLE_TAB_ZF, !s_sub_off, (unsigned)s_ital_sig, (unsigned)s_ff_sig, case_sig(), src,
              fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
     old = read_all(stamp_path, &hn);
     if (old && hn < sizeof have) { memcpy(have, old, hn); have[hn] = 0; } else have[0] = 0;
