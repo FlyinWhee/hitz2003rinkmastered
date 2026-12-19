@@ -187,6 +187,8 @@ def setup(install, source, job, copy_tool=True):
             os.chmod(dest, 0o755)
         rec['tool'] = dest.name
     rec.update(version=VERSION, player=player, platform=sys.platform, updated=time.strftime('%Y-%m-%d %H:%M'))
+    if not ready:
+        rec['game_source'] = gamebuild.game_source_id()      # what this game was built from (rebuild_needed)
     if info:
         rec['disc'] = dict(kind=info['kind'], files=info['files'])
     paths.write_record(install, rec)
@@ -220,6 +222,18 @@ def sha256(path):
         for block in iter(lambda: f.read(1 << 20), b''):
             h.update(block)
     return h.hexdigest()
+
+
+def rebuild_needed(install):
+    """the public app, updated: the game in place was built from other source than this app carries. The app asks
+    the player before building it again (about 15 minutes); the old game plays meanwhile"""
+    if not install or prebuilt() or not paths.player(install).is_file():
+        return False
+    from . import gamebuild
+    try:
+        return paths.read_record(install).get('game_source') != gamebuild.game_source_id()
+    except Exception:      # noqa: BLE001 -- no snapshot to compare with (a broken app): nothing to offer
+        return False
 
 
 def describe(install):

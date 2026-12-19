@@ -244,10 +244,52 @@ async function refreshSettings() {
     .forEach(([k, v]) => { if (v) kv.insertAdjacentHTML('beforeend', `<dt>${k}</dt><dd></dd>`), kv.lastElementChild.textContent = v; });
   try {
     const u = await call('update_settings');
-    $('#upd-feed').value = u.feed;
-    $('#upd-state').textContent = !u.keyed ? 'Updates are off in this build (no release key yet).'
-      : u.feed ? `Version ${u.version}. Last checked: ${u.last_check || 'never'}.` : `Version ${u.version}. No update address set.`;
+    $('#upd-state').textContent = !u.keyed ? 'Updates are off in this build (no release key).'
+      : `Version ${u.version}. Rinkmastered checks for updates when it starts. Last checked: ${u.last_check || 'never'}.${u.test_feed ? ' (Test update address: ' + u.feed + ')' : ''}`;
   } catch (e) { $('#upd-state').textContent = e.message; }
+}
+
+// ---------------------------------------------------------------- the Play page's notice: an update, or the game to build again
+function notice(title, text, go, fn) {
+  $('#notice-title').textContent = title;
+  $('#notice-text').textContent = text;
+  $('#notice-go').textContent = go;
+  $('#notice-buttons').hidden = false;
+  $('#notice-progress').hidden = true;
+  $('#notice').hidden = false;
+  $('#notice-later').onclick = () => { $('#notice').hidden = true; };
+  $('#notice-go').onclick = async () => {
+    $('#notice-buttons').hidden = true;
+    try {
+      const j = await fn();
+      if (j && j.error) { toast(j.error, j.error !== 'Cancelled.'); $('#notice-buttons').hidden = false; $('#notice-progress').hidden = true; return; }
+    } catch (e) { toast(e.message, true); $('#notice-buttons').hidden = false; $('#notice-progress').hidden = true; }
+  };
+}
+function offerUpdate(r) {
+  notice(`Rinkmastered ${r.version} is available`,
+    `${r.notes ? r.notes + ' ' : ''}A ${(r.size / 1e6).toFixed(0)} MB download; Rinkmastered restarts when it is in. Saves, settings and mods are kept.`,
+    'Update now', async () => {
+      await call('update_apply');
+      const j = await runJob('#notice-bar', '#notice-stage', '#notice-progress');
+      if (!j.error && j.result && j.result.state === 'downloaded') toast('Downloaded (running from source: not swapped).');
+      return j;
+    });
+}
+function offerRebuild() {
+  notice('The game needs building again',
+    'This version of Rinkmastered changes the game itself. Building it takes about 15 minutes, with a download of about 100 MB of build tools (removed afterwards). Saves, settings and mods are kept; until then the game you have plays as before.',
+    'Build now', async () => {
+      await call('start_setup', S.install.path, '');
+      const j = await runJob('#notice-bar', '#notice-stage', '#notice-progress');
+      if (!j.error) { $('#notice').hidden = true; toast('The game is up to date.'); await refresh(); }
+      return j;
+    });
+}
+async function notices() {
+  if (!S.install) return;
+  if (S.rebuild) { offerRebuild(); return; }
+  try { const r = await call('update_auto'); if (r.state === 'available') offerUpdate(r); } catch (e) { /* quiet: offline or no release yet */ }
 }
 
 // ---------------------------------------------------------------- wiring
@@ -301,11 +343,10 @@ function wire() {
       toast('Repaired.'); await refresh(); show('settings');
     } catch (e) { toast(e.message, true); }
   };
-  $('#upd-save').onclick = async () => { try { await call('update_settings', $('#upd-feed').value); toast('Saved.'); refreshSettings(); } catch (e) { toast(e.message, true); } };
   $('#upd-check').onclick = async () => {
     try {
       const r = await call('update_check');
-      if (r.state === 'available') { $('#upd-state').textContent = `Version ${r.version} is available (${(r.size / 1e6).toFixed(0)} MB). ${r.notes || ''}`; $('#upd-apply').hidden = false; }
+      if (r.state === 'available') { $('#upd-state').textContent = `Version ${r.version} is available (${(r.size / 1e6).toFixed(0)} MB). ${r.notes || ''}`; $('#upd-apply').hidden = false; offerUpdate(r); }
       else if (r.state === 'current') { toast('You have the latest version.'); refreshSettings(); }
       else toast(r.reason || 'Updates are off.', true);
     } catch (e) { toast(e.message, true); }
@@ -359,4 +400,5 @@ window.addEventListener('pywebviewready', async () => {
   pads();
   try { await refresh(); } catch (e) { toast(e.message, true); }
   show(S.install ? (S.page || 'play') : 'setup');
+  notices();
 });

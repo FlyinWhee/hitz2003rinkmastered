@@ -56,6 +56,7 @@ def stage_source(dst):
             (dst / f).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / f, dst / f)
             n += 1
+    (dst / gamebuild.SOURCE_ID_FILE).write_text(gamebuild.game_source_id(dst))   # updates: does the game need building again
     return n
 
 

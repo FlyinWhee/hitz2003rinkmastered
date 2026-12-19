@@ -6,6 +6,9 @@
 # check them, then publish the release yourself. scripts/check_public_app.py fails the run if anything from the
 # game (its program, disc data, the recompiler's output) is in what an app bundles.
 #
+# With a version (X.Y.Z), the release also gets feed.json, signed with the UPDATE_SIGNING_KEY secret: once you
+# publish the release, it is the newest and installed apps offer the update (tool/rinktool/update.py).
+#
 # The private test builds with a pre-built game stay in linux-app.yml (draft release linux-test).
 name: Public app
 
@@ -17,7 +20,11 @@ on:
         required: true
         default: 'app-preview'
       version:
-        description: 'App version shown in the app'
+        description: 'App version (X.Y.Z). With one, the release also gets the signed update feed (feed.json)'
+        required: false
+        default: ''
+      notes:
+        description: 'What the update brings (shown in the app before updating)'
         required: false
         default: ''
 
@@ -139,9 +146,23 @@ jobs:
     needs: [windows, linux]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        if: ${{ inputs.version != '' }}
+        with:
+          path: src
       - uses: actions/download-artifact@v4
         with:
           path: out
+      - name: Signed update feed
+        if: ${{ inputs.version != '' }}
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          python3 src/scripts/make_update_feed.py --version "$VERSION" --tag "$TAG" --notes "$NOTES" \
+            --win out/windows/Rinkmastered.exe --linux out/linux/Rinkmastered-x86_64.AppImage --out out/feed.json
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -152,3 +173,4 @@ jobs:
               --notes "Bring your own NHL Hitz 2003 (USA) disc image: the app builds the game on your PC from it."
           gh release upload "$TAG" out/windows/Rinkmastered.exe out/linux/Rinkmastered-x86_64.AppImage \
             --repo "$GITHUB_REPOSITORY" --clobber
+          if [ -f out/feed.json ]; then gh release upload "$TAG" out/feed.json --repo "$GITHUB_REPOSITORY" --clobber; fi

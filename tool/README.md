@@ -70,13 +70,27 @@ and lays it over the backgrounds. To change the backgrounds, replace `steam_bg.j
 
 ## Updates
 
-`rinktool/update.py`. A signed feed (JSON, Ed25519 over the canonical JSON of the feed object) at the
-address in `tool.json` `update_feed`. Off until both an address and a release key exist: `UPDATE_KEY`
-in `update.py` holds the public half (empty in this first pass). The asset is the tool itself (it
-carries the game program): downloaded beside the running one, size and SHA-256 checked, the running
-program renamed to `.old`, the new one put in its place and started with `--after-update`, which
-copies its game program into `game/` and removes the `.old` file. Saves, settings, mods and the
-imported game files are never touched. `update.make_feed()` signs a feed for a release.
+`rinktool/update.py` (on since 2026-12-19). A signed feed, `feed.json` (Ed25519 over the canonical JSON of the
+feed object), read from the newest published release: `update.FEED_URL` =
+`github.com/FlyinWhee/hitz2003rinkmastered/releases/latest/download/feed.json` (`tool.json` `update_feed` and
+`update_key` override both, for a test). `UPDATE_KEY` is the public half; the private half (the 32-byte seed) is the
+repository secret `UPDATE_SIGNING_KEY`, with the owner's backup outside the repo. Lose it and installed apps can never
+update again.
+
+The window checks at start-up, at most every 20 hours (`auto_check`, quiet when offline), and offers the update on
+the Play page (Settings > Updates checks by hand). The asset is the app itself: downloaded beside the running one,
+size and SHA-256 checked, the running program renamed to `.old`, the new one put in its place and started with
+`--after-update`, which removes the `.old` file (a private test build also copies its game program into `game/`).
+Saves, settings, mods and the imported game files are never touched.
+
+The public app carries no game program, so an update may need the game built again: `gamebuild.game_source_id()`
+fingerprints everything the game is built from (the snapshot carries it as `source/GAME_SOURCE`, written by
+`build.py`), the install's record keeps the one it was built from (`game_source`), and when they differ
+(`install.rebuild_needed`) the Play page asks before building (about 15 minutes; the old game plays meanwhile).
+
+Releasing: Actions > Public app > Run workflow with a tag (`v1.0.1`), a version (`1.0.1`) and notes. The run builds
+both apps and, with a version, `feed.json` (`scripts/make_update_feed.py`, signed with the secret) into a draft
+release. Check it, then publish it: from then on it is the newest release and installed apps offer it.
 
 ## Building
 

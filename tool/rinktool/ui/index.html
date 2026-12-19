@@ -88,6 +88,17 @@
           <span class="muted" id="play-state"></span>
         </div>
       </header>
+      <div class="panel notice" id="notice" hidden>
+        <div class="notice__text"><h2 id="notice-title"></h2><p class="muted" id="notice-text"></p></div>
+        <div class="row" id="notice-buttons">
+          <button class="btn btn--primary" id="notice-go"></button>
+          <button class="btn" id="notice-later">Later</button>
+        </div>
+        <div class="progress" id="notice-progress" hidden>
+          <div class="progress__label" id="notice-stage"></div>
+          <div class="bar"><i id="notice-bar"></i></div>
+        </div>
+      </div>
       <div class="cards">
         <button class="card" data-goto="mods"><h3>Mods</h3><p id="card-mods">Rosters, uniforms, logos, title screens.</p></button>
         <button class="card" data-goto="studio"><h3>Studio</h3><p>Make your own: teams, players, jerseys, announcer calls.</p></button>
@@ -166,10 +177,6 @@
       <div class="panel">
         <h2>Updates</h2>
         <p class="muted" id="upd-state"></p>
-        <div class="field">
-          <input id="upd-feed" type="text" spellcheck="false" placeholder="Update address (set when releases are published)">
-          <button class="btn" id="upd-save">Save</button>
-        </div>
         <div class="row">
           <button class="btn" id="upd-check">Check for updates</button>
           <button class="btn btn--primary" id="upd-apply" hidden>Update now</button>

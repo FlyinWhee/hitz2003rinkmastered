@@ -50,7 +50,7 @@ class Api:
                     default_dir=str(paths.default_install_dir()), can_setup=inst.can_setup(),
                     builds=not inst.prebuilt(), page='studio' if self._want_studio else '',
                     playing=play.running(), steam_accounts=len(steam.accounts()),
-                    updates=update.settings().get('update_feed', '') != '')
+                    rebuild=inst.rebuild_needed(i))
 
     # -- the brand ----------------------------------------------------------------------------------
     _brand_lock = threading.Lock()
@@ -284,7 +284,14 @@ class Api:
             s['update_feed'] = feed.strip()
             update.save_settings(s)
         return {'feed': s.get('update_feed', ''), 'last_check': s.get('last_check', ''), 'version': inst.VERSION,
-                'keyed': bool(update._key())}
+                'keyed': bool(update._key()), 'test_feed': bool(s.get('update_feed'))}
+
+    @_safe
+    def update_auto(self):
+        """the start-up check (at most once a day; quiet when offline)"""
+        r = update.auto_check()
+        r.pop('asset', None)
+        return r
 
     @_safe
     def update_check(self):

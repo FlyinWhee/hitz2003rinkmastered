@@ -173,9 +173,11 @@ Next (user, 2026-12-14), after the public build model (the Def Jam way, in progr
 - What stays on disk (user, 2026-12-16: playing plus a mod must not need a large app; the Studio may be heavy): setup
   removes the build tools and build/ after a good build (gamebuild.clean, about 1 GB). Next: the Linux app (221 MB, mostly
   QtWebEngine) needs a launcher window without a browser engine, the engine moving into the Studio download.
-- The app updating itself (user, 2026-12-16; swapping the AppImage in the game folder by hand is clumsy): the signed
-  self-update (tool/rinktool/update.py) exists but is off until it has a key and a feed address; also notice when the app
-  that runs is newer than the copy in the game folder (what Steam starts) and offer to replace it, keeping its file name.
+- The app updating itself (user, 2026-12-16): ON since 2026-12-19 (tool/README.md "Updates"): release key (secret
+  UPDATE_SIGNING_KEY), the feed from the newest published GitHub release, a start-up check, and a game rebuild only when
+  the update changed the game's source, asked first (user). Works from the first published release with a version (v1.0.0);
+  the first real update test is v1.0.1. Still to do: notice when the app that runs is newer than the copy in the game
+  folder (what Steam starts) and offer to replace it, keeping its file name.
 - Captures from the attract mode (user, 2026-12-16; after the Linux fix): a way to run the demo match without its DEMO
   MODE label on screen, so website screenshots, side-by-sides and the hero banner can be captured unattended.
 - Controllers: phantom pads (the user's Linux PC shows 3 with 1-2 real ones). BUILT (2026-12-17, tested with SDL test

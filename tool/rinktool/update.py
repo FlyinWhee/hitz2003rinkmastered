@@ -1,7 +1,8 @@
-"""Updates: a signed feed, then the new tool swapped in and the game program refreshed from it.
+"""Updates: a signed feed, then the new tool swapped in (and the game built again when its source changed).
 
-The feed is one small JSON file at an address set in the tool's settings (tool.json "update_feed"; none
-by default, so nothing is checked until releases are hosted somewhere):
+The feed is one small JSON file, feed.json, published with every release (scripts/make_update_feed.py in the
+Public app workflow); the app reads it from the newest published release (FEED_URL; tool.json "update_feed"
+overrides it, for a test). The window checks at start-up, at most once a day:
 
     {"feed": {"schema": 1, "version": "1.0.1", "date": "2027-01-10", "notes": "...",
               "assets": {"win32": {"url": "...", "sha256": "...", "size": 123},
@@ -14,6 +15,10 @@ test) is believed; the download must match the feed's size and SHA-256. An asset
 running one is renamed aside (.old: Windows cannot replace a running program), the new one takes its
 name and starts with --after-update, which copies its game program into game/ (saves, settings, mods
 and the imported game files stay) and removes the .old file.
+
+The public app carries no game program: after an update the window compares the game's source fingerprint
+with the install's (install.rebuild_needed) and asks before building the game again (about 15 minutes).
+The signing key's private half is the repository secret UPDATE_SIGNING_KEY, never in git.
 """
 import hashlib
 import json
@@ -26,7 +31,9 @@ from pathlib import Path
 
 from . import ed25519, install as inst, paths
 
-UPDATE_KEY = ''        # hex public key of the release signing key; empty: updates are off until one is set
+UPDATE_KEY = '9861fdf9bf5fa709468161b92bcfb66195c83e4e6bd2d5afabffb00a6634f611'   # hex public key of the release signing key
+FEED_URL = 'https://github.com/FlyinWhee/hitz2003rinkmastered/releases/latest/download/feed.json'
+AUTO_HOURS = 20                 # the start-up check: at most this often
 PLATFORM = 'win32' if paths.WINDOWS else 'linux'
 
 
@@ -59,9 +66,7 @@ def canonical(obj):
 def check():
     """the newer release on the feed, or None; raises with a reason when the feed cannot be believed"""
     s = settings()
-    url = s.get('update_feed', '')
-    if not url:
-        return dict(state='off', reason='No update address is set.')
+    url = s.get('update_feed') or FEED_URL
     key = _key()
     if not key:
         return dict(state='off', reason='This build has no release key, so it cannot check updates.')
@@ -77,6 +82,20 @@ def check():
         return dict(state='current', version=inst.VERSION)
     return dict(state='available', version=feed['version'], notes=feed.get('notes', ''), date=feed.get('date', ''),
                 size=asset.get('size', 0), asset=asset)
+
+
+def auto_check():
+    """the window's start-up check: at most every AUTO_HOURS, never an error (offline, no release yet: quiet)"""
+    s = settings()
+    now = time.time()
+    if now - s.get('last_auto', 0) < AUTO_HOURS * 3600:
+        return dict(state='skipped')
+    s['last_auto'] = now
+    save_settings(s)
+    try:
+        return check()
+    except Exception as e:      # noqa: BLE001
+        return dict(state='error', reason=str(e))
 
 
 def download(asset, job):
@@ -133,7 +152,7 @@ def after_update():
             except OSError:
                 time.sleep(0.5)
     install = paths.current_install()
-    if install and inst.payload_dir():
+    if install and inst.prebuilt():                 # a private test build: it carries the game program
         job = inst.Job()
         inst.copy_player(install, job)
         rec = paths.read_record(install)

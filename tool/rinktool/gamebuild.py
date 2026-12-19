@@ -134,6 +134,33 @@ def _source_id(src):
     return h.hexdigest()
 
 
+SOURCE_ID_FILE = 'GAME_SOURCE'     # in the app's source snapshot: game_source_id(), written by tool/build.py
+_source_ids = {}
+
+
+def game_source_id(root=None):
+    """a fingerprint of everything the game program is built from (what _copy_source copies): an app update whose
+    fingerprint differs from the install's (its record's game_source) needs the game built again. The app's
+    snapshot carries it ready-made (a few seconds of hashing otherwise)"""
+    root = Path(root) if root else source_root()
+    f = root / SOURCE_ID_FILE
+    if f.is_file():
+        return f.read_text().strip()
+    if root in _source_ids:
+        return _source_ids[root]
+    h = hashlib.sha256()
+    for d in SOURCE_DIRS:
+        for top, dirs, files in os.walk(root / d):
+            dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS | {'conformance'})
+            for name in sorted(files):
+                p = Path(top) / name
+                h.update(str(p.relative_to(root)).replace(os.sep, '/').encode()); h.update(p.read_bytes())
+    for name in sorted(SOURCE_FILES):
+        h.update(name.encode()); h.update((root / name).read_bytes())
+    _source_ids[root] = h.hexdigest()
+    return _source_ids[root]
+
+
 def _run(cmd, job, cwd, env=None, log=None, progress=None):
     """run a step, its output to log; progress(line) may update job; a failure raises with the last lines"""
     tail = []
