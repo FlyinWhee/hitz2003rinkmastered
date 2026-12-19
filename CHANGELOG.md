@@ -1,23 +1,34 @@
 # Changelog
 
-The single source for release notes: the website's Releases page is built from this file
-(site/_page.py), and `scripts/release_notes.py <version>` prints a section for a GitHub release.
+The single source for release notes. One section here is used three times:
+
+- the website's Releases page (built from this file by site/_page.py; a push of this file republishes the site),
+- the GitHub release's text (the full section),
+- the app's "update available" notice (the summary line and the highlights only).
+
+`scripts/release_notes.py <version>` prints a section the way GitHub shows it, `--short <version>` the way the app
+does. How to cut a release: docs/RELEASING.md.
 
 Format of a section:
 
 ```
-## <version> | <date, or "In development">
-> One-line summary.
+## <X.Y.Z> | <YYYY-MM-DD, or "In development">
+> One-line summary: what this release is, for a player.
 
 Highlights: short · tags · for · the card
 
 ### Added
 - one change per line
+### Changed
+### Fixed
+### Removed
 ```
 
-A section whose date is "In development" shows as coming; the others as built. Newest first.
+The version is the app's version, written in full (1.0.0, 1.0.1). A section dated "In development" shows on
+the site as coming; a dated one as built. A release cannot be built from an undated section. Newest first.
+Write for players: plain words, no code names, no file paths.
 
-## 1.0 | In development
+## 1.0.0 | In development
 > The first release. Everything on this site, set up from your own disc in one app.
 
 Highlights: Widescreen and up to 5× resolution · 3 on 3 for six players · Autosave everywhere · Rinkmastered Options in game · The Mod Studio · Windows, Linux and Steam Deck
@@ -29,7 +40,9 @@ Highlights: Widescreen and up to 5× resolution · 3 on 3 for six players · Aut
 - Choose Season and Choose Tourney list, load and delete saves on one screen
 - Extra teams in seasons, playoffs and tourneys
 - Announcer calls for a mod's players and teams
-- Live ice wear and Contact reflections
+- Live ice wear and Contact reflections, in replays too
+- Mods can bring their own intro movie, any length, widescreen and up to 1080p
+- The app updates itself: it offers each new release and asks before building the game again
 
 ### Changed
 - Renamed to Rinkmastered

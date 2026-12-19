@@ -13,6 +13,8 @@ Start here:
 - [docs/NHL_IMPORT.md](docs/NHL_IMPORT.md) — the Mod Studio's NHL import: how ratings are made, the dials.
 - [docs/DEVELOPING.md](docs/DEVELOPING.md) — build/run, settings.ini and env var reference,
   testing without the user, pitfalls, and the docs refresh procedure.
+- [docs/RELEASING.md](docs/RELEASING.md) — cutting an app release; CHANGELOG.md is the one source of notes
+  (website, GitHub release, the app's update notice).
 - [docs/FIX_LOG.md](docs/FIX_LOG.md) — the running list of what the user reports while testing and its fix; add a row for each.
 - Upstream's docs: `STATUS.md`, `docs/` (Linux, installers, textures). README.md is a placeholder ("upcoming") for the public repo; upstream's was removed from the history (2026-12-13).
 

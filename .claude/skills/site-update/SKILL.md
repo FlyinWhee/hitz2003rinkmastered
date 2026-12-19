@@ -12,7 +12,7 @@ Text comes from two files; pictures come from the game and are never committed.
 
 | What | File | Format |
 |---|---|---|
-| Release notes (Releases page, GitHub release text) | `CHANGELOG.md` (repo root) | `## <version> \| <date or In development>`, `> summary`, `Highlights: a · b`, `### Added` / `Changed` / `Fixed` / `Removed`, `- item` |
+| Release notes (Releases page, GitHub release text, the app's update notice) | `CHANGELOG.md` (repo root) | `## <X.Y.Z> \| <YYYY-MM-DD or In development>`, `> summary`, `Highlights: a · b`, `### Added` / `Changed` / `Fixed` / `Removed`, `- item` |
 | The full change list (Improvements page) | `site/improvements.md` | `## key \| Title \| note`, `- new\|better\|fix\|gone: text` |
 | Everything else on the pages | `site/_page.py` (detail pages), `site/index.html` (home) | hand-written |
 | Pictures and video | `site/media/` (git-ignored) | zip on the `site-media` GitHub release |
@@ -37,9 +37,8 @@ Text comes from two files; pictures come from the game and are never committed.
 8. **Publish: ask first.** Never push, upload or create a release without the user's go-ahead for that action.
    - Pages: push to `main` of the user's repo (`rinkmastered` remote); the workflow rebuilds the pages.
    - New pictures: `gh release upload site-media build/site-media.zip --clobber`, then run the Website workflow.
-   - A release: `python scripts/release_notes.py <version> > notes.md`, then
-     `gh release create v<version> --notes-file notes.md` with its files; change the section's date from
-     "In development" to the release date in `CHANGELOG.md` first.
+   - A release: follow docs/RELEASING.md (date the CHANGELOG section, set the app version, push, run the Public app
+     workflow with tag and version; it takes the release text and the app's update notice from CHANGELOG.md).
 
 ## Rules
 

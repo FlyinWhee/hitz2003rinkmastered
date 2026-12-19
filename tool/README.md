@@ -88,9 +88,9 @@ fingerprints everything the game is built from (the snapshot carries it as `sour
 `build.py`), the install's record keeps the one it was built from (`game_source`), and when they differ
 (`install.rebuild_needed`) the Play page asks before building (about 15 minutes; the old game plays meanwhile).
 
-Releasing: Actions > Public app > Run workflow with a tag (`v1.0.1`), a version (`1.0.1`) and notes. The run builds
-both apps and, with a version, `feed.json` (`scripts/make_update_feed.py`, signed with the secret) into a draft
-release. Check it, then publish it: from then on it is the newest release and installed apps offer it.
+Releasing: docs/RELEASING.md. In short: date the version's section in `CHANGELOG.md` (the one source of notes:
+website, GitHub release text, and the summary + highlights the app shows), set `install.VERSION`, push, run Actions >
+Public app with tag `vX.Y.Z` and version `X.Y.Z`, check the draft release, publish it.
 
 ## Building
 
@@ -106,6 +106,6 @@ program. `--public` leaves the game program out (the app builds it from the play
 
 ## Not yet
 
-- Release key and update address. The swap itself is tested with frozen builds (1.0.0 -> 1.0.1 from a signed local feed: swapped, restarted, game program refreshed, `.old` removed). A windowed build logs to `tool.log` beside location.json.
+- A real update of a packaged app from a published release (first: 1.0.1). The swap itself is tested with frozen builds (1.0.0 -> 1.0.1 from a signed local feed: swapped, restarted, game program refreshed, `.old` removed). A windowed build logs to `tool.log` beside location.json.
 - The app's own icon (`tool/art/rinkmastered.ico` / `.png`).
 - The Linux game program (DXVK-native) and the AppImage build on Linux.

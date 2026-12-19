@@ -8,6 +8,9 @@
 #
 # With a version (X.Y.Z), the release also gets feed.json, signed with the UPDATE_SIGNING_KEY secret: once you
 # publish the release, it is the newest and installed apps offer the update (tool/rinktool/update.py).
+# The notes come from CHANGELOG.md's section "## X.Y.Z | <date>" (scripts/release_notes.py): its full text is the
+# release's text, its summary + highlights the app's update notice. The run fails if that section is missing or
+# still "In development". The whole routine: docs/RELEASING.md.
 #
 # The private test builds with a pre-built game stay in linux-app.yml (draft release linux-test).
 name: Public app
@@ -20,11 +23,7 @@ on:
         required: true
         default: 'app-preview'
       version:
-        description: 'App version (X.Y.Z). With one, the release also gets the signed update feed (feed.json)'
-        required: false
-        default: ''
-      notes:
-        description: 'What the update brings (shown in the app before updating)'
+        description: 'App version (X.Y.Z), dated in CHANGELOG.md. With one, the release gets its notes and the signed update feed'
         required: false
         default: ''
 
@@ -147,30 +146,43 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        if: ${{ inputs.version != '' }}
         with:
           path: src
       - uses: actions/download-artifact@v4
         with:
           path: out
+      - name: Notes from CHANGELOG.md
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$VERSION" ]; then
+            python3 src/scripts/release_notes.py --release "$VERSION" > out/notes.md
+            python3 src/scripts/release_notes.py --short "$VERSION" > out/short.txt
+          else
+            echo "Preview build. Bring your own NHL Hitz 2003 (USA) disc image: the app builds the game on your PC from it." > out/notes.md
+          fi
+          cat out/notes.md
       - name: Signed update feed
         if: ${{ inputs.version != '' }}
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
           TAG: ${{ inputs.tag }}
           VERSION: ${{ inputs.version }}
-          NOTES: ${{ inputs.notes }}
         run: |
-          python3 src/scripts/make_update_feed.py --version "$VERSION" --tag "$TAG" --notes "$NOTES" \
+          python3 src/scripts/make_update_feed.py --version "$VERSION" --tag "$TAG" --notes "$(cat out/short.txt)" \
             --win out/windows/Rinkmastered.exe --linux out/linux/Rinkmastered-x86_64.AppImage --out out/feed.json
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
+          VERSION: ${{ inputs.version }}
         run: |
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "Rinkmastered $TAG" \
-              --notes "Bring your own NHL Hitz 2003 (USA) disc image: the app builds the game on your PC from it."
+          TITLE="Rinkmastered ${VERSION:-$TAG}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes-file out/notes.md
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "$TITLE" --notes-file out/notes.md
+          fi
           gh release upload "$TAG" out/windows/Rinkmastered.exe out/linux/Rinkmastered-x86_64.AppImage \
             --repo "$GITHUB_REPOSITORY" --clobber
           if [ -f out/feed.json ]; then gh release upload "$TAG" out/feed.json --repo "$GITHUB_REPOSITORY" --clobber; fi

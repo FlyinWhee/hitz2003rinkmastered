@@ -1,0 +1,93 @@
+# Releasing the Rinkmastered app
+
+How a version of the app gets from this repository to players, and where its notes come from.
+(The `RELEASE-1.0.x.md` files beside this one are upstream's old releases, not ours.)
+
+## What a release is
+
+A GitHub release on github.com/FlyinWhee/hitz2003rinkmastered, tagged `vX.Y.Z`, holding:
+
+| File | What it is |
+|---|---|
+| `Rinkmastered.exe` | the Windows app (no game program in it: it builds the game from the player's disc) |
+| `Rinkmastered-x86_64.AppImage` | the Linux / Steam Deck app, the same |
+| `feed.json` | the signed update notice: version, date, short notes, each app's address, size and SHA-256 |
+
+Installed apps read `feed.json` from the newest **published** release
+(`releases/latest/download/feed.json`), at most once every 20 hours at start-up. A draft is invisible to them.
+How the update itself works (signature, swap, game rebuild asked first): tool/README.md "Updates".
+
+## The notes: one source, three places
+
+Write them once, in `CHANGELOG.md` at the top of the repo (its format is explained at the top of that file):
+
+| Where it shows | What of the section | Made by |
+|---|---|---|
+| The website's Releases page | all of it, marked "Coming" (undated) or "Built" (dated) | `site/_page.py`, on every push of `CHANGELOG.md` to main |
+| The GitHub release's text | all of it, as Markdown | `scripts/release_notes.py X.Y.Z` in the Public app workflow |
+| The app's "update available" notice | the summary line and the highlights | `scripts/release_notes.py --short X.Y.Z` into `feed.json` |
+
+Preview them before releasing:
+
+```
+.venv\Scripts\python scripts\release_notes.py 1.0.1
+```
+
+```
+.venv\Scripts\python scripts\release_notes.py --short 1.0.1
+```
+
+Keep the summary to one sentence and the highlights to a few short tags: the app shows them in a small panel on
+the Play page, followed by the download size.
+
+## While working
+
+Every player-visible change gets one line in the top section of `CHANGELOG.md`, the one dated
+`In development` (start a new `## X.Y.Z | In development` section after each release). The site shows it as
+coming as soon as it is pushed. The site's longer list (`site/improvements.md`) and pages are separate:
+the site-update skill (`.claude/skills/site-update/SKILL.md`) covers them.
+
+## Cutting a release
+
+1. **Notes.** Finish the section in `CHANGELOG.md`: summary, highlights, the lists. Change its date from
+   `In development` to the release date (`## 1.0.1 | 2027-01-10`). The workflow refuses an undated section.
+2. **Version.** The app's own version is `VERSION` in `tool/rinktool/install.py`. Set it to the same X.Y.Z:
+   the app compares it with the feed's to decide whether an update is newer.
+3. **Commit and push** to `main` of the rinkmastered remote. This also republishes the website (the section now
+   shows as built) and builds the private Linux test app.
+4. **Build.** Actions > Public app > Run workflow, with tag `v1.0.1` and version `1.0.1`. Or:
+
+   ```
+   gh workflow run app-public.yml -R FlyinWhee/hitz2003rinkmastered -f tag=v1.0.1 -f version=1.0.1
+   ```
+
+   It builds both apps (about 8 minutes), checks that neither carries the game, writes `feed.json` signed with
+   the `UPDATE_SIGNING_KEY` secret, and puts all three into a **draft** release with the notes as its text.
+   Running it again with the same tag replaces the files and the text.
+5. **Check the draft** on GitHub: the three files, the text. Optionally download an app and try it.
+6. **Publish** the draft (Edit > Publish release). From then on it is the newest release: installed apps offer
+   it at their next start-up check. (The website has no download links yet; when it does, point them at
+   `releases/latest`.)
+
+A preview for testing (no version): `-f tag=app-preview` only. It gets the apps and a short "preview" text, no
+`feed.json`, so it never reaches installed apps. Leave it a draft.
+
+## If something goes wrong
+
+- **A bad release is out.** Publish a fixed one with a higher version (1.0.2): apps only move forward. Deleting a
+  release or marking an older one "latest" stops apps that have not updated from getting the bad one, but does not
+  move back the ones that did.
+- **The workflow fails at "Notes from CHANGELOG.md".** The section is missing, or still `In development`, or its
+  heading is not `## X.Y.Z | date` with the same X.Y.Z as the version input.
+- **The workflow fails at "Signed update feed".** The secret is missing or is not the key whose public half is
+  `UPDATE_KEY` in `tool/rinktool/update.py` (the script checks this before signing).
+- **The release key.** The private half lives only in the repository secret `UPDATE_SIGNING_KEY` and in the
+  owner's backup (`%USERPROFILE%\.rinkmastered\release-signing-key.txt`, plus a copy kept elsewhere). Never print,
+  commit or send it. If it is lost, apps already installed can never update again: a new key means a new app that
+  everyone downloads by hand once.
+
+## The first releases
+
+- Apps from before 2026-12-19 have no release key: they cannot update themselves. Everyone gets 1.0.0 by hand.
+- An install made before the game-source fingerprint existed asks once to build the game again at its first update.
+- 1.0.1 is the first real test of updating a packaged app from a published release.
