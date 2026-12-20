@@ -170,9 +170,9 @@ drawn by 0x1E760. **Hands**: players.db byte 57 picks the hand texture (`sub_001
 index byte - 1): 1 newhand (the usual), 2 newhand_light, 3 newhand3, 4 newhand4 (darkest; all in Textures.xbt). The
 game sets it sparsely (833 of its players 1; 4 for Grier, Brashear, Laraque, Carter, Weekes...). **Visor**: byte 81,
 read by the helmet draw (0x1BA3F5): 0 none, else `visor[v & 3]` from `0x30B2CC`: 1 visor2 (yellow clips), 2 visor3
-(chequered sides), 3 visor4 (plain), 4 visor (the usual: 368 of the game's players; 496 have none). The same clear
-shield, different decals. Imported players used to take both from a random template player of their position.
-Now: the import gives the usual hands (or those of the face made for him) and every skater visor 4; a made face
+(chequered sides), 3 visor4 (plain), 4: 368 of the game's players, but it shows NO visor in game (user, 2026-12-19: the entry
+`v & 3` = 0 of the table, filled at run time, draws nothing); 496 have 0. 1-3: the same clear shield, different decals. Imported players used to take both from a random template player of their position.
+Now: the import gives the usual hands (or those of the face made for him) and every skater visor 3 (plain; it was 4 until 2026-12-19, which shows none); a made face
 records its hands (`facegen._hands`: tone L - 1.5 (b - 142) averaged over the photo's forehead and its cheeks under
 the eyes, face skin only, thresholds `HANDS` from 20 headshots; `photo_hands` does it from a photo alone in about
 0.2 s), which the Faces tab puts on the player (saved with the team); the Players tab edits both ("Skin (hands)",
@@ -377,6 +377,9 @@ pen + offset, the pen moves by its advance and the next one's kerning; a line is
 
 A mod's fonts are three things, all written by the Studio:
 - `FE/fonts.cmn`: the whole bundle, with new tables and game-size sheets for the changed fonts (the game reads it).
+  A sheet is never larger than the game's own (2026-12-19; a wide font once came out on sheets twice the size): the cells
+  are packed with 2-texel gaps, then 1, then the letters are drawn narrower in 3 % steps (to 70 %, about their middle,
+  their advance kept so lines stay as long); only a font that still does not fit gets a larger sheet.
 - `textures/menufonts/<KEY>_<font>.png`: the same sheets at 4x, put in by the renderer. KEY is the new sheet's.
 - `studio/menufonts.json`: the choices, to redraw from.
 

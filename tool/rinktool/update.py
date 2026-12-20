@@ -152,6 +152,10 @@ def after_update():
             except OSError:
                 time.sleep(0.5)
     install = paths.current_install()
+    if install and me and me.parent.resolve() == Path(install).resolve():      # the copy in the game folder updated
+        rec = paths.read_record(install)
+        rec.update(tool=me.name, tool_version=inst.VERSION)
+        paths.write_record(install, rec)
     if install and inst.prebuilt():                 # a private test build: it carries the game program
         job = inst.Job()
         inst.copy_player(install, job)

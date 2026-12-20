@@ -354,35 +354,51 @@ def draw(f, st, mod):
     tan = float(np.tan(np.radians(_deg(f, st, mod))))
     row = base + st['dy'] - weight                      # the baseline's row in the cell
     grow = ol + weight
-    cells = {}                                          # code -> (w, picture or mask, offset, advance)
-    for c in src['order']:
-        g = src['glyphs'][c]
-        if c not in chars:
-            cells[c] = dict(w=int(g[2]), h=int(g[3]), keep=True, xo=g[5], adv=g[4])
-            continue
-        a = float(g[4]) if c == 32 and st['fit'] else adv[c] * wide + 2 * weight + space
-        r = _mask(font, chr(c), K, wide, tan, (row - grow) * K, (cell_h - row - grow) * K, (row - cap) * K / 2)
-        if r is None:
-            cells[c] = dict(w=1, h=cell_h, adv=a, xo=0.0)
-            continue
-        im, left, up = r
-        pad = int(np.ceil(grow))
-        cells[c] = dict(w=int(np.ceil(im.width / K)) + 2 * pad, h=cell_h, im=im, up=up, pad=pad, adv=a, xo=left / K + weight - pad)
-    # onto a sheet: rows of cells with a gap, the tallest first
-    order = sorted(cells, key=lambda c: (-cells[c]['h'], -cells[c]['w']))
-    W, H = src['w'], src['h']
-    for _ in range(4):
+    pad = int(np.ceil(grow))
+
+    def build(gw):
+        """the cells, the letters drawn gw times as wide as they advance (1: as the font has them)"""
+        cells = {}                                      # code -> (w, picture or mask, offset, advance)
+        for c in src['order']:
+            g = src['glyphs'][c]
+            if c not in chars:
+                cells[c] = dict(w=int(g[2]), h=int(g[3]), keep=True, xo=g[5], adv=g[4])
+                continue
+            a = float(g[4]) if c == 32 and st['fit'] else adv[c] * wide + 2 * weight + space
+            r = _mask(font, chr(c), K, wide * gw, tan, (row - grow) * K, (cell_h - row - grow) * K, (row - cap) * K / 2)
+            if r is None:
+                cells[c] = dict(w=1, h=cell_h, adv=a, xo=0.0)
+                continue
+            im, left, up = r
+            cells[c] = dict(w=int(np.ceil(im.width / K)) + 2 * pad, h=cell_h, im=im, up=up, pad=pad, adv=a,
+                            xo=left / K + weight - pad + adv[c] * wide * (1 - gw) / 2)   # narrowed about its middle
+        return cells
+
+    def pack(cells, W, H, gap):
+        """rows of cells, the tallest first; True when they fit on W x H"""
         x = y = rowh = 0
-        for c in order:
+        for c in sorted(cells, key=lambda c: (-cells[c]['h'], -cells[c]['w'])):
             q = cells[c]
-            if x + q['w'] + 2 > W:
-                x, y, rowh = 0, y + rowh + 2, 0
-            q['x'], q['y'] = x + 1, y + 1
-            x += q['w'] + 2
+            if x + q['w'] + gap > W:
+                x, y, rowh = 0, y + rowh + gap, 0
+            q['x'], q['y'] = x + gap // 2 + gap % 2, y + gap // 2 + gap % 2
+            x += q['w'] + gap
             rowh = max(rowh, q['h'])
-        if y + rowh + 2 <= H:
+        return y + rowh + gap <= H
+
+    # The game's own sheet size, never larger (a mod's fonts once came out on sheets twice the size, user
+    # 2026-12-19): tighter gaps first, then letters drawn a little narrower (their advance kept, so lines
+    # stay as long), at most to 70%
+    W, H = src['w'], src['h']
+    for gw in [1.0] + [1.0 - 0.03 * k for k in range(1, 11)]:
+        cells = build(gw)
+        if pack(cells, W, H, 2) or pack(cells, W, H, 1):
             break
-        W, H = (W * 2, H) if W <= H else (W, H * 2)
+    else:
+        for _ in range(4):                              # still too many: as before, a larger sheet
+            W, H = (W * 2, H) if W <= H else (W, H * 2)
+            if pack(cells, W, H, 1):
+                break
     import jerseys
     mask = Image.new('L', (W * K, H * K), 0)
     for q in cells.values():

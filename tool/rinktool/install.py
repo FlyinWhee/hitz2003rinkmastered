@@ -179,13 +179,14 @@ def setup(install, source, job, copy_tool=True):
     for sub in ('mods',):
         (paths.data_dir(install) / sub).mkdir(parents=True, exist_ok=True)
     me = paths.self_path()
+    copied = None
     if copy_tool and me and me.is_file() and me.parent.resolve() != install:
-        job.stage = 'Copying the tool into the install folder'
-        dest = install / me.name
-        shutil.copy2(me, dest)
-        if not paths.WINDOWS:
-            os.chmod(dest, 0o755)
-        rec['tool'] = dest.name
+        job.stage = 'Copying the app into the game folder'
+        dest = install / (rec.get('tool') or me.name)      # a repair keeps the name Steam starts
+        _copy_tool(me, dest)
+        rec['tool'], rec['tool_version'], copied = dest.name, VERSION, str(dest)
+    elif me and me.is_file() and me.parent.resolve() == install:
+        rec['tool'], rec['tool_version'] = me.name, VERSION
     rec.update(version=VERSION, player=player, platform=sys.platform, updated=time.strftime('%Y-%m-%d %H:%M'))
     if not ready:
         rec['game_source'] = gamebuild.game_source_id()      # what this game was built from (rebuild_needed)
@@ -194,7 +195,56 @@ def setup(install, source, job, copy_tool=True):
     paths.write_record(install, rec)
     paths.remember_install(install)
     job.stage = 'Ready to play'
-    return rec
+    return dict(rec, tool_copied=copied) if copied else rec
+
+
+def _copy_tool(src, dest):
+    """the app into the game folder, whole or not at all (a copy beside it, then put in place)"""
+    tmp = dest.with_name(dest.name + '.new')
+    shutil.copy2(src, tmp)
+    if not paths.WINDOWS:
+        os.chmod(tmp, 0o755)
+    try:
+        os.replace(tmp, dest)
+    except PermissionError:
+        tmp.unlink(missing_ok=True)
+        raise RuntimeError('The Rinkmastered in the game folder is open. Close it, then try again.') from None
+
+
+def _vt(v):
+    try:
+        return tuple(int(x) for x in str(v).split('.'))
+    except ValueError:
+        return (0,)
+
+
+def tool_copy(install):
+    """the app in the game folder (what Steam and the shortcuts start), when the app running now is another, newer
+    one (a fresh download, or one that updated itself outside the folder): the Play page offers to put this one there"""
+    me = paths.self_path()
+    if not install or not me or not me.is_file() or me.parent.resolve() == Path(install).resolve():
+        return None
+    rec = paths.read_record(install)
+    name = rec.get('tool')
+    if not name:
+        return None
+    dest = Path(install) / name
+    have = rec.get('tool_version') or rec.get('version', '0') if dest.is_file() else '0'
+    if _vt(VERSION) <= _vt(have):
+        return None
+    return dict(path=str(dest), name=name, version=have if dest.is_file() else '', new=VERSION)
+
+
+def replace_tool_copy(install):
+    """put the running app in the game folder under the copy's own name, so Steam and shortcuts keep working"""
+    t = tool_copy(install)
+    if not t:
+        raise RuntimeError('The app in the game folder is already up to date.')
+    _copy_tool(paths.self_path(), Path(t['path']))
+    rec = paths.read_record(install)
+    rec['tool_version'] = VERSION
+    paths.write_record(install, rec)
+    return t
 
 
 def uninstall(install, keep_data=True):

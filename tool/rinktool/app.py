@@ -50,7 +50,7 @@ class Api:
                     default_dir=str(paths.default_install_dir()), can_setup=inst.can_setup(),
                     builds=not inst.prebuilt(), page='studio' if self._want_studio else '',
                     playing=play.running(), steam_accounts=len(steam.accounts()),
-                    rebuild=inst.rebuild_needed(i))
+                    rebuild=inst.rebuild_needed(i), tool_copy=inst.tool_copy(i))
 
     # -- the brand ----------------------------------------------------------------------------------
     _brand_lock = threading.Lock()
@@ -145,6 +145,13 @@ class Api:
     @_safe
     def start_setup(self, install_dir, disc):
         return self._run('setup', lambda job: inst.setup(install_dir, disc or None, job))
+
+    @_safe
+    def replace_tool_copy(self):
+        i = paths.current_install()
+        if not i:
+            raise RuntimeError('Set up the game first.')
+        return inst.replace_tool_copy(i)
 
     @_safe
     def job(self):

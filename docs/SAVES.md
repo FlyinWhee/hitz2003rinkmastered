@@ -135,7 +135,8 @@ with no complaint.
   back (then `0x44DA50` is cleared: no slot is current any more). Which one: the game mode
   (`[0x4911D4]+0x1C`: 1 franchise, 2 season, 4 tourney) and the slot mode `0x44D8C0` (which the
   slot screen and the central screens' constructors set: 0/1 load/save season, 2/3 playoffs, 4/5
-  tourney).
+  tourney). Playoffs started on their own (Season menu > Playoffs) are not game mode 2: slot mode 3 alone
+  makes them a season-type save named "PLAYOFF A" (2026-12-19; before that they were never saved).
   The trivia check runs before the game's update, which takes the frame's time off the answer timer and asks in
   that same frame, so the check subtracts it too (without that the prompt always came first; fixed 2026-12-16).
 - **New seasons / tourneys.** A central screen with `0x44DA50` empty gets the first free slot of
@@ -232,6 +233,14 @@ through the entry hook `sub_000CDF90_enter` (the shared FE screen handler):
   n" and the code follows it. A lit row that cannot be used (an empty slot, or NEW SEASON with all three
   slots taken) passes the focus on in the move's direction. Never move the focus from code as well:
   doing both made the code's row drift from the lit one (the wrong season was deleted).
+- **Full.** With all three slots taken NEW SEASON (NEW on Choose Tourney) is skipped and greyed (2026-12-19).
+  The patch gives it a script RECOMP GREY (a copy of UNHILIGHT, which changes only the colour, ending at
+  0x6E grey) and the object messages RECOMP NEW GREY / RECOMP NEW WHITE (run it, or UNHILIGHT); its
+  Button_UnHighlight also tells the code (RECOMP SEASON NEW UNLIT), which greys it while the slots are full.
+  Its Button_Highlight / Button_UnHighlight go through the code too (RECOMP SEASON NEW LIT / UNLIT), which
+  answers RECOMP NEW HILIGHT / WHITE (the game's scripts) or GREY, so it never flashes yellow. The screen's
+  slide-on (600 ms) ends by highlighting NEW SEASON and the code moves the focus on; the code's own focus fix
+  waits 750 ms, since a script run on a row mid-slide cancels its slide. A delete that frees a slot sends WHITE.
 - **Load.** A row's press posts "RECOMP SEASON LOAD n"; the file is read whole, its checksum checked,
   unpacked by `0x194A40`, the name put in `0x44DA50`, and the screen links to Season Central (or Playoff
   Central, by the block's +0x48 flag).
@@ -244,8 +253,6 @@ through the entry hook `sub_000CDF90_enter` (the shared FE screen handler):
 
 ## Open questions for the design
 
-- Still open from the Choose Season work: NEW SEASON / NEW TOURNEY are skipped but not greyed when
-  the slots are full.
 
 - Is one autosave point per kind enough (settings: on leaving options / after profile changes;
   season/tourney/franchise: after every game and on leaving the central screen), or do players

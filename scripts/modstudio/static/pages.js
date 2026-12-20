@@ -159,7 +159,7 @@ function builds(el) {
       the spinning 3D logo, the menu tiles, records and schedule art, centre ice and pennants.
       <div class="bar" style="margin-top:8px"><button id="lb">Build every team's logos</button><button id="lr">Remove (the game's logos)</button><span class="status" id="lbs"></span></div></div>
     <div class="card"><b>Visors</b> — every skater in the mod gets the same visor on his helmet (goalies keep their mask). One player's own: his team's Players tab.
-      <div class="bar" style="margin-top:8px"><select id="vv">${VISORS.map(([v, n]) => `<option value="${v}"${v === 4 ? ' selected' : ''}>${n}</option>`).join('')}</select>
+      <div class="bar" style="margin-top:8px"><select id="vv">${VISORS.map(([v, n]) => `<option value="${v}"${v === 3 ? ' selected' : ''}>${n}</option>`).join('')}</select>
         <button id="vb">Give every skater this visor</button><span class="status" id="vbs"></span></div></div>
     <div class="card"><b>Hands</b> — every player with a face made on the Faces tab gets hands of his skin tone (faces made before the Studio recorded it are measured from their headshot: no face is made again).
       <div class="bar" style="margin-top:8px"><button id="hb">Set hands from the faces</button><span class="status" id="hbs"></span></div></div>`;

@@ -164,13 +164,18 @@ void hitz_autosave_progress(const char *why)
     int mode = game_mode(), slot = (int)G32(VA_SLOT_MODE), type, used, k, fresh = 0;
     char *cur = GSTR(VA_SLOT_NAME);
     const char *prefix, *container;
-    if (mode == 1) {                   /* franchise: one file; only once a franchise hub has been up */
+    if (mode == 1 && (s_fr_active || !s_central[0])) {   /* franchise: one file; only once a franchise hub has been up */
         if (s_fr_active) queue(3, "FRANCHISE.db", 0);
         return;
     }
-    if (mode == 2 && (slot == 1 || slot == 3)) { type = 1; container = "SEASONS"; prefix = slot == 3 ? "PLAYOFF" : "SEASON"; }
+    /* playoffs started from the season menu are not game mode 2 (user, 2026-12-19: never saved): playoff
+     * central's save mode 3 is enough, in any mode but franchise and tourney */
+    if ((mode == 2 && slot == 1) || (slot == 3 && mode != 4)) { type = 1; container = "SEASONS"; prefix = slot == 3 ? "PLAYOFF" : "SEASON"; }
     else if (mode == 4 && slot == 5) { type = 2; container = "TOURNEYS"; prefix = "TOURNEY"; }
-    else return;
+    else {
+        if (s_central[0]) fprintf(stderr, "[AUTOSAVE] %s: nothing to save on %s (game mode %d, slot mode %d)\n", why, s_central, mode, slot);
+        return;
+    }
     if (!progress_live(type)) {
         fprintf(stderr, "[AUTOSAVE] %s: no %s in memory, nothing to save\n", why, type_name(type));
         return;
@@ -556,7 +561,11 @@ static void cs_row_text(int slot, long long mtime, char *out, size_t cap)
     s_cs_playoffs[slot] = s_cs == &CS_KINDS[0] &&
                           hitz_save_read(s_cs->container, s_cs_names[slot], b, (int)sizeof b) == (int)sizeof b &&
                           *(const uint16_t *)(b + CS_HEAD + 0x48) != 0;
-    if (s_cs_playoffs[slot]) snprintf(out, cap, "%s  PLAYOFFS", name);
+    if (!strncmp(name, "PLAYOFF ", 8)) {         /* playoffs started on their own: "PLAYOFFS A  DEC 12" */
+        if (mtime && localtime_s(&tmv, &t) == 0) snprintf(out, cap, "PLAYOFFS %s  %s %d", name + 8, mon[tmv.tm_mon], tmv.tm_mday);
+        else snprintf(out, cap, "PLAYOFFS %s", name + 8);
+    }
+    else if (s_cs_playoffs[slot]) snprintf(out, cap, "%s  PLAYOFFS", name);   /* a season into its playoffs */
     else if (mtime && localtime_s(&tmv, &t) == 0) snprintf(out, cap, "%s  %s %d", name, mon[tmv.tm_mon], tmv.tm_mday);
     else snprintf(out, cap, "%s", name);
 }
@@ -605,7 +614,7 @@ static void cs_screen(const char *name)
 }
 
 /* every message to every screen (0xCDF90's entry; game thread). *msg may be rewritten: 0 = nothing */
-static uint32_t H_DOWN, H_UP, H_DEL, H_ACCEPT, H_LOAD[3], H_DOWNLIM, H_UPLIM, H_AT[4], H_OV_YES, H_OV_NO;
+static uint32_t H_DOWN, H_UP, H_DEL, H_ACCEPT, H_LOAD[3], H_DOWNLIM, H_UPLIM, H_AT[4], H_OV_YES, H_OV_NO, H_UNLIT, H_LIT;
 void hitz_season_msg(uint32_t screen, uint32_t *msg)
 {
     uint32_t m = *msg;
@@ -613,6 +622,7 @@ void hitz_season_msg(uint32_t screen, uint32_t *msg)
     if (!s_cs_open) return;
     if (!H_DOWN) {
         H_DOWN = hitz_fehash("RECOMP SEASON DOWN"); H_UP = hitz_fehash("RECOMP SEASON UP");
+        H_UNLIT = hitz_fehash("RECOMP SEASON NEW UNLIT"); H_LIT = hitz_fehash("RECOMP SEASON NEW LIT");
         H_DEL = hitz_fehash("RECOMP SEASON DELETE"); H_ACCEPT = hitz_fehash("accept");
         H_OV_YES = hitz_fehash("OVERLAY_PAD_ACCEPT"); H_OV_NO = hitz_fehash("OVERLAY_PAD_BACK");
         H_LOAD[0] = hitz_fehash("RECOMP SEASON LOAD 1"); H_LOAD[1] = hitz_fehash("RECOMP SEASON LOAD 2");
@@ -627,7 +637,7 @@ void hitz_season_msg(uint32_t screen, uint32_t *msg)
         if (!cs_obj(2)) { s_cs_screen = keep; return; }
         fprintf(stderr, "[%s] %s is screen %08X (handler %08X)\n", s_cs->log, s_cs->screen, screen, G32(G32(screen) + 8));
         cs_fill();
-        s_cs_focus_due = GetTickCount() + 150;
+        s_cs_focus_due = GetTickCount() + 750;   /* after the 600 ms slide-on: a script run on a row mid-slide cancels its slide (it jumped into place) */
         if (!s_cs_focus_due) s_cs_focus_due = 1;
     }
     if (screen != s_cs_screen) return;
@@ -653,6 +663,13 @@ void hitz_season_msg(uint32_t screen, uint32_t *msg)
             return;
         }
     if (m == H_DOWN || m == H_UP) { *msg = 0; return; }   /* the game moves the cursor itself */
+    if (m == H_LIT || m == H_UNLIT) {   /* NEW SEASON lit / let go: the game's look, or grey while it cannot be used */
+        const char *look = cs_full() ? "RECOMP NEW GREY" : m == H_LIT ? "RECOMP NEW HILIGHT" : "RECOMP NEW WHITE";
+        *msg = 0;
+        fe_post_to(look, cs_obj(0));
+        fprintf(stderr, "[%s] new %s: %s\n", s_cs->log, m == H_LIT ? "lit" : "unlit", look + 11);
+        return;
+    }
     if (s_cs_load == -1 && (m == H_OV_YES || m == H_OV_NO)) {   /* the pop-up's answer */
         s_cs_del_answer = m == H_OV_YES ? 1 : 2;
         return;
@@ -734,7 +751,9 @@ static void cs_pump(void)
         s_cs_del_answer = 0;
         fprintf(stderr, "[%s] delete %s: %s\n", s_cs->log, s_cs_names[s_cs_del_row - 1], a == 1 ? "yes" : "no");
         if (a == 1 && hitz_save_delete(s_cs->container, s_cs_names[s_cs_del_row - 1])) {
+            int was_full = cs_full();
             cs_fill();
+            if (was_full && !cs_full()) fe_post_to("RECOMP NEW WHITE", cs_obj(0));   /* NEW SEASON usable again */
             if (!cs_can(s_cs_focus)) {
                 int to = s_cs_focus;
                 while (to > 0 && !cs_can(to)) to--;

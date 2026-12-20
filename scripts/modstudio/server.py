@@ -391,6 +391,19 @@ class Handler(BaseHTTPRequestHandler):
                         os.remove(tmp)
                     self._send(400, {'error': str(e)})
                 return
+            if u.path == '/api/commentator/upload':     # a recording of the user's own (raw audio file) as one take
+                q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                n = int(self.headers.get('Content-Length', 0))
+                if n > 64 << 20:
+                    self._send(400, {'error': 'that file is too large for a call (64 MB at most)'})
+                    return
+                data = self.rfile.read(n)
+                try:
+                    self._send(200, commentator.upload(safe_mod(q['mod']), q.get('kind', ''), int(q['id']), q['ctx'], data,
+                                                       q.get('name', ''), q.get('who', '')))
+                except (ValueError, KeyError) as e:
+                    self._send(400, {'error': str(e)})
+                return
             if u.path == '/api/save_file':             # a file the page made (raw), into the Downloads folder
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 data = self.rfile.read(int(self.headers.get('Content-Length', 0)))

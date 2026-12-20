@@ -17,6 +17,29 @@ function play(url, btn) {
     a.addEventListener('pause', r, { once: true }); })).catch(() => {});
 }
 
+// Fish Audio is optional: without a key the page shows only the uploads (the user's own recordings)
+const fishOn = () => !!st.info?.fish?.connected;
+const upBtn = (has, up) => `<button class="cm-up${fishOn() ? ' ghost' : ''}" title="upload your own recording of this call (WAV, MP3, M4A, OGG...): trimmed and levelled like the game's takes">⇪ ${has && up ? 'Replace' : 'Upload'}</button>`;
+const upNote = (has, up) => `<div class="cm-line muted" style="font-size:12px">${has ? (up ? 'Your recording: ' + h(up) : 'A take made earlier') : 'No recording yet'}</div>`;
+// one take from a file the user picks: (kind '' a player / 'team', id, call, the player's name) -> the server's answer
+function uploadTake(kind, id, ctx, who = '') {
+  return new Promise((resolve, reject) => {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac';
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return resolve(null);
+      try {
+        const r = await fetch(`/api/commentator/upload?mod=${enc(state.mod)}&kind=${kind}&id=${id}&ctx=${ctx}&name=${enc(f.name)}&who=${enc(who)}`,
+          { method: 'POST', body: f });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || 'the upload failed');
+        resolve(j);
+      } catch (e) { reject(e); }
+    };
+    inp.click();
+  });
+}
+
 const teamList = () => {     // NHL teams first (as the Teams page), then the rest, each by city and name
   const nhl = new Set(Object.values(state.data.nhl || {})), by = (a, b) => (a.city + ' ' + a.name).localeCompare(b.city + ' ' + b.name);
   const ts = state.data.teams.filter(t => t.abbr && t.roster.length);
@@ -57,7 +80,8 @@ export async function commentatorPage(el) {
         <div class="cm-list" id="cml"></div>`}
       </aside>
       <section class="cm-main">
-        <div class="card cm-fish"><b>Fish Audio</b> <span class="muted">— your own voice model makes the new takes (text to speech; your key stays on this computer, never in a mod)</span>
+        ${!f.connected && !st.fishOpen ? `<div class="card cm-fish"><b>Your recordings</b> <span class="muted">— upload a recording on each call (WAV, MP3, M4A, OGG...); it is trimmed and levelled like the game's takes.</span>
+          <a href="#" id="cmfishopen" style="margin-left:6px">Use a Fish Audio voice model instead…</a></div>` : `<div class="card cm-fish"><b>Fish Audio</b> <span class="muted">— your own voice model makes the new takes (text to speech; your key stays on this computer, never in a mod)</span>
           <div class="bar" style="margin:8px 0 0">
             <input id="cmkey" type="password" size="30" placeholder="${f.connected ? 'API key saved (' + h(f.key_hint) + ')' : 'Paste your Fish Audio API key'}">
             <button id="cmkeysave">${f.connected ? 'Replace key' : 'Save key'}</button>
@@ -67,8 +91,8 @@ export async function commentatorPage(el) {
               <input id="cmpace" type="number" min="0.5" max="2" step="0.05" style="width:4.5em" value="${f.pace}"></label>
             <label title="if a take comes back more than 10% longer or shorter than the original, make it once more at a corrected speed and keep the closer one">
               <input id="cmmatch" type="checkbox" ${f.match ? 'checked' : ''}> Match the original's length</label>
-            <span class="status" id="cmfst">${f.model_id ? 'Model: ' + h(f.model_title || f.model_id) + ' · ' + h(f.tts_model) : ''}</span></div></div>
-        ${C ? '' : T ? `<div class="card cm-batch"><b>Team calls</b> <span class="muted">— every missing call, from each team's saved city, name and lines. The game has calls for every slot, so only renamed and new teams need them.</span>
+            <span class="status" id="cmfst">${f.model_id ? 'Model: ' + h(f.model_title || f.model_id) + ' · ' + h(f.tts_model) : ''}</span></div></div>`}
+        ${C || !f.connected ? '' : T ? `<div class="card cm-batch"><b>Team calls</b> <span class="muted">— every missing call, from each team's saved city, name and lines. The game has calls for every slot, so only renamed and new teams need them.</span>
           <div class="bar" style="margin:8px 0 0">
             <select id="cmbs"><option value="changed">Every renamed or new team</option><option value="list">The teams listed on the left</option></select>
             <button class="primary" id="cmbgo" ${f.connected && f.model_id && state.mod ? '' : 'disabled'}>Make the teams' calls</button>
@@ -94,13 +118,14 @@ export async function commentatorPage(el) {
     if (!T && !C) {
       $('#cmq').oninput = e => { st.q = e.target.value; list(); };
       $('#cmf').onchange = e => { st.f = e.target.value; list(); };
-      $('#cmt').onchange = e => { st.team = e.target.value; localStorage.setItem('cm.team', st.team); $('#cmbs').value = st.team ? 'team' : 'roster'; list(); };
+      $('#cmt').onchange = e => { st.team = e.target.value; localStorage.setItem('cm.team', st.team); if ($('#cmbs')) $('#cmbs').value = st.team ? 'team' : 'roster'; list(); };
     }
-    $('#cmkeysave').onclick = async () => {
+    if ($('#cmfishopen')) $('#cmfishopen').onclick = e => { e.preventDefault(); st.fishOpen = true; draw(); };
+    if ($('#cmkeysave')) $('#cmkeysave').onclick = async () => {
       const k = $('#cmkey').value.trim(); if (!k) return;
       st.info.fish = await api('/api/commentator/fish', { key: k }); draw();
     };
-    $('#cmmodels').onclick = async () => {
+    if ($('#cmmodels')) $('#cmmodels').onclick = async () => {
       $('#cmfst').textContent = 'Asking Fish Audio for your models…';
       try {
         st.models = (await api('/api/commentator/models')).models;
@@ -109,16 +134,16 @@ export async function commentatorPage(el) {
         $('#cmfst').textContent = st.models.length ? `${st.models.length} model(s)` : 'No voice models on this account yet (make one on fish.audio first)';
       } catch (e) { $('#cmfst').textContent = e.message; }
     };
-    $('#cmpace').onchange = async e => { st.info.fish = await api('/api/commentator/fish', { pace: +e.target.value || 1 }); e.target.value = st.info.fish.pace; };
-    $('#cmmatch').onchange = async e => { st.info.fish = await api('/api/commentator/fish', { match: e.target.checked }); };
-    $('#cmmodel').onchange = async e => {
+    if ($('#cmpace')) $('#cmpace').onchange = async e => { st.info.fish = await api('/api/commentator/fish', { pace: +e.target.value || 1 }); e.target.value = st.info.fish.pace; };
+    if ($('#cmmatch')) $('#cmmatch').onchange = async e => { st.info.fish = await api('/api/commentator/fish', { match: e.target.checked }); };
+    if ($('#cmmodel')) $('#cmmodel').onchange = async e => {
       const m = (st.models || []).find(m => m.id === e.target.value); if (!m) return;
       st.info.fish = await api('/api/commentator/fish', { model_id: m.id, model_title: m.title });
       $('#cmfst').textContent = 'Model: ' + (m.title || m.id) + ' · ' + st.info.fish.tts_model; draw();
     };
     if (T) { teamsView($); return; }
     if (C) { callView($); return; }
-    $('#cmbgo').onclick = async () => {
+    if ($('#cmbgo')) $('#cmbgo').onclick = async () => {
       const sc = $('#cmbs').value, tm = state.data.teams.find(t => String(t.index) === st.team);
       if (sc === 'team' && !tm) { $('#cmbst').textContent = 'Pick a team on the left first.'; return; }
       const ps = (sc === 'list' ? st.shown : sc === 'team' ? tm.roster.map(id => state.data.players.find(p => p.id === id)).filter(Boolean)
@@ -130,7 +155,7 @@ export async function commentatorPage(el) {
       try { await api('/api/commentator/batch', { mod: state.mod, players: ps.map(p => ({ id: p.id, first: p.first, last: p.last })) }); watch(); }
       catch (e) { $('#cmbst').textContent = e.message; }
     };
-    $('#cmbstop').onclick = () => api('/api/commentator/batch', { stop: true });
+    if ($('#cmbstop')) $('#cmbstop').onclick = () => api('/api/commentator/batch', { stop: true });
     list();
     watch();
     if (st.pid) pick(st.pid); else $('#cmp').innerHTML = '<div class="card muted">Pick a player on the left: his 13 calls, the announcer\'s take next to yours.</div>';
@@ -176,18 +201,18 @@ export async function commentatorPage(el) {
     let rows = r.players;
     if (st.cf === 'takes') rows = rows.filter(x => x.has);
     if (st.cf === 'custom') rows = rows.filter(x => x.line && x.line !== def(x));
-    const canGen = st.info.fish.connected && !!st.info.fish.model_id;
+    const canGen = st.info.fish.connected && !!st.info.fish.model_id, fish = fishOn();
     const secs = v => v == null ? '' : ` <span class="muted">${v.toFixed(2)} s</span>`;
     el.querySelector('#ccn').textContent = `${rows.length} player(s) · ${rows.filter(x => x.has).length} with a take`;
     box.innerHTML = `<div class="card cm-head">
         <div class="cm-who"><b>${ctx}</b> <span class="muted">${h(c.sounds_like.replace(/^player: /, ''))}</span></div>
         <div class="muted" style="margin-top:4px">Default line: <code>${h(c.line.replace('{L}', 'Name').replace('{F}', 'First'))}</code></div>
         <div class="bar" style="margin:8px 0 0">
-          <button id="ccdef" title="put the default line in every row below (saved when the take is made)">Use the default line in all</button>
+          ${fish ? `<button id="ccdef" title="put the default line in every row below (saved when the take is made)">Use the default line in all</button>` : '<span class="muted">Upload your own recording of this call for each player.</span>'}
           <span class="spacer"></span>
-          <button class="primary" id="ccredo" ${canGen ? '' : 'disabled'} title="remake this call for every player listed, from the line in his row">Redo all listed</button>
+          ${fish ? `<button class="primary" id="ccredo" ${canGen ? '' : 'disabled'} title="remake this call for every player listed, from the line in his row">Redo all listed</button>` : ''}
           <button id="ccab">Play all A/B</button></div>
-        ${canGen ? '' : '<div class="muted" style="margin-top:6px">Save your Fish Audio key and choose your voice model above to make takes.</div>'}
+        ${canGen || !fish ? '' : '<div class="muted" style="margin-top:6px">Save your Fish Audio key and choose your voice model above to make takes.</div>'}
         <div class="status" id="ccst"></div></div>
       <div class="cm-rows">${rows.map(x => { const p = byId[x.id];
         return `<div class="cm-row card" data-id="${x.id}">
@@ -197,8 +222,9 @@ export async function commentatorPage(el) {
           <div class="cm-ab">
             <button class="cm-play" data-k="orig" title="the announcer's take${x.ref === x.id ? '' : ' (the reference player\'s)'}">▶ Original${secs(x.orig_secs)}</button>
             <button class="cm-play" data-k="new" ${x.has ? '' : 'disabled'} title="${x.speed ? 'made at speed ' + x.speed : ''}">▶ New<span class="cm-ns">${secs(x.secs)}</span></button></div>
-          <input class="cm-line" value="${h(x.line || def(x))}">
-          <div class="cm-act"><button class="cm-gen" ${canGen ? '' : 'disabled'}>${x.has ? 'Redo' : 'Make'}</button>
+          ${fish ? `<input class="cm-line" value="${h(x.line || def(x))}">` : upNote(x.has, x.upload)}
+          <div class="cm-act">${fish ? `<button class="cm-gen" ${canGen ? '' : 'disabled'}>${x.has ? 'Redo' : 'Make'}</button>` : ''}
+            ${upBtn(x.has, x.upload)}
             <button class="cm-del ghost" ${x.has ? '' : 'disabled'} title="delete the new take">✕</button></div></div>`; }).join('') || '<div class="card muted">No players.</div>'}</div>`;
     const q = s => box.querySelector(s), setSt = t => { q('#ccst').textContent = t; };
     const X = Object.fromEntries(rows.map(x => [x.id, x]));
@@ -221,17 +247,32 @@ export async function commentatorPage(el) {
       const id = +row.dataset.id;
       row.querySelector('[data-k=orig]').onclick = e => play(origUrl(id), e.currentTarget);
       row.querySelector('[data-k=new]').onclick = e => play(newUrl(id), e.currentTarget);
-      row.querySelector('.cm-gen').onclick = () => gen(row).then(() => play(newUrl(id), row.querySelector('[data-k=new]'))).catch(() => {});
+      if (row.querySelector('.cm-gen')) row.querySelector('.cm-gen').onclick = () => gen(row).then(() => play(newUrl(id), row.querySelector('[data-k=new]'))).catch(() => {});
+      row.querySelector('.cm-up').onclick = async () => {
+        const p = byId[id]; row.classList.add('busy');
+        try {
+          const g = await uploadTake('', id, ctx, (p.first + ' ' + p.last).trim()); if (!g) return;
+          X[id].has = true; X[id].upload = 'yours'; X[id].secs = g.seconds;
+          (st.info.takes[id] = st.info.takes[id] || []).includes(ctx) || st.info.takes[id].push(ctx);
+          row.querySelector('.cm-ns').innerHTML = secs(g.seconds);
+          row.querySelector('[data-k=new]').disabled = false; row.querySelector('.cm-del').disabled = false;
+          row.querySelector('.cm-up').textContent = '⇪ Replace';
+          if (!fish) row.querySelector('.cm-line').textContent = 'Your recording';
+          setSt(`${p.first} ${p.last}: your recording, ${g.seconds} s` + (g.want ? ` (original ${g.want} s)` : ''));
+          play(newUrl(id), row.querySelector('[data-k=new]'));
+        } catch (e) { setSt(`${p.first} ${p.last}: ${e.message}`); } finally { row.classList.remove('busy'); }
+      };
       row.querySelector('.cm-del').onclick = async () => {
         await api('/api/commentator/delete', { mod: state.mod, id, ctx });
         X[id].has = false; row.querySelector('.cm-ns').innerHTML = '';
         st.info.takes[id] = (st.info.takes[id] || []).filter(c => c !== ctx); if (!st.info.takes[id].length) delete st.info.takes[id];
-        row.querySelector('[data-k=new]').disabled = true; row.querySelector('.cm-del').disabled = true; row.querySelector('.cm-gen').textContent = 'Make';
+        row.querySelector('[data-k=new]').disabled = true; row.querySelector('.cm-del').disabled = true; if (row.querySelector('.cm-gen')) row.querySelector('.cm-gen').textContent = 'Make';
+        const ub = row.querySelector('.cm-up'); if (ub) ub.textContent = '⇪ Upload'; if (!fishOn()) row.querySelector('.cm-line').textContent = 'No recording yet';
       };
     });
-    q('#ccdef').onclick = () => { box.querySelectorAll('.cm-row[data-id]').forEach(row => { row.querySelector('.cm-line').value = def(X[+row.dataset.id]); });
+    if (fish) q('#ccdef').onclick = () => { box.querySelectorAll('.cm-row[data-id]').forEach(row => { row.querySelector('.cm-line').value = def(X[+row.dataset.id]); });
       setSt('Every row has the default line now: Redo a take (or Redo all listed) to make it.'); };
-    q('#ccredo').onclick = async () => {
+    if (fish) q('#ccredo').onclick = async () => {
       if (st.busy) { st.stop = true; return; }
       const all = [...box.querySelectorAll('.cm-row[data-id]')];
       if (!all.length || !confirm(`Remake ${ctx} for ${all.length} player(s) (${all.length} or more Fish Audio calls on your account)?`)) return;
@@ -259,7 +300,7 @@ export async function commentatorPage(el) {
     if (!state.mod) { $('#cmp').innerHTML = '<div class="card muted">Choose or create a mod first (top right).</div>'; return; }
     if (!st.tinfo) st.tinfo = await api('/api/commentator/teams?mod=' + enc(state.mod));
     $('#ctf').onchange = e => { st.tf = e.target.value; tlist(); };
-    $('#cmbgo').onclick = async () => {
+    if ($('#cmbgo')) $('#cmbgo').onclick = async () => {
       const ts = ($('#cmbs').value === 'list' ? st.tshown : st.tinfo.teams.filter(t => t.changed));
       const n = ts.reduce((a, t) => a + st.tinfo.contexts.length - t.takes.length, 0);
       if (!n) { $('#cmbst').textContent = 'Those teams have every call already.'; return; }
@@ -267,7 +308,7 @@ export async function commentatorPage(el) {
       try { await api('/api/commentator/batch', { mod: state.mod, players: ts.map(t => ({ kind: 'team', id: t.id, first: t.city, last: t.name })) }); watch(); }
       catch (e) { $('#cmbst').textContent = e.message; }
     };
-    $('#cmbstop').onclick = () => api('/api/commentator/batch', { stop: true });
+    if ($('#cmbstop')) $('#cmbstop').onclick = () => api('/api/commentator/batch', { stop: true });
     tlist(); watch();
     if (st.tid != null) pickTeam(st.tid);
     else $('#cmp').innerHTML = '<div class="card muted">Pick a team on the left: its 10 calls (city, full name, nickname), the announcer\'s take next to yours.</div>';
@@ -324,20 +365,20 @@ export async function commentatorPage(el) {
 
 async function renderTeam(box, tid, onChange = () => {}) {   // a team slot's 10 calls, original next to new
   const cur = await api(`/api/commentator/team?mod=${enc(state.mod)}&id=${tid}`);
-  const canGen = st.info.fish.connected && !!st.info.fish.model_id;
+  const canGen = st.info.fish.connected && !!st.info.fish.model_id, fish = fishOn();
   const secs = v => v == null ? '' : ` <span class="muted">${v.toFixed(2)} s</span>`;
   const lineFor = c => cur.lines[c.ctx] || c.line.replace('{C}', cur.spoken_city).replace('{N}', cur.spoken_name);
   box.innerHTML = `<div class="card cm-head">
       <div class="cm-who"><b>${h(cur.city)} ${h(cur.name)}</b> <span class="muted">${h(cur.abbr)} · slot ${cur.id}</span>
         ${cur.changed ? `<span class="tag bad">renamed</span> <span class="muted">the game's calls say ${h(cur.orig_city)} ${h(cur.orig_name)}</span>` : '<span class="tag">same as the game</span>'}</div>
-      <div class="bar" style="margin:8px 0 0">
+      ${!fish ? `<div class="bar" style="margin:8px 0 0"><span class="muted">Upload your own recording of each call below.</span><span class="spacer"></span><button id="ctab">Play all A/B</button></div>` : `<div class="bar" style="margin:8px 0 0">
         <label>City <input id="ctc" size="16" value="${h(cur.spoken_city)}" title="how the voice says the city (lower case: capitals are spelled out)"></label>
         <label>Name <input id="ctn" size="18" value="${h(cur.spoken_name)}" title="how the voice says the nickname"></label>
         <button id="ctset" title="rewrite the lines below with this city and name">Use in lines</button>
         <span class="spacer"></span>
         <button class="primary" id="ctall" ${canGen ? '' : 'disabled'}>Make missing calls</button>
         <button id="ctab">Play all A/B</button></div>
-      ${canGen ? '' : '<div class="muted" style="margin-top:6px">Save your Fish Audio key and choose your voice model above to make calls.</div>'}
+      ${canGen ? '' : '<div class="muted" style="margin-top:6px">Save your Fish Audio key and choose your voice model above to make calls.</div>'}`}
       <div class="status" id="ctst"></div></div>
     <div class="cm-rows">${st.tinfo.contexts.map(c => {
       const has = cur.have.includes(c.ctx);
@@ -347,8 +388,9 @@ async function renderTeam(box, tid, onChange = () => {}) {   // a team slot's 10
           <button class="cm-play" data-k="orig" title="the announcer's take for this slot (${cur.orig_ref[c.ctx] === cur.id ? h(cur.orig_city + ' ' + cur.orig_name) : 'a stand-in team'})">▶ Original${secs(cur.orig_secs[c.ctx])}</button>
           <button class="cm-play" data-k="new" ${has ? '' : 'disabled'}>▶ New<span class="cm-ns">${secs(cur.new_secs[c.ctx])}</span></button>
         </div>
-        <input class="cm-line" value="${h(lineFor(c))}">
-        <div class="cm-act"><button class="cm-gen" ${canGen ? '' : 'disabled'}>${has ? 'Redo' : 'Make'}</button>
+        ${fish ? `<input class="cm-line" value="${h(lineFor(c))}">` : upNote(has, (cur.uploads || {})[c.ctx])}
+        <div class="cm-act">${fish ? `<button class="cm-gen" ${canGen ? '' : 'disabled'}>${has ? 'Redo' : 'Make'}</button>` : ''}
+          ${upBtn(has, (cur.uploads || {})[c.ctx])}
           <button class="cm-del ghost" ${has ? '' : 'disabled'} title="delete the new take">✕</button></div></div>`; }).join('')}</div>`;
   const q = s => box.querySelector(s), setSt = t => { q('#ctst').textContent = t; };
   const origUrl = ctx => `/api/commentator/original.wav?id=${cur.orig_ref[ctx]}&ctx=${ctx}`;
@@ -370,13 +412,25 @@ async function renderTeam(box, tid, onChange = () => {}) {   // a team slot's 10
     const ctx = row.dataset.ctx;
     row.querySelector('[data-k=orig]').onclick = e => play(origUrl(ctx), e.currentTarget);
     row.querySelector('[data-k=new]').onclick = e => play(newUrl(ctx), e.currentTarget);
-    row.querySelector('.cm-gen').onclick = () => gen(row).then(() => play(newUrl(ctx), row.querySelector('[data-k=new]'))).catch(() => {});
+    if (row.querySelector('.cm-gen')) row.querySelector('.cm-gen').onclick = () => gen(row).then(() => play(newUrl(ctx), row.querySelector('[data-k=new]'))).catch(() => {});
+    row.querySelector('.cm-up').onclick = async () => {
+      row.classList.add('busy');
+      try {
+        const r = await uploadTake('team', tid, ctx); if (!r) return;
+        if (!cur.have.includes(ctx)) cur.have.push(ctx); mark();
+        await renderTeam(box, tid, onChange);
+        box.querySelector('#ctst').textContent = `${ctx}: your recording, ${r.seconds} s` + (r.want ? ` (original ${r.want} s)` : '');
+        play(newUrl(ctx), box.querySelector(`.cm-row[data-ctx="${ctx}"] [data-k=new]`));
+      } catch (e) { setSt(`${ctx}: ${e.message}`); } finally { row.classList.remove('busy'); }
+    };
     row.querySelector('.cm-del').onclick = async () => {
       await api('/api/commentator/delete', { kind: 'team', mod: state.mod, id: tid, ctx });
       cur.have = cur.have.filter(c => c !== ctx); delete cur.lines[ctx]; row.querySelector('.cm-ns').innerHTML = '';
-      row.querySelector('[data-k=new]').disabled = true; row.querySelector('.cm-del').disabled = true; row.querySelector('.cm-gen').textContent = 'Make'; mark();
+      row.querySelector('[data-k=new]').disabled = true; row.querySelector('.cm-del').disabled = true; if (row.querySelector('.cm-gen')) row.querySelector('.cm-gen').textContent = 'Make';
+        const ub = row.querySelector('.cm-up'); if (ub) ub.textContent = '⇪ Upload'; if (!fishOn()) row.querySelector('.cm-line').textContent = 'No recording yet'; mark();
     };
   });
+  if (fish) {
   q('#ctset').onclick = async () => {
     const city = q('#ctc').value.trim(), name = q('#ctn').value.trim(); if (!city || !name) return;
     const swap = (v, a, b) => a && v.toLowerCase().includes(a.toLowerCase()) ? v.replace(new RegExp(a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), b) : v;
@@ -394,6 +448,7 @@ async function renderTeam(box, tid, onChange = () => {}) {   // a team slot's 10
     try { for (const row of box.querySelectorAll('.cm-row')) if (!cur.have.includes(row.dataset.ctx)) await gen(row); setSt('Done: every context has a take.'); }
     catch { /* the row said why */ } finally { st.busy = false; }
   };
+  }
   q('#ctab').onclick = async () => {
     if (st.ab) { st.ab = false; if (audio) audio.pause(); return; }
     st.ab = true; q('#ctab').textContent = 'Stop A/B';
@@ -415,7 +470,9 @@ async function renderPlayer(box, pid, onChange = () => {}) {   // a player's 13 
   st.cur = cur;
   const ref = cur.ref, refName = (state.data.players.find(x => x.id === ref) || {}).last || 'the reference';
   const canGen = !!state.mod && st.info.fish.connected && !!st.info.fish.model_id;
+  const fish = fishOn();
   const why = !state.mod ? 'Choose or create a mod first (top right): new takes are saved in it.' :
+    !fish ? 'Upload your own recording of each call below: the original plays next to it.' :
     !st.info.fish.connected ? 'Save your Fish Audio API key above to make takes.' : !st.info.fish.model_id ? 'Choose your voice model above.' : '';
   const lineFor = c => (cur.lines[c.ctx]) || c.line.replace('{L}', cur.spoken).replace('{F}', p.first);
   const secs = v => v == null ? '' : ` <span class="muted">${v.toFixed(2)} s</span>`;
@@ -423,6 +480,7 @@ async function renderPlayer(box, pid, onChange = () => {}) {   // a player's 13 
   box.innerHTML = `<div class="card cm-head">
       <div class="cm-who"><b>${h(p.first)} ${h(p.last)}</b> <span class="muted">#${p.number} · ${POS[p.position]} · ${teams[p.id] || 'no team'} · id ${p.id}</span>
         ${cur.original ? '<span class="tag">the announcer calls him</span>' : `<span class="tag bad">never called</span> <span class="muted">reference takes: ${h(refName)}'s</span>`}</div>
+      ${!fish ? `<div class="bar" style="margin:8px 0 0"><span class="spacer"></span><button id="cmab" title="every context: the original, then yours">Play all A/B</button></div>` : `
       <div class="bar" style="margin:8px 0 0"><label>Spoken name <input id="cmsp" size="22" value="${h(cur.spoken)}"
           title="how the voice should say his last name: a respelling in lower case (capitals are spelled out letter by letter)"></label>
         <button class="ghost" id="cmspw" title="the name as written: ${h(p.last)}">As written</button>
@@ -431,7 +489,7 @@ async function renderPlayer(box, pid, onChange = () => {}) {   // a player's 13 
         <span class="spacer"></span>
         <button class="primary" id="cmall" ${canGen ? '' : 'disabled'}>Make missing takes</button>
         <button id="cmab" title="every context: the original, then the new take">Play all A/B</button></div>
-      <div class="warn" id="cmspwarn" style="font-size:12px">${h(capsWarn(cur.spoken))}</div>
+      <div class="warn" id="cmspwarn" style="font-size:12px">${h(capsWarn(cur.spoken))}</div>`}
       ${why ? `<div class="muted" style="margin-top:6px">${h(why)}</div>` : ''}<div class="status" id="cmst"></div></div>
     <div class="cm-rows">${st.info.contexts.map(c => {
       const has = cur.have.includes(c.ctx);
@@ -441,8 +499,9 @@ async function renderPlayer(box, pid, onChange = () => {}) {   // a player's 13 
           <button class="cm-play" data-k="orig" title="the announcer's take${cur.original ? '' : ' (' + h(refName) + ')'}">▶ Original${secs(cur.orig_secs[c.ctx])}</button>
           <button class="cm-play" data-k="new" ${has ? '' : 'disabled'} title="the mod's new take${cur.speeds[c.ctx] ? ' (made at speed ' + cur.speeds[c.ctx] + ')' : ''}">▶ New<span class="cm-ns">${secs(cur.new_secs[c.ctx])}</span></button>
         </div>
-        <input class="cm-line" value="${h(lineFor(c))}" title="what the voice says: [excited], [calm], [shouting] set the delivery">
-        <div class="cm-act"><button class="cm-gen" ${canGen ? '' : 'disabled'}>${has ? 'Redo' : 'Make'}</button>
+        ${fish ? `<input class="cm-line" value="${h(lineFor(c))}" title="what the voice says: [excited], [calm], [shouting] set the delivery">` : upNote(has, (cur.uploads || {})[c.ctx])}
+        <div class="cm-act">${fish ? `<button class="cm-gen" ${canGen ? '' : 'disabled'}>${has ? 'Redo' : 'Make'}</button>` : ''}
+          ${state.mod ? upBtn(has, (cur.uploads || {})[c.ctx]) : ''}
           <button class="cm-del ghost" ${has ? '' : 'disabled'} title="delete the new take">✕</button></div></div>`; }).join('')}</div>`;
   const q = s => box.querySelector(s), setSt = t => { q('#cmst').textContent = t; };
   const origUrl = ctx => `/api/commentator/original.wav?id=${ref}&ctx=${ctx}`;
@@ -466,16 +525,28 @@ async function renderPlayer(box, pid, onChange = () => {}) {   // a player's 13 
     const ctx = row.dataset.ctx;
     row.querySelector('[data-k=orig]').onclick = e => play(origUrl(ctx), e.currentTarget);
     row.querySelector('[data-k=new]').onclick = e => play(newUrl(ctx), e.currentTarget);
-    row.querySelector('.cm-gen').onclick = () => gen(row).then(() => play(newUrl(ctx), row.querySelector('[data-k=new]'))).catch(() => {});
+    if (row.querySelector('.cm-gen')) row.querySelector('.cm-gen').onclick = () => gen(row).then(() => play(newUrl(ctx), row.querySelector('[data-k=new]'))).catch(() => {});
+    if (row.querySelector('.cm-up')) row.querySelector('.cm-up').onclick = async () => {
+      row.classList.add('busy');
+      try {
+        const r = await uploadTake('', pid, ctx, (p.first + ' ' + p.last).trim()); if (!r) return;
+        (st.info.takes[pid] = st.info.takes[pid] || []).includes(ctx) || st.info.takes[pid].push(ctx);
+        await renderPlayer(box, pid, onChange); onChange();
+        box.querySelector('#cmst').textContent = `${ctx}: your recording, ${r.seconds} s` + (r.want ? ` (original ${r.want} s)` : '');
+        play(newUrl(ctx), box.querySelector(`.cm-row[data-ctx="${ctx}"] [data-k=new]`));
+      } catch (e) { setSt(`${ctx}: ${e.message}`); } finally { row.classList.remove('busy'); }
+    };
     row.querySelector('.cm-del').onclick = async () => {
       await api('/api/commentator/delete', { mod: state.mod, id: pid, ctx });
       cur.have = cur.have.filter(c => c !== ctx);
       st.info.takes[pid] = (st.info.takes[pid] || []).filter(c => c !== ctx); if (!st.info.takes[pid].length) delete st.info.takes[pid];
       delete cur.new_secs[ctx]; delete cur.lines[ctx]; row.querySelector('.cm-ns').innerHTML = '';
-      row.querySelector('[data-k=new]').disabled = true; row.querySelector('.cm-del').disabled = true; row.querySelector('.cm-gen').textContent = 'Make';
+      row.querySelector('[data-k=new]').disabled = true; row.querySelector('.cm-del').disabled = true; if (row.querySelector('.cm-gen')) row.querySelector('.cm-gen').textContent = 'Make';
+        const ub = row.querySelector('.cm-up'); if (ub) ub.textContent = '⇪ Upload'; if (!fishOn()) row.querySelector('.cm-line').textContent = 'No recording yet';
       onChange();
     };
   });
+  if (fish) {
   q('#cmsp').oninput = e => { q('#cmspwarn').textContent = capsWarn(e.target.value); };
   const setName = v => { q('#cmsp').value = v; q('#cmspwarn').textContent = capsWarn(v); q('#cmspset').click(); };
   q('#cmspw').onclick = () => setName(p.last);
@@ -498,6 +569,7 @@ async function renderPlayer(box, pid, onChange = () => {}) {   // a player's 13 
     try { for (const row of box.querySelectorAll('.cm-row')) if (!cur.have.includes(row.dataset.ctx)) await gen(row); setSt('Done: every context has a take.'); }
     catch { /* the row said why */ } finally { st.busy = false; onChange(); }
   };
+  }
   q('#cmab').onclick = async () => {
     if (st.ab) { st.ab = false; if (audio) audio.pause(); return; }       // a second click stops it
     st.ab = true; q('#cmab').textContent = 'Stop A/B';
@@ -556,6 +628,13 @@ export function teamTab(body, ctx) {
 
   const bar = () => {
     const f = st.info.fish;
+    if (!f.connected) {          // no Fish Audio: the uploads on each call are the way
+      $('#ttb').innerHTML = `<b>This team's calls</b> <span class="muted">— ${!state.mod ? 'choose or create a mod first (top right): calls are saved in it.'
+        : 'upload your own recording on each call (pick the team or a player on the left). A Fish Audio voice model can make them instead: set it up on the <a href="#commentator">Commentator</a> page.'}</span>`;
+      body.querySelectorAll('#ttb a[href="#commentator"]').forEach(x => x.onclick = e => {
+        e.preventDefault(); document.querySelector('header nav button[data-tab="commentator"]')?.click(); });
+      return;
+    }
     $('#ttb').innerHTML = `<b>This team's calls</b> <span class="muted">— ${!state.mod ? 'choose or create a mod first (top right): calls are saved in it.'
         : !f.connected || !f.model_id ? 'set up your Fish Audio key and voice model on the <a href="#commentator">Commentator</a> page first.'
         : 'voice: ' + h(f.model_title || f.model_id) + ' · pace ' + f.pace + ' (settings on the <a href="#commentator">Commentator</a> page)'}</span>
@@ -582,7 +661,7 @@ export function teamTab(body, ctx) {
 
   const watch = async () => {
     const b = await api('/api/commentator/batch');
-    if (!alive || !$('#ttst') || !b.total && !b.running) return;
+    if (!alive || !$('#ttst') || !$('#ttgo') || !b.total && !b.running) return;
     $('.cm-prog').hidden = false; $('.cm-prog div').style.width = (b.total ? Math.round((b.done + b.failed) * 100 / b.total) : 100) + '%';
     $('#ttgo').disabled = b.running || !canGen(); $('#ttstop').hidden = !b.running;
     $('#ttst').textContent = (b.running ? `${b.done + b.failed} / ${b.total} · ${b.current}` : b.finished ? `Done: ${b.done} made` : '') +

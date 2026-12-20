@@ -60,14 +60,13 @@ Planned (state 2026-12-12; the installer and Linux are high priority but come la
    21:9 dropped (user, 2026-12-12): widescreen Auto = 16:9 or 16:10, the widest that fits; Render
    Scale Auto = the display's lines up to 1080 (2.25x), the Enhanced preset's choice. User-checked.
 2. Load Season screen: DONE (user-tested 2026-12-12). Choose Season lists the saved seasons, loads one
-   directly, X deletes with the game's own pop-up (docs/SAVES.md "Choose Season"). Left: NEW SEASON
-   greyed (it is skipped) when full. Choose Tourney done the same way (screen seen; a tourney load/delete
-   not yet tested).
+   directly, X deletes with the game's own pop-up (docs/SAVES.md "Choose Season"). NEW SEASON greyed when
+   full (2026-12-19, not yet seen). Choose Tourney done the same way (a tourney loaded and deleted by the user, 2026-12-19).
 2b. Extra NHL teams in season / playoffs / tourney (user, 2026-12-12): a season KEEPS 30 teams (a true
    32-team season is a weeks-long engine rewrite, flagged for after 1.0 "if ever"); Vegas / Seattle are
    swapped in through Choose User Teams' replace list, and added to the playoff and tourney pools.
-   User-tested on the selection screens (2026-12-12); TO TEST: a real run past them (a season with a
-   swapped-in team through Season Central / a game, playoffs and a tourney with Vegas / Seattle seeded).
+   User-tested on the selection screens (2026-12-12) and past them: a season and a tourney with the new
+   teams (user, 2026-12-19).
 3. Rebrand "Reignited Edition" -> "Rinkmastered": DONE (user-tested 2026-12-12). Names in
    native/src/hitz_brand.h ("NHL Hitz 2003 Rinkmastered", RINKMASTERED OPTIONS); the options screen has
    no side bands now; the main menu help page laid out as a page over the wide main menu.
@@ -130,7 +129,7 @@ Open issues:
   non-NHL teams, free-agent management (user, 2026-12-11: choose a mod's free agents, at most 35; today a save
   keeps only the game's own 35 and drops cut players, docs/MOD_FORMATS.md). Goalies' catching hand
   shows correctly in game (user, 2026-12-12). Announcer name calls (2026-12-12): the Studio's
-  Commentator page makes a mod's player calls (the user's own Fish Audio model, or recorded); the exe
+  Commentator page makes a mod's player calls (the user's own Fish Audio model, or uploaded recordings); the exe
   builds them into its copy of the speech bank (hitz_speech_patch.c). Team calls too (renamed / new
   teams). Takes live in the mod's voice library keyed by NHL id (speech/voice/, players.txt). Player
   calls heard in a match by the user (2026-12-14).
@@ -141,7 +140,8 @@ headshot (`scripts/modstudio/facegen.py`: texture warped into the game's fixed l
 nearest game texture, the average head bent to the photo's proportions), 11 Canadiens made in the test mod
 nhl-test; the Studio's Faces tab per team (Make / Remake / donor choice; the user judged the Canadiens: most good,
 beards and jaws fixed since; Edmonton made from the tab too). opencv + mediapipe are in the dev .venv (the app's Studio
-will be a download, below). Hands' skin (byte 57) and visors (byte 81) mapped and set by the Studio (2026-12-14; not yet seen in game); a face's own reference picture (Faces tab)
+will be a download, below). Hands' skin (byte 57) and visors (byte 81) mapped and set by the Studio (2026-12-14; seen in game: value 4,
+the game's most common, shows no visor, so Plain (3) is the Studio's visor, user 2026-12-19); a face's own reference picture (Faces tab)
 and a hand-set portrait (Players tab), kept apart. To do: a run during NHL import,
 beards' edges, a no-head player's fallback, bundle size with ~700 new faces (+120 MB).
 
@@ -158,10 +158,10 @@ After 1.0: drag to focus a custom logo's framing. The menus' movie (bg.avi, in t
 arc at the right) can be switched off per mod (mod.ini menu_movie=0); the arc's picture then fills its place.
 
 Next (user, 2026-12-14), after the public build model (the Def Jam way, in progress):
-- Website content and copy: sections rewritten (some items read as commits, not improvements); sell the mod
+- Website (user, 2026-12-19): only the style and logos are DONE; all copy and content are to be reviewed. Earlier notes: sections rewritten (some items read as commits, not improvements); sell the mod
   tools (roster + jersey modernisation) with screenshots of the user's NHL 27 mod (shown, never distributed);
   link the user's YouTube video of the mod.
-- Studio: commentator clips uploaded per player (today Fish Audio is the only real input); low priority, a
+- Studio: commentator clips uploaded per call: DONE (2026-12-19; without a Fish key the page shows only uploads); low priority, a
   whole custom commentator (every clip); uniforms for non-NHL teams (a scope choice: the uniform / logo
   pipeline is keyed by NHL abbreviation, not a technical wall); Export mod in the top nav, not only Mod.
 - The Studio as a download in the app: BUILT (2026-12-15, tested on Windows; not uploaded, not run on Linux). The app
@@ -170,18 +170,16 @@ Next (user, 2026-12-14), after the public build model (the Def Jam way, in progr
   and run as its own process (tool/rinktool/studio.py). Steam library artwork too (2026-12-16): the app ships only our
   own pictures (tool/art/steamart: the user's generated arena picture tool/art/steam_bg.jpg, the V1 tab); the HITZ logo is read from the player's game files at
   Add to Steam (tool/rinktool/steamart.py).
-- The app, a future build (user, 2026-12-16): when setup ends, say that the app now lives in the game folder and the
-  download can be deleted, with a button that opens the folder. The message only: no Start menu / desktop shortcut.
+- The app (user, 2026-12-16): when setup ends, it says that the app now lives in the game folder and the download can be
+  deleted, with a button that opens the folder (built 2026-12-19, not yet seen). No Start menu / desktop shortcut.
 - What stays on disk (user, 2026-12-16: playing plus a mod must not need a large app; the Studio may be heavy): setup
   removes the build tools and build/ after a good build (gamebuild.clean, about 1 GB). Next: the Linux app (221 MB, mostly
   QtWebEngine) needs a launcher window without a browser engine, the engine moving into the Studio download.
 - The app updating itself (user, 2026-12-16): ON since 2026-12-19 (tool/README.md "Updates"): release key (secret
   UPDATE_SIGNING_KEY), the feed from the newest published GitHub release, a start-up check, and a game rebuild only when
   the update changed the game's source, asked first (user). Works from the first published release with a version (v1.0.0);
-  the first real update test is v1.0.1. Still to do: notice when the app that runs is newer than the copy in the game
-  folder (what Steam starts) and offer to replace it, keeping its file name.
-- Captures from the attract mode (user, 2026-12-16; after the Linux fix): a way to run the demo match without its DEMO
-  MODE label on screen, so website screenshots, side-by-sides and the hero banner can be captured unattended.
+  the first real update test is v1.0.1. The app copy in the game folder (what Steam starts) is replaced
+  on offer when the app that runs is newer (2026-12-19, keeps its file name; tested from source).
 - Controllers: phantom pads (the user's Linux PC shows 3 with 1-2 real ones). BUILT (2026-12-17, tested with SDL test
   pads on Windows; not yet with real pads or on Linux): a pad joins only on a button press (not sticks), the press only
   wakes it, a dropped pad's slot is kept for its kind, a note stacks at the bottom right ([input] join, [display] pad_notes;

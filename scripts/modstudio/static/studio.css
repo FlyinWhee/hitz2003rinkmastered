@@ -256,7 +256,7 @@ table.watch-t a[data-unwatch]:hover { opacity: 1; }
 .cm-tt { position:absolute; inset:0; }
 .cm-tt .cm-rail { top:0; max-height:calc(100vh - var(--hdr, 46px) - 150px); }
 .cm-tt .cm-rail .cm-list { gap:2px; }
-.cm-tt .cm-batch a { color:var(--accent); }
+.cm-tt .cm-batch a, .cm-fish a { color:var(--accent); }
 /* the rows follow the room they have (the team rail takes some), not the window */
 .cm-tt .cm-main { container-type:inline-size; min-width:0; }
 @container (max-width: 780px) {

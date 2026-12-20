@@ -270,7 +270,8 @@ def player(mod, pid, first, last):
     ref = int(pid) if orig else REFERENCE
     have = [c for c in ORDER if mod and os.path.exists(os.path.join(_dir(mod, pid), c + '.wav'))]
     return {'spoken': spoken, 'guide_say': fishgen.respell(first, last)[1], 'guide': fishgen.respell(first, last)[1] != last,
-            'lines': d.get('lines', {}), 'speeds': d.get('speeds', {}), 'have': have, 'original': orig, 'ref': ref,
+            'lines': d.get('lines', {}), 'speeds': d.get('speeds', {}), 'uploads': d.get('uploads', {}), 'have': have,
+            'original': orig, 'ref': ref,
             'orig_secs': {c: original_secs(ref, c) for c in ORDER},
             'new_secs': {c: _secs(take_path(mod, pid, c)) for c in have}}
 
@@ -290,6 +291,7 @@ def context(mod, ctx, players):
         has = bool(mod) and os.path.exists(tp)
         out.append({'id': pid, 'spoken': d.get('spoken') or p.get('last', ''), 'line': d.get('lines', {}).get(ctx),
                     'has': has, 'secs': _secs(tp) if has else None, 'speed': d.get('speeds', {}).get(ctx),
+                    'upload': d.get('uploads', {}).get(ctx),
                     'ref': ref, 'orig_secs': original_secs(ref, ctx)})
     return {'ctx': ctx, 'players': out}
 
@@ -341,6 +343,7 @@ def generate(mod, pid, ctx, text, spoken=None, ref=None, name=None):
     d = _lines(mod, pid)
     d.setdefault('lines', {})[ctx] = text
     d.setdefault('speeds', {})[ctx] = round(speed, 2)
+    d.get('uploads', {}).pop(ctx, None)
     if spoken:
         d['spoken'] = spoken
     d.update(reference_id=c['model_id'], tts_model=fishgen.TTS_MODEL)
@@ -367,6 +370,7 @@ def delete(mod, pid, ctx):
     d = _lines(mod, pid)
     d.get('lines', {}).pop(ctx, None)
     d.get('speeds', {}).pop(ctx, None)
+    d.get('uploads', {}).pop(ctx, None)
     _save_lines(mod, pid, d)
     write_map(mod)
 
@@ -585,7 +589,8 @@ def team(mod, tid):
     city, name = _spoken_team(mod, tid)
     ref = int(tid) if int(tid) in bank()['p008'] or int(tid) in bank()['p009'] else TEAM_REFERENCE
     have = [c for c in TEAM_ORDER if os.path.exists(team_take_path(mod, tid, c))]
-    return dict(t, spoken_city=city, spoken_name=name, lines=d.get('lines', {}), speeds=d.get('speeds', {}), have=have, ref=ref,
+    return dict(t, spoken_city=city, spoken_name=name, lines=d.get('lines', {}), speeds=d.get('speeds', {}),
+                uploads=d.get('uploads', {}), have=have, ref=ref,
                 orig_secs={c: original_secs(ref if int(ref) in bank()[c] else TEAM_REFERENCE, c) for c in TEAM_ORDER},
                 orig_ref={c: ref if int(ref) in bank()[c] else TEAM_REFERENCE for c in TEAM_ORDER},
                 new_secs={c: _secs(team_take_path(mod, tid, c)) for c in have})
@@ -598,6 +603,7 @@ def team_generate(mod, tid, ctx, text, city=None, name=None):
     d = _tlines(mod, tid)
     d.setdefault('lines', {})[ctx] = text
     d.setdefault('speeds', {})[ctx] = round(speed, 2)
+    d.get('uploads', {}).pop(ctx, None)
     if city:
         d['city'] = city
     if name:
@@ -624,5 +630,86 @@ def team_delete(mod, tid, ctx):
     d = _tlines(mod, tid)
     d.get('lines', {}).pop(ctx, None)
     d.get('speeds', {}).pop(ctx, None)
+    d.get('uploads', {}).pop(ctx, None)
     _tsave(mod, tid, d)
     write_team_map(mod)
+
+
+# ------------------------------------------------------------------ a recording of the user's own (no Fish Audio needed)
+UPLOAD_MAX = 10.0                  # seconds after trimming: the game's calls are a second or two
+
+
+def _ffmpeg():
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:              # noqa: BLE001 -- an older Studio download: WAV files still work
+        return None
+
+
+def _slot_pcm(path):
+    """any audio file -> the slot's PCM (22050 Hz mono 16-bit, silence trimmed with the breath edges kept,
+    peak levelled like the Fish takes)"""
+    import subprocess
+    import numpy as np
+    ff = _ffmpeg()
+    if ff:
+        r = subprocess.run([ff, '-hide_banner', '-loglevel', 'error', '-i', path, '-vn', '-ac', '1', '-ar', str(fishgen.OUT_RATE),
+                            '-t', '60', '-f', 's16le', '-'], capture_output=True,
+                           creationflags=0x08000000 if os.name == 'nt' else 0)
+        if r.returncode or not r.stdout:
+            raise ValueError('that file is not a sound the converter can read')
+        x = np.frombuffer(r.stdout, '<i2').astype(np.float32)
+    else:
+        try:
+            with wave.open(path, 'rb') as w:
+                ch, sw, rate, n = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
+                raw = w.readframes(n)
+        except (wave.Error, EOFError):
+            raise ValueError('this Studio download reads WAV files only (update it for MP3, M4A, OGG...)') from None
+        if sw != 2:
+            raise ValueError('a 16-bit WAV file, please')
+        x = np.frombuffer(raw, '<i2').astype(np.float32).reshape(-1, ch).mean(1)
+        if rate != fishgen.OUT_RATE:
+            t = np.arange(0, len(x) / rate, 1 / fishgen.OUT_RATE)
+            x = np.interp(t, np.arange(len(x)) / rate, x).astype(np.float32)
+    if not len(x) or not np.abs(x).max():
+        raise ValueError('that recording is silent')
+    gate = np.abs(x).max() * 0.03
+    loud = np.nonzero(np.abs(x) > gate)[0]
+    a = max(0, loud[0] - int(0.015 * fishgen.OUT_RATE))
+    b = min(len(x), loud[-1] + 1 + int(0.04 * fishgen.OUT_RATE))
+    x = x[a:b]
+    if len(x) / fishgen.OUT_RATE > UPLOAD_MAX:
+        raise ValueError('%.1f s long: a call is a second or two (at most %d s)' % (len(x) / fishgen.OUT_RATE, UPLOAD_MAX))
+    x = x * (fishgen.PEAK / np.abs(x).max())
+    return np.clip(np.round(x), -32768, 32767).astype('<i2').tobytes()
+
+
+def upload(mod, kind, tid, ctx, data, name='', who=''):
+    """a recording the user made (any audio file) as the take of a player's or a team's call"""
+    import tempfile
+    team = kind == 'team'
+    path = team_take_path(mod, tid, ctx) if team else take_path(mod, tid, ctx)
+    fd, tmp = tempfile.mkstemp(suffix=os.path.splitext(name)[1] or '.wav')
+    try:
+        with os.fdopen(fd, 'wb') as fh:
+            fh.write(data)
+        pcm = _slot_pcm(tmp)
+    finally:
+        os.remove(tmp)
+    fishgen.write_wav(path, pcm)
+    d = _tlines(mod, tid) if team else _lines(mod, tid)
+    d.get('speeds', {}).pop(ctx, None)
+    d.setdefault('uploads', {})[ctx] = os.path.basename(name)[:120]
+    if team:
+        _tsave(mod, tid, d)
+        write_team_map(mod)
+        ref = int(tid) if int(tid) in bank()[ctx] else TEAM_REFERENCE
+    else:
+        if who:
+            d['name'] = who
+        _save_lines(mod, tid, d)
+        write_map(mod)
+        ref = int(tid) if int(tid) in bank()['p078'] else REFERENCE
+    return {'ctx': ctx, 'seconds': round(len(pcm) / 2 / fishgen.OUT_RATE, 2), 'want': original_secs(ref, ctx)}

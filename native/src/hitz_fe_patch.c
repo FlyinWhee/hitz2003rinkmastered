@@ -29,7 +29,7 @@
 #include <math.h>
 #include <stddef.h>
 
-#define FE_PATCH_VERSION 27  /* 27: a centred column of like-width words is not a list; 26: a word's hole for a picture stays on it; 25: lists of words kept lined up in a mod's font or case; 24: a mod's words' case by font (menu_case); 23: the RINKMASTERED tab under the game's logo; 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 29  /* 29: its highlight through the code, no yellow flash; 28: NEW SEASON / NEW greyed while the slots are full; 27: a centred column of like-width words is not a list; 26: a word's hole for a picture stays on it; 25: lists of words kept lined up in a mod's font or case; 24: a mod's words' case by font (menu_case); 23: the RINKMASTERED tab under the game's logo; 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -1513,6 +1513,89 @@ static int cs_tell(Buf *o, const char *msg)
     *o = out;
     return done;
 }
+/* NEW SEASON greyed while the three slots are taken (the code skips it then): a script RECOMP GREY, a copy
+ * of UNHILIGHT (it changes the colour only: its other tracks keep what they are) that is grey throughout.
+ * Its Button_Highlight / Button_UnHighlight no longer run HILIGHT / UNHILIGHT themselves: they tell the code
+ * (RECOMP SEASON NEW LIT / UNLIT), which answers with RECOMP NEW HILIGHT / RECOMP NEW WHITE (the game's
+ * scripts) or, with the slots full, RECOMP NEW GREY: no yellow flash fading to grey (hitz_autosave.c) */
+#define CS_GREY 0x6E      /* B = G = R of the grey: the game's white text at about 43% */
+static int cs_grey(Buf *o)
+{
+    static Msgs ms;
+    Flds fs;
+    Buf out = { 0 };
+    int i, j, made = 0;
+    uint32_t unhl = hitz_fehash("UNHILIGHT"), hil = hitz_fehash("HILIGHT"), grey = hitz_fehash("RECOMP GREY");
+    uint32_t uh = hitz_fehash("Button_UnHighlight"), bh = hitz_fehash("Button_Highlight");
+    if (!f_parse(o->p, o->n, &fs)) { free(fs.f); return 0; }
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        if (f_is(f, "MsgR") && msgr_parse(f->v, f->n, &ms) && ms.n + 3 <= 64) {
+            Buf v = { 0 };
+            int k, swapped = 0;
+            for (j = 0; j < ms.n; j++)
+                for (k = 0; k < ms.m[j].n; k++) {
+                    Resp *r = &ms.m[j].r[k];
+                    if (ms.m[j].m == uh && r->k == 0 && r->v == unhl) { r->k = 2; r->v = hitz_fehash("RECOMP SEASON NEW UNLIT"); r->t = 0; swapped++; }
+                    if (ms.m[j].m == bh && r->k == 0 && r->v == hil) { r->k = 2; r->v = hitz_fehash("RECOMP SEASON NEW LIT"); r->t = 0; swapped++; }
+                }
+            if (swapped != 2) { free(fs.f); b_free(&out); return 0; }
+            ms.m[ms.n].m = hitz_fehash("RECOMP NEW HILIGHT"); ms.m[ms.n].n = 1;
+            ms.m[ms.n].r[0].k = 0; ms.m[ms.n].r[0].v = hil; ms.m[ms.n].r[0].t = 0; ms.n++;
+            ms.m[ms.n].m = hitz_fehash("RECOMP NEW GREY"); ms.m[ms.n].n = 1;
+            ms.m[ms.n].r[0].k = 0; ms.m[ms.n].r[0].v = grey; ms.m[ms.n].r[0].t = 0; ms.n++;
+            ms.m[ms.n].m = hitz_fehash("RECOMP NEW WHITE"); ms.m[ms.n].n = 1;
+            ms.m[ms.n].r[0].k = 0; ms.m[ms.n].r[0].v = unhl; ms.m[ms.n].r[0].t = 0; ms.n++;
+            msgr_build(&v, &ms);
+            f_put(&out, f, v.p, (uint32_t)v.n);
+            b_free(&v);
+            continue;
+        }
+        f_put(&out, f, f->v, f->n);
+        if (f_is(f, "Scrp") && !made) {
+            Flds sf;
+            Buf v = { 0 };
+            int fi = 0, is_uh = 0;
+            if (!f_parse(f->v, f->n, &sf)) { free(sf.f); continue; }
+            for (j = 0; j < sf.n; j++) if (f_is(&sf.f[j], "Sh") && sf.f[j].n >= 4 && rd32(sf.f[j].v) == unhl) is_uh = 1;
+            if (is_uh) {
+                for (j = 0; j < sf.n; j++) {
+                    const Fld *g = &sf.f[j];
+                    if (f_is(g, "Sn")) {
+                        Buf nm = { 0 };
+                        b_put(&nm, "RECOMP GREY", 12); b_pad4(&nm);
+                        f_put(&v, g, nm.p, (uint32_t)nm.n);
+                        b_free(&nm);
+                    } else if (f_is(g, "Sh") && g->n >= 4) {
+                        Buf sh = { 0 };
+                        b_put(&sh, g->v, g->n); wr32(sh.p, grey);
+                        f_put(&v, g, sh.p, (uint32_t)sh.n);
+                        b_free(&sh);
+                    } else if (f_is(g, "Kd") && ++fi == 1 && g->n >= 20 && g->n % 20 == 0) {
+                        /* the colour keys (time, B G R A; the first absolute, the rest changes from it): grey
+                         * from the start, no change after */
+                        Buf kv = { 0 };
+                        size_t k, q;
+                        b_put(&kv, g->v, g->n);
+                        for (k = 0; k < 3; k++) wr32(kv.p + 4 + 4 * k, CS_GREY);
+                        for (q = 20; q + 20 <= kv.n; q += 20)
+                            for (k = 0; k < 3; k++) wr32(kv.p + q + 4 + 4 * k, 0);
+                        f_put(&v, g, kv.p, (uint32_t)kv.n);
+                        b_free(&kv);
+                    } else f_put(&v, g, g->v, g->n);
+                }
+                f_put(&out, f, v.p, (uint32_t)v.n);
+                b_free(&v);
+                made = 1;
+            }
+            free(sf.f);
+        }
+    }
+    free(fs.f);
+    b_free(o);
+    *o = out;
+    return made;
+}
 typedef struct { uint32_t from[4], to[4]; int n; uint32_t pad_up, pad_down; } CsTarg;
 static void cs_targ(uint32_t *vals, int *n, int cap, void *ctx)
 {   /* lists with an original object get its copy too; Up / Down reach no object any more (the code moves) */
@@ -1608,6 +1691,9 @@ static int patch_choose_slots(Pkg *pk, const SlotKind *sk)
     for (k = 0; k < 3; k++)
         if ((i = find_guid(pk, rows[k])) < 0 || !cs_row(&pk->objs.v[i].d, rows[k], k + 1) ||
             !cs_scale(&pk->objs.v[i].d, 1.0f)) return 0;
+    if ((i = find_guid(pk, ng)) < 0 || !cs_grey(&pk->objs.v[i].d)) return 0;
+    cs_msgname(pk, "RECOMP NEW GREY"); cs_msgname(pk, "RECOMP NEW WHITE"); cs_msgname(pk, "RECOMP NEW HILIGHT");
+    cs_msgname(pk, "RECOMP SEASON NEW UNLIT"); cs_msgname(pk, "RECOMP SEASON NEW LIT");
     for (k = 0; k < 4; k++) {
         char nm[32];
         sprintf(nm, "RECOMP SEASON AT %d", k);

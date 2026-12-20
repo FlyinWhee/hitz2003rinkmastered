@@ -105,8 +105,16 @@ async function startSetup(disc) {
     if (j.error) { toast(j.error, true); $('#setup-progress').hidden = true; gate(); return; }
     $('#setup-bar').style.width = '100%';
     await refresh();
-    toast('All set. Have fun!');
     show('play');
+    const copied = j.result && j.result.tool_copied;
+    if (copied) {
+      const win = S.platform === 'windows';
+      if (await ask('Rinkmastered now lives in your game folder',
+        `From now on, start it from there (${copied}), or from Steam once you add it. The ${win ? 'file' : 'AppImage'} you downloaded is no longer needed: delete it once you close this window.`,
+        'Open the game folder', 'OK')) {
+        try { await call('open_folder', 'install'); } catch (e) { toast(e.message, true); }
+      }
+    } else toast('All set. Have fun!');
   } catch (e) { toast(e.message, true); gate(); }
 }
 
@@ -286,9 +294,20 @@ function offerRebuild() {
       return j;
     });
 }
+function offerToolCopy(t) {
+  notice(t.version ? `The app in your game folder is version ${t.version}` : 'The app is missing from your game folder',
+    `This Rinkmastered is version ${t.new}. Put it in the game folder${t.version ? ' in place of the old one' : ''}? It keeps the name ${t.name}, so Steam and your shortcuts start the new one.`,
+    'Replace it', async () => {
+      await call('replace_tool_copy');
+      $('#notice').hidden = true;
+      toast('The app in the game folder is up to date.');
+      await refresh();
+    });
+}
 async function notices() {
   if (!S.install) return;
   if (S.rebuild) { offerRebuild(); return; }
+  if (S.tool_copy) { offerToolCopy(S.tool_copy); return; }
   try { const r = await call('update_auto'); if (r.state === 'available') offerUpdate(r); } catch (e) { /* quiet: offline or no release yet */ }
 }
 
