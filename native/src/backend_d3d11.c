@@ -655,7 +655,7 @@ static const char *set_text(int i)
     case IT_SHEEN: return v ? "On" : "Off";
     case IT_SCRATCH: return v ? "On" : "Off";
     case IT_WEAR: return v ? "On" : "Off";
-    case IT_RBLUR: return v == 4 ? "Deep" : v == 3 ? "Contact" : v == 2 ? "Softer" : v ? "Soft" : "Sharp";
+    case IT_RBLUR: return v == 4 ? "Modern" : v == 3 ? "Realistic" : v == 2 ? "Softer" : v ? "Soft" : "Sharp";
     case IT_ICE: return SET_ICE[v];
     case IT_STRETCH: return SET_STRETCH[v];
     case IT_FPS: return SET_FPS[v];
@@ -1015,7 +1015,7 @@ static void gm_value(int it, char *out, size_t n)
     case IT_SHARP: { static const char *const a[4] = { "OFF", "LOW", "MEDIUM", "HIGH" }; snprintf(out, n, "%s", a[v]); return; }
     case IT_COLOR: snprintf(out, n, "%s", v ? "VIVID" : "ORIGINAL"); return;
     case IT_SSAO: snprintf(out, n, "%s", v == 2 ? "HIGH" : v ? "LOW" : "OFF"); return;
-    case IT_RBLUR: snprintf(out, n, "%s", v == 4 ? "DEEP" : v == 3 ? "CONTACT" : v == 2 ? "SOFTER" : v ? "SOFT" : "SHARP"); return;
+    case IT_RBLUR: snprintf(out, n, "%s", v == 4 ? "MODERN" : v == 3 ? "REALISTIC" : v == 2 ? "SOFTER" : v ? "SOFT" : "SHARP"); return;
     case IT_BLOOM: snprintf(out, n, "%s", v ? "LOW" : "OFF"); return;
     case IT_INTRO: snprintf(out, n, "%s", v == 2 ? "SKIP" : v ? "FAST" : "OFF"); return;
     }
@@ -7268,7 +7268,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
         if (s_rf_draw) {                              /* soft reflections: the shader blends */
             ic[24] = (float)rt_phys_w(r->w, r->h); ic[25] = (float)rt_phys_h(r->h);
             ic[32] = 1.0f;                            /* on; contact: 1 + the blur already at the ice (the floor) */
-            if (s_rf_hsrv && s_rblur == 4) {          /* Deep (user, 2026-12-20): Soft's calm, full reflection (players whole,
+            if (s_rf_hsrv && s_rblur == 4) {          /* Modern (shown MODERN; built as "Deep", user 2026-12-20): Soft's calm, full reflection (players whole,
                                                          boards and glass), but sharp where it meets the skates so the players
                                                          stand on the ice: soft by about the knee (0.7 units), faded 15% at most */
                 ic[32] = 1.0f;                        /* no blur floor: sharp at the contact */

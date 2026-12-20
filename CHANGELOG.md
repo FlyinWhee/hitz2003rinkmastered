@@ -40,7 +40,7 @@ Highlights: Widescreen and up to 5× resolution · 3 on 3 for six players · Aut
 - Choose Season and Choose Tourney list, load and delete saves on one screen
 - Extra teams in seasons, playoffs and tourneys
 - Announcer calls for a mod's players and teams
-- Live ice wear and Contact reflections, in replays too
+- Live ice wear, and Modern and Realistic reflections, in replays too
 - Mods can bring their own intro movie, any length, widescreen and up to 1080p
 - The app updates itself: it offers each new release and asks before building the game again
 

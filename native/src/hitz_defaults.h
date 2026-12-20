@@ -20,7 +20,7 @@
 #define ENH_SHEEN        1
 #define ENH_SCRATCHES    1
 #define ENH_WEAR         1
-#define ENH_REFLECTIONS  3      /* Contact */
+#define ENH_REFLECTIONS  4      /* Modern (user, 2026-12-20; was 3, Realistic) */
 #define ENH_ICE          0      /* [ice] mode */
 #define ENH_HIRES        0      /* [textures] enabled */
 #define ENH_FAST_INTRO   2      /* [startup] fast_intro: Skip */

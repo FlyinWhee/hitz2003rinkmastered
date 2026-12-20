@@ -77,7 +77,7 @@ at the end ("Keeping the docs current").
 | `[post] haze` | 1 (default) / 0 |
 | `[post] sheen` | 1 (default) / 0 |
 | `[post] scratches` | 1 (default) / 0: the scratched-ice base (marks and frost; the sheet turns a cooler white) |
-| `[post] reflections` | 0 sharp (original), 1 soft, 2 softer, 3 contact (default; sharp at the skates, gone by the knees, like the PS2 version), 4 deep (the full reflections of the original, players, boards and glass, losing detail with height and fading only a little) |
+| `[post] reflections` | 0 sharp (original), 1 soft, 2 softer, 3 realistic (the code's "contact": sharp at the skates, gone by the knees, like the PS2 version), 4 modern (default: sharp at the skates, then Soft's full reflection, players, boards and glass) |
 | `[post] wear` | 1 (default): what the skaters do to the ice live: brief cuts behind the skates, snow from hard stops, scuffed creases, and more wear where play has been; 0 off. (The ageing over a period is `[post] scratches`; both start fresh at each intermission.) |
 | `[ice] mode` | 0 (default) / 1 old experimental enhanced ice |
 | `[startup] fast_intro` | 1 fast-forwards the boot screens (x6); 2 (default) skip: x12, hidden (black), the Midway and Black Box logo movies skipped, straight to the intro movie; 0 off |
