@@ -691,6 +691,32 @@ void sub_0001CD90_enter(void) { }
 void sub_0001C480_enter(void) { }
 #endif
 
+/* Boost trail colours. 0x14A0F0 (thiscall on the uniform table 0x491FC8: uniform index, &colour 1,
+ * &colour 2; ret 12) reads two texels of the uniform's jersey texture through D3D -- (105, 210) and
+ * (8, 210) -- and the match keeps them as that skater's trail colours (player +0x1B64 / +0x1B68, drawn
+ * by 0x30320). The game reads the texture in guest memory, which a mod's jersey never touches (it
+ * replaces the picture on the GPU), so the trails kept the 2003 colours. After the game's own read, the
+ * same two places come from the mod's picture when it has one (backend_d3d11.c hitz_mod_tex_pixels). The
+ * uniform's texture: table entry +8 -> +0x14 (texture object) -> +0x14 (D3D texture: Data +4, Format +0xC). */
+extern void sub_0014A0F0_gen(void);
+#if defined(_WIN32) || defined(HITZ_LINUX)
+int hitz_mod_tex_pixels(uint32_t data, uint32_t fmt, const int (*xy)[2], int n, uint32_t *out);
+static uint32_t trail_m32(uint32_t a) { return a && a < 0x4000000u ? *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + a) : 0; }
+void sub_0014A0F0(void)
+{
+    static const int xy[2][2] = { { 105, 210 }, { 8, 210 } };
+    uint32_t self = g_ecx, idx = PADS_ARG(1), p1 = PADS_ARG(2), p2 = PADS_ARG(3), d3d, c[2];
+    sub_0014A0F0_gen();
+    if (idx >= 64 || !p1 || !p2 || p1 >= 0x4000000u || p2 >= 0x4000000u) return;
+    d3d = trail_m32(trail_m32(trail_m32(self + idx * 0xF0u + 8u) + 0x14u) + 0x14u);
+    if (!d3d || !hitz_mod_tex_pixels(trail_m32(d3d + 4u), trail_m32(d3d + 0xCu), xy, 2, c)) return;
+    *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + p1) = c[0];
+    *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + p2) = c[1];
+}
+#else
+void sub_0014A0F0(void) { sub_0014A0F0_gen(); }
+#endif
+
 /* The trivia screen's update (this = the screen): its "save your settings?" prompt becomes a silent
  * save (hitz_autosave.c), or the whole screen is skipped ([saves] skip_trivia). */
 void hitz_autosave_trivia(uint32_t self, float dt);

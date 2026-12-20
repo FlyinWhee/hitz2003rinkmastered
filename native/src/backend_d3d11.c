@@ -3193,6 +3193,88 @@ static int pack_read(IWICImagingFactory *fac, const char *path, PackImg *im)
     return 1;
 }
 
+/* Boost trail colours (recomp_manual.c, the wrapper of 0x14A0F0): the game gives each skater's trail two
+ * colours read from his jersey texture as it sits in guest memory -- the texels at (105, 210) and (8, 210),
+ * the sleeve near the shoulder and at its outer edge. A mod's jersey replaces the picture on the GPU only,
+ * so the game kept reading the original 2003 colours. Here: the same two places in the mod's picture
+ * (scaled to its size, a 3x3 average against its cloth texture), when the active mod replaces that texture.
+ * data / fmt: the Xbox D3D texture's Data (guest address) and Format words. 1 with out[0..n-1] set
+ * (0xFFRRGGBB), 0 when the mod has no picture for it (the game's own colours stay). Game thread; the
+ * pack list is built by the renderer long before a match loads, never from here. Cached by key. */
+int hitz_mod_tex_pixels(uint32_t data, uint32_t fmt, const int (*xy)[2], int n, uint32_t *out)
+{
+    static struct { uint64_t key; uint32_t c[4]; int ok; } cache[16];
+    static int ncache;
+    Nv2aTexture t;
+    uint64_t key;
+    int i, k, q;
+    PackImg im;
+    IWICImagingFactory *fac;
+    if (n < 1 || n > 4 || !s_pack_init || !s_nmodtex) {
+        static int once;
+        if (!once++) fprintf(stderr, "[TRAIL] no mod textures (pack %d, mod %d): the game's colours stay\n", s_pack_init, s_nmodtex);
+        return 0;
+    }
+    memset(&t, 0, sizeof t);
+    t.offset = data;
+    t.color = (fmt >> 8) & 0xFF;
+    t.width = 1u << ((fmt >> 20) & 0xF);
+    t.height = 1u << ((fmt >> 24) & 0xF);
+    if (!(key = mod_tex_key(&t))) return 0;
+    if (pack_find_mod(key) < 0 && data < 0x80000000u) {   /* D3D's Data is physical: the texels sit at its 0x80000000 mirror */
+        uint64_t k2;
+        t.offset = data | 0x80000000u;
+        if ((k2 = mod_tex_key(&t)) != 0) key = k2;
+    }
+    for (k = 0; k < ncache; k++)
+        if (cache[k].key == key) {
+            if (cache[k].ok) memcpy(out, cache[k].c, sizeof(uint32_t) * (size_t)n);
+            return cache[k].ok;
+        }
+    k = ncache < 16 ? ncache++ : (int)(key % 16u);
+    cache[k].key = key; cache[k].ok = 0;
+    if ((i = pack_find_mod(key)) < 0) {
+        fprintf(stderr, "[TRAIL] jersey %016llX (%ux%u fmt %02X at %08X): no mod picture, the game's colours stay\n",
+                (unsigned long long)key, t.width, t.height, t.color, t.offset);
+        return 0;
+    }
+    fac = pack_factory();
+    if (!pack_read(fac, s_pack[i].path, &im)) {
+#ifndef HITZ_LINUX
+        if (fac) IWICImagingFactory_Release(fac);
+#endif
+        return 0;
+    }
+#ifndef HITZ_LINUX
+    if (fac) IWICImagingFactory_Release(fac);
+#endif
+    if (im.fmt == DXGI_FORMAT_B8G8R8A8_UNORM && im.w && im.h) {
+        const uint32_t *px = (const uint32_t *)im.data;
+        for (q = 0; q < n; q++) {
+            int cx = (int)((xy[q][0] + 0.5f) * im.w / t.width), cy = (int)((xy[q][1] + 0.5f) * im.h / t.height);
+            int r = 0, g2 = 0, b = 0, m = 0, dx, dy;
+            for (dy = -1; dy <= 1; dy++)
+                for (dx = -1; dx <= 1; dx++) {
+                    int x = cx + dx, y = cy + dy;
+                    uint32_t c;
+                    if (x < 0 || y < 0 || x >= (int)im.w || y >= (int)im.h) continue;
+                    c = px[(size_t)y * im.w + x];
+                    r += (c >> 16) & 0xFF; g2 += (c >> 8) & 0xFF; b += c & 0xFF; m++;
+                }
+            if (!m) break;
+            cache[k].c[q] = 0xFF000000u | (uint32_t)(r / m) << 16 | (uint32_t)(g2 / m) << 8 | (uint32_t)(b / m);
+        }
+        cache[k].ok = q == n;
+    }
+    free(im.buf);
+    fprintf(stderr, "[TRAIL] jersey %016llX (%ux%u): %s", (unsigned long long)key, t.width, t.height,
+            cache[k].ok ? "colours from the mod's picture" : "the mod's picture was not read");
+    for (q = 0; cache[k].ok && q < n; q++) fprintf(stderr, " %06X", cache[k].c[q] & 0xFFFFFFu);
+    fprintf(stderr, "\n");
+    if (cache[k].ok) memcpy(out, cache[k].c, sizeof(uint32_t) * (size_t)n);
+    return cache[k].ok;
+}
+
 static void pack_init(void)
 {
     char dir[MAX_PATH];
@@ -6858,9 +6940,15 @@ static void skel_dump(const Nv2aBatchExt *x, const Nv2aGpuVs *gv)
     }
 }
 
+/* RECOMP_MESH_ON_CLIP=1: dump only while a Ctrl+Shift+F12 clip records (s_site_clip_on), every
+ * RECOMP_MESH_EVERY-th frame -- so a moment the player drives to (a boost trail) is caught.
+ * RECOMP_MESH_KEY=<hex>: only the draws with a texture of that key (cheap enough to play). Each file
+ * ends with the draw's register-combiner state (Nv2aCombiner, after the block) when it has one. */
+static volatile int s_site_clip_on;
 static void mesh_dump(const Nv2aBatchExt *x, const Nv2aGpuVs *gv)
 {
-    static int init, every = 120, frames_max = 30, frames, from;
+    static int init, every = 120, frames_max = 30, frames, from, on_clip;
+    static uint64_t only_key;
     static const char *dir;
     static uint32_t cur_flip = 0xFFFFFFFFu, n;
     static int active;
@@ -6871,12 +6959,14 @@ static void mesh_dump(const Nv2aBatchExt *x, const Nv2aGpuVs *gv)
         if ((e = getenv("RECOMP_MESH_EVERY")) && atoi(e) > 0) every = atoi(e);
         if ((e = getenv("RECOMP_MESH_FRAMES")) && atoi(e) > 0) frames_max = atoi(e);
         if ((e = getenv("RECOMP_MESH_FROM")) && atoi(e) > 0) from = atoi(e);
+        on_clip = (e = getenv("RECOMP_MESH_ON_CLIP")) && atoi(e) > 0;
+        if ((e = getenv("RECOMP_MESH_KEY"))) only_key = _strtoui64(e, NULL, 16);
         if (dir) fprintf(stderr, "[MESH] dumping a frame's draws every %d frames (max %d) to %s\n", every, frames_max, dir);
     }
     if (!dir || !gv || !gv->block) return;
     if (g.flips != cur_flip) {
         cur_flip = g.flips; n = 0;
-        active = frames < frames_max && (int)g.flips >= from && (g.flips % (uint32_t)every) == 0;
+        active = frames < frames_max && (int)g.flips >= from && (g.flips % (uint32_t)every) == 0 && (!on_clip || s_site_clip_on);
         if (active) frames++;
     }
     if (!active) return;
@@ -6887,17 +6977,19 @@ static void mesh_dump(const Nv2aBatchExt *x, const Nv2aGpuVs *gv)
         uint64_t keys[4];
         int k;
         snprintf(path, sizeof path, "%s/mesh_%06u_%03u.bin", dir, (unsigned)g.flips, (unsigned)n);
-        f = fopen(path, "wb");
-        if (!f) return;
         hdr[0] = 0x3148534Du; hdr[1] = g.flips; hdr[2] = n++; hdr[3] = gv->nidx;
         hdr[4] = gv->block_bytes; hdr[5] = gv->fixed_function; hdr[6] = 0;
         for (k = 0; k < 4; k++) {
             keys[k] = x->tex_valid[k] ? mod_tex_key(&x->tex[k]) : 0;
             if (x->tex_valid[k]) hdr[6] |= 1u << k;
         }
+        if (only_key && keys[0] != only_key && keys[1] != only_key && keys[2] != only_key && keys[3] != only_key) return;
+        f = fopen(path, "wb");
+        if (!f) return;
         fwrite(hdr, 4, 7, f);
         fwrite(keys, 8, 4, f);
         fwrite(gv->block, 1, gv->block_bytes, f);
+        if (x->rc) fwrite(x->rc, sizeof *x->rc, 1, f);
         fclose(f);
     }
 }
@@ -9686,8 +9778,8 @@ static void site_pair_frame(RenderTarget *best)
         }
         if (clip_n) {
             if (enhanced_clip) { preset_put(1); set_put(IT_WIDE, 2); }
-            st = 3; t0 = g.flips; clip_i = 0;
-            fprintf(stderr, "[SITE] clip %s started\n", stem);
+            st = 3; t0 = g.flips; clip_i = 0; s_site_clip_on = 1;
+            fprintf(stderr, "[SITE] clip %s started (flip %u; frame _0000 is flip %u)\n", stem, (unsigned)g.flips, (unsigned)g.flips + 6);
             return;
         }
         if (preset_get() != 0) preset_put(0);
@@ -9703,7 +9795,7 @@ static void site_pair_frame(RenderTarget *best)
         }
         if (clip_i >= clip_n) {
             fprintf(stderr, "[SITE] clip %s written (%d frames, flip %u)\n", stem, clip_i, (unsigned)g.flips);
-            st = 4;
+            st = 4; s_site_clip_on = 0;
         }
     } else if (st == 1 && g.flips - t0 >= 6) {
         snprintf(path, sizeof path, "%s_orig", stem);
