@@ -483,6 +483,10 @@ def apply_team(t, ab, roster, names, by_id, line=None):
 
 # ---------------------------------------------------------------------------------------- portraits
 PW, PH = 64, 128
+# the true shape (width for the height) of the picture a 64 x 128 portrait holds: the game's own portraits measure
+# 0.77 on their faces, so the Studio cuts its pictures to it, and the exe draws every portrait box at that shape
+# (hitz_fe_patch.c HITZ_PORTRAIT_SHAPE). Until 2026-12-20 the Studio cut 0.707 (133 x 188 of a headshot).
+PORTRAIT_SHAPE = 0.77
 
 
 def headshot_to_portrait(png):
@@ -498,7 +502,8 @@ def headshot_to_portrait(png):
     band = a[top:top + int(H * 0.25)] > 40
     cols = np.nonzero(band.any(0))[0]
     cx = (cols[0] + cols[-1]) / 2.0 if len(cols) else W / 2.0
-    cw, ch = W * 133 / 336.0, H * 188 / 336.0
+    ch = H * 188 / 336.0
+    cw = ch * PORTRAIT_SHAPE
     x0, y0 = cx - cw / 2, top - 0.04 * ch
     crop = im.crop((int(round(x0)), int(round(y0)), int(round(x0 + cw)), int(round(y0 + ch))))
     out = crop.resize((PW, PH), Image.LANCZOS)
@@ -534,10 +539,55 @@ def fetch_portraits(mod, players, log=print):
     return n
 
 
+def recut_portraits(mod, log=print):
+    """cut a mod's NHL portraits again at PORTRAIT_SHAPE from their headshots (cached a year), once: a mod made before
+    2026-12-20 has them at 0.707. A player's NHL id comes from the import's notes, else the NHL's name search.
+    Hand-set portraits (own.json) are kept as they are. Returns (re-cut, kept)."""
+    import glob
+    import lineups
+    d = portrait_dir(mod)
+    mark = os.path.join(d, 'shape.txt')
+    if not os.path.isdir(d) or (os.path.exists(mark) and open(mark).read().strip() == str(PORTRAIT_SHAPE)):
+        return 0, 0
+    own = json.load(open(os.path.join(d, 'own.json'))) if os.path.exists(os.path.join(d, 'own.json')) else {}
+    notes = json.load(open(_notes_path(mod))) if os.path.exists(_notes_path(mod)) else {}
+    ids = {}
+    for p in hitzdata.decode(hitzdata.read_files(mod))['players']:
+        n = notes.get(str(p['id']), {}).get('nhl_id')
+        if n:
+            ids[portrait_name(p['first'], p['last'])] = n
+    HEADSHOT = 'https://assets.nhle.com/mugs/nhl/latest/%d.png'
+
+    def one(f):
+        name = os.path.basename(f)
+        if name in own or name[:-4] in own:
+            return 0
+        first, last = name[:-4].split('+', 1)
+        url = HEADSHOT % ids[name] if name in ids else None
+        if not url:
+            q = lineups._search(first, last, False) or lineups._search(first, last, True)
+            url = q and q.get('headshot')
+        if not url:
+            return 0
+        try:
+            headshot_to_portrait(_get(url, binary=True, max_age=365 * 86400)).save(f)
+            return 1
+        except Exception:
+            return 0
+    fs = sorted(glob.glob(os.path.join(d, '*+*.png')))
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        n = sum(ex.map(one, fs))
+    with open(mark, 'w') as fh:
+        fh.write(str(PORTRAIT_SHAPE))
+    log('portraits: %d cut again at their true shape, %d kept as they were' % (n, len(fs) - n))
+    return n, len(fs) - n
+
+
 def build_portrait_bundle(mod):
     """FE/portrait.cmn for the mod: the game's portraits plus studio/portraits/*.png (a picture for a name
     the game already has replaces it). Returns the number of portraits added or replaced."""
     import texcodec
+    recut_portraits(mod)
     src = os.path.join(hitzdata.mod_fe(mod), 'portrait.cmn.orig')
     if not os.path.exists(src):
         src = os.path.join(hitzdata.XBOX_FE, 'portrait.cmn')

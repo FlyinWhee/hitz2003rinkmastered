@@ -1086,8 +1086,9 @@ def _write_photos(mod, d):
 
 
 # NHL.com's portrait crop (nhl.headshot_to_portrait) in face widths (MediaPipe 234-454), measured on 21 headshots
-# (spread 0.02-0.07): centred on the face, 1.61 wide, 2.27 high, its top 0.62 above the hairline landmark (10)
-PORTRAIT_CROP = (1.606, 2.27, 0.617)
+# (spread 0.02-0.07): centred on the face, 2.27 high, its top 0.62 above the hairline landmark (10); as wide as
+# nhl.PORTRAIT_SHAPE makes it (0.77 x 2.27 = 1.748; it was 1.606 = 0.707 before 2026-12-20)
+PORTRAIT_CROP = (1.748, 2.27, 0.617)
 
 
 def portrait(im, lm):

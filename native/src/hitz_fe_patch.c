@@ -29,7 +29,7 @@
 #include <math.h>
 #include <stddef.h>
 
-#define FE_PATCH_VERSION 29  /* 29: its highlight through the code, no yellow flash; 28: NEW SEASON / NEW greyed while the slots are full; 27: a centred column of like-width words is not a list; 26: a word's hole for a picture stays on it; 25: lists of words kept lined up in a mod's font or case; 24: a mod's words' case by font (menu_case); 23: the RINKMASTERED tab under the game's logo; 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 30  /* 30: player portraits at their true shape (HITZ_PORTRAIT_SHAPE); 29: its highlight through the code, no yellow flash; 28: NEW SEASON / NEW greyed while the slots are full; 27: a centred column of like-width words is not a list; 26: a word's hole for a picture stays on it; 25: lists of words kept lined up in a mod's font or case; 24: a mod's words' case by font (menu_case); 23: the RINKMASTERED tab under the game's logo; 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -1380,6 +1380,85 @@ static int obj_set_size(Buf *o, float w, float h)
     *o = out;
     return 1;
 }
+/* Player portraits at their true shape. A portrait is 64 x 128, a picture HITZ_PORTRAIT_SHAPE wide for its height
+ * squeezed into it (the game's own measure 0.77 on their faces, the Studio's NHL ones cut to it), but each screen
+ * stretches it into its own box: 0.75-0.85 wide for the height in the menus, 0.98 on the in-game goal / penalty
+ * panel (olbio.fng, 78 x 80). Every size key of an object named "...portrait..." gets its width scaled so the box
+ * is that shape at its height; the pivot is the centre, the sides are see-through, so nothing moves or is cut.
+ * matchup.fng (160 x 80) is left alone. */
+#define HITZ_PORTRAIT_SHAPE 0.77f
+static int name_has_portrait(const Buf *o)
+{
+    Flds od;
+    int i, r = 0;
+    if (!obj_od(o, &od)) { free(od.f); return 0; }
+    for (i = 0; i < od.n; i++)
+        if (f_is(&od.f[i], "On")) {
+            size_t l = strnlen((const char *)od.f[i].v, od.f[i].n), j;
+            for (j = 0; j + 8 <= l && !r; j++) r = !_strnicmp((const char *)od.f[i].v + j, "portrait", 8);
+            break;
+        }
+    free(od.f);
+    return r;
+}
+static int portrait_shape(Buf *o)
+{
+    Flds fs;
+    Buf out = { 0 };
+    int i, j;
+    float k = 0.0f;
+    if (!f_parse(o->p, o->n, &fs)) { free(fs.f); return 0; }
+    for (i = 0; i < fs.n && k == 0.0f; i++)          /* the factor, from the first script's size (its first key) */
+        if (f_is(&fs.f[i], "Scrp")) {
+            Flds sf;
+            int nk = 0;
+            f_parse(fs.f[i].v, fs.f[i].n, &sf);
+            for (j = 0; j < sf.n; j++)
+                if (f_is(&sf.f[j], "Kd") && ++nk == 5 && sf.f[j].n >= 16) {
+                    float w, h;
+                    memcpy(&w, sf.f[j].v + 4, 4); memcpy(&h, sf.f[j].v + 8, 4);
+                    if (w > 1.0f && h > 1.0f && h < 2.0f * w) k = HITZ_PORTRAIT_SHAPE * h / w;
+                    break;
+                }
+            free(sf.f);
+            break;
+        }
+    if (k == 0.0f || fabsf(k - 1.0f) < 0.01f) { free(fs.f); return 0; }
+    for (i = 0; i < fs.n; i++) {
+        const Fld *f = &fs.f[i];
+        if (f_is(f, "Scrp")) {
+            Flds sf;
+            Buf v = { 0 };
+            int nk = 0;
+            f_parse(f->v, f->n, &sf);
+            for (j = 0; j < sf.n; j++) {
+                const Fld *g = &sf.f[j];
+                if (f_is(g, "Kd") && ++nk == 5 && g->n >= 16 && g->n % 16 == 0) {   /* keys: time, w, h, depth */
+                    Buf kv = { 0 };
+                    uint32_t q;
+                    b_put(&kv, g->v, g->n);
+                    for (q = 0; q < g->n; q += 16) { float w; memcpy(&w, kv.p + q + 4, 4); w *= k; memcpy(kv.p + q + 4, &w, 4); }
+                    f_put(&v, g, kv.p, (uint32_t)kv.n);
+                    b_free(&kv);
+                } else f_put(&v, g, g->v, g->n);
+            }
+            free(sf.f);
+            f_put(&out, f, v.p, (uint32_t)v.n);
+            b_free(&v);
+        } else f_put(&out, f, f->v, f->n);
+    }
+    free(fs.f);
+    b_free(o);
+    *o = out;
+    return 1;
+}
+static int patch_portraits(Pkg *pk)
+{
+    int i, n = 0;
+    for (i = 0; i < pk->objs.n; i++)
+        if (!memcmp(pk->objs.v[i].tag, "FOb\xea", 4) && name_has_portrait(&pk->objs.v[i].d)) n += portrait_shape(&pk->objs.v[i].d);
+    return n > 0;
+}
 /* a frame piece moved to y (and resized when w / h are not 0) */
 static int cs_place(Pkg *pk, uint32_t guid, float y, float w, float h)
 {
@@ -2213,7 +2292,11 @@ uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n)
             { "midwaycupcentral.fng", patch_no_save_cup, 0 }, { "options_main.fng", patch_options_reset, 0 },
             { "headquarters.fng", patch_no_save_franchise, 0 }, { "spn_quick menu.fng", patch_quick_menu, 0 },
             { "choosefranchise.fng", patch_choose_franchise, 0 }, { "chooseseason.fng", patch_choose_season, 0 }, { "choosetourney.fng", patch_choose_tourney, 0 }, { "OVERLAY_FRANCHISE_EXIT.fng", patch_franchise_exit, 0 },
-            { "title.fng", patch_title, 0 } };
+            { "title.fng", patch_title, 0 },
+            { "olbio.fng", patch_portraits, 0 }, { "chooseplayers.fng", patch_portraits, 0 }, { "rosters.fng", patch_portraits, 0 },
+            { "awards.fng", patch_portraits, 0 }, { "tourney_awards.fng", patch_portraits, 0 }, { "freeagency.fng", patch_portraits, 0 },
+            { "jerseynumbers.fng", patch_portraits, 0 }, { "spn_create_appearance.fng", patch_portraits, 0 },
+            { "spn_fantasystats.fng", patch_portraits, 0 }, { "spn_trade_stats.fng", patch_portraits, 0 } };
         int which = -1, k2;
         Pkg pk;
         Buf nb = { 0 };

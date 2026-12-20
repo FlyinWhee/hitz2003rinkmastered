@@ -83,7 +83,12 @@ replaced (the Studio asks first).
 
 `0x195860`: over `first + last`, A-Z lowercased, space ' - . become `_`, then
 `h = h * 33 + c` from `0xFFFFFFFF` over **signed** chars (`hitzdata.name_key`). It keys:
-- `FE/portrait.cmn` (64x128 A1R5G5B5 portraits, 1-bit alpha, uncompressed `XImg` chunks);
+- `FE/portrait.cmn` (64x128 A1R5G5B5 portraits, 1-bit alpha, uncompressed `XImg` chunks). A portrait holds a
+  picture 0.77 wide for its height squeezed to 64x128 (the game's own measure that on their faces); the Studio cuts
+  its pictures to that shape (`nhl.PORTRAIT_SHAPE`: headshots, hand-set ones, `PORTRAIT_CROP`) and the exe draws every
+  portrait box at it (`hitz_fe_patch.c` `patch_portraits`: the game's boxes were 0.75-0.98, the goal / penalty panel
+  `olbio.fng` 78x80 the widest). Portraits cut before 2026-12-20 (0.707) are cut again once from their headshots at
+  the next Save & build (`nhl.recut_portraits`, marked by `studio/portraits/shape.txt`);
 - `Heads/Heads.cmn`, `Heads/HeadsNew.cmn` (head models) and `Heads/FacesComp.cmn` (face textures).
 
 So a player with a new name gets a portrait by adding an entry under his key, and could borrow
