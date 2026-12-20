@@ -65,8 +65,9 @@ the site-update skill (`.claude/skills/site-update/SKILL.md`) covers them.
    the `UPDATE_SIGNING_KEY` secret, and puts all three into a **draft** release with the notes as its text.
    Running it again with the same tag replaces the files and the text.
 5. **Check the draft** on GitHub: the three files, the text. Optionally download an app and try it.
-6. **Publish** the draft (Edit > Publish release). From then on it is the newest release: installed apps offer
-   it at their next start-up check. (The website has no download links yet; when it does, point them at
+6. **Publish** the draft (Edit > Publish release), with **Set as the latest release** ticked. Apps read the feed
+   from whichever release GitHub calls "Latest", so that must be an app release: installed apps then offer it at
+   their next start-up check. (The website has no download links yet; when it does, point them at
    `releases/latest`.)
 
 A preview for testing (no version): every push to `main` that changes the app or the game's source (anything but
@@ -79,6 +80,10 @@ only. It gets the apps and a short "preview" text, no `feed.json`, so it never r
 - **A bad release is out.** Publish a fixed one with a higher version (1.0.2): apps only move forward. Deleting a
   release or marking an older one "latest" stops apps that have not updated from getting the bad one, but does not
   move back the ones that did.
+- **Apps find no update, or an old one.** The "Latest" release is not an app release. The download releases
+  (`toolchain-*`, `studio-*`, `site-media`) were made by hand and the Studio runtime `studio-sp2` is "Latest" today
+  (2026-12-19). Make new ones with `gh release create ... --latest=false`, and after publishing an app release check
+  that it carries the "Latest" mark (Edit > Set as the latest release).
 - **The workflow fails at "Notes from CHANGELOG.md".** The section is missing, or still `In development`, or its
   heading is not `## X.Y.Z | date` with the same X.Y.Z as the version input.
 - **The workflow fails at "Signed update feed".** The secret is missing or is not the key whose public half is
