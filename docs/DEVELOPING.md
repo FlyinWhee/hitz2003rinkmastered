@@ -58,6 +58,7 @@ at the end ("Keeping the docs current").
 | `[controls] vibration1`..`vibration8` | 1 (default) / 0: the rumble the game asks for is dropped for that pad (the controls screen's VIBRATION) |
 | `[controls] pad1`..`pad8` | remapped buttons per pad: eight digits, digit i = the button the game sees for physical button i (0 A, 1 B, 2 X, 3 Y, 4 Black/LB, 5 White/RB, 6 LT, 7 RT); default `01234567`. Applied only while a match is played (the match update ran in the last 100 ms), never in menus or the pause menu (`hitz_pads.c` `controls_apply`) |
 | `[display] pad_notes` | 1 (default): a note at the bottom right when a controller joins (its number); 0 none |
+| `[display] quality_low` | 0 (default) / 1: the quality PRESENTATION > Enhanced was last set to (QUALITY Low), kept so switching back to Enhanced from Original keeps it |
 | `[display] hud_edges` | 1 (default) HUD at the screen edges in wide matches / 0 HUD in the 4:3 middle (`RECOMP_WS_TRACE` logs the `[WS] hud cluster` decisions) |
 | `[display] wide_menus` | 1 (default) the menu screens laid out for a wide screen (every screen with the arc backdrop) / 0 every menu a pillarboxed 4:3 picture; no menu row yet |
 | `[display] sleeve_numbers` | 1 (default) the mod teams' sleeve numbers shown / 0 hidden (SLEEVE NUMBERS in CUSTOMIZE...; the Original presentation sets 0) |

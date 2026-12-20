@@ -744,6 +744,7 @@ static void quit_draw(void);
 #define IT_PRESET 101                        /* the in-game screen only: PRESENTATION Original / Enhanced */
 #define IT_ADV 102                           /* the in-game screen only: open the advanced page */
 #define IT_CTRL 103                          /* the in-game screen only: open the controls page */
+#define IT_QUALITY 105                       /* the in-game screen only: Enhanced's QUALITY High / Low, under PRESENTATION */
 /* Two pages: the top one (presentation, fullscreen, customize, controllers, exit) and CUSTOMIZE...
  * (every option; B / Esc goes back up). Clearing progress is the game's Options > RESET PROGRESS now
  * (where SAVE OPTIONS was: the game saves by itself), which opens the same confirm prompt. */
@@ -843,7 +844,8 @@ static int parts_load(void)                  /* the mod in play's; 0: it has non
     return s_part_n;
 }
 static void mod_save_and_restart(void);
-static const int GM_TOP[] = { IT_PRESET, IT_FS, IT_ADV, IT_CTRL, IT_MOD, IT_QUIT };
+/* the top page; QUALITY shows only while PRESENTATION is Enhanced (gm_top) */
+static const int GM_TOP[] = { IT_PRESET, IT_QUALITY, IT_FS, IT_ADV, IT_CTRL, IT_MOD, IT_QUIT };
 /* CUSTOMIZE...: one page in sections; an IT_HDR_* row is a section's title (never selected) */
 #define IT_HDR_DISPLAY 110
 #define IT_HDR_IMAGE 111
@@ -856,8 +858,10 @@ static const int GM_ADV[] = { IT_HDR_DISPLAY, IT_FS, IT_RES, IT_WIDE, IT_HUD, IT
                               IT_HDR_GAME, IT_SLEEVE, IT_INTRO, IT_TRIVIA };
 static int s_gm_page;                        /* 0 top, 1 advanced, 2 controls (its own screen), 3 mods, 4 the mod's parts */
 #define MODS_ROWS 20                         /* the mods page: NONE and up to 19 mods */
-#define GM_ITEMS (s_gm_page == 1 ? GM_ADV : GM_TOP)
-#define GM_COUNT (s_gm_page == 1 ? (int)(sizeof GM_ADV / sizeof GM_ADV[0]) : (int)(sizeof GM_TOP / sizeof GM_TOP[0]))
+static int gm_top_n(void);
+static const int *gm_top(void);
+#define GM_ITEMS (s_gm_page == 1 ? GM_ADV : gm_top())
+#define GM_COUNT (s_gm_page == 1 ? (int)(sizeof GM_ADV / sizeof GM_ADV[0]) : gm_top_n())
 #define GM_MAX ((int)(sizeof GM_ADV / sizeof GM_ADV[0]))
 static int s_q_mode;                         /* the confirm prompt: 0 exit game, 1 clear progress, 2 restart */
 
@@ -865,36 +869,55 @@ static int s_q_mode;                         /* the confirm prompt: 0 exit game,
  * business and stay). Original: the game as it shipped, at its own resolution. Enhanced: the
  * recomp's look (the user's picks, 2026-12-11), from hitz_defaults.h, where a missing setting reads from too:
  * a first launch is Enhanced. Anything else shows as Custom. */
-static const struct { int it, orig, enh; } PRESETS[] = {
-    { IT_RES, 1, ENH_SCALE }, { IT_WIDE, 0, ENH_WIDESCREEN }, { IT_STRETCH, 0, ENH_STRETCH }, { IT_FPS, 1, ENH_FPS_I },
-    { IT_AA, 0, ENH_MSAA_I }, { IT_ANISO, 0, ENH_ANISO_I }, { IT_PAA, 0, ENH_FXAA }, { IT_SHARP, 0, ENH_SHARPEN },
-    { IT_COLOR, 0, ENH_COLOR }, { IT_SSAO, 0, ENH_SSAO }, { IT_BLOOM, 0, ENH_BLOOM }, { IT_HAZE, 0, ENH_HAZE },
-    { IT_SHEEN, 0, ENH_SHEEN }, { IT_SCRATCH, 0, ENH_SCRATCHES }, { IT_WEAR, 0, ENH_WEAR }, { IT_RBLUR, 0, ENH_REFLECTIONS },
-    { IT_ICE, 0, ENH_ICE }, { IT_HIRES, 0, ENH_HIRES }, { IT_INTRO, 0, ENH_FAST_INTRO }, { IT_HUD, 0, ENH_HUD_EDGES },
-    { IT_SLEEVE, 0, ENH_SLEEVES },
+/* Enhanced has two qualities (user, 2026-12-20): High is the look above; Low is the same with the heavy GPU work cut, for
+ * weak graphics cards (measured on an Intel Arc with 128 MB, the user's mod's attract match: 53.6 fps High, 58.3 Low):
+ * render scale 2x, no MSAA, no smooth edges, no ambient occlusion, Soft reflections. */
+static const struct { int it, orig, enh, low; } PRESETS[] = {
+    { IT_RES, 1, ENH_SCALE, 2 }, { IT_WIDE, 0, ENH_WIDESCREEN, ENH_WIDESCREEN }, { IT_STRETCH, 0, ENH_STRETCH, ENH_STRETCH },
+    { IT_FPS, 1, ENH_FPS_I, ENH_FPS_I }, { IT_AA, 0, ENH_MSAA_I, 0 }, { IT_ANISO, 0, ENH_ANISO_I, ENH_ANISO_I },
+    { IT_PAA, 0, ENH_FXAA, 0 }, { IT_SHARP, 0, ENH_SHARPEN, ENH_SHARPEN }, { IT_COLOR, 0, ENH_COLOR, ENH_COLOR },
+    { IT_SSAO, 0, ENH_SSAO, 0 }, { IT_BLOOM, 0, ENH_BLOOM, ENH_BLOOM }, { IT_HAZE, 0, ENH_HAZE, ENH_HAZE },
+    { IT_SHEEN, 0, ENH_SHEEN, ENH_SHEEN }, { IT_SCRATCH, 0, ENH_SCRATCHES, ENH_SCRATCHES }, { IT_WEAR, 0, ENH_WEAR, ENH_WEAR },
+    { IT_RBLUR, 0, ENH_REFLECTIONS, 1 }, { IT_ICE, 0, ENH_ICE, ENH_ICE }, { IT_HIRES, 0, ENH_HIRES, ENH_HIRES },
+    { IT_INTRO, 0, ENH_FAST_INTRO, ENH_FAST_INTRO }, { IT_HUD, 0, ENH_HUD_EDGES, ENH_HUD_EDGES }, { IT_SLEEVE, 0, ENH_SLEEVES, ENH_SLEEVES },
 };
 #define PRESET_N ((int)(sizeof PRESETS / sizeof PRESETS[0]))
 static int set_get(int i);
 static void set_put(int i, int v);
-static int preset_get(void)                  /* 0 Original, 1 Enhanced, 2 Custom */
+static int preset_get(void)                  /* 0 Original, 1 Enhanced (High), 2 Custom, 3 Enhanced Low */
 {
-    int k, orig = 1, enh = 1;
+    int k, orig = 1, enh = 1, low = 1;
     for (k = 0; k < PRESET_N; k++) {
         int v = set_get(PRESETS[k].it);
         if (v != PRESETS[k].orig) orig = 0;
         if (v != PRESETS[k].enh) enh = 0;
+        if (v != PRESETS[k].low) low = 0;
     }
-    return orig ? 0 : enh ? 1 : 2;
+    return orig ? 0 : enh ? 1 : low ? 3 : 2;
 }
-static void preset_put(int p)
+static int preset_enhanced(void) { int p = preset_get(); return p == 1 || p == 3; }
+static void preset_put(int p)                /* 0 Original, 1 Enhanced High, 3 Enhanced Low */
 {
     int k;
     for (k = 0; k < PRESET_N; k++) {
-        int v = p ? PRESETS[k].enh : PRESETS[k].orig;
+        int v = p == 3 ? PRESETS[k].low : p ? PRESETS[k].enh : PRESETS[k].orig;
         if (set_get(PRESETS[k].it) != v) set_put(PRESETS[k].it, v);
     }
-    fprintf(stderr, "[VIDEO] presentation: %s\n", p ? "Enhanced" : "Original");
+    if (p == 1 || p == 3) cfg_put("quality_low", p == 3);   /* PRESENTATION back to Enhanced keeps the quality */
+    fprintf(stderr, "[VIDEO] presentation: %s\n", p == 3 ? "Enhanced (Low)" : p ? "Enhanced (High)" : "Original");
 }
+static int preset_enh_pick(void) { return cfg_get("quality_low", 0) ? 3 : 1; }
+static int s_gm_top[8], s_gm_top_count;
+static const int *gm_top(void)
+{
+    int k, en = preset_enhanced();
+    s_gm_top_count = 0;
+    for (k = 0; k < (int)(sizeof GM_TOP / sizeof GM_TOP[0]); k++)
+        if (GM_TOP[k] != IT_QUALITY || en) s_gm_top[s_gm_top_count++] = GM_TOP[k];
+    return s_gm_top;
+}
+static int gm_top_n(void) { gm_top(); return s_gm_top_count; }
+static int gm_top_at(int it) { int k, n = gm_top_n(); for (k = 0; k < n; k++) if (s_gm_top[k] == it) return k; return 0; }
 
 static const char *gm_label(int it)
 {
@@ -917,6 +940,7 @@ static const char *gm_label(int it)
     case IT_RBLUR: return "REFLECTIONS:";
     case IT_QUIT: return "EXIT GAME";
     case IT_PRESET: return "PRESENTATION:";
+    case IT_QUALITY: return "QUALITY:";
     case IT_HDR_DISPLAY: return "DISPLAY";
     case IT_HDR_IMAGE: return "IMAGE QUALITY";
     case IT_HDR_ARENA: return "ARENA AND ICE";
@@ -955,8 +979,10 @@ static const char *gm_help(int it)
     case IT_RBLUR: return "HOW SHARP PLAYERS AND BOARDS REFLECT IN THE ICE";
     case IT_QUIT: { static char q[200]; snprintf(q, sizeof q, "CLOSE %s", hitz_caps(HITZ_FULL_NAME)); return q; }
     case IT_PRESET: return preset_get() == 0 ? "THE GAME AS IT SHIPPED, AT ITS OWN RESOLUTION"
-                         : preset_get() == 1 ? "SHARPER AND WIDER, WITH NEW LIGHTING AND ICE"
+                         : preset_enhanced() ? "SHARPER AND WIDER, WITH NEW LIGHTING AND ICE"
                          : "YOUR OWN MIX FROM ADVANCED SETTINGS";
+    case IT_QUALITY: return preset_get() == 3 ? "LIGHTER ON THE GRAPHICS CARD, FOR SMOOTH PLAY ON WEAKER PCS"
+                          : "EVERY EFFECT AT ITS BEST";
     case IT_ADV: return "EVERY DISPLAY AND GRAPHICS OPTION";
     case IT_CTRL: return "REMAP THE BUTTONS AND SET VIBRATION, PER CONTROLLER";
     case IT_MOD: {
@@ -974,7 +1000,8 @@ static void gm_value(int it, char *out, size_t n)
 {
     int v = set_get(it);
     if (it == IT_QUIT || it == IT_CLEAR || it == IT_ADV || it == IT_CTRL || it == IT_MOD || IT_IS_HDR(it)) { out[0] = 0; return; }
-    if (it == IT_PRESET) { int p = preset_get(); snprintf(out, n, "%s", p == 0 ? "ORIGINAL" : p == 1 ? "ENHANCED" : "CUSTOM"); return; }
+    if (it == IT_PRESET) { int p = preset_get(); snprintf(out, n, "%s", p == 0 ? "ORIGINAL" : p == 2 ? "CUSTOM" : "ENHANCED"); return; }
+    if (it == IT_QUALITY) { snprintf(out, n, "%s", preset_get() == 3 ? "LOW" : "HIGH"); return; }
     switch (it) {
     case IT_RES:
         if (v == 0) snprintf(out, n, "AUTO  (%uP)", rt_phys_h(480));
@@ -1258,7 +1285,7 @@ static int set_key(WPARAM w, LPARAM l, int down)
     int repeat = (l & (1L << 30)) != 0;
     if (!down) return 1;
     if (s_set_style == 1 && s_gm_page == 2) {     /* the controls page reads the pads itself; Esc goes back */
-        if (w == VK_ESCAPE && !repeat) { s_gm_page = 0; s_set_sel = 3; set_draw(); }   /* back on CONTROLLERS... */
+        if (w == VK_ESCAPE && !repeat) { s_gm_page = 0; s_set_sel = gm_top_at(IT_CTRL); set_draw(); }   /* back on CONTROLLERS... */
         return 1;
     }
     if (s_set_style == 1 && s_gm_page == 4) {     /* the parts of the mod in play */
@@ -1282,7 +1309,7 @@ static int set_key(WPARAM w, LPARAM l, int down)
     }
     if (s_set_style == 1 && s_gm_page == 3) {     /* the mods page */
         int n = s_mod_n + 1 < MODS_ROWS ? s_mod_n + 1 : MODS_ROWS;
-        if (w == VK_ESCAPE) { if (!repeat) { s_gm_page = 0; s_set_sel = 4; s_mod_pick = s_mod_cur; set_draw(); } return 1; }   /* back on MODS... */
+        if (w == VK_ESCAPE) { if (!repeat) { s_gm_page = 0; s_set_sel = gm_top_at(IT_MOD); s_mod_pick = s_mod_cur; set_draw(); } return 1; }   /* back on MODS... */
         if (w == VK_UP || w == VK_DOWN) { s_mod_pick = (s_mod_pick + (w == VK_UP ? n - 1 : 1)) % n; set_draw(); }
         else if ((w == VK_RETURN || w == VK_SPACE) && !repeat && s_mod_pick == s_mod_cur) {
             if (parts_load()) { s_gm_page = 4; set_draw(); }
@@ -1294,7 +1321,7 @@ static int set_key(WPARAM w, LPARAM l, int down)
         return 1;
     }
     if (s_set_style == 1 && s_gm_page && w == VK_ESCAPE) {   /* advanced page: B goes back up */
-        if (!repeat) { s_gm_page = 0; s_set_sel = 2; set_draw(); }   /* back on CUSTOMIZE... */
+        if (!repeat) { s_gm_page = 0; s_set_sel = gm_top_at(IT_ADV); set_draw(); }   /* back on CUSTOMIZE... */
         return 1;
     }
     if (w == VK_ESCAPE || w == VK_F1) { if (!repeat) { s_gm_page = 0; quit_close(); } return 1; }
@@ -1317,7 +1344,12 @@ static int set_key(WPARAM w, LPARAM l, int down)
         }
         else if (GM_ITEMS[s_set_sel] == IT_PRESET) {
             if (w == VK_LEFT || w == VK_RIGHT || ((w == VK_RETURN || w == VK_SPACE) && !repeat))
-                preset_put(preset_get() == 1 ? 0 : 1);   /* Custom goes to Enhanced */
+                preset_put(preset_enhanced() ? 0 : preset_enh_pick());   /* Custom goes to Enhanced, at the quality last picked */
+            else return 1;
+        }
+        else if (GM_ITEMS[s_set_sel] == IT_QUALITY) {
+            if (w == VK_LEFT || w == VK_RIGHT || ((w == VK_RETURN || w == VK_SPACE) && !repeat))
+                preset_put(preset_get() == 3 ? 1 : 3);
             else return 1;
         }
         else if (GM_ITEMS[s_set_sel] == IT_QUIT || GM_ITEMS[s_set_sel] == IT_CLEAR) {
@@ -8817,7 +8849,7 @@ static void cc_input(int p, const uint8_t *st, const uint8_t *pv)
         return;
     }
     if (ed[1] && s_cc_overlay) {                 /* B on the Rinkmastered Options page: back to its list */
-        s_cc_overlay = 0; s_gm_page = 0; s_set_sel = 3; s_cc_dirty = 0;
+        s_cc_overlay = 0; s_gm_page = 0; s_set_sel = gm_top_at(IT_CTRL); s_cc_dirty = 0;
         set_draw();
         return;
     }

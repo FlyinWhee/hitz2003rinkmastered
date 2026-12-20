@@ -72,14 +72,16 @@ away.
 | 8 hardware pad slots (6/8-player groundwork) | — | `scripts/xbe_patches.py` (set `pads8`), `hitz_pads.h` (`HITZ_PAD_SLOTS_VA`) | — (4-player play unchanged) |
 
 RINKMASTERED OPTIONS (formerly RECOMP SETTINGS; "Rinkmastered" is the branding for everything the recomp adds) has two pages. The top one: PRESENTATION (ORIGINAL / ENHANCED, CUSTOM when the
-customize rows match neither), FULLSCREEN, CUSTOMIZE..., CONTROLLERS..., EXIT GAME (resetting progress is
+customize rows match neither), QUALITY under it while it reads Enhanced (HIGH / LOW: Low is Enhanced with render scale 2x, no
+anti-aliasing or smooth edges, no ambient occlusion and Soft reflections, for weak graphics cards; the top page's rows are built by
+`gm_top`), FULLSCREEN, CUSTOMIZE..., CONTROLLERS..., EXIT GAME (resetting progress is
 Options > RESET PROGRESS in the game's own menu now). CUSTOMIZE... (B goes
 back up) is one scrolling page in four sections, each under a title row the highlight passes over
 (`IT_HDR_*`, `HmRow.header`): DISPLAY (FULLSCREEN, RENDER SCALE, WIDESCREEN, HUD AT EDGES, STRETCH IMAGE,
 FRAME RATE, VSYNC), IMAGE QUALITY (ANTI-ALIASING, SMOOTH EDGES, TEXTURE FILTER, SHARPENING, COLOR),
 ARENA AND ICE (AMBIENT OCCLUSION, BLOOM, ARENA HAZE, ICE SHEEN, ICE SCRATCHES, ICE WEAR, REFLECTIONS) and GAME
 (SLEEVE NUMBERS, FAST BOOT, SKIP TRIVIA). The lists are `GM_TOP` / `GM_ADV` in `backend_d3d11.c`;
-labels and help lines are `gm_label` / `gm_help`. The presets are the `PRESETS` table (Original: 1x,
+labels and help lines are `gm_label` / `gm_help`. The presets are the `PRESETS` table (columns Original, Enhanced, Enhanced Low; Original: 1x,
 4:3, every enhancement off, fast boot off; Enhanced: the user's own settings as of 2026-12-11, including Contact reflections and both ice options, and what a new install starts with: the settings defaults equal it). Fullscreen and vsync are
 not part of a preset. The F1 screen keeps the flat list of every setting.
 
