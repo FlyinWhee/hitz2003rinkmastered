@@ -90,7 +90,8 @@ Planned (state 2026-12-12; the installer and Linux are high priority but come la
    with pinned sticks is ignored), no HLSL compiler on Bazzite (overlay shaders ship pre-compiled in the
    seeded cache; bundle vkd3d if more are needed). Proton stays the fallback.
    Distribution (user, 2026-12-13): the pre-built game in the tool is for PRIVATE testing only (Linux AppImage on the
-   draft release linux-test, .github/workflows/linux-app.yml). Before any public release, move to the Def Jam
+   draft release linux-test; that workflow was dropped 2026-12-19, the public draft builds both apps on every push to main,
+   docs/RELEASING.md). Before any public release, move to the Def Jam
    recomp's model: the public app has no game code and builds the game on the player's PC from their disc.
    IN PROGRESS (2026-12-14): the Windows game builds with Zig (x86_64-windows-gnu, no MSVC; native/CMakeLists.txt's
    GNU-Windows branch), boots to the attract demo; prepare.py --xbe/--work/--gen runs anywhere and a fresh run

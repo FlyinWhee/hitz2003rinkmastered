@@ -2,8 +2,9 @@
 # game code in them. The app builds the game on the player's PC from their own disc (tool/rinktool/gamebuild.py),
 # with build tools it downloads once (the toolchain-<id> release, scripts/make_toolchain.py).
 #
-# Run by hand only (Actions > Public app > Run workflow). The apps go to a DRAFT release named by the tag input:
-# check them, then publish the release yourself. scripts/check_public_app.py fails the run if anything from the
+# Runs on every push to main that changes the app or the game's source (a preview: draft release app-preview,
+# no version), and by hand (Actions > Public app > Run workflow) for a release. The apps go to a DRAFT release
+# named by the tag input: check them, then publish the release yourself. scripts/check_public_app.py fails the run if anything from the
 # game (its program, disc data, the recompiler's output) is in what an app bundles.
 #
 # With a version (X.Y.Z), the release also gets feed.json, signed with the UPDATE_SIGNING_KEY secret: once you
@@ -11,11 +12,12 @@
 # The notes come from CHANGELOG.md's section "## X.Y.Z | <date>" (scripts/release_notes.py): its full text is the
 # release's text, its summary + highlights the app's update notice. The run fails if that section is missing or
 # still "In development". The whole routine: docs/RELEASING.md.
-#
-# The private test builds with a pre-built game stay in linux-app.yml (draft release linux-test).
 name: Public app
 
 on:
+  push:
+    branches: [main]
+    paths-ignore: ['site/**', 'docs/**', '**.md', '.claude/**', '.github/workflows/site.yml']
   workflow_dispatch:
     inputs:
       tag:
@@ -36,6 +38,8 @@ concurrency:
 
 env:
   SDL3_VERSION: 3.4.22
+  TAG: ${{ inputs.tag || 'app-preview' }}      # a push has no inputs: the preview
+  VERSION: ${{ inputs.version }}
 
 jobs:
   windows:
@@ -55,7 +59,7 @@ jobs:
           python -m pip install -q pyinstaller pywebview xxhash
 
       - name: Build the app (public, no game program)
-        run: python tool/build.py --public --version "${{ inputs.version }}" --out "${{ runner.temp }}/out"
+        run: python tool/build.py --public --version "${{ env.VERSION }}" --out "${{ runner.temp }}/out"
 
       - name: Check it carries nothing from the game
         run: python scripts/check_public_app.py tool/build/stage
@@ -125,7 +129,7 @@ jobs:
           libs="$RUNNER_TEMP/libs"
           mkdir -p "$libs"
           cp "$RUNNER_TEMP/sdl3-out/libSDL3.so.0" "$libs/"
-          python tool/build.py --public --appimage --player "$libs" --version "${{ inputs.version }}" --out "$RUNNER_TEMP/out"
+          python tool/build.py --public --appimage --player "$libs" --version "${{ env.VERSION }}" --out "$RUNNER_TEMP/out"
 
       - name: Check it carries nothing from the game
         run: |
@@ -152,8 +156,6 @@ jobs:
         with:
           path: out
       - name: Notes from CHANGELOG.md
-        env:
-          VERSION: ${{ inputs.version }}
         run: |
           if [ -n "$VERSION" ]; then
             python3 src/scripts/release_notes.py --release "$VERSION" > out/notes.md
@@ -163,19 +165,15 @@ jobs:
           fi
           cat out/notes.md
       - name: Signed update feed
-        if: ${{ inputs.version != '' }}
+        if: ${{ env.VERSION != '' }}
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-          TAG: ${{ inputs.tag }}
-          VERSION: ${{ inputs.version }}
         run: |
           python3 src/scripts/make_update_feed.py --version "$VERSION" --tag "$TAG" --notes "$(cat out/short.txt)" \
             --win out/windows/Rinkmastered.exe --linux out/linux/Rinkmastered-x86_64.AppImage --out out/feed.json
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
-          VERSION: ${{ inputs.version }}
         run: |
           TITLE="Rinkmastered ${VERSION:-$TAG}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then

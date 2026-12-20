@@ -54,7 +54,7 @@ the site-update skill (`.claude/skills/site-update/SKILL.md`) covers them.
 2. **Version.** The app's own version is `VERSION` in `tool/rinktool/install.py`. Set it to the same X.Y.Z:
    the app compares it with the feed's to decide whether an update is newer.
 3. **Commit and push** to `main` of the rinkmastered remote. This also republishes the website (the section now
-   shows as built) and builds the private Linux test app.
+   shows as built) and builds a preview of both apps (draft release `app-preview`, below).
 4. **Build.** Actions > Public app > Run workflow, with tag `v1.0.1` and version `1.0.1`. Or:
 
    ```
@@ -69,8 +69,10 @@ the site-update skill (`.claude/skills/site-update/SKILL.md`) covers them.
    it at their next start-up check. (The website has no download links yet; when it does, point them at
    `releases/latest`.)
 
-A preview for testing (no version): `-f tag=app-preview` only. It gets the apps and a short "preview" text, no
-`feed.json`, so it never reaches installed apps. Leave it a draft.
+A preview for testing (no version): every push to `main` that changes the app or the game's source (anything but
+the website, docs and `.md` files) builds both apps into the draft release `app-preview`; by hand, `-f tag=app-preview`
+only. It gets the apps and a short "preview" text, no `feed.json`, so it never reaches installed apps. Leave it a draft.
+(The private test builds with a pre-built game, draft release `linux-test`, were dropped on 2026-12-19.)
 
 ## If something goes wrong
 
