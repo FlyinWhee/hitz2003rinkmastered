@@ -192,9 +192,10 @@ copy at the skates, the blurred one higher up, and raises the ice layer's alpha 
 reflection fades into a copy of the bare ice taken right after the plain ice draws (`refl_plain`; fading
 by covering it with the translucent layer left a silhouette, that layer's colour differs), so it is gone
 by the knees (as on the PS2) and the boards' reflection with it: whiter ice. Deep (4, user 2026-12-20) is the
-same pipeline tuned for the original game's full reflections: heights over 4 units instead of 2 (the players whole,
-the boards and glass), fully soft by head height, faded only 35% at the top, and some blur already at the ice (35%,
-`irf.x` = 1 + that floor) so the skates' reflection is not cut-out sharp. The hard stepped grey shapes beside the
+same pipeline tuned toward Soft: heights over 4 units instead of 2 (the players whole, the boards and glass), sharp
+where the reflection meets the skates (the players stay planted, not floating as on Soft) and Soft's blur from about
+the knee (0.18 of the height scale), faded 15% at most. `irf.x` can carry a floor of blur at the ice (1 + floor;
+Deep uses none). The hard stepped grey shapes beside the
 players are the game's shadows, drawn over the ice: no reflections mode touches them. The
 depth buffer's linear depth is 0.216 of the camera's view depth (the shadows, flat on the ice, give
 it). The mirrored players are marked as players in the stencil too, so the stencil cannot tell them

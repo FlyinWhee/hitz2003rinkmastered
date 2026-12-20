@@ -6246,7 +6246,7 @@ static void refl_prepass(RenderTarget *r, float zscale)
     if (!cs) return;
     memset(k, 0, sizeof k);
     k[6] = (float)w; k[7] = (float)h;
-    k[8] = s_rblur >= 2 ? 2.4f : 1.3f;               /* tap spacing, half-size pixels */
+    k[8] = s_rblur >= 2 && s_rblur != 4 ? 2.4f : 1.3f;   /* tap spacing, half-size pixels (Deep: Soft's) */
     if (need_cam) {                                  /* contact: the projection and the view of this ice draw */
         static int rd;
         volatile const float *gm = (volatile const float *)((uintptr_t)xbox_GetMemoryOffset() + 0x00359720u);
@@ -7268,13 +7268,13 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
         if (s_rf_draw) {                              /* soft reflections: the shader blends */
             ic[24] = (float)rt_phys_w(r->w, r->h); ic[25] = (float)rt_phys_h(r->h);
             ic[32] = 1.0f;                            /* on; contact: 1 + the blur already at the ice (the floor) */
-            if (s_rf_hsrv && s_rblur == 4) {          /* Deep (user, 2026-12-20): the original game's full reflections, players
-                                                         whole, boards and glass, losing detail with height and fading only a
-                                                         little; a floor of blur softens the game's hard shapes at the skates */
-                ic[32] = 1.0f + 0.35f;
-                ic[33] = s_rf_tune[1] > 0 ? s_rf_tune[1] : 0.6f;
+            if (s_rf_hsrv && s_rblur == 4) {          /* Deep (user, 2026-12-20): Soft's calm, full reflection (players whole,
+                                                         boards and glass), but sharp where it meets the skates so the players
+                                                         stand on the ice: soft by about the knee (0.7 units), faded 15% at most */
+                ic[32] = 1.0f;                        /* no blur floor: sharp at the contact */
+                ic[33] = s_rf_tune[1] > 0 ? s_rf_tune[1] : 0.18f;
                 ic[34] = s_rf_tune[2] > 0 ? s_rf_tune[2] : 1.0f;
-                ic[35] = s_rf_tune[3] != -1.0f ? s_rf_tune[3] : 0.35f;
+                ic[35] = s_rf_tune[3] != -1.0f ? s_rf_tune[3] : 0.15f;
             } else if (s_rf_hsrv) {                   /* contact: blur reach, fade reach (of the height scale), fade */
                 ic[33] = s_rf_tune[1] > 0 ? s_rf_tune[1] : 0.55f;   /* to about the waist and up (user, 2026-12-19; was 0.35, the knee) */
                 ic[34] = s_rf_tune[2] > 0 ? s_rf_tune[2] : 0.85f;
