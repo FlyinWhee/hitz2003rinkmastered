@@ -4320,13 +4320,33 @@ static int ws_samples_rt(const Nv2aTexture *t)
  * only when it sits in the top or bottom quarter of the screen, wholly on one side of the centre and
  * reaching into that side's outer quarter (ws_hud_side_of):
  * the clock and the pause panel straddle the centre and stay; mid-screen 2D (markers that follow the
- * players) stays. A draw no cluster contains yet (its first frame) is judged alone by the same rule. */
+ * players) stays. A draw no cluster contains yet (its first frame) is judged alone by the same rule, unless its
+ * picture was drawn the frame before at another size: a menu zooming in (the in-game pause menus overshoot and settle,
+ * their frame's corner pieces outside the panel for a frame or two, which were thrown to the screen's edges; user,
+ * 2026-12-20). The HUD's pieces keep their size, new or sliding in. */
 typedef struct { float x0, y0, x1, y1; } WsBox;
 #define WS_HUD_MAX 512
 static WsBox s_hud_cur[WS_HUD_MAX], s_hud_grp[WS_HUD_MAX];
 static signed char s_hud_side[WS_HUD_MAX];
 static int s_hud_ncur, s_hud_ngrp;
 static float s_hud_w = 640.0f, s_hud_h = 480.0f;
+typedef struct { uint32_t tex; float w, h; } WsHudPic;          /* each squeezed draw's picture and size, by frame */
+static WsHudPic s_hud_pic[2][WS_HUD_MAX];
+static int s_hud_npic[2], s_hud_picf;                          /* [s_hud_picf] this frame, [!s_hud_picf] the last */
+
+/* the draw's picture last frame: 1 at this size (or a picture not drawn then: new), 0 only at other sizes (zooming) */
+static int ws_hud_steady(uint32_t tex, float w, float h)
+{
+    const WsHudPic *L = s_hud_pic[!s_hud_picf];
+    int i, n = s_hud_npic[!s_hud_picf], seen = 0;
+    if (!tex) return 1;
+    for (i = 0; i < n; i++) {
+        if (L[i].tex != tex) continue;
+        if (fabsf(L[i].w - w) <= 0.5f && fabsf(L[i].h - h) <= 0.5f) return 1;
+        seen = 1;
+    }
+    return !seen;
+}
 
 /* Edge-anchored: wholly one side of the centre and reaching into that side's outer quarter. The clock
  * never qualifies, whatever its digits do ("1:57" is narrower than "2:44" and stops straddling the
@@ -4340,13 +4360,17 @@ static int ws_hud_side_of(const WsBox *b, float W, float H)
 }
 
 /* the clip-space shift for one squeezed draw (0: centred as before) */
-static float ws_hud_offset(float x0, float y0, float x1, float y1, float W, float H, float sq)
+static float ws_hud_offset(float x0, float y0, float x1, float y1, float W, float H, float sq, uint32_t tex)
 {
     WsBox b;
     int i, side = 2;
     if (!s_hud_edges) return 0.0f;
     b.x0 = x0; b.y0 = y0; b.x1 = x1; b.y1 = y1;
     if (s_hud_ncur < WS_HUD_MAX) s_hud_cur[s_hud_ncur++] = b;
+    if (tex && s_hud_npic[s_hud_picf] < WS_HUD_MAX) {
+        WsHudPic *q = &s_hud_pic[s_hud_picf][s_hud_npic[s_hud_picf]++];
+        q->tex = tex; q->w = x1 - x0; q->h = y1 - y0;
+    }
     s_hud_w = W; s_hud_h = H;
     for (i = 0; i < s_hud_ngrp; i++) {
         const WsBox *g2 = &s_hud_grp[i];
@@ -4354,7 +4378,7 @@ static float ws_hud_offset(float x0, float y0, float x1, float y1, float W, floa
         if (!s_hud_side[i]) return 0.0f;              /* inside a centred cluster: stays */
         side = s_hud_side[i];
     }
-    if (side == 2) side = ws_hud_side_of(&b, W, H);
+    if (side == 2) side = ws_hud_steady(tex, x1 - x0, y1 - y0) ? ws_hud_side_of(&b, W, H) : 0;
     return (float)side * (1.0f - sq);
 }
 
@@ -4365,6 +4389,8 @@ static void ws_hud_frame_end(void)
     int n = s_hud_ncur, i, j;
     float tx = 16.0f * s_hud_w / 640.0f, ty = 8.0f * s_hud_h / 480.0f;
     s_hud_ncur = 0;
+    s_hud_picf = !s_hud_picf;                                 /* this frame's pictures become the last frame's */
+    s_hud_npic[s_hud_picf] = 0;
     for (i = 0; i < n; i++) par[i] = i;
     for (i = 0; i < n; i++)
         for (j = i + 1; j < n; j++) {
@@ -4695,6 +4721,7 @@ static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBat
 {
     float lo = 1e30f, hi = -1e30f, ylo = 1e30f, yhi = -1e30f, sq;
     int textured, rt_src;
+    uint32_t tex = 0;
     *off = 0.0f;
     s_ws_ysc = 0.0f; s_ws_yoff = 0.0f;
     s_ws_clip43 = 0;
@@ -4776,6 +4803,7 @@ static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBat
         }
         textured = x->tex_valid[0];
         rt_src = textured && ws_samples_rt(&x->tex[0]);
+        tex = textured ? x->tex[0].offset : 0u;
     } else {
         uint32_t i;
         for (i = 0; i < b->count; i++) {
@@ -4787,6 +4815,7 @@ static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBat
         }
         textured = b->texture != NULL;
         rt_src = textured && ws_samples_rt(b->texture);
+        tex = textured ? b->texture->offset : 0u;
     }
     if (s_ws_trace_flip && g.flips == s_ws_trace_flip)
         fprintf(stderr, "[WS] 2D x %.1f..%.1f y %.1f..%.1f textured %d rt %d\n", lo, hi, ylo, yhi, textured, rt_src);
@@ -4796,7 +4825,7 @@ static float ws_squeeze(const RenderTarget *r, const Nv2aBatch *b, const Nv2aBat
         *off = lo >= (float)r->w ? 4.0f : -4.0f;
         return sq;
     }
-    if (lo <= hi && ylo <= yhi) *off = ws_hud_offset(lo, ylo, hi, yhi, (float)r->w, (float)r->h, sq);
+    if (lo <= hi && ylo <= yhi) *off = ws_hud_offset(lo, ylo, hi, yhi, (float)r->w, (float)r->h, sq, tex);
     return sq;
 }
 
