@@ -76,7 +76,9 @@ void hitz_movie_init(const wchar_t *mod_dir, unsigned off)
     DWORD fa;
     s_ready = 0;
     if (!mod_dir || (off & HITZ_PART_MOVIE) || s_skip_all) return;
-    swprintf(s_path, MAX_PATH, L"%ls\\movies\\intro.mpg", mod_dir);
+    /* swprintf_s, not swprintf: on Linux (-fshort-wchar) only the _s form goes through hitz_linux.c; glibc's
+       swprintf reads the format and writes the path as 4-byte characters (RC1: a garbled path, past the buffer) */
+    swprintf_s(s_path, MAX_PATH, L"%s\\movies\\intro.mpg", mod_dir);
     fa = GetFileAttributesW(s_path);
     if (fa == INVALID_FILE_ATTRIBUTES || (fa & FILE_ATTRIBUTE_DIRECTORY)) return;
     if (!(p = open_plm())) { fprintf(stderr, "[MOVIE] %ls: not an MPEG-1 movie, the game's intro plays\n", s_path); return; }
