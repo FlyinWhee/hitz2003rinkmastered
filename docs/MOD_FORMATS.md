@@ -405,9 +405,16 @@ The words' case (Case: As written, UPPER, lower, Title, Sentence) is a choice pe
 (`title_18`, `med_bold_16`, `med_ital_15`, `med_black_16`; the other three have capitals only). Two parts:
 - The layouts' words: the exe rewrites the text of every object in that font as it patches the menus (`menu_case`,
   `patch_case`): same length, in place. Title leaves a, an, and, at, by, for, in, of, on, or, the, to, vs small (not the
-  first word); Sentence capitalises the first word and the one after `.` `!` `?` `:`. Kept words (`menu_case_keep`, plus
-  NHL, NHLPA, CPU, MVP, HQ, OT, AI, TV, II, III, IV, GM, PIM, GAA, HUD, DVD, PC, USA) keep their spelling; printf codes
-  (`%d`, `%s`) are left alone.
+  first word); Sentence capitalises the first word, the one after `.` `!` `?` `:` and the first after a blank line (a
+  wrapped line goes on with its sentence), and keeps National Hockey League, Stanley Cup, Players' Association, Hitz and
+  Midway in capitals. In a Title font, a sentence (6 words or more, 3 or more on one line: the globe's place
+  descriptions, messages, the tutorial) is written in sentence case; labels and columns of labels or names stay Title.
+  Kept words (`menu_case_keep`, plus NHL, NHLPA, CPU, MVP, HQ, OT, AI, TV, II, III, IV, GM, PIM, GAA, HUD, DVD, PC, USA)
+  keep their spelling; printf codes (`%d`, `%s`) are left alone. Whole texts (up to 1023 characters; was 127: the
+  franchise welcome page's paragraph changed case for its first lines only).
+- Highlights over a paragraph (the franchise welcome page, the help pages: coloured words, each its own object, laid on
+  a left-aligned paragraph's words in the game's font): each takes the paragraph's letters at its place (so its case)
+  and moves by the difference the font shown makes there (`patch_text`).
 - The words the game's code fills in (names, teams, values) are not in the layouts. For UPPER and lower the Studio points
   the font's other letters at these in the mod's `FE/fonts.cmn` (the game's own sheet when the font is not redrawn), so
   they follow; for Title and Sentence they stay as the game writes them.

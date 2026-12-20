@@ -181,16 +181,22 @@ export async function menusPage(el) {
   const SMALL = new Set('a an and at by for in of on or the to vs'.split(' '));
   function caseText(s, mode) {
     if (!mode) return s;
+    // a sentence, not a label (6 words or more, 3 or more on one line): sentence case in a Title Case font (hitz_fe_patch.c case_long)
+    const wc = t => (t.match(/[A-Za-z0-9']+/g) || []).length;
+    if (mode === 'title' && wc(s) >= 6 && Math.max(...s.split('\n').map(wc)) >= 3) mode = 'sentence';
     const kept = new Map([...FN.keep_builtin.split(/[ ,]+/), ...(FN.keep || '').split(/[ ,]+/)].filter(Boolean).reverse().map(w => [w.toLowerCase(), w]));
     let start = true, first = true;
-    return s.replace(/%[-+#0-9.]*[lhL]*[diouxXscfeEgGp%]|[A-Za-z0-9']+|[^A-Za-z0-9']/g, w => {
+    const out = s.replace(/%[-+#0-9.]*[lhL]*[diouxXscfeEgGp%]|[A-Za-z0-9']+|[^A-Za-z0-9']/g, (w, at) => {
       if (w.length > 1 && w[0] === '%') return w;
-      if (!/^[A-Za-z0-9']/.test(w)) { if (/[.!?:\n]/.test(w)) start = true; if (w.includes('\n')) first = true; return w; }
+      if (!/^[A-Za-z0-9']/.test(w)) { if (/[.!?:]/.test(w)) start = true; if (w.includes('\n')) { first = true; if (/^\n[ \r]*\n/.test(s.slice(at))) start = true; } return w; }
       const k = kept.get(w.toLowerCase()), lo = w.toLowerCase(), cap = lo.charAt(0).toUpperCase() + lo.slice(1);
       const out = k && k.length === w.length ? k : mode === 'upper' ? w.toUpperCase() : mode === 'lower' ? lo
         : mode === 'title' ? (first || !SMALL.has(lo) ? cap : lo) : start ? cap : lo;
       start = first = false; return out;
     });
+    // sentence case: proper names the game writes keep their capitals (hitz_fe_patch.c case_text)
+    return mode !== 'sentence' ? out : ['National Hockey League', 'Stanley Cup', "Players' Association", 'Hitz', 'Midway']
+      .reduce((t, n) => t.replace(new RegExp(`(?<![A-Za-z0-9'])${n}(?![A-Za-z0-9'])`, 'gi'), n), out);
   }
   // where a text stands: its lines and box, in the game's units
   function textBox(t, orig = S.orig) {

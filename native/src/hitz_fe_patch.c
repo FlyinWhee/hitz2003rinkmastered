@@ -29,7 +29,7 @@
 #include <math.h>
 #include <stddef.h>
 
-#define FE_PATCH_VERSION 32  /* 32: a word of another parent right next to a list joins it (franchise edit player); 31: the portraits a setting, the demo overlay hidden for captures (RECOMP_NO_DEMO_LABEL); 30: player portraits at their true shape (HITZ_PORTRAIT_SHAPE); 29: its highlight through the code, no yellow flash; 28: NEW SEASON / NEW greyed while the slots are full; 27: a centred column of like-width words is not a list; 26: a word's hole for a picture stays on it; 25: lists of words kept lined up in a mod's font or case; 24: a mod's words' case by font (menu_case); 23: the RINKMASTERED tab under the game's logo; 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 33  /* 33: whole texts cased, sentences in a Title Case font in sentence case, highlights kept on their paragraph's words (franchise welcome page); 32: a word of another parent right next to a list joins it (franchise edit player); 31: the portraits a setting, the demo overlay hidden for captures (RECOMP_NO_DEMO_LABEL); 30: player portraits at their true shape (HITZ_PORTRAIT_SHAPE); 29: its highlight through the code, no yellow flash; 28: NEW SEASON / NEW greyed while the slots are full; 27: a centred column of like-width words is not a list; 26: a word's hole for a picture stays on it; 25: lists of words kept lined up in a mod's font or case; 24: a mod's words' case by font (menu_case); 23: the RINKMASTERED tab under the game's logo; 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -1956,6 +1956,19 @@ static const char *case_kept(const char *list, const uint16_t *w, size_t n)
     }
     return NULL;
 }
+/* a sentence, not a label: 6 words or more, with 3 or more on one of its lines (the franchise globe's place
+ * descriptions, the tutorial, task texts); a font set to Title Case writes these in sentence case (user, 2026-12-20).
+ * A column of labels or names over several lines ("SPD\nSHT\nPAS...", "P. KARIYA\nD. RHODES") stays a label. */
+static int case_long(const uint16_t *s, size_t n)
+{
+    size_t i;
+    int words = 0, line = 0, most = 0, in = 0;
+    for (i = 0; i < n && s[i]; i++) {
+        if (s[i] == '\n') { line = 0; in = 0; continue; }
+        if (case_alnum(s[i])) { if (!in) { words++; if (++line > most) most = line; } in = 1; } else in = 0;
+    }
+    return words >= 6 && most >= 3;
+}
 static void case_text(uint16_t *s, size_t n, int mode)
 {
     static const char *const small = "a an and at by for in of on or the to vs";
@@ -1970,8 +1983,13 @@ static void case_text(uint16_t *s, size_t n, int mode)
             if (j < n && s[j] && s[j] < 128 && strchr("diouxXscfeEgGp%", (char)s[j])) { i = j + 1; continue; }
         }
         if (!case_alnum(c)) {
-            if (c == '.' || c == '!' || c == '?' || c == ':' || c == '\n') start = 1;
-            if (c == '\n') first = 1;
+            if (c == '.' || c == '!' || c == '?' || c == ':') start = 1;
+            if (c == '\n') {                         /* a wrapped line goes on with its sentence; a blank line starts one */
+                size_t j = i + 1;
+                first = 1;
+                while (j < n && (s[j] == ' ' || s[j] == '\r')) j++;
+                if (j < n && s[j] == '\n') start = 1;
+            }
             i++;
             continue;
         }
@@ -1988,6 +2006,19 @@ static void case_text(uint16_t *s, size_t n, int mode)
         }
         start = first = 0;
         i = k;
+    }
+    if (mode == 4) {   /* sentence case: proper names the game writes keep their capitals (the legal screens, the welcome texts) */
+        static const char *const names[] = { "National Hockey League", "Stanley Cup", "Players' Association", "Hitz", "Midway" };
+        size_t q, L, j;
+        for (q = 0; q < sizeof names / sizeof names[0]; q++) {
+            L = strlen(names[q]);
+            for (i = 0; i + L <= n && s[i]; i++) {
+                if (i && case_alnum(s[i - 1])) continue;
+                for (j = 0; j < L && case_lo(s[i + j]) == case_lo((uint8_t)names[q][j]); j++) ;
+                if (j < L || (i + L < n && case_alnum(s[i + L]))) continue;
+                for (j = 0; j < L; j++) s[i + j] = (uint8_t)names[q][j];
+            }
+        }
     }
 }
 /* Words the game's code writes into the layouts, from its own strings: the main menu's first entry is set to
@@ -2016,7 +2047,7 @@ static void case_literals(void)
  * [0x80015011 len][0x00015010 ml: -1, count, kern count, 0x1c, kern offset (+8), 32-byte glyphs from +20: u16 code,
  * u16 kern count, f32 x y w h advance offset, u32 first kern][pairs: u32 before, f32 move] then its gmIX sheet. */
 typedef struct { uint16_t p, c; float v; } FKern;
-typedef struct { char name[20]; float adv[256], xo[256], w[256]; uint8_t has[256]; FKern *k; int nk; } FFont;
+typedef struct { char name[20]; float adv[256], xo[256], w[256], line; uint8_t has[256]; FKern *k; int nk; } FFont;   /* line: a cell's height (the tallest of 32..126), as the Studio's */
 static FFont s_ff[2][8];        /* [0] the game's, [1] the mod's */
 static int s_nff[2];
 static uint32_t s_ff_sig;       /* the mod's tables (the menus' stamp) */
@@ -2051,6 +2082,7 @@ static void fonts_load(int which, const uint8_t *b, size_t n)
             if (c > 255) continue;
             f->has[c] = 1;
             memcpy(&f->w[c], q + 12, 4); memcpy(&f->adv[c], q + 20, 4); memcpy(&f->xo[c], q + 24, 4);
+            { float h; memcpy(&h, q + 16, 4); if (c < 127 && h > f->line && h < 512.0f) f->line = h; }
             if (which) s_ff_sig = s_ff_sig * 33u + (uint32_t)(f->adv[c] * 16.0f) + (uint32_t)(f->xo[c] * 64.0f) + c;
             for (j = 0; f->k && j < cn && (size_t)k0 + j < nk && ko - 8 + 8 * (k0 + j) + 8 <= ml; j++) {
                 FKern *e = &f->k[f->nk++];
@@ -2157,7 +2189,8 @@ static float obj_screen_x(Pkg *pk, int i, float *py, float *scale)
     *scale = s;
     return x;
 }
-typedef struct { int i; uint32_t parent; const char *font; size_t fl; float x, k, left, dx, sx, sy, sk, sleft; int just, list, in; uint16_t old[128], now[128]; } TextObj;
+#define TEXT_MAX 1024   /* a text's characters handled (the franchise welcome page's paragraph has 600; was 127) */
+typedef struct { int i; uint32_t parent; const char *font; size_t fl; float x, k, left, dx, sx, sy, sk, sleft; int just, list, in, mode; uint16_t old[TEXT_MAX], now[TEXT_MAX]; } TextObj;
 static int patch_text(Pkg *pk)
 {
     Node *res = top_find(pk, "Res\xcc");
@@ -2190,7 +2223,7 @@ static int patch_text(Pkg *pk)
         }
         if (st && r < count && (o = rd32(rq + 4 + 24 * r + 4)) < nl) {
             TextObj *t = &T[nt];
-            size_t n = st->n / 2 < 127 ? st->n / 2 : 127, q;
+            size_t n = st->n / 2 < TEXT_MAX - 1 ? st->n / 2 : TEXT_MAX - 1, q;
             nm = (const char *)names + o;
             stem = nm;
             for (; *nm && nm < (const char *)names + nl; nm++) if (*nm == '\\' || *nm == '/') stem = nm + 1;
@@ -2198,6 +2231,8 @@ static int patch_text(Pkg *pk)
             t->i = i; t->parent = parent; t->just = (int)just; t->font = stem; t->fl = dot ? (size_t)(dot - stem) : strlen(stem);
             for (q = 0; q < n; q++) t->old[q] = t->now[q] = (uint16_t)(st->v[2 * q] | st->v[2 * q + 1] << 8);
             mode = s_case[0] ? case_mode(t->font, t->fl) : 0;
+            if (mode == 3 && case_long(t->now, n)) mode = 4;      /* Title Case for labels, sentences in sentence case */
+            t->mode = mode;
             if (mode) {
                 case_text(t->now, n, mode);
                 for (q = 0; q < n; q++) {
@@ -2209,6 +2244,63 @@ static int patch_text(Pkg *pk)
             nt++;
         }
         free(od.f);
+    }
+    /* Highlights laid over a paragraph (the franchise welcome page, spn_NEW_FRANCHISE.fng: a white paragraph, left-aligned
+     * over several lines, and coloured words, each its own object, placed on its words in the game's font): each takes
+     * the paragraph's own letters there (its case) and moves to where they are in the font shown. Found by place: on one
+     * of the paragraph's lines (the font's cell height apart) and at a word's start, within 2 units. */
+    for (j = 0; j < nt; j++) {
+        TextObj *P = &T[j];
+        const FFont *g = font_of(0, P->font, P->fl), *f = font_of(1, P->font, P->fl);
+        int nlines = 1, q, h;
+        float px, py, kp, lg, lm;
+        if (!g || !f || (P->just & 3) || !P->old[0] || g->line < 1.0f) continue;
+        for (q = 0; P->old[q]; q++) if (P->old[q] == '\n' && P->old[q + 1]) nlines++;
+        if (nlines < 2) continue;
+        px = obj_x(&pk->objs.v[P->i].d); py = obj_y(&pk->objs.v[P->i].d); kp = obj_scale(&pk->objs.v[P->i].d);
+        lg = g->line; lm = f->line >= 1.0f ? f->line : lg;
+        for (h = 0; h < nt; h++) {
+            TextObj *H = &T[h];
+            float hx, hy, line0, fi, target, best = 3.0f, kh;
+            int li, ls, c, bc = -1, len, cut = 0;
+            char txt[128];
+            Buf nb = { 0 };
+            if (h == j || !H->old[0] || (H->just & 3) || (H->just & 4) != (P->just & 4) || H->parent != P->parent ||
+                H->fl != P->fl || _strnicmp(H->font, P->font, P->fl)) continue;
+            for (len = 0; H->old[len] && H->old[len] != '\n' && H->old[len] != '\r'; len++) ;
+            if (H->old[len] || len < 1 || len > 126) continue;                      /* one line */
+            kh = obj_scale(&pk->objs.v[H->i].d);
+            if (fabsf(kh - kp) > 0.01f) continue;
+            hx = obj_x(&pk->objs.v[H->i].d); hy = obj_y(&pk->objs.v[H->i].d);
+            line0 = P->just & 4 ? py - (nlines - 1) * lg * kp / 2 : py;
+            fi = (hy - line0) / (lg * kp);
+            li = (int)floorf(fi + 0.5f);
+            if (li < 0 || li >= nlines || fabsf(hy - (line0 + li * lg * kp)) > 2.0f) continue;
+            for (ls = 0, q = 0; q < li; ls++) if (P->old[ls] == '\n') q++;           /* the line's first character */
+            target = (hx - px) / kp;
+            for (c = ls; P->old[c] && P->old[c] != '\n' && P->old[c] != '\r'; c++) {
+                float d;
+                if (c > ls && P->old[c - 1] != ' ') continue;                       /* a word's start */
+                d = fabsf(font_pen(g, P->old + ls, c - ls) - target);
+                if (d < best) { best = d; bc = c; }
+            }
+            if (bc < 0) continue;
+            for (q = 0; q < len; q++) {                                              /* the paragraph's letters, else its own */
+                uint16_t pc = cut ? 0 : P->old[bc + q];
+                if (!pc || pc == '\n' || pc == '\r') cut = 1;
+                txt[q] = (char)(!cut && case_lo(pc) == case_lo(H->old[q]) ? P->now[bc + q]      /* past it: the paragraph's case */
+                              : P->mode == 1 ? case_up(H->old[q]) : P->mode == 2 || P->mode == 4 ? case_lo(H->old[q]) : H->now[q]);
+            }
+            txt[len] = 0;
+            if (clone_object(&pk->objs.v[H->i].d, &nb, obj_guid(&pk->objs.v[H->i].d), NULL, txt,
+                             (font_pen(f, P->now + ls, bc - ls) - font_pen(g, P->old + ls, bc - ls)) * kp,   /* by the fonts' difference */
+                             (P->just & 4 ? li - (nlines - 1) / 2.0f : (float)li) * (lm - lg) * kp, -1)) {
+                b_free(&pk->objs.v[H->i].d);
+                pk->objs.v[H->i].d = nb;
+                H->old[0] = 0;                                                       /* done: not part of a list */
+                changed++;
+            } else b_free(&nb);
+        }
     }
     /* A word with a hole for a picture ("PRESS     TO CONTINUE", the A button in the gap: 3 or more spaces): as many
      * spaces as keep the hole's width in the font shown, and the object moved so the hole's middle stays on the picture. */
