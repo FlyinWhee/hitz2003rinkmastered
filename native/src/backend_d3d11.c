@@ -284,7 +284,7 @@ static int msaa_effective(void)
 }
 
 #define SET_ITEMS 25
-enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_TRIVIA, IT_SLEEVE, IT_CLOSE, IT_QUIT, IT_WEAR };
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_TRIVIA, IT_SLEEVE, IT_CLOSE, IT_QUIT, IT_WEAR, IT_PORTRAIT };   /* IT_WEAR and after: in-game screen only, not F1's */
 
 static volatile LONG s_bugcap_req;          /* F12: a bug capture (bugcap_frame) */
 static volatile LONG s_site_req;            /* Ctrl+F12: a website pair (1); Ctrl+Shift+F12: start / stop a clip (2) */
@@ -600,7 +600,7 @@ static int set_count(int i)
     case IT_INTRO: return 3;
     case IT_SHARP: return 4;
     case IT_SSAO: return 3;
-    case IT_BLOOM: case IT_HAZE: case IT_SHEEN: case IT_SCRATCH: case IT_WEAR: return 2;
+    case IT_BLOOM: case IT_HAZE: case IT_SHEEN: case IT_SCRATCH: case IT_WEAR: case IT_PORTRAIT: return 2;
     case IT_RBLUR: return 5;
     case IT_HIRES: return set_disabled(IT_HIRES) ? 0 : 2;
     }
@@ -628,6 +628,7 @@ static int set_get(int i)
     case IT_STRETCH: return s_stretch ? 1 : 0;
     case IT_HUD: return s_hud_edges;
     case IT_SLEEVE: return cfg_get("sleeve_numbers", ENH_SLEEVES) ? 1 : 0;
+    case IT_PORTRAIT: return cfg_get("portraits", ENH_PORTRAITS) ? 1 : 0;
     case IT_TRIVIA: return cfg_get_s("saves", "skip_trivia", 0) ? 1 : 0;
     case IT_VSYNC: return g.vsync ? 1 : 0;
     case IT_HIRES: return s_hires ? 1 : 0;
@@ -662,6 +663,7 @@ static const char *set_text(int i)
     case IT_AA: return SET_AA[v];
     case IT_ANISO: return SET_ANISO[v];
     case IT_FS: case IT_VSYNC: case IT_HUD: case IT_TRIVIA: case IT_SLEEVE: return SET_OFFON[v];
+    case IT_PORTRAIT: return v ? "On (next launch)" : "Off (next launch)";
     case IT_INTRO: return v == 2 ? "Skip to the intro movie (next launch)" : v ? "Fast (next launch)" : "Off (next launch)";
     case IT_HIRES: return !pack_installed() ? "Not installed" : s_scale_f < 2.0f ? "Needs 2x or higher" : SET_OFFON[v];
     }
@@ -688,6 +690,7 @@ static void video_log_state(const char *event)
     fflush(stderr);
 }
 
+static const char *gm_label(int it);
 static void set_put(int i, int v)
 {
     char previous[80];
@@ -711,6 +714,7 @@ static void set_put(int i, int v)
         cfg_put("sleeve_numbers", v); hitz_backs_set_sleeves(v); break;
     }
     case IT_INTRO: cfg_put_s("startup", "fast_intro", v); break;
+    case IT_PORTRAIT: cfg_put("portraits", v); break;   /* the menus are patched at start-up (kernel_path.c) */
     case IT_TRIVIA: {
         extern void hitz_autosave_set_skip_trivia(int on);   /* hitz_autosave.c */
         cfg_put_s("saves", "skip_trivia", v); hitz_autosave_set_skip_trivia(v); break;
@@ -732,7 +736,7 @@ static void set_put(int i, int v)
     case IT_HIRES: s_hires = v; cfg_put_s("textures", "enabled", v); s_tex_flush = 1; break;   /* cached textures are re-made */
     }
     if (i != IT_FS && strcmp(previous, set_text(i))) {
-        fprintf(stderr, "[VIDEO] change %s: %s -> %s\n", SET_LABEL[i], previous, set_text(i));
+        fprintf(stderr, "[VIDEO] change %s: %s -> %s\n", i < SET_ITEMS ? SET_LABEL[i] : gm_label(i), previous, set_text(i));
         video_log_state("settings-change");
     }
 }
@@ -855,7 +859,7 @@ static const int GM_TOP[] = { IT_PRESET, IT_QUALITY, IT_FS, IT_ADV, IT_CTRL, IT_
 static const int GM_ADV[] = { IT_HDR_DISPLAY, IT_FS, IT_RES, IT_WIDE, IT_HUD, IT_STRETCH, IT_FPS, IT_VSYNC,
                               IT_HDR_IMAGE, IT_AA, IT_PAA, IT_ANISO, IT_SHARP, IT_COLOR,
                               IT_HDR_ARENA, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_WEAR, IT_RBLUR,
-                              IT_HDR_GAME, IT_SLEEVE, IT_INTRO, IT_TRIVIA };
+                              IT_HDR_GAME, IT_SLEEVE, IT_PORTRAIT, IT_INTRO, IT_TRIVIA };
 static int s_gm_page;                        /* 0 top, 1 advanced, 2 controls (its own screen), 3 mods, 4 the mod's parts */
 #define MODS_ROWS 20                         /* the mods page: NONE and up to 19 mods */
 static int gm_top_n(void);
@@ -880,6 +884,7 @@ static const struct { int it, orig, enh, low; } PRESETS[] = {
     { IT_SHEEN, 0, ENH_SHEEN, ENH_SHEEN }, { IT_SCRATCH, 0, ENH_SCRATCHES, ENH_SCRATCHES }, { IT_WEAR, 0, ENH_WEAR, ENH_WEAR },
     { IT_RBLUR, 0, ENH_REFLECTIONS, 1 }, { IT_ICE, 0, ENH_ICE, ENH_ICE }, { IT_HIRES, 0, ENH_HIRES, ENH_HIRES },
     { IT_INTRO, 0, ENH_FAST_INTRO, ENH_FAST_INTRO }, { IT_HUD, 0, ENH_HUD_EDGES, ENH_HUD_EDGES }, { IT_SLEEVE, 0, ENH_SLEEVES, ENH_SLEEVES },
+    { IT_PORTRAIT, 0, ENH_PORTRAITS, ENH_PORTRAITS },
 };
 #define PRESET_N ((int)(sizeof PRESETS / sizeof PRESETS[0]))
 static int set_get(int i);
@@ -931,6 +936,7 @@ static const char *gm_label(int it)
     case IT_HUD: return "HUD AT EDGES:";
     case IT_TRIVIA: return "SKIP TRIVIA:";
     case IT_SLEEVE: return "SLEEVE NUMBERS:";
+    case IT_PORTRAIT: return "PLAYER PORTRAITS:";
     case IT_SSAO: return "AMBIENT OCCLUSION:";
     case IT_BLOOM: return "BLOOM:";
     case IT_HAZE: return "ARENA HAZE:";
@@ -970,6 +976,7 @@ static const char *gm_help(int it)
     case IT_HUD: return "SCORES AND BOOST METERS OUT BY THE SCREEN EDGES";
     case IT_TRIVIA: return "NO TRIVIA QUESTION AFTER A MATCH (THE GAME STILL SAVES)";
     case IT_SLEEVE: return "NUMBERS ON THE SLEEVES, FOR THE MOD TEAMS THAT HAVE THEM";
+    case IT_PORTRAIT: return "PLAYER PHOTOS AT THEIR TRUE SHAPE, NOT SQUEEZED. NEXT LAUNCH";
     case IT_SSAO: return "SOFT CONTACT SHADING ON THE ICE, BOARDS AND CROWD";
     case IT_BLOOM: return "A SOFT GLOW ON THE GOAL LIGHT AND ARENA LIGHTS";
     case IT_HAZE: return "A FAINT HAZE OVER THE FAR STANDS AND RAFTERS";

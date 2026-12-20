@@ -11,6 +11,7 @@
 #define ENH_ANISO_I      1      /* anisotropy: 1 << step = 2x */
 #define ENH_HUD_EDGES    1
 #define ENH_SLEEVES      1
+#define ENH_PORTRAITS    1      /* player portraits at their true shape (menus; next launch) */
 #define ENH_FXAA         1      /* [post] */
 #define ENH_SHARPEN      1
 #define ENH_COLOR        0

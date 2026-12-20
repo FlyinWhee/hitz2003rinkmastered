@@ -61,6 +61,7 @@ at the end ("Keeping the docs current").
 | `[display] quality_low` | 0 (default) / 1: the quality PRESENTATION > Enhanced was last set to (QUALITY Low), kept so switching back to Enhanced from Original keeps it |
 | `[display] hud_edges` | 1 (default) HUD at the screen edges in wide matches / 0 HUD in the 4:3 middle (`RECOMP_WS_TRACE` logs the `[WS] hud cluster` decisions) |
 | `[display] wide_menus` | 1 (default) the menu screens laid out for a wide screen (every screen with the arc backdrop) / 0 every menu a pillarboxed 4:3 picture; no menu row yet |
+| `[display] portraits` | 1 (default) player portraits at their true shape / 0 the game's squeezed boxes (PLAYER PORTRAITS in CUSTOMIZE...; the Original presentation sets 0). The menus are patched at start-up, so a change shows at the next launch |
 | `[display] sleeve_numbers` | 1 (default) the mod teams' sleeve numbers shown / 0 hidden (SLEEVE NUMBERS in CUSTOMIZE...; the Original presentation sets 0) |
 | `[saves] skip_trivia` | 0 (default) / 1: no trivia question after a match (the settings are still saved then; SKIP TRIVIA) |
 | `[teams] nhl` (a mod's `mod.ini`, not settings.ini) | team slots beyond 0-29 that hold NHL teams (the NHL import: `50,54` for Vegas, Seattle); Choose Teams lists them with the league (`hitz_teams.c`) |
@@ -126,6 +127,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_ORIGINAL_GLYPHS=1` | keeps the 2002 Xbox button art instead of the modern glyphs (comparison only; the modern glyphs have no menu switch) |
 | `RECOMP_MENU_DUMP=<file.bmp>` | writes the in-game settings screen to a BMP on every redraw (frame dumps do not see the overlay; needs a non-minimised window) |
 | `RECOMP_NO_PATCHES=1` | ignore the `patches\` layer (original menus) |
+| `RECOMP_NO_DEMO_LABEL=1` / `2` | footage for the website: the attract demo without its "demo mode" line (1), and without the HITZ logo in the corner too (2). The menu patch hides them in `demo.fng` (`hitz_fe_patch.c` `patch_demo`); never a setting. Its value is part of the menus stamp, so the next launch without it puts the line back (a 50 ms rebuild). Record with Ctrl+Shift+F12 or `RECOMP_SITE_PAIR` (below) |
 | `RECOMP_MOD=<name>` | activate a mod for this run (overrides `[mods] active`) |
 | `RECOMP_MOD_LOG=1/2` | log keyed textures (hits, or hits and misses) — for mapping mod textures |
 | `RECOMP_BACKS_TRACE=1` | logs the back stamping (`[BACKS]`: each slot's numbers / letters record and the team found, each glyph moved, each sleeve number) and the skater's materials and arm vertices (`hitz_backs.c`) |

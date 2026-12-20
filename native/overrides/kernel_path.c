@@ -404,6 +404,8 @@ extern void hitz_fe_patch_set_title_layout(float lx, float ly, float ls, float s
 extern void hitz_fe_patch_set_title_tab(int on);   /* the edition's tab under the game's own logo */
 extern void hitz_fe_patch_set_case(const char *spec, const char *keep);   /* menu_case, menu_case_keep: the words' case by font */
 extern void hitz_fe_patch_set_subtitle_off(int off);   /* subtitle_show=0: nothing under the logo */
+extern void hitz_fe_patch_set_portraits(int on);       /* [display] portraits: the portraits' true shape */
+#include "../src/hitz_defaults.h"
 extern int hitz_mods_unpack(const WCHAR *mods_dir);                      /* hitz_mods.c */
 #include "../src/hitz_mods.h"
 extern void hitz_movie_init(const wchar_t *mod_dir, unsigned off);   /* hitz_movie.c: a mod's intro movie */
@@ -443,6 +445,11 @@ static void mod_init(void)
         hitz_mods_unpack(mods);
     }
     mod_pick(base);
+    {   /* Rinkmastered Options > PLAYER PORTRAITS (the menus are patched once, here: a change shows at the next launch) */
+        WCHAR ini[MAX_PATH];
+        swprintf_s(ini, MAX_PATH, L"%s\\NHLHitz2003\\settings.ini", base);
+        hitz_fe_patch_set_portraits((int)GetPrivateProfileIntW(L"display", L"portraits", ENH_PORTRAITS, ini));
+    }
     hitz_fe_patch_set_case(NULL, NULL);
     if (s_mod_dir[0] && !(s_mod_off & HITZ_PART_MENUS)) {   /* the menus' words in UPPER / lower / Title / Sentence case, by font */
         char spec[256], keep[512];

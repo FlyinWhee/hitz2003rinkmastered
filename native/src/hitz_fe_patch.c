@@ -29,7 +29,7 @@
 #include <math.h>
 #include <stddef.h>
 
-#define FE_PATCH_VERSION 30  /* 30: player portraits at their true shape (HITZ_PORTRAIT_SHAPE); 29: its highlight through the code, no yellow flash; 28: NEW SEASON / NEW greyed while the slots are full; 27: a centred column of like-width words is not a list; 26: a word's hole for a picture stays on it; 25: lists of words kept lined up in a mod's font or case; 24: a mod's words' case by font (menu_case); 23: the RINKMASTERED tab under the game's logo; 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 31  /* 31: the portraits a setting, the demo overlay hidden for captures (RECOMP_NO_DEMO_LABEL); 30: player portraits at their true shape (HITZ_PORTRAIT_SHAPE); 29: its highlight through the code, no yellow flash; 28: NEW SEASON / NEW greyed while the slots are full; 27: a centred column of like-width words is not a list; 26: a word's hole for a picture stays on it; 25: lists of words kept lined up in a mod's font or case; 24: a mod's words' case by font (menu_case); 23: the RINKMASTERED tab under the game's logo; 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -1459,6 +1459,25 @@ static int patch_portraits(Pkg *pk)
         if (!memcmp(pk->objs.v[i].tag, "FOb\xea", 4) && name_has_portrait(&pk->objs.v[i].d)) n += portrait_shape(&pk->objs.v[i].d);
     return n > 0;
 }
+/* The portraits' shape is a presentation setting (settings.ini [display] portraits, read at start-up by
+ * kernel_path.c): 0 leaves the game's squeezed boxes. */
+static int s_portraits = 1;
+void hitz_fe_patch_set_portraits(int on) { s_portraits = on ? 1 : 0; }
+
+/* Footage without the attract demo's overlay, for the website (RECOMP_NO_DEMO_LABEL; never a setting):
+ * 1 hides the "demo mode" line of demo.fng, 2 the HITZ logo in its corner too. */
+static int demo_label_off(void)
+{
+    const char *e = getenv("RECOMP_NO_DEMO_LABEL");
+    return e && *e >= '1' && *e <= '9' ? (*e == '1' ? 1 : 2) : 0;
+}
+static int patch_demo(Pkg *pk)
+{
+    if (find_obj(pk, "MED_ITAL_15(1)") < 0) return 0;
+    hide_obj(pk, "MED_ITAL_15(1)");
+    if (demo_label_off() >= 2) hide_obj(pk, "z_HITZ(201)");
+    return 1;
+}
 /* a frame piece moved to y (and resized when w / h are not 0) */
 static int cs_place(Pkg *pk, uint32_t guid, float y, float w, float h)
 {
@@ -2296,13 +2315,15 @@ uint8_t *hitz_fe_patch_bundle(const uint8_t *src, size_t n, size_t *out_n)
             { "olbio.fng", patch_portraits, 0 }, { "chooseplayers.fng", patch_portraits, 0 }, { "rosters.fng", patch_portraits, 0 },
             { "awards.fng", patch_portraits, 0 }, { "tourney_awards.fng", patch_portraits, 0 }, { "freeagency.fng", patch_portraits, 0 },
             { "jerseynumbers.fng", patch_portraits, 0 }, { "spn_create_appearance.fng", patch_portraits, 0 },
-            { "spn_fantasystats.fng", patch_portraits, 0 }, { "spn_trade_stats.fng", patch_portraits, 0 } };
+            { "spn_fantasystats.fng", patch_portraits, 0 }, { "spn_trade_stats.fng", patch_portraits, 0 },
+            { "demo.fng", patch_demo, 0 } };
         int which = -1, k2;
         Pkg pk;
         Buf nb = { 0 };
         for (k2 = 0; k2 < (int)(sizeof P / sizeof P[0]); k2++)
             if (e[i].nl == strlen(P[k2].name) && !memcmp(e[i].name, P[k2].name, e[i].nl)) which = k2;
-        if (which < 0 || (P[which].fn == patch_controllers && !controls_poc())) continue;
+        if (which < 0 || (P[which].fn == patch_controllers && !controls_poc()) || (P[which].fn == patch_portraits && !s_portraits) ||
+            (P[which].fn == patch_demo && !demo_label_off())) continue;
         if (!pkg_parse(e[i].d.p, e[i].d.n, &pk) || !P[which].fn(&pk)) {
             fprintf(stderr, "[PATCH] %.*s: not the package the menu patch expects%s\n", (int)e[i].nl, e[i].name,
                     P[which].required ? "" : " (an extra: left as it is)");
@@ -2427,10 +2448,10 @@ int hitz_fe_patch_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, cons
         fprintf(stderr, "[PATCH] menus: %S not found; original menus\n", src);
         return 0;
     }
-    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s%s|%s|%dx%d|title %d%d%d%d %.1f %.1f %.3f %.1f %.1f|tab %d %d %d %.2f %.2f %.2f %.1f %.1f %.1f|line %d|font %08X %08X|case %08X\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
+    snprintf(want, sizeof want, "hitz-fe-patch %d %s|%s%s|%s|%dx%d|title %d%d%d%d %.1f %.1f %.3f %.1f %.1f|tab %d %d %d %.2f %.2f %.2f %.1f %.1f %.1f|line %d|font %08X %08X|case %08X|portraits %d|demo %d\n%S\n%lu %lu %lu %lu\n", FE_PATCH_VERSION,
              HITZ_FULL_NAME, HITZ_OPTIONS_NAME, controls_poc() ? " controls-poc" : "", s_subtitle, s_sub_w, s_sub_h,
              s_title_full, s_title_nofire, s_title_nologo, s_title_nopuck, s_logo_dx, s_logo_dy, s_logo_sc, s_sub_x, s_sub_y,
-             title_tab_on(), HITZ_TITLE_TAB_PNG_SIZE, HITZ_TITLE_TAB_FRONT_PNG_SIZE, HITZ_TITLE_TAB_X, HITZ_TITLE_TAB_Y, HITZ_TITLE_TAB_W, TITLE_TAB_RAISE, HITZ_TITLE_TAB_Z, HITZ_TITLE_TAB_ZF, !s_sub_off, (unsigned)s_ital_sig, (unsigned)s_ff_sig, case_sig(), src,
+             title_tab_on(), HITZ_TITLE_TAB_PNG_SIZE, HITZ_TITLE_TAB_FRONT_PNG_SIZE, HITZ_TITLE_TAB_X, HITZ_TITLE_TAB_Y, HITZ_TITLE_TAB_W, TITLE_TAB_RAISE, HITZ_TITLE_TAB_Z, HITZ_TITLE_TAB_ZF, !s_sub_off, (unsigned)s_ital_sig, (unsigned)s_ff_sig, case_sig(), s_portraits, demo_label_off(), src,
              fa.nFileSizeHigh, fa.nFileSizeLow, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
     old = read_all(stamp_path, &hn);
     if (old && hn < sizeof have) { memcpy(have, old, hn); have[hn] = 0; } else have[0] = 0;

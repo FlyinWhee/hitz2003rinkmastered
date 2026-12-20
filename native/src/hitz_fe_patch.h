@@ -24,6 +24,8 @@ void hitz_fe_patch_set_subtitle(const char *s);
 const char *hitz_fe_patch_subtitle(void);
 /* ... or a picture (mod.ini subtitle_image=, its size in pixels; 0 = none): drawn in the line's place */
 void hitz_fe_patch_set_subtitle_image(int w, int h);
+/* Player portraits at their true shape (settings.ini [display] portraits; 0: the game's squeezed boxes) */
+void hitz_fe_patch_set_portraits(int on);
 
 #ifdef _WIN32
 #include <wchar.h>
