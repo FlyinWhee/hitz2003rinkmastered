@@ -11,7 +11,8 @@ Studio does not mean a new download.
 
 An archive holds python/: a standalone CPython 3.12 (the toolchain's pin) with the packages installed. Every
 file comes from the lock, pinned by SHA-256. Upload the archives to the release named in the manifest's "url"
-(tag studio-<id>). Changed packages mean a new PACK_ID.
+(tag studio-<id>; create it with `gh release create ... --latest=false`: the app's update feed reads
+the release marked Latest). Changed packages mean a new PACK_ID.
 """
 import json
 import re

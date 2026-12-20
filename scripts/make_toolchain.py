@@ -17,7 +17,8 @@ Each archive holds (shallow, so Windows paths stay short):
     sdk/        Linux: what the Linux link needs that a player's PC may lack: DXVK-native's headers and its
                 d3d11 / dxgi libraries, SDL3's headers (from LINUX_SDK, default ../linux-sdk)
 
-Upload the archives to the GitHub release named in the manifest's "url" (tag toolchain-<id>). Changing a
+Upload the archives to the GitHub release named in the manifest's "url" (tag toolchain-<id>; create it with
+`gh release create ... --latest=false`: the app's update feed reads the release marked Latest). Changing a
 pin means a new TOOLCHAIN_ID, so an installed app never mixes two toolchains.
 """
 import hashlib

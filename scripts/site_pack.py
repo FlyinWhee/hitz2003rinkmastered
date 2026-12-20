@@ -8,7 +8,7 @@ GitHub Release (tag `site-media`), and .github/workflows/site.yml unpacks it int
     python scripts/site_pack.py --prune    # delete files in site/media that no page uses (the tuner's logos stay)
 
 Then upload the zip to the release, replacing the old one:
-    gh release upload site-media build/site-media.zip --clobber     (first time: gh release create site-media ...)
+    gh release upload site-media build/site-media.zip --clobber     (first time: gh release create site-media --latest=false ...)
 """
 import argparse, os, re, sys, zipfile
 
