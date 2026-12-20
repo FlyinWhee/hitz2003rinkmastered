@@ -173,8 +173,8 @@ Next (user, 2026-12-14), after the public build model (the Def Jam way, in progr
 - The app (user, 2026-12-16): when setup ends, it says that the app now lives in the game folder and the download can be
   deleted, with a button that opens the folder (built 2026-12-19, not yet seen). No Start menu / desktop shortcut.
 - What stays on disk (user, 2026-12-16: playing plus a mod must not need a large app; the Studio may be heavy): setup
-  removes the build tools and build/ after a good build (gamebuild.clean, about 1 GB). Next: the Linux app (221 MB, mostly
-  QtWebEngine) needs a launcher window without a browser engine, the engine moving into the Studio download.
+  removes the build tools and build/ after a good build (gamebuild.clean, about 1 GB). After 1.0 (user, 2026-12-19): the Linux app (221 MB,
+  mostly QtWebEngine) gets a launcher window without a browser engine, the engine moving into the Studio download.
 - The app updating itself (user, 2026-12-16): ON since 2026-12-19 (tool/README.md "Updates"): release key (secret
   UPDATE_SIGNING_KEY), the feed from the newest published GitHub release, a start-up check, and a game rebuild only when
   the update changed the game's source, asked first (user). Works from the first published release with a version (v1.0.0);
