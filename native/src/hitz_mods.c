@@ -325,6 +325,11 @@ static int id_ok(const wchar_t *s)
     return 1;
 }
 
+/* the ids already handled this start: the packages are taken newest first, so an older package of the same mod
+ * (mod-1.0.hitzmod beside mod-1.1.hitzmod, now that exports carry the version in their name) is skipped */
+static wchar_t s_seen[64][64];
+static int s_nseen;
+
 static int unpack_one(const wchar_t *mods_dir, const wchar_t *file)
 {
     wchar_t zpath[MAX_PATH], id[64], dir[MAX_PATH], tmp[MAX_PATH], old[MAX_PATH], stamp_path[MAX_PATH], path[MAX_PATH];
@@ -356,6 +361,12 @@ static int unpack_one(const wchar_t *mods_dir, const wchar_t *file)
         swprintf_s(id, 64, L"%.*s", (int)(dot ? dot - file : (ptrdiff_t)wcslen(file)), file);
     }
     if (!id_ok(id)) { fprintf(stderr, "[MODS] %S: mod id \"%S\" is not a folder name\n", file, id); free(ents); free(z); return 0; }
+    for (i = 0; i < s_nseen; i++)
+        if (!_wcsicmp(s_seen[i], id)) {
+            fprintf(stderr, "[MODS] %S: an older package of mods\\%S; the newest one is used\n", file, id);
+            free(ents); free(z); return 0;
+        }
+    if (s_nseen < 64) wcscpy_s(s_seen[s_nseen++], 64, id);
     swprintf_s(dir, MAX_PATH, L"%s\\%s", mods_dir, id);
     swprintf_s(stamp_path, MAX_PATH, L"%s\\.package", dir);
     fa = GetFileAttributesW(dir);
@@ -411,18 +422,30 @@ static int unpack_one(const wchar_t *mods_dir, const wchar_t *file)
     return ok;
 }
 
+static int newest_first(const void *a, const void *b)
+{
+    const FILETIME *x = &((const WIN32_FIND_DATAW *)a)->ftLastWriteTime, *y = &((const WIN32_FIND_DATAW *)b)->ftLastWriteTime;
+    unsigned long long tx = ((unsigned long long)x->dwHighDateTime << 32) | x->dwLowDateTime,
+                       ty = ((unsigned long long)y->dwHighDateTime << 32) | y->dwLowDateTime;
+    return tx < ty ? 1 : tx > ty ? -1 : 0;
+}
+
 int hitz_mods_unpack(const wchar_t *mods_dir)
 {
     wchar_t pat[MAX_PATH];
+    static WIN32_FIND_DATAW fds[64];
     WIN32_FIND_DATAW fd;
     HANDLE h;
-    int done = 0;
+    int done = 0, n = 0, i;
     swprintf_s(pat, MAX_PATH, L"%s\\*.hitzmod", mods_dir);
     h = FindFirstFileW(pat, &fd);
     if (h == INVALID_HANDLE_VALUE) return 0;
-    do if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) done += unpack_one(mods_dir, fd.cFileName);
+    do if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && n < 64) fds[n++] = fd;
     while (FindNextFileW(h, &fd));
     FindClose(h);
+    qsort(fds, (size_t)n, sizeof *fds, newest_first);
+    s_nseen = 0;
+    for (i = 0; i < n; i++) done += unpack_one(mods_dir, fds[i].cFileName);
     return done;
 }
 

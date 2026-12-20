@@ -42,6 +42,7 @@ Highlights: Widescreen and up to 5× resolution · 3 on 3 for six players · Aut
 - Announcer calls for a mod's players and teams
 - Live ice wear, and Modern and Realistic reflections, in replays too
 - Mods can bring their own intro movie, any length, widescreen and up to 1080p
+- Mods have a version: shown in game and in the app, and part of the exported file's name
 - The app updates itself: it offers each new release and asks before building the game again
 
 ### Changed

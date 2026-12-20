@@ -78,7 +78,7 @@ def start(mod):
             raise ValueError('Still exporting %s: wait for it, or cancel it.' % _job['mod'])
         _stop.clear()
         _job.clear()
-        _job.update(state='running', mod=mod, done=0, total=0, file='', started=time.time())
+        _job.update(state='running', mod=mod, name=modpkg.package_name(mod), done=0, total=0, file='', started=time.time())
     threading.Thread(target=_run, args=(mod,), daemon=True, name='export').start()
     return status()
 
@@ -86,7 +86,7 @@ def start(mod):
 def _run(mod):
     part = None
     try:
-        dest = free_name(mod + modpkg.EXT)
+        dest = free_name(modpkg.package_name(mod))
         part = dest + '.part'
 
         def progress(done, total, name):

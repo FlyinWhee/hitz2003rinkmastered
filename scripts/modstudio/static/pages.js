@@ -203,6 +203,10 @@ function findPlayer(el, app) {
 }
 
 // ------------------------------------------------------------------ Mod
+// the package's file name, as modpkg.package_name makes it: <id>-v<version>.hitzmod, or <id>.hitzmod without a version
+const pkgName = (mod, ver) => { const v = (ver || '').trim().replace(/[^A-Za-z0-9._-]/g, '_').replace(/^[._-]+|[._-]+$/g, '').replace(/^[vV](?=\d)/, '');
+  return v ? `${mod}-v${v}.hitzmod` : `${mod}.hitzmod`; };
+
 // the mod's identity (mod.ini [mod]), its title-screen line, and its package (.hitzmod)
 export async function modPage(el, app) {
   if (!state.mod) { el.innerHTML = `<div class="card"><b>No mod chosen.</b> Pick one at the top, make one with <b>+ New</b>,
@@ -235,7 +239,7 @@ export async function modPage(el, app) {
     <div class="card"><b>Package</b> <span class="muted">— the whole mod as one file (.hitzmod): rosters, logos, uniforms, art, this page, and the Studio's sources,
       so whoever gets it can play it and keep editing it here. To install one, drop it in the game's mods folder (the game unpacks it at start-up) or open it here.
       Unsaved team changes are not in it.</span>
-      <div class="bar" style="margin-top:8px"><button class="primary" id="mexp">Export ${h(state.mod)}.hitzmod</button>
+      <div class="bar" style="margin-top:8px"><button class="primary" id="mexp">Export ${h(pkgName(state.mod, m.version))}</button>
         <button id="mimp">Open a package…</button>${m.from_package ? '<span class="tag">installed from a package</span>' : ''}<span class="status" id="mst"></span></div></div>
     <input type="file" id="mfile" accept="image/png" style="display:none"></div>`;
   const $ = s => el.querySelector(s);
@@ -246,7 +250,8 @@ export async function modPage(el, app) {
     try { await api('/api/mod/info', { mod: state.mod, fields }); $('#mst').textContent = 'Saved.';
       if (fields.title) app.retitle(fields.title); }
     catch (x) { $('#mst').textContent = x.message; } }, 500); };
-  el.querySelectorAll('.mf input[id^="mf_"], .mf textarea').forEach(i => i.oninput = () => { save(); if (i.id === 'mf_subtitle') prev(); });
+  el.querySelectorAll('.mf input[id^="mf_"], .mf textarea').forEach(i => i.oninput = () => { save(); if (i.id === 'mf_subtitle') prev();
+    if (i.id === 'mf_version') $('#mexp').textContent = 'Export ' + pkgName(state.mod, i.value); });
   $('#mpic').onclick = () => { const f = $('#mfile'); f.value = '';
     f.onchange = () => { const rd = new FileReader(); rd.onload = async () => {
       try { await api('/api/mod/subtitle_image', { mod: state.mod, data: rd.result }); modPage(el, app); } catch (x) { alert(x.message); } };

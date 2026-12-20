@@ -21,6 +21,7 @@ mod.ini [mod]:
 import configparser
 import io
 import os
+import re
 import shutil
 import zipfile
 
@@ -110,6 +111,15 @@ def set_subtitle_image(mod, png):
 
 
 # ------------------------------------------------------------------ packages
+def package_name(mod):
+    """the package's file name: <id>-v<version>.hitzmod (the version as typed, a leading v dropped; characters a
+    file name cannot hold become _), or <id>.hitzmod without one. The name is only a label: a package unpacks to
+    its mod.ini [mod] id=, so mod-v1.1.hitzmod replaces mod-v1.0's folder"""
+    v = re.sub(r'[^A-Za-z0-9._-]', '_', info(mod)['version'].strip()).strip('._-')
+    v = re.sub(r'^[vV](?=\d)', '', v)
+    return '%s-v%s%s' % (mod, v, EXT) if v else mod + EXT
+
+
 def export(mod, out, progress=None):
     """the mod as a .hitzmod, written to the open file out: every file of its folder, mod.ini with its id;
     pictures stored, the rest deflated. progress(bytes done, bytes in all, file) as it goes; what it raises
@@ -217,11 +227,12 @@ def _drop_id(data, filename):
 
 
 def drops():
-    """the packages lying in mods\\: (file name, bytes)"""
+    """the packages lying in mods\\: (file name, bytes), newest file first"""
     if not os.path.isdir(hitzdata.MODS):
         return []
-    return [(f, open(os.path.join(hitzdata.MODS, f), 'rb').read())
-            for f in sorted(os.listdir(hitzdata.MODS)) if f.lower().endswith(EXT)]
+    names = [f for f in os.listdir(hitzdata.MODS) if f.lower().endswith(EXT)]
+    names.sort(key=lambda f: os.path.getmtime(os.path.join(hitzdata.MODS, f)), reverse=True)
+    return [(f, open(os.path.join(hitzdata.MODS, f), 'rb').read()) for f in names]
 
 
 def install(data, filename='', replace=False):
@@ -238,11 +249,15 @@ def install(data, filename='', replace=False):
 
 
 def unpack_drops():
-    """packages dropped into mods\\ that are new or changed (as the game does at start-up)"""
-    done = []
+    """packages dropped into mods\\ that are new or changed (as the game does at start-up: of several packages of
+    one mod, mod-v1.0 and mod-v1.1, only the newest file counts)"""
+    done, seen = [], set()
     for f, data in drops():
         try:
             mid = _drop_id(data, f)
+            if mid.lower() in seen:
+                continue
+            seen.add(mid.lower())
             st = os.path.join(_dir(mid), '.package')
             if os.path.exists(st) and open(st).read() == _stamp(data):
                 continue

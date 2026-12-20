@@ -19,7 +19,7 @@ function show(j) {
   if (j.state === 'running') {
     const pc = j.total ? Math.min(100, Math.floor(100 * j.done / j.total)) : 0;
     if (!box || !box.querySelector('progress')) {
-      panel(`Exporting ${j.mod}.hitzmod`, '<div class="exp-row"><progress max="100"></progress><span class="exp-pc"></span></div><p class="exp-line"></p><div class="exp-btns"><button class="exp-x">Cancel</button></div>');
+      panel(`Exporting ${j.name || j.mod + '.hitzmod'}`, '<div class="exp-row"><progress max="100"></progress><span class="exp-pc"></span></div><p class="exp-line"></p><div class="exp-btns"><button class="exp-x">Cancel</button></div>');
       box.querySelector('.exp-x').onclick = ev => { ev.target.disabled = true; api('/api/mod/export_cancel', {}).catch(x => fail(x.message)); };
     }
     box.querySelector('progress').value = pc;
@@ -42,7 +42,7 @@ async function poll() {
 
 export async function startExport(mod) {
   clearTimeout(timer);
-  panel(`Exporting ${mod}.hitzmod`, '<p>Getting the mod ready…</p>');
+  panel('Exporting…', `<p>Getting ${h(mod)} ready…</p>`);
   try { if (show(await api('/api/mod/export', { mod }))) timer = setTimeout(poll, 150); } catch (x) { fail(x.message); }
 }
 

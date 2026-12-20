@@ -11,7 +11,13 @@ deflated; no zip64 or encryption (the game's reader, `hitz_mods.c`, is a small i
 The id is `[mod] id=`, else the file's name. Unpacking writes `<id>.unpack\`, then swaps it in
 (`<id>.old` on the way), and stamps `.package` = `hitzmod <XXH3 of the zip, 16 hex>`: a drop
 whose hash matches the stamp is skipped, a folder without a stamp (made in the Studio) is never
-replaced (the Studio asks first).
+replaced (the Studio asks first). Of several packages of one id in `mods\` (`mod-v1.0.hitzmod` beside
+`mod-v1.1.hitzmod`), only the newest file (by its date) is unpacked, in the game and in the Studio; the older
+ones are skipped with a `[MODS] ... an older package` line in last_run.log.
+
+The file's name: the Studio exports `<id>-v<version>.hitzmod` (`modpkg.package_name`: the Version field as
+typed, a leading v dropped, characters a file name cannot hold made `_`), or `<id>.hitzmod` without a version.
+The name is only a label; the id inside decides the folder.
 
 `mod.ini [mod]` (UTF-8, free text; `[teams]` is the Studio's, see "More NHL teams"):
 
@@ -32,7 +38,7 @@ replaced (the Studio asks first).
 | `title_logo_x`, `title_logo_y`, `title_logo_scale` | the logo moved (screen units from where it sits, + right / down; a 16:9 screen is 853 x 480) and scaled; the puck and the fire follow it (they are FIRE GROUP's children, OVER HITZ is moved with them about the group's point -1, 32.5) |
 | `subtitle_x`, `subtitle_y` | the line's centre (default 0, 112; PRESS START is at 0, 140) |
 | `title_crop` | the Studio's own: the picture's pan (pixels at 1920x1080) and zoom over `title/source.png`, which it cuts into `title/title.png` |
-| `author`, `version`, `description` | shown in the Studio |
+| `author`, `version`, `description` | shown in the Studio, the app's mod list and the game's MODS... page (BY author - Vversion - description); `version` also names the exported file |
 
 ## The databases (`FE/*.db`)
 
