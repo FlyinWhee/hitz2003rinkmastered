@@ -537,8 +537,8 @@ static void settings_load(void)
     s_wear = clampi(cfg_get_s("post", "wear", ENH_WEAR), 0, 1);
     if (getenv("RECOMP_SCRATCHES")) s_scratches = clampi(atoi(getenv("RECOMP_SCRATCHES")), 0, 1);   /* test override, not saved */
     if (getenv("RECOMP_WEAR")) s_wear = clampi(atoi(getenv("RECOMP_WEAR")), 0, 1);   /* test override, not saved */
-    s_rblur = clampi(cfg_get_s("post", "reflections", ENH_REFLECTIONS), 0, 3);
-    if (getenv("RECOMP_REFLECTIONS")) s_rblur = clampi(atoi(getenv("RECOMP_REFLECTIONS")), 0, 3);   /* test override, not saved */
+    s_rblur = clampi(cfg_get_s("post", "reflections", ENH_REFLECTIONS), 0, 4);
+    if (getenv("RECOMP_REFLECTIONS")) s_rblur = clampi(atoi(getenv("RECOMP_REFLECTIONS")), 0, 4);   /* test override, not saved */
     s_ice_mode = cfg_get_s("ice", "mode", ENH_ICE) != 0;
     if (getenv("RECOMP_ICE_STRENGTH")) s_ice_strength = (float)atof(getenv("RECOMP_ICE_STRENGTH"));
     if (getenv("RECOMP_ICE_SCALE")) s_ice_scale = (float)atof(getenv("RECOMP_ICE_SCALE"));
@@ -601,7 +601,7 @@ static int set_count(int i)
     case IT_SHARP: return 4;
     case IT_SSAO: return 3;
     case IT_BLOOM: case IT_HAZE: case IT_SHEEN: case IT_SCRATCH: case IT_WEAR: return 2;
-    case IT_RBLUR: return 4;
+    case IT_RBLUR: return 5;
     case IT_HIRES: return set_disabled(IT_HIRES) ? 0 : 2;
     }
     return 0;
@@ -655,7 +655,7 @@ static const char *set_text(int i)
     case IT_SHEEN: return v ? "On" : "Off";
     case IT_SCRATCH: return v ? "On" : "Off";
     case IT_WEAR: return v ? "On" : "Off";
-    case IT_RBLUR: return v == 3 ? "Contact" : v == 2 ? "Softer" : v ? "Soft" : "Sharp";
+    case IT_RBLUR: return v == 4 ? "Deep" : v == 3 ? "Contact" : v == 2 ? "Softer" : v ? "Soft" : "Sharp";
     case IT_ICE: return SET_ICE[v];
     case IT_STRETCH: return SET_STRETCH[v];
     case IT_FPS: return SET_FPS[v];
@@ -1015,7 +1015,7 @@ static void gm_value(int it, char *out, size_t n)
     case IT_SHARP: { static const char *const a[4] = { "OFF", "LOW", "MEDIUM", "HIGH" }; snprintf(out, n, "%s", a[v]); return; }
     case IT_COLOR: snprintf(out, n, "%s", v ? "VIVID" : "ORIGINAL"); return;
     case IT_SSAO: snprintf(out, n, "%s", v == 2 ? "HIGH" : v ? "LOW" : "OFF"); return;
-    case IT_RBLUR: snprintf(out, n, "%s", v == 3 ? "CONTACT" : v == 2 ? "SOFTER" : v ? "SOFT" : "SHARP"); return;
+    case IT_RBLUR: snprintf(out, n, "%s", v == 4 ? "DEEP" : v == 3 ? "CONTACT" : v == 2 ? "SOFTER" : v ? "SOFT" : "SHARP"); return;
     case IT_BLOOM: snprintf(out, n, "%s", v ? "LOW" : "OFF"); return;
     case IT_INTRO: snprintf(out, n, "%s", v == 2 ? "SKIP" : v ? "FAST" : "OFF"); return;
     }
@@ -6212,7 +6212,7 @@ static int refl_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState 
     {   /* RECOMP_REFL_CYCLE=a,b,c: the mode changes every 10 frames (side-by-side frames of one moment) */
         static const char *cy = (const char *)-1;
         if (cy == (const char *)-1) cy = getenv("RECOMP_REFL_CYCLE");
-        if (cy) { int n = ((int)strlen(cy) + 1) / 2; s_rblur = clampi(cy[2 * ((g.flips / 10u) % (unsigned)n)] - '0', 0, 3); }
+        if (cy) { int n = ((int)strlen(cy) + 1) / 2; s_rblur = clampi(cy[2 * ((g.flips / 10u) % (unsigned)n)] - '0', 0, 4); }
     }
     if (!s_rblur || r->w < 600 || !rs->blend_enable || !rs->depth_write || !rs->depth_test_enable) return 0;
     if (rs->blend_src != 0x302u || rs->blend_dst != 0x303u) return 0;      /* the plain alpha blend only */
@@ -6225,7 +6225,7 @@ static void refl_prepass(RenderTarget *r, float zscale)
     D3D11_MAPPED_SUBRESOURCE mp;
     UINT w = rt_phys_w(r->w, r->h), h = rt_phys_h(r->h), hw = (w + 1) / 2, hh = (h + 1) / 2;
     float k[68];
-    int cam_ok = 0, need_cam = s_rblur == 3 && r->dtex && post3d_on();
+    int cam_ok = 0, need_cam = s_rblur >= 3 && r->dtex && post3d_on();
     if (s_rf_flip == g.flips) return;
     s_rf_flip = g.flips; s_rf_srv = NULL; s_rf_ssrv = s_rf_hsrv = NULL;
     if (!ssao_setup()) return;
@@ -6328,7 +6328,8 @@ static void refl_prepass(RenderTarget *r, float zscale)
         k[0] = m[10]; k[1] = m[11]; k[2] = m[14];
         k[4] = 1.0f / m[0]; k[5] = 1.0f / fabsf(m[5]);
         if (exact && s_rf_exact) { k[4] = ex[4]; k[5] = ex[5]; k[16] = ex[0]; k[17] = ex[1]; k[18] = ex[2]; k[19] = ex[3]; }
-        k[9] = s_rf_tune[0] > 0 ? s_rf_tune[0] : 2.0f;   /* reflections this far (on the ice) below a skate are told apart */
+        k[9] = s_rf_tune[0] > 0 ? s_rf_tune[0] : s_rblur == 4 ? 4.0f : 2.0f;   /* reflections this far (on the ice) below a skate are told apart
+                                                                              (Deep: the players whole and the boards and glass too) */
         k[10] = s_rf_tune[4] > 0 ? s_rf_tune[4] : 0.216f;   /* depth buffer / camera depth (see the shader) */
         for (i = 0; i < 3; i++) { k[24 + i] = v[i]; k[28 + i] = v[4 + i]; k[32 + i] = v[8 + i]; k[36 + i] = v[12 + i]; }
     }
@@ -6359,7 +6360,7 @@ static void refl_prepass(RenderTarget *r, float zscale)
     if (cam_ok) {                                    /* contact: a sharp copy and the heights */
         ID3D11ShaderResourceView *ds, *dss = NULL, *n2[5] = { NULL, NULL, NULL, NULL, NULL };
         if ((ds = ssao_depth_srv(r, &dss)) != NULL) {
-            if (s_rblur == 3 && s_rf_srv && s_pl_done == g.flips && s_rf_p.srv && post_target(&s_rf_s, w, h, DXGI_FORMAT_R8G8B8A8_UNORM)
+            if (s_rblur >= 3 && s_rf_srv && s_pl_done == g.flips && s_rf_p.srv && post_target(&s_rf_s, w, h, DXGI_FORMAT_R8G8B8A8_UNORM)
                 && post_target(&s_rf_h, hw, hh, DXGI_FORMAT_R8_UNORM)) {
                 ID3D11DeviceContext_PSSetShaderResources(g.ctx, 5, 1, &cs);
                 post_pass(s_rf_s.rtv, w, h, AOPS_COPY, AOB_REPLACE);
@@ -6373,7 +6374,7 @@ static void refl_prepass(RenderTarget *r, float zscale)
             ID3D11DeviceContext_PSSetShaderResources(g.ctx, 0, 5, n2);
         }
     }
-    if (s_rblur == 3 && !s_rf_hsrv) {   /* [REFL] a frame without contact: it falls back to the full reflections (the ice
+    if (s_rblur >= 3 && !s_rf_hsrv) {   /* [REFL] a frame without contact: it falls back to the full reflections (the ice
                                            blink, 2026-12-19); which part was missing. With RECOMP_BUGCAP_RING a capture (3 a run) */
         static int nlog, ncap;
         if (nlog++ < 40)
@@ -6397,7 +6398,7 @@ static void refl_plain(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderStat
     UINT w, h;
     ID3D11ShaderResourceView *cs, *none = NULL;
     int plain;
-    if (s_rblur != 3 || r->w < 600) return;
+    if (s_rblur < 3 || r->w < 600) return;
     xi = nv2a_pbx_current();
     plain = !rs->blend_enable && !rs->depth_write && !rs->depth_test_enable
          && tex_mat(xi && xi->tex_valid[0] ? &xi->tex[0] : b->texture) == 1;
@@ -7266,8 +7267,15 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
         memset(ic, 0, sizeof ic);
         if (s_rf_draw) {                              /* soft reflections: the shader blends */
             ic[24] = (float)rt_phys_w(r->w, r->h); ic[25] = (float)rt_phys_h(r->h);
-            ic[32] = 1.0f;
-            if (s_rf_hsrv) {                          /* contact: blur reach, fade reach (of the height scale), fade */
+            ic[32] = 1.0f;                            /* on; contact: 1 + the blur already at the ice (the floor) */
+            if (s_rf_hsrv && s_rblur == 4) {          /* Deep (user, 2026-12-20): the original game's full reflections, players
+                                                         whole, boards and glass, losing detail with height and fading only a
+                                                         little; a floor of blur softens the game's hard shapes at the skates */
+                ic[32] = 1.0f + 0.35f;
+                ic[33] = s_rf_tune[1] > 0 ? s_rf_tune[1] : 0.6f;
+                ic[34] = s_rf_tune[2] > 0 ? s_rf_tune[2] : 1.0f;
+                ic[35] = s_rf_tune[3] != -1.0f ? s_rf_tune[3] : 0.35f;
+            } else if (s_rf_hsrv) {                   /* contact: blur reach, fade reach (of the height scale), fade */
                 ic[33] = s_rf_tune[1] > 0 ? s_rf_tune[1] : 0.55f;   /* to about the waist and up (user, 2026-12-19; was 0.35, the knee) */
                 ic[34] = s_rf_tune[2] > 0 ? s_rf_tune[2] : 0.85f;
                 ic[35] = s_rf_tune[3] != -1.0f ? s_rf_tune[3] : 1.0f;   /* -2: paint the heights */

@@ -40,7 +40,7 @@ away.
 | Ice sheen (light-bank glints) | ICE SHEEN / `[post] sheen` | same (`sheen`, `iceworld`) | sheen=0 |
 | Ice scratches | ICE SCRATCHES / `[post] scratches` | `backend_d3d11.c`: `scratches()` and the `mark` pass after the AO composite (`ps_mark`): the scratched-ice base, a web of straight skate marks and frost that take the sheet towards cool white; it starts nearly fresh and ages over a period, on game time (`wear_now`: the period's elapsed seconds at 0x004921C8; still while paused, at stoppages and in replays) | scratches=0 |
 | Ice wear | ICE WEAR / `[post] wear` | `backend_d3d11.c` (`wear_skate_draw`, `wear_frame`, `wear_passes`, `vs_wline` / `ps_wline`, `vs_wbake` / `ps_wbake`, the `mark` pass), `hitz_wear_reset` (new match, menus, intermission): what the skaters do live: brief cuts behind the skates, snow from hard stops, the goalies' creases scuffed, and the base aged further where play has been | wear=0 |
-| Soft ice reflections | REFLECTIONS / `[post] reflections` 0 sharp, 1 soft, 2 softer, 3 contact | `backend_d3d11.c` (`refl_prepass`, `refl_draw`), `d3d11_rc_hlsl.h` (`irf`) | reflections=0 |
+| Soft ice reflections | REFLECTIONS / `[post] reflections` 0 sharp, 1 soft, 2 softer, 3 contact, 4 deep | `backend_d3d11.c` (`refl_prepass`, `refl_draw`), `d3d11_rc_hlsl.h` (`irf`) | reflections=0 |
 | Experimental "enhanced ice" (old, off) | ICE (F1 list only) / `[ice] mode` | `d3d11_rc_hlsl.h` `ice_post`, `hitz_ice_textures.h` | mode=0 (default) |
 | In-game RINKMASTERED OPTIONS screen (the "Rinkmastered" branding for the recomp's options) + exit / clear-progress prompts | Pause > Options > RINKMASTERED OPTIONS, F1, controller Back | `hitz_menu.c` (drawing), `backend_d3d11.c` (`gm_*`, `quit_*`), hooks `0xC7A20`, `0xFB840`, `hitz_fe_patch.c` | F1 menu is the fallback |
 | Controls screen with remapping (Options > Controllers, the pause menu's CONTROLLERS, and Rinkmastered Options > CONTROLLERS...): per-pad button swaps applied only during play, vibration per pad, apply to all, help; slides in and out with the game's own transitions | on by default; `RECOMP_NEW_CONTROLS=0` keeps the game's screen; remaps in `[controls] padN`, `vibrationN` | `backend_d3d11.c` (`cc_*`), `hitz_menu.c` (`hm_controls_region`, `hm_draw_controls`), `hitz_pads.c` (`controls_apply`, `hitz_pads_screen_input`, `hitz_pads_raw`), `hitz_fe_patch.c` (`patch_controllers`) | RECOMP_NEW_CONTROLS=0 |
@@ -191,7 +191,11 @@ that distance times the ray's slope is its height above the ice. The combiner th
 copy at the skates, the blurred one higher up, and raises the ice layer's alpha with height, so the
 reflection fades into a copy of the bare ice taken right after the plain ice draws (`refl_plain`; fading
 by covering it with the translucent layer left a silhouette, that layer's colour differs), so it is gone
-by the knees (as on the PS2) and the boards' reflection with it: whiter ice. The
+by the knees (as on the PS2) and the boards' reflection with it: whiter ice. Deep (4, user 2026-12-20) is the
+same pipeline tuned for the original game's full reflections: heights over 4 units instead of 2 (the players whole,
+the boards and glass), fully soft by head height, faded only 35% at the top, and some blur already at the ice (35%,
+`irf.x` = 1 + that floor) so the skates' reflection is not cut-out sharp. The hard stepped grey shapes beside the
+players are the game's shadows, drawn over the ice: no reflections mode touches them. The
 depth buffer's linear depth is 0.216 of the camera's view depth (the shadows, flat on the ice, give
 it). The mirrored players are marked as players in the stencil too, so the stencil cannot tell them
 from the real ones.
