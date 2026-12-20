@@ -29,7 +29,7 @@
 #include <math.h>
 #include <stddef.h>
 
-#define FE_PATCH_VERSION 31  /* 31: the portraits a setting, the demo overlay hidden for captures (RECOMP_NO_DEMO_LABEL); 30: player portraits at their true shape (HITZ_PORTRAIT_SHAPE); 29: its highlight through the code, no yellow flash; 28: NEW SEASON / NEW greyed while the slots are full; 27: a centred column of like-width words is not a list; 26: a word's hole for a picture stays on it; 25: lists of words kept lined up in a mod's font or case; 24: a mod's words' case by font (menu_case); 23: the RINKMASTERED tab under the game's logo; 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
+#define FE_PATCH_VERSION 32  /* 32: a word of another parent right next to a list joins it (franchise edit player); 31: the portraits a setting, the demo overlay hidden for captures (RECOMP_NO_DEMO_LABEL); 30: player portraits at their true shape (HITZ_PORTRAIT_SHAPE); 29: its highlight through the code, no yellow flash; 28: NEW SEASON / NEW greyed while the slots are full; 27: a centred column of like-width words is not a list; 26: a word's hole for a picture stays on it; 25: lists of words kept lined up in a mod's font or case; 24: a mod's words' case by font (menu_case); 23: the RINKMASTERED tab under the game's logo; 22: RINKMASTERED on the title screen, a mod's whole title picture; 21: shorter help line; 20: Choose Tourney as Choose Season; 19: RESET PROGRESS lined up; 16-18: Choose Season lists the saved seasons; 15: DELETE FRANCHISE; 14: no LOAD FRANCHISE, franchise exit text; 13: a mod's subtitle on the title screen; 10-12: no SAVE entries (12: franchise too), RESET PROGRESS; 8: copies follow every script's position; 6: labels placed by width; 5: prompt grid, View, help line */
 #define VIEW_TEXTURE "\\Project\\Hitz2003\\Art\\FE\\Textures\\circle_hilight.tga"
 #define GUID_BASE 0x7EC00u   /* unused by the disc's packages (they stay below 0x20000) */
 
@@ -2123,8 +2123,41 @@ static float obj_scale(const Buf *o)   /* the Init script's size key (fifth Kd: 
  * game's font and spelling; a word of another width (a mod's font, another case) moves its left edge by half the
  * difference. So the words of a list (3 or more of one parent, font and size whose left edges are within 4 units,
  * measured as the game had them) are moved to keep their left edge; a lone centred word (a heading) keeps its centre.
- * Returns the number of objects changed. */
-typedef struct { int i; uint32_t parent; const char *font; size_t fl; float x, k, left, dx; int just, list; uint16_t old[128], now[128]; } TextObj;
+ * A word of another parent joins a list when it starts at the list's left edge on the screen, in its font and size,
+ * within 40 units (about a row and a half) above or below one of its words: franchise's edit player list
+ * (createplayer_02.fng) has five words in a group and APPEARANCE / CONTINUE at the top level under them (2026-12-20).
+ * Not any word on the screen with that left edge: the tutorial's centred paragraphs and the jersey number grid's
+ * columns would line up by chance. Returns the number of objects changed. */
+static int obj_is_group(const Buf *o)   /* ObjD's Ot = 5: a group, whose size scales its children */
+{
+    Flds od;
+    int j, g = 0;
+    if (obj_od(o, &od))
+        for (j = 0; j < od.n; j++) if (f_is(&od.f[j], "Ot") && od.f[j].n >= 4) g = rd32(od.f[j].v) == 5;
+    free(od.f);
+    return g;
+}
+/* an object's place on the screen and the scale its parents give it: each parent adds its place, a group scales
+ * what is under it first (as the Studio draws a screen, menuart.screen; turns are left out) */
+static float obj_screen_x(Pkg *pk, int i, float *py, float *scale)
+{
+    float x = obj_x(&pk->objs.v[i].d), y = obj_y(&pk->objs.v[i].d), s = 1.0f;
+    uint32_t p = obj_parent(&pk->objs.v[i].d);
+    int depth, k;
+    for (depth = 0; p && depth < 8; depth++) {
+        for (k = 0; k < pk->objs.n; k++)
+            if (!memcmp(pk->objs.v[k].tag, "FOb\xea", 4) && obj_guid(&pk->objs.v[k].d) == p) break;
+        if (k == pk->objs.n) break;
+        if (obj_is_group(&pk->objs.v[k].d)) { float g = obj_scale(&pk->objs.v[k].d); x *= g; y *= g; s *= g; }
+        x += obj_x(&pk->objs.v[k].d);
+        y += obj_y(&pk->objs.v[k].d);
+        p = obj_parent(&pk->objs.v[k].d);
+    }
+    *py = y;
+    *scale = s;
+    return x;
+}
+typedef struct { int i; uint32_t parent; const char *font; size_t fl; float x, k, left, dx, sx, sy, sk, sleft; int just, list, in; uint16_t old[128], now[128]; } TextObj;
 static int patch_text(Pkg *pk)
 {
     Node *res = top_find(pk, "Res\xcc");
@@ -2225,7 +2258,7 @@ static int patch_text(Pkg *pk)
     for (j = 0; j < nt; j++) {
         TextObj *t = &T[j];
         const FFont *g = font_of(0, t->font, t->fl), *f = font_of(1, t->font, t->fl);
-        float x0, x1, w0, w1;
+        float x0, x1, w0, w1, s;
         if (!(t->just & 1) || !g || !f || !t->old[0]) continue;
         t->k = obj_scale(&pk->objs.v[t->i].d);
         t->x = obj_x(&pk->objs.v[t->i].d);
@@ -2233,6 +2266,9 @@ static int patch_text(Pkg *pk)
         w1 = font_width(f, t->now, &x1);
         t->left = t->x - w0 * t->k / 2 + x0 * t->k;
         t->dx = ((w1 - w0) / 2 - (x1 - x0)) * t->k;
+        t->sx = obj_screen_x(pk, t->i, &t->sy, &s);     /* on the screen, for words of another parent */
+        t->sk = t->k * s;
+        t->sleft = t->sx - w0 * t->sk / 2 + x0 * t->sk;
         t->list = 1;
     }
     for (j = 0; j < nt; j++) {
@@ -2248,7 +2284,21 @@ static int patch_text(Pkg *pk)
             }
         /* a list's words start together but their centres differ; words of like width that share one
          * centre (the pause menu's STATS CENTRAL, USER CONTROL, CONTROLLERS) are a centred column */
-        if (n >= 3 && hi - lo > 4.0f && fabsf(T[j].dx) >= 0.25f) {
+        if (n >= 3 && hi - lo > 4.0f) T[j].in = 1;
+    }
+    for (;;) {                                          /* words of another parent next to a list join it */
+        int more = 0, q;
+        for (j = 0; j < nt; j++) {
+            if (!T[j].list || T[j].in) continue;
+            for (q = 0; q < nt; q++)
+                if (T[q].in && T[q].fl == T[j].fl && !_strnicmp(T[q].font, T[j].font, T[j].fl) &&
+                    fabsf(T[q].sk - T[j].sk) < 0.01f && fabsf(T[q].sleft - T[j].sleft) <= 4.0f &&
+                    fabsf(T[q].sy - T[j].sy) <= 40.0f) { T[j].in = 1; more = 1; break; }
+        }
+        if (!more) break;
+    }
+    for (j = 0; j < nt; j++) {
+        if (T[j].in && fabsf(T[j].dx) >= 0.25f) {
             Buf nb = { 0 };
             if (clone_object(&pk->objs.v[T[j].i].d, &nb, obj_guid(&pk->objs.v[T[j].i].d), NULL, NULL, T[j].dx, 0.0f, -1)) {
                 b_free(&pk->objs.v[T[j].i].d);

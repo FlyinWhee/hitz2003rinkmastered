@@ -200,7 +200,8 @@ export async function menusPage(el) {
     return { f, tab, k, lines, w, hh, X, x: t.just & 1 ? X - w / 2 : t.just & 2 ? X - w : X, y: t.just & 4 ? t.y - hh / 2 : t.y };
   }
   // lists of centred words keep their left edge in another font or case, as the exe moves them (hitz_fe_patch.c
-  // patch_text): 3 or more of one font and size whose left edges were within 4 units in the game's font
+  // patch_text): 3 or more of one parent, font and size whose left edges were within 4 units in the game's font, and the
+  // words of another parent that start at a list's left edge within 40 units above or below it (franchise's edit player)
   function lineUp(L) {
     // a word with a hole for a picture (3+ spaces, the A button in "PRESS     TO CONTINUE"): the hole keeps its width
     // and its middle stays on the picture (hitz_fe_patch.c patch_text)
@@ -220,11 +221,17 @@ export async function menusPage(el) {
       const x0 = a.out.length ? a.out[0][1][5] : 0, x1 = b.out.length ? b.out[0][1][5] : 0;
       return { t, k, left: t.x - a.w * k / 2 + x0 * k, dx: ((b.w - a.w) / 2 - (x1 - x0)) * k };
     });
+    const like = (o, q) => o.t.font === q.t.font && Math.abs(o.k - q.k) < .01 && Math.abs(o.left - q.left) <= 4;
     for (const q of T) {
       // a list's words start together but their centres differ; like-width words sharing one centre are a centred column
-      const G = T.filter(o => o.t.font === q.t.font && Math.abs(o.k - q.k) < .01 && Math.abs(o.left - q.left) <= 4), xs = G.map(o => o.t.x);
-      q.t.dx = G.length >= 3 && Math.max(...xs) - Math.min(...xs) > 4 ? q.dx : 0;
+      const G = T.filter(o => o.t.parent === q.t.parent && like(o, q)), xs = G.map(o => o.t.x);
+      q.in = G.length >= 3 && Math.max(...xs) - Math.min(...xs) > 4;
     }
+    for (let more = true; more;) {
+      more = false;
+      for (const q of T) if (!q.in && T.some(o => o.in && like(o, q) && Math.abs(o.t.y - q.t.y) <= 40)) q.in = more = true;
+    }
+    for (const q of T) q.t.dx = q.in ? q.dx : 0;
   }
   function drawText(g, t, m, orig = S.orig) {
     const b = textBox(t, orig), src = tinted(m, t.col), kx = src.width / b.tab.w, ky = src.height / b.tab.h;

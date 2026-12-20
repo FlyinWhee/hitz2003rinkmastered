@@ -361,7 +361,8 @@ def screen(p):
                             uv=[*u0, *u1], turn=round(turn, 4), col=col[:3], a=round(a, 3), name=o.get('name', '')))
         elif o.get('type') == 2 and o.get('text') and not re.search(r'(events?|active button)$', o['text'], re.I):
             font = _font(rec, o)
-            out.append(dict(text=o['text'], just=o.get('just', 5), k=q.get('size', [1])[0] * sx, font=font, x=x, y=y, z=z, col=col[:3], a=round(a, 3)))
+            out.append(dict(text=o['text'], just=o.get('just', 5), k=q.get('size', [1])[0] * sx, font=font, x=x, y=y, z=z, col=col[:3], a=round(a, 3),
+                            parent=o.get('parent') or 0))
     out.sort(key=lambda t: -t['z'])
     return dict(id=p, name=rec['name'], items=out)
 

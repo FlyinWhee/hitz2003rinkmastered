@@ -420,6 +420,10 @@ are centred objects (Sj 5) placed so that, in the game's font and spelling, a li
 width (a mod's font, or a case) moves its left edge by half the difference. So the exe measures each centred word as the
 game had it (the game's `fonts.cmn`) and as it is now (the mod's), and moves the words of a list (3 or more of one parent,
 font and size whose left edges were within 4 units) to keep their left edge. A lone centred word (a heading) keeps its centre, and so do words that share one centre (the pause menu: like-width words whose left edges meet by chance).
+A word of another parent joins a list when, on the screen, it starts at the list's left edge in its font and size within 40
+units above or below one of its words: franchise's edit player screen (`createplayer_02.fng`) has five words in a group and
+APPEARANCE and CONTINUE at the top level under them. Only next to a list: the tutorial's centred paragraphs and the jersey
+number grid have words that start together by chance.
 Some words leave a hole for a picture: Choose Teams' `PRESS     TO CONTINUE` has the A button in its run of spaces. For a
 word with 3 or more spaces in a row, the exe sets as many spaces as keep the hole's width in the font shown and moves the
 word so the hole's middle stays where it was.
