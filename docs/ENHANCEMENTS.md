@@ -319,7 +319,7 @@ uniform builder).
 
 A mod's identity and package (`modpkg.py`, the Studio's Mod tab): mod.ini `[mod]` holds `title`
 (the MOD menu's name), `subtitle` / `subtitle_image` (the title screen's line), `author`, `version`,
-`description`. Export writes the whole folder as `<id>.hitzmod` (game files and the Studio's
+`description`. Export (the Mod page, or Export… in the top bar beside Open…, 2026-12-19) writes the whole folder as `<id>.hitzmod` (game files and the Studio's
 `studio\` sources, so it stays editable); the game unpacks packages dropped into `mods\` at start-up
 (`hitz_mods.c`, into `<id>.unpack` then swapped in, stamped `.package` with the zip's XXH3), and the
 Studio's Open... does the same and removes a dropped package of the same id (it would come back over

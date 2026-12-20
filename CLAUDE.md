@@ -163,7 +163,7 @@ Next (user, 2026-12-14), after the public build model (the Def Jam way, in progr
   link the user's YouTube video of the mod.
 - Studio: commentator clips uploaded per call: DONE (2026-12-19; without a Fish key the page shows only uploads); low priority, a
   whole custom commentator (every clip); uniforms for non-NHL teams (a scope choice: the uniform / logo
-  pipeline is keyed by NHL abbreviation, not a technical wall); Export mod in the top nav, not only Mod.
+  pipeline is keyed by NHL abbreviation, not a technical wall); Export in the top bar beside Open… (DONE 2026-12-19).
 - The Studio as a download in the app: BUILT (2026-12-15, tested on Windows; not uploaded, not run on Linux). The app
   carries only the Studio's scripts; its Python + numpy, Pillow, OpenCV, MediaPipe are a pinned pack
   (scripts/make_studio_pack.py -> release studio-sp1, rinktool/studio-pack.json), fetched from the Studio page

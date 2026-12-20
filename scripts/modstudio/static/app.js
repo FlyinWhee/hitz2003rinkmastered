@@ -5,7 +5,7 @@ import * as teams from './teams.js';
 import { importPage, toolsPage, modPage, importPkg } from './pages.js';
 import { commentatorPage } from './commentator.js';
 import { menusPage } from './menus.js';
-import { resumeExport } from './exporting.js';
+import { resumeExport, startExport } from './exporting.js';
 
 const PAGES = { teams: teams.mount, import: importPage, menus: menusPage, commentator: commentatorPage, tools: toolsPage, mod: modPage };
 let cur = null;
@@ -46,6 +46,7 @@ function liveUi() {
   $('#active').textContent = on ? 'In game' : state.active ? 'Game: ' + (at || state.active) : 'Game: original';
   $('#active').title = state.active ? 'the game loads ' + state.active : 'the game runs without a mod';
   $('#activate').style.display = sel && !on ? '' : 'none';
+  $('#exportpkg').style.display = sel ? '' : 'none';         // the original game is not a mod
 }
 async function openMod() {
   state.mod = $('#mod').value;
@@ -67,6 +68,11 @@ $('#newmod').onclick = async () => {
   await api('/api/save', { mod: n, data: {} }); await app.switchMod(n);
 };
 $('#openpkg').onclick = () => importPkg(app);
+$('#exportpkg').onclick = () => {          // as the Mod page's Export: unsaved team changes are not in the file
+  const n = dirtyTeams().length;
+  if (n && !confirm(`${n} team(s) have unsaved changes, which will not be in the package. Export anyway?`)) return;
+  startExport(state.mod);
+};
 $('#activate').onclick = async () => { await api('/api/activate', { mod: state.mod }); await loadMods(state.mod); };
 window.onbeforeunload = e => { if (state.data && dirtyTeams().length) { e.preventDefault(); e.returnValue = ''; } };
 
