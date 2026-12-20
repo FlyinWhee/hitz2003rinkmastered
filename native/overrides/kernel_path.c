@@ -410,6 +410,7 @@ extern int hitz_mods_unpack(const WCHAR *mods_dir);                      /* hitz
 #include "../src/hitz_mods.h"
 extern void hitz_movie_init(const wchar_t *mod_dir, unsigned off);   /* hitz_movie.c: a mod's intro movie */
 extern int hitz_movie_long(void);   /* ... longer than the game's */
+extern void hitz_movie_set_skip(int on);   /* SKIP INTRO MOVIE: no intro movie at all */
 /* the parts of the mod in play that the player switched off (hitz_mods.h); fixed for the whole run */
 static unsigned s_mod_off;
 unsigned hitz_mod_off(void) { return s_mod_off; }
@@ -443,6 +444,11 @@ static void mod_init(void)
         WCHAR mods[MAX_PATH];
         swprintf_s(mods, MAX_PATH, L"%s\\NHLHitz2003\\mods", base);
         hitz_mods_unpack(mods);
+    }
+    {   /* Rinkmastered Options > SKIP INTRO MOVIE: before mod_pick, which prepares a mod's own movie */
+        WCHAR ini[MAX_PATH];
+        swprintf_s(ini, MAX_PATH, L"%s\\NHLHitz2003\\settings.ini", base);
+        hitz_movie_set_skip((int)GetPrivateProfileIntW(L"startup", L"skip_intro_movie", 0, ini));
     }
     mod_pick(base);
     {   /* Rinkmastered Options > PLAYER PORTRAITS (the menus are patched once, here: a change shows at the next launch) */

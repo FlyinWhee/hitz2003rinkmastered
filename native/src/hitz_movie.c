@@ -11,7 +11,11 @@
  *   - a button press skips both: the guest leaves the screen and the movie stops.
  * The movie is MPEG-1 video with MP2 sound (pl_mpeg, third_party/), decoded on a worker thread a few frames
  * ahead into RGBA; the renderer only uploads (backend_d3d11.c movie_frame). Switched off with the mod's
- * INTRO MOVIE part (MODS..., HITZ_PART_MOVIE). */
+ * INTRO MOVIE part (MODS..., HITZ_PART_MOVIE).
+ *
+ * SKIP INTRO MOVIE (Rinkmastered Options, [startup] skip_intro_movie): no intro movie at all, the mod's or the
+ * game's. On the intro screen the frame is held black and silent while the game's movie is skipped the same way
+ * (A, pulsed), so the title comes up within a fraction of a second. */
 #include <windows.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -41,6 +45,7 @@ static volatile LONG s_active; /* on the intro screen, the movie playing or play
 static volatile LONG s_done;   /* played to the end: the game's movie is to be skipped */
 static volatile LONG s_on_screen, s_played;
 static volatile LONG s_worker; /* the video worker runs */
+static int s_skip_all;         /* SKIP INTRO MOVIE: set before hitz_movie_init (kernel_path.c) */
 static volatile LONG s_vend, s_aend;
 static volatile LONG s_asamp;  /* samples of the movie's sound handed to the mix (its clock) */
 static plm_t *s_pa, *s_pv;
@@ -63,12 +68,14 @@ static plm_t *open_plm(void)
     return p;
 }
 
+void hitz_movie_set_skip(int on) { s_skip_all = on ? 1 : 0; }
+
 void hitz_movie_init(const wchar_t *mod_dir, unsigned off)
 {
     plm_t *p;
     DWORD fa;
     s_ready = 0;
-    if (!mod_dir || (off & HITZ_PART_MOVIE)) return;
+    if (!mod_dir || (off & HITZ_PART_MOVIE) || s_skip_all) return;
     swprintf(s_path, MAX_PATH, L"%ls\\movies\\intro.mpg", mod_dir);
     fa = GetFileAttributesW(s_path);
     if (fa == INVALID_FILE_ATTRIBUTES || (fa & FILE_ATTRIBUTE_DIRECTORY)) return;
@@ -128,6 +135,17 @@ void hitz_movie_screen(const char *name)
 {
     int fmv = !_stricmp(name, "Z_FMV.fng");
     if (!fmv) { InterlockedExchange(&s_on_screen, 0); stop("the game left the intro screen"); return; }
+    if (s_skip_all) {   /* nothing to play: black and silent until the game takes the skip */
+        if (s_active) return;
+        s_wi = s_ri = 0;
+        { int i; for (i = 0; i < MV_Q; i++) s_q[i].full = 0; }
+        s_has_audio = 0; s_vend = s_aend = 1; s_asamp = 0; s_t0 = GetTickCount();
+        InterlockedExchange(&s_done, 1);
+        InterlockedExchange(&s_on_screen, 1);
+        InterlockedExchange(&s_active, 1);
+        fprintf(stderr, "[MOVIE] intro movie skipped (SKIP INTRO MOVIE)\n");
+        return;
+    }
     if (!s_ready || s_played) return;
     InterlockedExchange(&s_played, 1);
     s_pv = open_plm(); s_pa = open_plm();
