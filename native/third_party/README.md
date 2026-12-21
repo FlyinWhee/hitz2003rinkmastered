@@ -7,6 +7,12 @@ The BSD 2-Clause license and copyright notice are included in the header.
 The Linux renderer uses XXH3 to validate every byte of guest texture memory
 on each use; this does not change replacement-pack identifiers.
 
+# stb_image_write
+
+`stb_image_write.h` is the unmodified v1.19 header from https://github.com/nothings/stb (master, fetched 2026-12-20).
+SHA-256: `5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b`.
+Public domain or MIT (in the header). `hitz_report.c` uses its JPEG writer and its zlib compressor for F12's bug reports.
+
 # pl_mpeg
 
 `pl_mpeg.h` is the unmodified header from https://github.com/phoboslab/pl_mpeg (master, fetched 2026-12-19).

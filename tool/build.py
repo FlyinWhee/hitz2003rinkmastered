@@ -36,7 +36,7 @@ def stage_studio(dst):
         shutil.copytree(ROOT / 'scripts' / sub, dst / sub, ignore=ign)
 
 
-def stage_source(dst):
+def stage_source(dst, test=False):
     """the public app's source snapshot (what gamebuild.py builds the game from): only files git tracks, so
     nothing from the game (no generated C, no game data) can slip in"""
     sys.path.insert(0, str(HERE))
@@ -56,7 +56,11 @@ def stage_source(dst):
             (dst / f).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / f, dst / f)
             n += 1
-    (dst / gamebuild.SOURCE_ID_FILE).write_text(gamebuild.game_source_id(dst))   # updates: does the game need building again
+    sid = gamebuild.game_source_id(dst)
+    if test:    # an RC / preview app: the game built as a tester build; its own id, so the release builds it again
+        (dst / gamebuild.TEST_MARK).write_text('F12 bug reports on by default (backend_d3d11.c dev_keys)\n')
+        sid += '-test'
+    (dst / gamebuild.SOURCE_ID_FILE).write_text(sid)   # updates: does the game need building again
     return n
 
 
@@ -113,7 +117,7 @@ def main():
     if got:
         datas.append((stage / 'payload', 'payload'))
     if a.public:
-        print('source:', stage_source(stage / 'source'), 'files')
+        print('source:', stage_source(stage / 'source', test=not a.version), 'files', '(tester build)' if not a.version else '')
         datas.append((stage / 'source', 'source'))
     art = HERE / 'art' / 'steamart'      # the project's own pictures (scripts/make_steam_art.py)
     if art.is_dir():

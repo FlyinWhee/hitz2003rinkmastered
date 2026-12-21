@@ -47,6 +47,15 @@ def source_root():
     return root if root else paths.bundle_dir() / 'source'
 
 
+TEST_MARK = 'TEST_BUILD'          # in the app's source snapshot of an RC / preview app (tool/build.py, no version)
+
+
+def test_build():
+    """the game is built as a tester build (F12 bug reports on by default, backend_d3d11.c dev_keys): an app made
+    without a version (RC, preview) carries TEST_MARK in its snapshot; run from the repository, always"""
+    return paths.repo_root() is not None or (source_root() / TEST_MARK).is_file()
+
+
 def _vs_cmake():
     """Visual Studio's CMake and Ninja (a developer's machine, run from source)"""
     for base in (os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)'), os.environ.get('ProgramFiles', r'C:\Program Files')):
@@ -214,7 +223,8 @@ def _compile_windows(install, src, tc, job, log):
     _run([tc['cmake'], '-S', (src / 'native').as_posix(), '-B', bdir.as_posix(), '-G', 'Ninja',
           '-DCMAKE_MAKE_PROGRAM=' + Path(tc['ninja']).as_posix(),
           '-DCMAKE_C_COMPILER=' + w['zcc'], '-DCMAKE_AR=' + w['zar'], '-DCMAKE_RANLIB=' + w['zranlib'],
-          '-DCMAKE_RC_COMPILER=' + w['zrc'], '-DCMAKE_BUILD_TYPE=Release', '-DNHL_RELEASE=ON'], job, install, env, log)
+          '-DCMAKE_RC_COMPILER=' + w['zrc'], '-DCMAKE_BUILD_TYPE=Release', '-DNHL_RELEASE=ON',
+          '-DHITZ_TEST_BUILD=' + ('ON' if test_build() else 'OFF')], job, install, env, log)
 
     def seen(line):
         m = re.match(r'\[(\d+)/(\d+)\]', line)
@@ -227,7 +237,8 @@ def _compile_windows(install, src, tc, job, log):
 
 
 def _compile_linux(install, src, tc, job, log):
-    env = dict(paths.child_env(), HITZ_ZIG=str(tc['zig']), LINUX_SDK=str(tc['linux_sdk']))
+    env = dict(paths.child_env(), HITZ_ZIG=str(tc['zig']), LINUX_SDK=str(tc['linux_sdk']),
+               HITZ_TEST_BUILD='1' if test_build() else '0')
     job.stage, job.done, job.total = 'Compiling the game', 0, 0
     _run(tc['python'] + ['-u', src / 'native/linux-dxvk/build_linux.py', '-O2', '--link',
                          '-j', str(max(2, (os.cpu_count() or 4) - 1))], job, src, env, log)

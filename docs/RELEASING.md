@@ -73,6 +73,12 @@ the site-update skill (`.claude/skills/site-update/SKILL.md`) covers them.
 A preview for testing (no version): every push to `main` that changes the app or the game's source (anything but
 the website, docs and `.md` files) builds both apps into the draft release `app-preview`; by hand, `-f tag=app-preview`
 only. It gets the apps and a short "preview" text, no `feed.json`, so it never reaches installed apps. Leave it a draft.
+
+Tester keys: an app built without a version (a preview, or an RC such as `-f tag=v1.0.0-rc1`) builds the game as a
+tester build (`tool/build.py` puts `TEST_BUILD` in its source snapshot; `gamebuild.py` passes `HITZ_TEST_BUILD`), with
+F12's bug report and Ctrl+F12's captures on. A release (`-f version=`) builds it without: those keys are off unless a
+player turns them on (`[debug] bug_reports=1`, `RINKMASTERED_BUG_REPORTS=1`, `--bug-reports`; docs/DEVELOPING.md). The
+two builds have different game source ids, so moving from an RC to the release rebuilds the game.
 (The private test builds with a pre-built game, draft release `linux-test`, were dropped on 2026-12-19.)
 
 ## If something goes wrong

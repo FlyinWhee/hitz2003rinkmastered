@@ -35,6 +35,12 @@ if(UNIX AND NOT APPLE)
 endif()
 option(NHL_RELEASE "Packaged player build with user-writable data paths and quiet output" OFF)
 option(HITZ_DEBUGKIT "Debug build with the xrdbg self-monitoring kit" OFF)
+# A tester build (the app's RC / preview builds: tool/build.py writes TEST_BUILD, gamebuild.py passes this): F12's bug
+# report and Ctrl+F12's captures on by default in a player build (backend_d3d11.c dev_keys); a release has them off.
+option(HITZ_TEST_BUILD "Tester build: F12 bug reports on by default" OFF)
+if(HITZ_TEST_BUILD)
+    add_compile_definitions(HITZ_TEST_BUILD=1)
+endif()
 set(HITZ_PACKAGE_VERSION "1.0.2" CACHE STRING "Installer and executable version")
 if(NHL_RELEASE AND NOT HITZ_DEBUGKIT)
     set(HITZ_PLAYER_BUILD ON)
@@ -215,7 +221,7 @@ set(GAME_SOURCES
 
 # Compile graphics independently during runtime bring-up; no generated guest
 # sources are involved in this target.
-add_library(hitz_renderer OBJECT src/backend_d3d11.c src/hitz_menu.c src/hitz_fe_patch.c src/hitz_jersey_patch.c src/hitz_speech_patch.c src/hitz_backs.c src/hitz_headview.c src/hitz_glyphs.c src/hitz_mods.c src/hitz_movie.c)
+add_library(hitz_renderer OBJECT src/backend_d3d11.c src/hitz_menu.c src/hitz_fe_patch.c src/hitz_jersey_patch.c src/hitz_speech_patch.c src/hitz_backs.c src/hitz_headview.c src/hitz_glyphs.c src/hitz_mods.c src/hitz_movie.c src/hitz_report.c)
 target_include_directories(hitz_renderer PRIVATE
     "${XBOXRECOMP_DIR}/src" "${XBOXRECOMP_DIR}/src/kernel")
 if(MSVC AND NOT HITZ_PLAYER_BUILD)

@@ -28,6 +28,7 @@
 #include "hitz_glyphs.h"
 #include "hitz_brand.h"
 #include "hitz_pads.h"
+#include "hitz_report.h"   /* F12 bug reports (zip) */
 #include <windows.h>
 #include <tlhelp32.h>
 #include <dbghelp.h>      /* types only (RECOMP_FLIPTIME_PROF); dbghelp.dll is loaded at run time */
@@ -318,6 +319,30 @@ static int cfg_get_s(const char *sec, const char *key, int def)
 {
     char path[MAX_PATH];
     return cfg_path(path, sizeof path) ? (int)GetPrivateProfileIntA(sec, key, def, path) : def;
+}
+
+/* The tester keys -- F12's bug report (and its 5-second frame ring), Ctrl+F12 / Ctrl+Shift+F12's captures: on in
+ * developer and test builds (HITZ_TEST_BUILD: the app's RC and preview builds, tool/build.py's TEST_BUILD), off in a
+ * release. Anyone can turn them on (or off) for a run: [debug] bug_reports=1 in settings.ini, the environment
+ * RINKMASTERED_BUG_REPORTS=1 (Steam launch options on Linux: RINKMASTERED_BUG_REPORTS=1 %command%), or --bug-reports
+ * on the game's command line; later ones win. Decided once, at the first ask. */
+static int dev_keys(void)
+{
+    static int v = -1;
+    if (v < 0) {
+        const char *e, *why;
+        int c;
+#if !defined(HITZ_PLAYER_BUILD) || defined(HITZ_TEST_BUILD)
+        v = 1; why = "a test build";
+#else
+        v = 0; why = "a release";
+#endif
+        if ((c = cfg_get_s("debug", "bug_reports", -1)) >= 0) { v = c != 0; why = "settings.ini [debug] bug_reports"; }
+        if ((e = getenv("RINKMASTERED_BUG_REPORTS")) && *e) { v = atoi(e) != 0; why = "RINKMASTERED_BUG_REPORTS"; }
+        if (strstr(GetCommandLineA(), "--bug-reports")) { v = 1; why = "--bug-reports"; }
+        fprintf(stderr, "[REPORT] bug reports (F12) %s: %s\n", v ? "on" : "off", why);
+    }
+    return v;
 }
 
 static void cfg_put_s(const char *sec, const char *key, int v)
@@ -1807,7 +1832,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
         }
         if (w == VK_F12) {                 /* bug capture (bugcap_frame), written at the frame's end; with Ctrl,
                                             * website captures (site_pair_frame) */
-            if (!(l & (1L << 30))) {
+            if (!(l & (1L << 30)) && dev_keys()) {   /* tester keys: off in a release (dev_keys) */
                 if (GetKeyState(VK_CONTROL) < 0) InterlockedExchange(&s_site_req, GetKeyState(VK_SHIFT) < 0 ? 2 : 1);
                 else InterlockedExchange(&s_bugcap_req, 1);
             }
@@ -6708,6 +6733,27 @@ static void refcap_draw(const Nv2aBatchExt *x, const Nv2aGpuVs *gv)
     }
 }
 
+/* the guest's main RAM into dst (64 MB), page range by page range (VirtualQuery: unreadable ranges as zeros) */
+static void ram_copy(uint8_t *dst)
+{
+    const uint8_t *base = (const uint8_t *)xbox_GetMemoryOffset();
+    const size_t total = 64u * 1024 * 1024;
+    size_t at = 0;
+    while (at < total) {
+        MEMORY_BASIC_INFORMATION mi;
+        size_t run;
+        int ok = VirtualQuery(base + at, &mi, sizeof mi) == sizeof mi && mi.State == MEM_COMMIT
+                 && !(mi.Protect & (PAGE_NOACCESS | PAGE_GUARD));
+        run = ok || VirtualQuery(base + at, &mi, sizeof mi) == sizeof mi
+              ? (size_t)((const uint8_t *)mi.BaseAddress + mi.RegionSize - (base + at)) : 0;
+        if (!run || run > total - at) run = total - at;
+        if (ok) memcpy(dst + at, base + at, run); else memset(dst + at, 0, run);
+        at += run;
+    }
+}
+
+static uint32_t *tex_read_px(ID3D11Texture2D *srct, uint32_t *w, uint32_t *h);
+
 /* the guest's main RAM to a file, page range by page range (VirtualQuery: unreadable ranges as zeros) */
 static void bugcap_ram(const char *path)
 {
@@ -6793,16 +6839,25 @@ static void bugcap_frame(RenderTarget *best)
     }
     if (at == -2) { const char *e = getenv("RECOMP_BUGCAP_AT"); at = e ? atoi(e) : -1; }
     if (at >= 0 && g.flips == (uint32_t)at) s_bugcap_req = 1;
-    {   /* RECOMP_BUGCAP_RING=<n> (up to 600): keep the last n frames on the GPU at half size (a mip of the frame, made by
-           GenerateMips on a copy: no shader pass, the game's state untouched); F12 writes them all (ring_*.bmp), to catch a
-           one-frame fault (the ice blink) with a press within n / 60 seconds */
-        static int rn = -1, head, have;
+    {   /* The frame ring behind F12's bug report (hitz_report.c): the last frames kept on the GPU, small (a mip of the
+           frame, made by GenerateMips on a copy: no shader pass, the game's state untouched). By default every other frame,
+           150 of them (5 seconds), at most 540 lines tall; none when the tester keys are off (dev_keys). RECOMP_BUGCAP_RING=<n> (up to 600,
+           developers): every frame, half size, and F12 also writes them as ring_*.bmp beside the old bug capture, to catch a
+           one-frame fault (the ice blink) with a press within n / 60 seconds. */
+        static int rn = -1, head, have, stride = 2, lvl = 1, dev;
         static ID3D11Texture2D *ring[600], *mipt;
         static ID3D11ShaderResourceView *mips;
         static uint32_t ring_flip[600], rw, rh;
         static DXGI_FORMAT rf;
         D3D11_TEXTURE2D_DESC td;
-        if (rn < 0) { const char *e = getenv("RECOMP_BUGCAP_RING"); rn = e ? atoi(e) : 0; if (rn > 600) rn = 600; if (rn < 0) rn = 0; }
+        if (rn < 0) {
+            const char *e = getenv("RECOMP_BUGCAP_RING");
+            dev = e != NULL;
+            rn = e ? atoi(e) : dev_keys() ? 150 : 0;
+            if (dev) stride = 1;
+            if (rn > 600) rn = 600;
+            if (rn < 0) rn = 0;
+        }
         if (rn && best && best->tex) {
             int i;
             ID3D11Texture2D_GetDesc(best->tex, &td);
@@ -6811,17 +6866,19 @@ static void bugcap_frame(RenderTarget *best)
                 if (mips) { ID3D11ShaderResourceView_Release(mips); mips = NULL; }
                 if (mipt) { ID3D11Texture2D_Release(mipt); mipt = NULL; }
                 head = have = 0; rw = td.Width; rh = td.Height; rf = td.Format;
+                lvl = 1;                                 /* half size; the report's frames at most 540 lines */
+                while (!dev && lvl < 6 && (td.Height >> lvl) > 540u) lvl++;
             }
             if (td.SampleDesc.Count == 1 && td.Width >= 2 && td.Height >= 2) {
                 if (!mipt) {   /* the frame's copy with a half-size mip */
                     D3D11_TEXTURE2D_DESC md = td;
                     D3D11_SHADER_RESOURCE_VIEW_DESC sd;
-                    md.MipLevels = 2; md.Usage = D3D11_USAGE_DEFAULT; md.CPUAccessFlags = 0;
+                    md.MipLevels = (UINT)lvl + 1; md.Usage = D3D11_USAGE_DEFAULT; md.CPUAccessFlags = 0;
                     md.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE; md.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
                     memset(&sd, 0, sizeof sd);
                     sd.Format = td.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS ? DXGI_FORMAT_B8G8R8A8_UNORM
                               : td.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS ? DXGI_FORMAT_R8G8B8A8_UNORM : td.Format;
-                    sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D; sd.Texture2D.MipLevels = 2;
+                    sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D; sd.Texture2D.MipLevels = (UINT)lvl + 1;
                     if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &md, NULL, &mipt))) mipt = NULL;
                     else if (FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)mipt, &sd, &mips))) {
                         ID3D11Texture2D_Release(mipt); mipt = NULL; mips = NULL;
@@ -6829,22 +6886,24 @@ static void bugcap_frame(RenderTarget *best)
                 }
                 if (mipt && !ring[head]) {
                     D3D11_TEXTURE2D_DESC hd = td;
-                    hd.Width = td.Width / 2; hd.Height = td.Height / 2; hd.MipLevels = 1;
+                    hd.Width = td.Width >> lvl; hd.Height = td.Height >> lvl; hd.MipLevels = 1;
+                    if (!hd.Width) hd.Width = 1;
+                    if (!hd.Height) hd.Height = 1;
                     hd.Usage = D3D11_USAGE_DEFAULT; hd.BindFlags = 0; hd.CPUAccessFlags = 0; hd.MiscFlags = 0;
                     if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &hd, NULL, &ring[head]))) ring[head] = NULL;
                 }
-                if (mipt && ring[head]) {
+                if (mipt && ring[head] && (g.flips % (uint32_t)stride) == 0) {
                     batch_flush();
                     ID3D11DeviceContext_CopySubresourceRegion(g.ctx, (ID3D11Resource *)mipt, 0, 0, 0, 0, (ID3D11Resource *)best->tex, 0, NULL);
                     ID3D11DeviceContext_GenerateMips(g.ctx, mips);
-                    ID3D11DeviceContext_CopySubresourceRegion(g.ctx, (ID3D11Resource *)ring[head], 0, 0, 0, 0, (ID3D11Resource *)mipt, 1, NULL);
+                    ID3D11DeviceContext_CopySubresourceRegion(g.ctx, (ID3D11Resource *)ring[head], 0, 0, 0, 0, (ID3D11Resource *)mipt, (UINT)lvl, NULL);
                     ring_flip[head] = g.flips;
                     head = (head + 1) % rn;
                     if (have < rn) have++;
                 }
             }
         }
-        if (rn && s_bugcap_req && have && hitz_base_a(base, sizeof base) && strlen(base) <= MAX_PATH - 64) {
+        if (dev && rn && s_bugcap_req && have && hitz_base_a(base, sizeof base) && strlen(base) <= MAX_PATH - 64) {
             const char *keep = g.dump_prefix;
             int i;
             GetLocalTime(&st);
@@ -6863,8 +6922,28 @@ static void bugcap_frame(RenderTarget *best)
             g.dump_prefix = keep;
             fprintf(stderr, "[BUGCAP] flip %u: the last %d frames saved to %s\n", (unsigned)g.flips, have, path);
         }
+        if (s_bugcap_req && !hitz_report_busy()) {   /* the tester's report: everything read back now, packed by a worker */
+            HitzReport *r = (HitzReport *)calloc(1, sizeof *r);
+            int i, got = 0;
+            if (r && have) r->frames = (HitzReportPic *)calloc((size_t)have, sizeof *r->frames);
+            for (i = 0; r && r->frames && i < have; i++) {
+                int k = (head - have + i + rn) % rn;
+                if (ring[k] && (r->frames[got].px = tex_read_px(ring[k], &r->frames[got].w, &r->frames[got].h)) != NULL) got++;
+            }
+            if (r) {
+                r->nframes = got;
+                if (best && best->tex) r->shot.px = tex_read_px(best->tex, &r->shot.w, &r->shot.h);
+                r->ram_n = 64u * 1024 * 1024;
+                if ((r->ram = (uint8_t *)malloc(r->ram_n)) != NULL) ram_copy(r->ram); else r->ram_n = 0;
+                r->flip = g.flips;
+                GetLocalTime(&r->st);
+                fprintf(stderr, "[REPORT] flip %u: %d frames, the frame and RAM read; packing\n", (unsigned)g.flips, got);
+                hitz_report_submit(r);
+            }
+        }
     }
     if (!InterlockedExchange(&s_bugcap_req, 0)) return;
+    if (!getenv("RECOMP_BUGCAP_RING") && at < 0) return;   /* the old capture folder: for developers (the report has it all) */
     if (!hitz_base_a(base, sizeof base) || strlen(base) > MAX_PATH - 64) return;
     GetLocalTime(&st);
     snprintf(path, sizeof path, "%s\\NHLHitz2003\\bugcap", base);
@@ -7672,6 +7751,39 @@ static void pump_messages(void)
         TranslateMessage(&msg);
         DispatchMessageA(&msg);
     }
+}
+
+/* a texture's pixels as 0xAARRGGBB, tightly packed (malloc'd; NULL on failure): the bug report's frames */
+static uint32_t *tex_read_px(ID3D11Texture2D *srct, uint32_t *w, uint32_t *h)
+{
+    D3D11_TEXTURE2D_DESC td;
+    ID3D11Texture2D *st = NULL;
+    D3D11_MAPPED_SUBRESOURCE m;
+    uint32_t *out, x, y;
+    ID3D11Texture2D_GetDesc(srct, &td);
+    if (td.SampleDesc.Count != 1) return NULL;
+    td.Usage = D3D11_USAGE_STAGING; td.BindFlags = 0; td.CPUAccessFlags = D3D11_CPU_ACCESS_READ; td.MiscFlags = 0;
+    td.MipLevels = 1; td.ArraySize = 1;
+    if (FAILED(ID3D11Device_CreateTexture2D(g.dev, &td, NULL, &st))) return NULL;
+    batch_flush();
+    ID3D11DeviceContext_CopySubresourceRegion(g.ctx, (ID3D11Resource *)st, 0, 0, 0, 0, (ID3D11Resource *)srct, 0, NULL);
+    if (FAILED(batch_map(g.ctx, (ID3D11Resource *)st, 0, D3D11_MAP_READ, 0, &m))) { ID3D11Texture2D_Release(st); return NULL; }
+    out = (uint32_t *)malloc((size_t)td.Width * td.Height * 4);
+    for (y = 0; out && y < td.Height; y++) {
+        const uint8_t *p = (const uint8_t *)m.pData + (size_t)y * m.RowPitch;
+        for (x = 0; x < td.Width; x++) {
+            uint32_t c;
+            if (td.Format == DXGI_FORMAT_B5G6R5_UNORM || td.Format == DXGI_FORMAT_B5G5R5A1_UNORM) c = hitz_rt_bgra16(((const uint16_t *)p)[x], td.Format);
+            else if (td.Format == DXGI_FORMAT_R8G8B8A8_UNORM || td.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS || td.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
+                c = (uint32_t)p[x * 4 + 2] | (uint32_t)p[x * 4 + 1] << 8 | (uint32_t)p[x * 4] << 16 | 0xFF000000u;
+            else c = ((const uint32_t *)p)[x] | 0xFF000000u;
+            out[(size_t)y * td.Width + x] = c;
+        }
+    }
+    ID3D11DeviceContext_Unmap(g.ctx, (ID3D11Resource *)st, 0);
+    ID3D11Texture2D_Release(st);
+    if (out) { *w = td.Width; *h = td.Height; }
+    return out;
 }
 
 static void dump_tex(ID3D11Texture2D *srct, const char *name, int alpha_only)
@@ -9361,7 +9473,7 @@ static void save_icon_frame(RenderTarget *best)
     DWORD now = GetTickCount();
     float a, size, m, x0, y0;
     UINT W, H;
-    if (hitz_autosave_active()) {
+    if (hitz_autosave_active() || hitz_report_busy()) {   /* a save, or an F12 report being written */
         if (!on) { on = 1; t_on = now; t_off = 0; }
         else if (t_off) { t_on = now - SI_IN_MS; t_off = 0; }          /* another save while fading: back up */
     } else if (on && !t_off && now - t_on >= SI_MIN_MS) t_off = now;
