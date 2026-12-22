@@ -18,6 +18,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <time.h>
+#include <sys/stat.h>
 #include "hitz_home.h"
 #include "hitz_mods.h"
 #include "hitz_brand.h"
@@ -224,11 +226,18 @@ static DWORD WINAPI report_thread(LPVOID arg)
     {   /* README first, so it is the first thing seen */
         extern const wchar_t *hitz_mod_dir(void);
         const wchar_t *md = hitz_mod_dir();
-        char title[96] = "", ver[32] = "", line[320];
+        char title[96] = "", ver[32] = "", line[320], built[32] = "unknown", exe[MAX_PATH];
+        struct stat sb;
         if (md) {
             hitz_mod_info(md, "id", modid, sizeof modid);
             hitz_mod_info(md, "title", title, sizeof title);
             hitz_mod_info(md, "version", ver, sizeof ver);
+        }
+        /* the game program's date (not __DATE__: the app's Zig build refuses it, -Werror=date-time) */
+        if (GetModuleFileNameA(NULL, exe, sizeof exe) && stat(exe, &sb) == 0) {
+            time_t mt = sb.st_mtime;
+            struct tm *tm = localtime(&mt);
+            if (tm) strftime(built, sizeof built, "%Y-%m-%d %H:%M", tm);
         }
         if (!modid[0]) snprintf(line, sizeof line, "none (the original game)");
         else if (title[0] && strcmp(title, modid))
@@ -241,7 +250,7 @@ static DWORD WINAPI report_thread(LPVOID arg)
             "what went wrong, and what you expected instead. Where it happened (menu, match, franchise ...)\r\n"
             "and whether it happens again helps a lot.\r\n\r\n"
             "Mod in play: %s\r\n"
-            "Game built: %s %s\r\n\r\n"
+            "Game built: %s\r\n\r\n"
             "What is inside:\r\n"
             "  frames\\     the last %d frames before the press, oldest first (30 a second)\r\n"
             "  frame.jpg   the moment of the press, full size\r\n"
@@ -250,7 +259,7 @@ static DWORD WINAPI report_thread(LPVOID arg)
             "Your user name and home folder were taken out of the text files.\r\n",
             HITZ_FULL_NAME, r->st.wYear, r->st.wMonth, r->st.wDay, r->st.wHour, r->st.wMinute, r->st.wSecond,
             (unsigned)r->flip, line,
-            __DATE__, __TIME__, r->nframes);
+            built, r->nframes);
         zip_add(&z, "README.txt", (const uint8_t *)t, n < sizeof t ? n : sizeof t - 1, 0);
     }
     for (i = 0; i < r->nframes; i++) {
