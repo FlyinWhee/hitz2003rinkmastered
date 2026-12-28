@@ -16,8 +16,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.join(ROOT, 'site')
 MEDIA = os.path.join(SITE, 'media')
 THEME = 'frost'
-# built by site.js, so not in the pages' markup: the lockup pictures (hero V1, mark V2)
-SCRIPTED = ['lockup_v1_%s.webp' % THEME, 'lockup_v2_%s.webp' % THEME]
+# named by site.js or the theme's style sheet, so not in the pages' markup: the lockup pictures (hero V1, mark V2),
+# the trailer's still, the tiles' background
+SCRIPTED = ['lockup_v1_%s.webp' % THEME, 'lockup_v2_%s.webp' % THEME, 'hero_poster.webp', 'rink_after.webp']
 # used only by tune-lockup.html (a design tool, not deployed): kept by --prune, not packed
 TOOL_ONLY = ['hitz_logo.webp', 'hitz_logo_small.webp']
 
@@ -30,7 +31,7 @@ def used():
         s = open(os.path.join(SITE, f), encoding='utf-8').read()
         names.update(re.findall(r'media/([A-Za-z0-9_.-]+\.(?:jpg|png|webp|webm|mp4))', s))
         for shot in re.findall(r'data-shot="([a-z0-9_]+)"', s):        # slider thumbnails (site.js)
-            names.update([shot + '_after.jpg', shot + '_before.png'])
+            names.update([shot + '_after.webp', shot + '_before.webp'])
     return names
 
 
@@ -47,7 +48,7 @@ def main():
     size = sum(os.path.getsize(os.path.join(MEDIA, n)) for n in present)
     print('used by the pages: %d files, %.1f MB' % (len(present), size / 1e6))
     if missing:
-        print('missing (the pages show a "Screenshot to come" slot):', ', '.join(missing))
+        print('MISSING (the pages would show a gap):', ', '.join(missing))
     if unused:
         print('unused:', ', '.join(unused))
     if a.prune:

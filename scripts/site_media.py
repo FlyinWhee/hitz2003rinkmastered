@@ -29,17 +29,16 @@ import sys
 from PIL import Image
 
 # website name: (pair name, Enhanced frame to use). Gameplay is already wide on the first Enhanced
-# frame (1: the closest moment to the Original one); the menus finish widening a frame later (2).
+# frame (1: the closest moment to the Original one); the menus finish widening a little later (3).
 SHOTS = {
-    'faceoff': ('play13', 1),
-    'rink':    ('play16', 1),
-    'boards':  ('play12', 1),
-    'zone':    ('play20', 1),
-    'goalie':  ('play03', 1),
-    'crowd':   ('play07', 1),
-    'intro':   ('play01', 1),
-    'menu':    ('menu_main', 2),
-    'teams':   ('menu_teams', 2),
+    'faceoff': ('at30', 1),
+    'rink':    ('at31', 1),
+    'boards':  ('at29', 1),
+    'zone':    ('at28', 1),
+    'closeup': ('at27', 1),
+    'ice':     ('at41', 1),
+    'menu':    ('w_main', 3),
+    'teams':   ('w_ex3', 3),
 }
 
 
@@ -49,10 +48,10 @@ def main(shots):
     for name, (pair, k) in SHOTS.items():
         a = Image.open(os.path.join(shots, pair + '_orig.bmp')).convert('RGB')
         b = Image.open(os.path.join(shots, '%s_enh_%d.bmp' % (pair, k))).convert('RGB')
-        a.resize((640, 480), Image.NEAREST).save(os.path.join(out, name + '_before.png'))
+        a.resize((640, 480), Image.NEAREST).save(os.path.join(out, name + '_before.webp'), lossless=True, method=6)
         if b.size != (1920, 1080):
             b = b.resize((1920, 1080), Image.LANCZOS)
-        b.save(os.path.join(out, name + '_after.jpg'), quality=90)
+        b.save(os.path.join(out, name + '_after.webp'), quality=84, method=6)
         print(name, pair, a.size, b.size)
 
 

@@ -1,6 +1,17 @@
-// Rinkmastered site: shared header and footer, before/after sliders, scroll reveal.
+// Rinkmastered site: shared header and footer, downloads, trailer, before/after sliders, scroll reveal.
 (function () {
   'use strict';
+
+  // ---- Release settings: the only place to change when 1.0.0 goes out (site/README.md, "Going live") ----
+  var SITE = {
+    released: false,   // true once a release with the app files is GitHub's "Latest"; false shows "Coming soon"
+    trailer: '',       // the trailer's address: YouTube, or an .mp4 / .webm; '' keeps the section hidden
+    repo: 'https://github.com/FlyinWhee/hitz2003rinkmastered'
+  };
+  var APPS = {
+    win: { file: 'Rinkmastered.exe', name: 'Windows', size: 'about 25 MB', needs: 'Windows 10 or 11, 64-bit' },
+    linux: { file: 'Rinkmastered-x86_64.AppImage', name: 'Linux and Steam Deck', size: 'about 220 MB', needs: 'SteamOS 3, or 64-bit Linux with a Vulkan graphics driver' }
+  };
 
   var PAGES = [
     ['index.html', 'Home'],
@@ -8,7 +19,7 @@
     ['gameplay.html', 'Gameplay'],
     ['improvements.html', 'Improvements'],
     ['mods.html', 'Mods'],
-    ['install.html', 'Install'],
+    ['install.html', 'Download'],
     ['releases.html', 'Releases']
   ];
   // The game's own logo (media/, not in git); the words NHL Hitz when it is missing
@@ -37,11 +48,100 @@
     if (!el) return;
     el.innerHTML = '<div class="wrap">' +
       '<div><div class="mark">' + LOGO + '</div>' +
-      '<p>A fan-made recompilation and modernization of NHL Hitz 2003.<br>' +
+      '<p>A fan-made PC version of NHL Hitz 2003.<br>' +
       'Unofficial. Not affiliated with or endorsed by the NHL, the NHLPA, Midway or Warner Bros.<br>' +
       'You need your own copy of the original game.</p></div>' +
       '<div>' + PAGES.map(function (p) { return '<a href="' + p[0] + '">' + p[1] + '</a>'; }).join(' &nbsp;·&nbsp; ') +
       '</div></div>';
+  }
+
+  // ---- downloads: every [data-downloads] is filled from SITE and APPS. The visitor's system picks the first
+  // (red) button; both are always there. ----
+  function system() {
+    var ua = navigator.userAgent;
+    if (/Android|iPhone|iPad/.test(ua)) return '';
+    if (/Windows/.test(ua)) return 'win';
+    if (/Linux|X11/.test(ua)) return 'linux';
+    return '';
+  }
+  function downloads() {
+    var sys = system(), order = sys === 'linux' ? ['linux', 'win'] : ['win', 'linux'];
+    function link(k) { return SITE.repo + '/releases/latest/download/' + APPS[k].file; }
+    document.querySelectorAll('[data-downloads]').forEach(function (box) {
+      var hero = box.dataset.downloads === 'hero';
+      if (hero) {
+        box.innerHTML = (SITE.released
+          ? order.map(function (k, i) {
+              return '<a class="btn' + (i === 0 && sys ? '' : ' ghost') + '" href="' + link(k) + '">' +
+                (i === 0 && sys ? 'Download for ' : '') + APPS[k].name + '</a>'; }).join('')
+          : '<a class="btn" href="install.html">Coming soon</a>') +
+          (SITE.trailer ? '<a class="btn ghost" href="#trailer">Watch the trailer</a>' : '');
+        return;
+      }
+      box.innerHTML = '<div class="dl">' + order.map(function (k, i) {
+        var a = APPS[k], first = i === 0 && sys;
+        return '<div class="dl-card' + (first ? ' first' : '') + '"><h3>' + a.name + '</h3>' +
+          '<p>' + a.needs + '</p>' +
+          (SITE.released
+            ? '<a class="btn' + (first ? '' : ' ghost') + '" href="' + link(k) + '">Download</a>'
+            : '<span class="btn off" aria-disabled="true">Coming soon</span>') +
+          '<small>' + a.file + (SITE.released ? ', ' + a.size : '') + '</small></div>'; }).join('') + '</div>' +
+        '<p class="dl-note">' + (SITE.released
+          ? 'Free, with no account and no installer. <a href="' + SITE.repo + '/releases">All releases and their notes</a>.'
+          : 'Version 1.0 is on its way. The downloads will appear here, and on the <a href="' + SITE.repo + '/releases">project\'s releases page</a>.') + '</p>';
+    });
+  }
+
+  // The trailer (home page): shown once SITE.trailer has an address. YouTube loads only after a click.
+  function trailer() {
+    var sec = document.querySelector('#trailer');
+    if (!sec || !SITE.trailer) return;
+    var box = sec.querySelector('.trailer-box'), yt = SITE.trailer.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/)([\w-]{11})/);
+    sec.hidden = false;
+    if (!yt) {
+      box.innerHTML = '<video controls preload="metadata" playsinline poster="media/hero_poster.webp"></video>';
+      box.firstChild.src = SITE.trailer;
+      return;
+    }
+    box.innerHTML = '<button aria-label="Play the trailer"><img src="media/hero_poster.webp" alt=""><span>▶</span></button>';
+    box.firstChild.onclick = function () {
+      box.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + yt[1] + '?autoplay=1&rel=0" title="Trailer" ' +
+        'allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>';
+    };
+  }
+
+  // Pictures open full size: <a class="zoom" href="media/x.webp"><img></a> (without script, a plain link)
+  function zoom() {
+    var dlg;
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a.zoom');
+      if (!a || e.ctrlKey || e.metaKey || e.shiftKey || !window.HTMLDialogElement) return;
+      e.preventDefault();
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.className = 'lightbox';
+        dlg.innerHTML = '<button aria-label="Close">×</button><img alt=""><p></p>';
+        dlg.onclick = function () { dlg.close(); };
+        document.body.appendChild(dlg);
+      }
+      var img = a.querySelector('img');
+      dlg.querySelector('img').src = a.href;
+      dlg.querySelector('img').alt = img.alt;
+      dlg.querySelector('p').textContent = img.alt;
+      dlg.showModal();
+    });
+  }
+
+  // The jersey wall (mods page): Home and Away swap every picture
+  function wall() {
+    var box = document.querySelector('.wall'), tabs = document.querySelector('.wall-tabs');
+    if (!box || !tabs) return;
+    tabs.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      tabs.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+      box.querySelectorAll('img').forEach(function (i) { i.src = i.dataset[b.dataset.side]; });
+    });
   }
 
   // <div class="compare" data-shots="title,rink"> ... a range input moves the split.
@@ -58,8 +158,8 @@
         var b = e.target.closest('button');
         if (!b) return;
         tabs.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
-        box.querySelector('.before').src = 'media/' + b.dataset.shot + '_before.png';
-        box.querySelector('.after').src = 'media/' + b.dataset.shot + '_after.jpg';
+        box.querySelector('.before').src = 'media/' + b.dataset.shot + '_before.webp';
+        box.querySelector('.after').src = 'media/' + b.dataset.shot + '_after.webp';
         var cap = scope.querySelector('.compare-cap');
         if (cap && b.dataset.cap) cap.textContent = b.dataset.cap;
       });
@@ -75,16 +175,11 @@
     items.forEach(function (i) { io.observe(i); });
   }
 
-  // A missing picture (site/media is not in git) shows a labelled placeholder; a .shot names the capture to take.
-  function placeholders() {
-    document.querySelectorAll('.shot img').forEach(function (img) {
-      function slot() {
-        var d = document.createElement('div');
-        d.className = 'shot-todo';
-        d.innerHTML = '<div><b>Screenshot to come</b>' + (img.dataset.todo || img.alt) + '</div>';
-        img.replaceWith(d);
-      }
-      if (img.complete && !img.naturalWidth) slot(); else img.addEventListener('error', slot);
+  // site/media is not in git: in a checkout without it, a missing picture leaves no broken frame behind
+  function missing() {
+    document.querySelectorAll('.shot img, .walk img, .tool img').forEach(function (img) {
+      function gone() { img.style.visibility = 'hidden'; }
+      if (img.complete && !img.naturalWidth && img.loading !== 'lazy') gone(); else img.addEventListener('error', gone);
     });
     document.querySelectorAll('.compare img').forEach(function (img) {
       img.addEventListener('error', function () { img.style.visibility = 'hidden'; img.parentElement.classList.add('no-media'); });
@@ -115,15 +210,15 @@
     tools.querySelector('input').addEventListener('input', function (e) { q = e.target.value.trim().toLowerCase(); apply(); });
   }
 
-  // The reel: a video, paused while scrolled out of view. It plays even with reduced motion (Windows'
-  // animation effects off): it is the page's content, as the old animated picture was; only decoration stops.
+  // The reel and the mods page's clip: videos, paused while scrolled out of view. They play even with reduced motion (Windows'
+  // animation effects off): they are the page's content; only decoration stops.
   function reel() {
-    var v = document.querySelector('video.reel-media');
-    if (!v) return;
     if (!('IntersectionObserver' in window)) return;
-    new IntersectionObserver(function (es) {
-      es.forEach(function (e) { if (e.isIntersecting) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } else v.pause(); });
-    }, { threshold: 0.05 }).observe(v);
+    document.querySelectorAll('video.reel-media, video.loop').forEach(function (v) {
+      new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } else v.pause(); });
+      }, { threshold: 0.05 }).observe(v);
+    });
   }
 
   // Scrolled down: the header sticks (solid); on the home page its logo shows once the reel's logo is out of view
@@ -212,5 +307,5 @@
     if (img && !img.complete) img.addEventListener('load', place);
   }
 
-  header(); footer(); lockupImages(); stickyHeader(); lockupTab(); reel(); placeholders(); sliders(); reveal(); ledger();
+  header(); footer(); downloads(); trailer(); lockupImages(); stickyHeader(); lockupTab(); reel(); missing(); sliders(); zoom(); wall(); reveal(); ledger();
 })();

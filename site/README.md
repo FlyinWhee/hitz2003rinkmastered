@@ -6,26 +6,46 @@ Plain static HTML, CSS and JS: open `index.html` in a browser, or serve the fold
   `python site/_page.py` from the bodies in that script (edit there, then rerun).
 - `assets/site.css`: the identity (colours, type, angled cuts) and all layout. Its tokens at the
   top are meant to be shared with the app and a future modern in-game interface.
-- `assets/site.js`: the shared header and footer, the before/after sliders, scroll reveal.
+- `assets/site.js`: the shared header and footer, the release settings (download buttons, trailer), the before/after sliders,
+  full-size pictures, the jersey wall, scroll reveal.
 - `index.html` + `assets/home.css`: the home page, value first (the game playing at once as `media/hero.webm`, made by `scripts/site_webm/`; the
   same-frame comparison right under it, picture tiles, install).
 - `assets/theme-frost.css`: the site's theme (chosen 2026-12-13 over Ignition and Grit, which are in git history):
   the rink under arena lights. Scoped to `html[data-theme="frost"]`, set on every page.
-- `media/`: the before/after pictures. The game writes each pair from one run (Original frame, then
-  Enhanced from the next frame; `RECOMP_SITE_PAIR`, see `scripts/site_media.py`), mostly in attract
-  mode. They are game screenshots, so git ignores them; the owner approves each one before
+- `media/`: every picture and clip. The before/after pairs are written by the game from one run (`RECOMP_SITE_PAIR`, see
+  `scripts/site_media.py`). They are game screenshots, so git ignores them; the owner approves them before
   anything is published.
 
-Rules: the site never offers, links or names the NHL mod; no NHL logos in the site's own branding;
-the disclaimer stays on every page (the footer).
+Rules:
+- The 2026-27 NHL mod is shown on the Mods page only, as an example of what the Studio can do. It is never offered:
+  no download, no link, and the line saying so stays above it. No other mod is hosted or linked.
+- No voice clips from the announcer model, no API key, model id or personal path in any picture.
+- No NHL logos in the site's own branding; the disclaimer stays on every page (the footer).
 
-## Screenshot slots
+## Going live (the download buttons)
 
-A `shot()` in `_page.py` names a picture (`media/<name>.jpg`) and the capture it needs. Until the file
-exists the page shows a "Screenshot to come" slot with that note. Take them in a normal run with
-Ctrl+F12 (a same-moment Original / Enhanced pair into `%LOCALAPPDATA%\NHLHitz2003\sitecap\`) and save
-the Enhanced frame under the slot's name. Open now: `controls_after` (Options > Controllers),
-`season_after` (Choose Season with saves), `studio_uniforms` (the Studio, on a fictional team).
+Everything is in `SITE` at the top of `assets/site.js`:
+
+- `released: false` shows "Coming soon" on the home and Download pages. Set it to `true` once 1.0.0 is published and is
+  GitHub's **Latest** release with `Rinkmastered.exe` and `Rinkmastered-x86_64.AppImage` attached: the buttons go to
+  `releases/latest/download/<file>`, which is a 404 until then. Later releases need no change here, but a release without
+  those two files (the Studio's, the website media's) must never be marked Latest.
+- `trailer: ''` keeps the home page's trailer section hidden. Put a YouTube address (or an .mp4 / .webm) there to show it.
+- The sizes under the buttons are in `APPS`, just below; they show only when `released` is true.
+
+Before switching, check both links open: `curl -sIL <repo>/releases/latest/download/Rinkmastered.exe | grep HTTP`.
+
+## Pictures
+
+`_page.py` names pictures with `pic`, `shot`, `walk` and `tool` (`media/<name>.webp`; sizes in `size()`). There are no
+placeholder slots: take the picture first. Where they come from:
+
+- `*_before` / `*_after`, `title`, `celebrate`, `six_*`, `season_list`: the game with no mod (`scripts/site_media.py`).
+- `options`, `customize`, `controllers`, `mod_ingame`: the in-game settings (`RECOMP_MENU_DUMP`) laid over the menu behind
+  them, as Windows shows them.
+- `app_*`: the app's own page (`tool/rinktool/ui`) in headless Edge with a stand-in for the Python side, so no real folders show.
+- `studio_*`, `own_*`, `jersey_*`: the Studio in headless Edge on a copy of the mods folder. `own_*` is an invented team.
+- `mod_*`: the game with the 2026-27 mod. Mods page only.
 
 ## The game's logo
 

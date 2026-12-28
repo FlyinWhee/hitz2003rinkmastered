@@ -28,7 +28,9 @@ Text comes from two files; pictures come from the game and are never committed.
 4. **Screenshots.** Ask the user to capture in game, they drive the game (never take desktop screenshots):
    - Ctrl+F12: a same-moment Original / Enhanced pair. Ctrl+Shift+F12: record a clip (up to 30 s).
    - Files land in `%LOCALAPPDATA%\NHLHitz2003\sitecap\`; convert them with `scripts/site_media.py`.
-   - Never capture or show the user's NHL mod: use a run with no mod active.
+   - Use a run with no mod active, except for the Mods page's showcase of the user's NHL mod (`mod_*`, `studio_*`, `jersey_*`).
+   - No personal path, API key or voice model id in a picture; no announcer voice clips on the site.
+   - There are no placeholder slots: add a picture to a page only once it exists.
 5. **Build.** `cd site && python _page.py`. Open the changed pages in headless Edge at about 1150 px and 900 px
    wide and check nothing overlaps or breaks.
 6. **Media.** If pictures changed: `python scripts/site_pack.py` (lists missing and unused files),
@@ -42,7 +44,8 @@ Text comes from two files; pictures come from the game and are never committed.
 
 ## Rules
 
-- The site never offers, links or names the user's NHL mod (legal).
+- The user's NHL mod is shown on the Mods page only, never offered: no download, no link, and the line that says so stays (legal).
+- Download buttons and the trailer are switched in one place: `SITE` at the top of `site/assets/site.js` (site/README.md, "Going live").
 - Game art, screenshots and the video stay out of git; only the zip on the release carries them.
 - The logo lockups (V1 hero, V2 mark) are locked: `site/media/lockup_v*_frost.webp`, made with `site/tune-lockup.html`.
 - Frost is the only theme.

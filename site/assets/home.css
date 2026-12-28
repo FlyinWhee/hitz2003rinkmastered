@@ -72,6 +72,7 @@
 }
 @media (max-width: 640px) {
   .reel { height: 92vh; }
+  .reel-tag { display: none; }   /* it would sit on the facts */
   .tiles { grid-template-columns: 1fr; }
   .tile.big, .tile.wide { grid-column: auto; grid-row: span 2; }
   .steps4 { grid-template-columns: 1fr; }
