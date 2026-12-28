@@ -264,6 +264,7 @@ static void fe_trace(const char *what)
         hitz_movie_screen(base ? base + 1 : buf);
         hitz_fe_screen(base ? base + 1 : buf);
         hitz_autosave_screen(base ? base + 1 : buf);
+        { extern void hitz_clips_screen(const char *name); hitz_clips_screen(base ? base + 1 : buf); }   /* hitz_clips_tour.c */
         {   /* back on the menus: the match (and the ref) is gone */
             extern void hitz_ref_match_over(void);
             extern void hitz_pads_title(int on);
@@ -461,11 +462,15 @@ void hitz_teams_stadium(void);
 void sub_0003F680_enter(void) { hitz_teams_stadium(); }
 void sub_000581B0_enter(void) { hitz_teams_stadium(); }
 
+/* the pause menu's replay updates: a clip render sets its time (hitz_clips_render.h) */
+void sub_000B8580_enter(void) { extern void hitz_clips_replay_tick(uint32_t esp); hitz_clips_replay_tick(g_esp); }
+
 extern void sub_002B2631_gen(void);
 void hitz_autosave_pump(void);
 void sub_002B2631(void)   /* XInputGetState(handle, state) */
 {
     hitz_autosave_pump();              /* autosaves: started and driven once a frame (game thread) */
+    { extern void hitz_clips_pump(void); hitz_clips_pump(); }   /* the jersey tour (hitz_clips_tour.c) */
     if (hitz_pads_is_handle(PADS_ARG(1))) { pads_ret(hitz_pads_get_state(PADS_ARG(1), PADS_ARG(2)), 2); return; }
     sub_002B2631_gen();
 }
@@ -717,11 +722,6 @@ void sub_0014A0F0(void)
 void sub_0014A0F0(void) { sub_0014A0F0_gen(); }
 #endif
 
-/* The trivia screen's update (this = the screen): its "save your settings?" prompt becomes a silent
- * save (hitz_autosave.c), or the whole screen is skipped ([saves] skip_trivia). */
-void hitz_autosave_trivia(uint32_t self, float dt);
-void sub_0011D070_enter(void)
-{
 /* The in-game card's picture box (olbio.fng "PORTRAIT", card +0x11C). The menu patch narrows it to a portrait's
  * shape (hitz_fe_patch.c patch_portraits: 78 x 80 to 62 x 80), but the game shows a team's logo in the same box:
  * 0x129140 fills it with the logo, 0x1289F0 / 0x128E10 / 0x1292C0 with a player (goals, penalties, ...). So the
@@ -768,6 +768,11 @@ void sub_001289F0_enter(void) { card_picture(g_ecx, 0); }
 void sub_00128E10_enter(void) { card_picture(g_ecx, 0); }
 void sub_001292C0_enter(void) { card_picture(g_ecx, 0); }
 
+/* The trivia screen's update (this = the screen): its "save your settings?" prompt becomes a silent
+ * save (hitz_autosave.c), or the whole screen is skipped ([saves] skip_trivia). */
+void hitz_autosave_trivia(uint32_t self, float dt);
+void sub_0011D070_enter(void)
+{
     hitz_autosave_trivia(g_ecx, *(volatile float *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u));   /* arg: the frame's time */
 }
 

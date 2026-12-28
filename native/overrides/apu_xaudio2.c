@@ -193,6 +193,11 @@ int xa2_submit_samples(const int16_t *samples, int num_samples)
         if (num_samples > 0 && num_samples <= 8192) samples = hitz_movie_audio(samples, num_samples);
     }
 
+    {   /* clips (native/src/hitz_clips.c) */
+        extern void hitz_clips_audio(const int16_t *samples, int n);
+        hitz_clips_audio(samples, num_samples);
+    }
+
     if (!g_xa2_initialized || !g_xa2_source) return 0;
 
     {   /* RECOMP_AUDIO_DUMP=<file>: every sample handed over, raw 48 kHz stereo 16-bit, to find audio faults */

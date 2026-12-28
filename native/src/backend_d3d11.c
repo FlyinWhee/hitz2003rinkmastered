@@ -326,6 +326,7 @@ static int cfg_get_s(const char *sec, const char *key, int def)
  * release. Anyone can turn them on (or off) for a run: [debug] bug_reports=1 in settings.ini, the environment
  * RINKMASTERED_BUG_REPORTS=1 (Steam launch options on Linux: RINKMASTERED_BUG_REPORTS=1 %command%), or --bug-reports
  * on the game's command line; later ones win. Decided once, at the first ask. */
+static void clips_key(int shift, int ctrl);    /* hitz_clips_render.h */
 static int dev_keys(void)
 {
     static int v = -1;
@@ -1838,6 +1839,10 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
             }
             return 0;
         }
+        if (w == VK_F9) {                  /* clips (hitz_clips_render.h): the last 20 s, a recording, renders */
+            if (!(l & (1L << 30))) clips_key(GetKeyState(VK_SHIFT) < 0, GetKeyState(VK_CONTROL) < 0);
+            return 0;
+        }
         if (w == VK_F8) {                  /* dedicated hi-res toggle; ignore native 1x and repeats */
             if (!(l & (1L << 30)) && s_scale_f >= 2.0f && !set_disabled(IT_HIRES)) {
                 set_put(IT_HIRES, !s_hires);
@@ -1853,7 +1858,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
     case WM_KEYUP: case WM_SYSKEYUP:
         if (w == VK_F11 && f11_on()) return 0;
         if (w == VK_RETURN && m == WM_SYSKEYUP && f11_on()) return 0;   /* the Alt+Enter release */
-        if (w == VK_F1 || w == VK_F8 || w == VK_F12) return 0;
+        if (w == VK_F1 || w == VK_F8 || w == VK_F9 || w == VK_F12) return 0;
         if (quit_key(w, l, 0)) return 0;
         keylog((int)w, 0);
         xbox_InputKeySet((int)w, 0);
@@ -2811,6 +2816,7 @@ typedef struct {
     uint8_t marker;                  /* the old controls screen's bracket: drawn = that screen is up */
     uint8_t fe;                      /* a menu backdrop piece (WS_FE_*): wide menus place it themselves */
     uint8_t kit;                     /* a mod's menu frame tile, drawn into the frame layer */
+    uint8_t ring;                    /* the replay's target ring (hitz_clips_render.h leaves it out of clean pictures) */
 } TexEntry;
 
 static TexEntry s_tex[MAX_TEX];
@@ -3984,6 +3990,7 @@ static TexEntry *get_texture(const Nv2aTexture *t)
     }
     e->blank = ph && hitz_glyphs_is_blank(ph);
     e->marker = ph && hitz_glyphs_is_clear(ph);
+    e->ring = ph == 0xEBED77C6E6340AB1ull;
     e->fe = ws_fe_kind(ph);
     e->kit = (uint8_t)(pi >= 0 && s_pack[pi].kit);
     e->sample = span ? sample_span((const uint8_t *)xbox_GetMemoryOffset() + t->offset, span) : 0;
@@ -4452,6 +4459,7 @@ static int ws_hud_last_side(uint32_t tex, float w, float h, float cx, float cy)
     float best = 1e30f, zbest = 1e30f;
     if (!tex) return 2;
     for (i = 0; i < n; i++) {
+        float d;
         if (L[i].tex != tex) continue;
         d = (L[i].cx - cx) * (L[i].cx - cx) + (L[i].cy - cy) * (L[i].cy - cy);
         if (fabsf(L[i].w - w) > 0.5f || fabsf(L[i].h - h) > 0.5f) {
@@ -4463,7 +4471,6 @@ static int ws_hud_last_side(uint32_t tex, float w, float h, float cx, float cy)
     return side != 2 ? side : zside;
 }
 
-        float d;
 /* Edge-anchored: wholly one side of the centre and reaching into that side's outer quarter. The clock
  * never qualifies, whatever its digits do ("1:57" is narrower than "2:44" and stops straddling the
  * centre, which once split it from "1ST"); the team boxes and the boost meters always do. */
@@ -4480,10 +4487,10 @@ static float ws_hud_offset(float x0, float y0, float x1, float y1, float W, floa
 {
     WsBox b;
     int i, side = 2;
+    float cx = 0.5f * (x0 + x1), cy = 0.5f * (y0 + y1);
     if (!s_hud_edges) return 0.0f;
     b.x0 = x0; b.y0 = y0; b.x1 = x1; b.y1 = y1;
     if (s_hud_ncur < WS_HUD_MAX) s_hud_cur[s_hud_ncur++] = b;
-    float cx = 0.5f * (x0 + x1), cy = 0.5f * (y0 + y1);
     s_hud_w = W; s_hud_h = H;
     for (i = 0; i < s_hud_ngrp && side != 0; i++) {
         const WsBox *g2 = &s_hud_grp[i];
@@ -4523,6 +4530,7 @@ static void ws_hud_frame_end(void)
     static int par[WS_HUD_MAX];
     int n = s_hud_ncur, i, j;
     float tx = 16.0f * s_hud_w / 640.0f, ty = 8.0f * s_hud_h / 480.0f;
+    int pf = s_hud_picf;
     s_hud_ncur = 0;
     s_hud_picf = !s_hud_picf;                                 /* this frame's pictures become the last frame's */
     s_hud_npic[s_hud_picf] = 0;
@@ -4530,7 +4538,6 @@ static void ws_hud_frame_end(void)
     for (i = 0; i < n; i++)
         for (j = i + 1; j < n; j++) {
             const WsBox *a = &s_hud_cur[i], *b = &s_hud_cur[j];
-    int pf = s_hud_picf;
             float gx = a->x0 > b->x1 ? a->x0 - b->x1 : b->x0 > a->x1 ? b->x0 - a->x1 : 0;
             float gy = a->y0 > b->y1 ? a->y0 - b->y1 : b->y0 > a->y1 ? b->y0 - a->y1 : 0;
             if (gx <= tx && gy <= ty) {
@@ -4559,13 +4566,6 @@ static void ws_hud_frame_end(void)
         }
     }
     for (i = 0; i < s_hud_ngrp; i++) s_hud_side[i] = (signed char)ws_hud_side_of(&s_hud_grp[i], s_hud_w, s_hud_h);
-    if (s_ws_trace_flip && g.flips == s_ws_trace_flip)
-        for (i = 0; i < s_hud_ngrp; i++)
-            fprintf(stderr, "[WS] hud cluster %.0f,%.0f..%.0f,%.0f side %d\n", s_hud_grp[i].x0, s_hud_grp[i].y0,
-                    s_hud_grp[i].x1, s_hud_grp[i].y1, s_hud_side[i]);
-}
-
-static int tex_fe(const Nv2aTexture *t);
     {
         static int grp_of2[WS_HUD_MAX];                /* box -> its cluster, for the pictures' sides */
         int k = 0;
@@ -4575,6 +4575,13 @@ static int tex_fe(const Nv2aTexture *t);
             if (q->box >= 0 && q->box < n) q->side = s_hud_side[grp_of2[par[q->box]]];
         }
     }
+    if (s_ws_trace_flip && g.flips == s_ws_trace_flip)
+        for (i = 0; i < s_hud_ngrp; i++)
+            fprintf(stderr, "[WS] hud cluster %.0f,%.0f..%.0f,%.0f side %d\n", s_hud_grp[i].x0, s_hud_grp[i].y0,
+                    s_hud_grp[i].x1, s_hud_grp[i].y1, s_hud_side[i]);
+}
+
+static int tex_fe(const Nv2aTexture *t);
 
 /* the x range a flat 2D draw covers on the 640-wide picture (0: not flat 2D, e.g. a 3D model) */
 static int ws_draw_x(const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *lo, float *hi)
@@ -6673,6 +6680,7 @@ static void refl_trace(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderStat
     if (s_rt_n < (int)sizeof s_rt_seq) s_rt_seq[s_rt_n++] = k;
 }
 
+static int clips_hide(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs, int gpu);   /* hitz_clips_render.h */
 static void ssao_note_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs, int gpu)
 {
     refl_trace(r, b, rs, gpu);
@@ -7321,6 +7329,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     r->uses++;
     ensure_depth(r, rs);
     ssao_note_draw(r, b, rs, gpu);       /* ambient occlusion before the first 2D draw */
+    if (clips_hide(r, b, rs, gpu)) return;   /* a clip render without the display over the picture */
     refl_plain(r, b, rs);                /* contact: the bare ice, after the plain ice draws */
     s_rf_draw = refl_draw(r, b, rs);     /* soft reflections: the translucent ice layer */
     if (s_rf_draw) { int gpr = s_rf_flip != g.flips; if (gpr) gp_mark(GP_REFL, 0); refl_prepass(r, (rs->depth_max > 1.0f) ? 1.0f / rs->depth_max : 1.0f); if (gpr) gp_mark(GP_REFL, 1); if (!s_rblur || !s_rf_srv) s_rf_draw = 0; }
@@ -9975,6 +9984,8 @@ static void site_pair_frame(RenderTarget *best)
     g.dump_prefix = keep;
 }
 
+#include "hitz_clips_render.h"
+
 static void be_flip(void)
 {
     RenderTarget *best = NULL;
@@ -10033,6 +10044,7 @@ static void be_flip(void)
     capture_requested_frame(best);
     site_pair_frame(best);
     bugcap_frame(best);
+    clips_frame(best);
 #ifdef XRDBG
     if (best) {                          /* DEL-mark screenshots of the game image (bmp, beside the log) */
         char cap[MAX_PATH];
@@ -10069,6 +10081,7 @@ static void be_flip(void)
     cc_frame(best);                                   /* the controls screen */
     fade_frame(best);                                 /* the loading fade (over everything) */
     save_icon_frame(best);                            /* the autosave disk icon */
+    clips_note_frame(best);                           /* clips: saved, recording ... */
     pad_note_frame(best);                             /* "controller n" notes when a controller joins */
     {   /* RECOMP_MATCH_LOG=1: match-update calls per 30 frames (is play running?) */
         static int ml = -1;

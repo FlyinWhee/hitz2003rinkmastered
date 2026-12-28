@@ -214,6 +214,7 @@ set(GAME_SOURCES
     src/hitz_pads.c
     src/hitz_autosave.c
     src/hitz_teams.c
+    src/hitz_clips_tour.c
     # Add game-specific sources here, e.g.:
     # src/asset_loader.c
     # src/custom_renderer.c
@@ -221,7 +222,7 @@ set(GAME_SOURCES
 
 # Compile graphics independently during runtime bring-up; no generated guest
 # sources are involved in this target.
-add_library(hitz_renderer OBJECT src/backend_d3d11.c src/hitz_menu.c src/hitz_fe_patch.c src/hitz_jersey_patch.c src/hitz_speech_patch.c src/hitz_backs.c src/hitz_headview.c src/hitz_glyphs.c src/hitz_mods.c src/hitz_movie.c src/hitz_report.c)
+add_library(hitz_renderer OBJECT src/backend_d3d11.c src/hitz_menu.c src/hitz_fe_patch.c src/hitz_jersey_patch.c src/hitz_speech_patch.c src/hitz_backs.c src/hitz_headview.c src/hitz_glyphs.c src/hitz_mods.c src/hitz_movie.c src/hitz_report.c src/hitz_clips.c)
 target_include_directories(hitz_renderer PRIVATE
     "${XBOXRECOMP_DIR}/src" "${XBOXRECOMP_DIR}/src/kernel")
 if(MSVC AND NOT HITZ_PLAYER_BUILD)

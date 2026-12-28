@@ -480,6 +480,26 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
          *   fprintf(stderr, "  Game state: %u\n", state);
          */
 
+        {   /* the calling chain with each module's name, system DLLs too (unwound from the fault) */
+            CONTEXT c = *ep->ContextRecord;
+            int i;
+            fprintf(stderr, "  Thread %lu, calls:\n", GetCurrentThreadId());
+            for (i = 0; i < 24 && c.Rip; i++) {
+                DWORD64 base = 0, frame = 0;
+                PVOID hd = NULL;
+                HMODULE m = NULL;
+                char name[MAX_PATH] = "?", *sl;
+                PRUNTIME_FUNCTION rf;
+                if (GetModuleHandleExA(6 /* from address, no reference */, (LPCSTR)(uintptr_t)c.Rip, &m)) GetModuleFileNameA(m, name, sizeof name);
+                sl = strrchr(name, '\\');
+                fprintf(stderr, "    %s+0x%llX\n", sl ? sl + 1 : name, (unsigned long long)(c.Rip - (uintptr_t)m));
+                rf = RtlLookupFunctionEntry(c.Rip, &base, NULL);
+                if (!rf) { if (!c.Rsp) break; c.Rip = *(DWORD64 *)(uintptr_t)c.Rsp; c.Rsp += 8; continue; }
+                RtlVirtualUnwind(0, base, c.Rip, rf, &c, &hd, &frame, NULL);
+            }
+            fflush(stderr);
+        }
+
         /* Print native stack return addresses for debugging */
         {
             uintptr_t *sp = (uintptr_t *)ep->ContextRecord->Rsp;

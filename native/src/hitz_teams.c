@@ -181,6 +181,22 @@ void hitz_teams_stadium(void)
     }
 }
 
+/* every NHL team's slot, in the mod's order (then any it does not list): the clips' jersey tour */
+int hitz_teams_nhl(uint32_t *out, int max)
+{
+    int n = 0, i;
+    uint32_t t;
+    load();
+    for (i = 0; i < s_norder && n < max; i++) out[n++] = s_order[i];
+    for (t = 0; t < 110u && n < max; t++) {
+        int j, have = 0;
+        if (!is_nhl(t)) continue;
+        for (j = 0; j < n; j++) if (out[j] == t) have = 1;
+        if (!have) out[n++] = t;
+    }
+    return n;
+}
+
 int hitz_teams_extra(const uint32_t **out)
 {
     load();
@@ -430,6 +446,13 @@ uint32_t hitz_teams_jerseys(uint32_t team, uint32_t n)
     rec2 = team_record(art);
     return rec2 && G8(rec2 + 0xB9u) == 3 ? n + 1 : n;
 }
+/* has this team an alternate among its regular jerseys? (the clips' jersey tour; game thread) */
+int hitz_teams_has_alt(uint32_t team)
+{
+    uint32_t rec = team_record(team);
+    if (rec) rec = team_record(G8(rec + 0xD1u));
+    return rec && G8(rec + 0xB9u) == 3;
+}
 void hitz_teams_playoff_pool(uint32_t self)
 {
     int i, n = 0;
@@ -457,6 +480,7 @@ void hitz_teams_tourney_pool(uint32_t self)
 }
 #else
 uint32_t hitz_teams_jerseys(uint32_t team, uint32_t n) { (void)team; return n; }
+int hitz_teams_has_alt(uint32_t team) { (void)team; return 0; }
 void hitz_teams_replace_list(uint32_t self) { (void)self; }
 void hitz_teams_playoff_pool(uint32_t self) { (void)self; }
 void hitz_teams_tourney_pool(uint32_t self) { (void)self; }

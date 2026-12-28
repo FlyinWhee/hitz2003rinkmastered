@@ -528,18 +528,36 @@ unsigned usb_gamepad_script_pads(void)
     return seen;
 }
 
+/* press now, in the script's words ("a:120", "p2-right"): the clips' jersey tour */
+static unsigned long s_script_t0;
+void usb_gamepad_script_line(const char *text)
+{
+    char line[96];
+    unsigned long now = (unsigned long)GetTickCount();
+    if (s_script_len < 0) pad_script_load();
+    if (!s_script_t0) s_script_t0 = now;
+    pad_script_compact(now - s_script_t0);
+    snprintf(line, sizeof line, "%lu:%s", now - s_script_t0, text);
+    pad_script_parse(line);
+}
+
+/* face buttons held down by the clips' replay render: pad << 8 | button bits (1 A, 2 B, 4 X, 8 Y); 0 = none */
+volatile int g_usb_gamepad_hold;
+
 static void pad_script_apply(int pad, uint8_t *out)
 {
-    static unsigned long t0;
     unsigned long now, t;
-    int i, j;
+    int i, j, held = g_usb_gamepad_hold;
+
+    if (held && (held >> 8) == pad)
+        for (j = 0; j < 8; j++) if (held & (1 << j)) out[4 + j] = 0xFF;
 
     if (s_script_len < 0)
         pad_script_load();
     now = (unsigned long)GetTickCount();
-    if (!t0)
-        t0 = now;
-    t = now - t0;
+    if (!s_script_t0)
+        s_script_t0 = now;
+    t = now - s_script_t0;
     pad_live_poll(t);
     if (s_script_len == 0)
         return;
