@@ -4427,34 +4427,43 @@ static int ws_samples_rt(const Nv2aTexture *t)
  * only when it sits in the top or bottom quarter of the screen, wholly on one side of the centre and
  * reaching into that side's outer quarter (ws_hud_side_of):
  * the clock and the pause panel straddle the centre and stay; mid-screen 2D (markers that follow the
- * players) stays. A draw no cluster contains yet (its first frame) is judged alone by the same rule, unless its
- * picture was drawn the frame before at another size: a menu zooming in (the in-game pause menus overshoot and settle,
- * their frame's corner pieces outside the panel for a frame or two, which were thrown to the screen's edges; user,
- * 2026-12-20). The HUD's pieces keep their size, new or sliding in. */
+ * players) stays. A draw no cluster contains (it moved or grew faster than the clusters' reach) takes the side of the
+ * cluster its picture was in the frame before, the nearest such draw; a picture new this frame is judged by the same
+ * rule with the touching draws already made this frame. So what moves together stays together: the in-game pause menus
+ * zooming in past their size (2026-12-20) and the goal / penalty cards rising (2026-12-22) had their frames' ends
+ * thrown to the screen's edges, and the turbo meter zooming in had parts of it left in the middle (2026-12-22). */
 typedef struct { float x0, y0, x1, y1; } WsBox;
 #define WS_HUD_MAX 512
 static WsBox s_hud_cur[WS_HUD_MAX], s_hud_grp[WS_HUD_MAX];
 static signed char s_hud_side[WS_HUD_MAX];
 static int s_hud_ncur, s_hud_ngrp;
 static float s_hud_w = 640.0f, s_hud_h = 480.0f;
-typedef struct { uint32_t tex; float w, h; } WsHudPic;          /* each squeezed draw's picture and size, by frame */
+typedef struct { uint32_t tex; float w, h, cx, cy; int box, side; } WsHudPic; /* each squeezed draw's picture, size, place, its
+                                                                   * box in s_hud_cur, its cluster's side (set at the flip) */
 static WsHudPic s_hud_pic[2][WS_HUD_MAX];
 static int s_hud_npic[2], s_hud_picf;                          /* [s_hud_picf] this frame, [!s_hud_picf] the last */
 
-/* the draw's picture last frame: 1 at this size (or a picture not drawn then: new), 0 only at other sizes (zooming) */
-static int ws_hud_steady(uint32_t tex, float w, float h)
+/* the draw's picture last frame: the side of the nearest such draw's cluster (-1, 0, 1), one at this size before one
+ * at another (zooming: a pause menu's cluster is centred, the turbo meter's is at its edge); not drawn then (new), 2 */
+static int ws_hud_last_side(uint32_t tex, float w, float h, float cx, float cy)
 {
     const WsHudPic *L = s_hud_pic[!s_hud_picf];
-    int i, n = s_hud_npic[!s_hud_picf], seen = 0;
-    if (!tex) return 1;
+    int i, n = s_hud_npic[!s_hud_picf], side = 2, zside = 2;
+    float best = 1e30f, zbest = 1e30f;
+    if (!tex) return 2;
     for (i = 0; i < n; i++) {
         if (L[i].tex != tex) continue;
-        if (fabsf(L[i].w - w) <= 0.5f && fabsf(L[i].h - h) <= 0.5f) return 1;
-        seen = 1;
+        d = (L[i].cx - cx) * (L[i].cx - cx) + (L[i].cy - cy) * (L[i].cy - cy);
+        if (fabsf(L[i].w - w) > 0.5f || fabsf(L[i].h - h) > 0.5f) {
+            if (d < zbest) { zbest = d; zside = L[i].side; }
+            continue;
+        }
+        if (d < best) { best = d; side = L[i].side; }
     }
-    return !seen;
+    return side != 2 ? side : zside;
 }
 
+        float d;
 /* Edge-anchored: wholly one side of the centre and reaching into that side's outer quarter. The clock
  * never qualifies, whatever its digits do ("1:57" is narrower than "2:44" and stops straddling the
  * centre, which once split it from "1ST"); the team boxes and the boost meters always do. */
@@ -4474,18 +4483,37 @@ static float ws_hud_offset(float x0, float y0, float x1, float y1, float W, floa
     if (!s_hud_edges) return 0.0f;
     b.x0 = x0; b.y0 = y0; b.x1 = x1; b.y1 = y1;
     if (s_hud_ncur < WS_HUD_MAX) s_hud_cur[s_hud_ncur++] = b;
-    if (tex && s_hud_npic[s_hud_picf] < WS_HUD_MAX) {
-        WsHudPic *q = &s_hud_pic[s_hud_picf][s_hud_npic[s_hud_picf]++];
-        q->tex = tex; q->w = x1 - x0; q->h = y1 - y0;
-    }
+    float cx = 0.5f * (x0 + x1), cy = 0.5f * (y0 + y1);
     s_hud_w = W; s_hud_h = H;
-    for (i = 0; i < s_hud_ngrp; i++) {
+    for (i = 0; i < s_hud_ngrp && side != 0; i++) {
         const WsBox *g2 = &s_hud_grp[i];
         if (x0 < g2->x0 - 0.5f || x1 > g2->x1 + 0.5f || y0 < g2->y0 - 0.5f || y1 > g2->y1 + 0.5f) continue;
-        if (!s_hud_side[i]) return 0.0f;              /* inside a centred cluster: stays */
-        side = s_hud_side[i];
+        side = s_hud_side[i];                         /* 0: inside a centred cluster, stays */
     }
-    if (side == 2) side = ws_hud_steady(tex, x1 - x0, y1 - y0) ? ws_hud_side_of(&b, W, H) : 0;
+    if (side == 2) side = ws_hud_last_side(tex, x1 - x0, y1 - y0, cx, cy);
+    if (side == 2) {                                  /* new: with the touching draws made so far this frame */
+        float tx = 16.0f * W / 640.0f, ty = 8.0f * H / 480.0f;
+        int grew = 1, pass;
+        for (pass = 0; grew && pass < 4; pass++) {
+            grew = 0;
+            for (i = 0; i < s_hud_ncur - 1; i++) {
+                const WsBox *a = &s_hud_cur[i];
+                float gx = a->x0 > b.x1 ? a->x0 - b.x1 : b.x0 > a->x1 ? b.x0 - a->x1 : 0;
+                float gy = a->y0 > b.y1 ? a->y0 - b.y1 : b.y0 > a->y1 ? b.y0 - a->y1 : 0;
+                if (gx > tx || gy > ty) continue;
+                if (a->x0 < b.x0) { b.x0 = a->x0; grew = 1; }
+                if (a->y0 < b.y0) { b.y0 = a->y0; grew = 1; }
+                if (a->x1 > b.x1) { b.x1 = a->x1; grew = 1; }
+                if (a->y1 > b.y1) { b.y1 = a->y1; grew = 1; }
+            }
+        }
+        side = ws_hud_side_of(&b, W, H);
+    }
+    if (tex && s_hud_npic[s_hud_picf] < WS_HUD_MAX) {
+        WsHudPic *q = &s_hud_pic[s_hud_picf][s_hud_npic[s_hud_picf]++];
+        q->tex = tex; q->w = x1 - x0; q->h = y1 - y0; q->cx = cx; q->cy = cy; q->side = side;
+        q->box = s_hud_ncur - 1;
+    }
     return (float)side * (1.0f - sq);
 }
 
@@ -4502,6 +4530,7 @@ static void ws_hud_frame_end(void)
     for (i = 0; i < n; i++)
         for (j = i + 1; j < n; j++) {
             const WsBox *a = &s_hud_cur[i], *b = &s_hud_cur[j];
+    int pf = s_hud_picf;
             float gx = a->x0 > b->x1 ? a->x0 - b->x1 : b->x0 > a->x1 ? b->x0 - a->x1 : 0;
             float gy = a->y0 > b->y1 ? a->y0 - b->y1 : b->y0 > a->y1 ? b->y0 - a->y1 : 0;
             if (gx <= tx && gy <= ty) {
@@ -4537,6 +4566,15 @@ static void ws_hud_frame_end(void)
 }
 
 static int tex_fe(const Nv2aTexture *t);
+    {
+        static int grp_of2[WS_HUD_MAX];                /* box -> its cluster, for the pictures' sides */
+        int k = 0;
+        for (i = 0; i < n; i++) if (par[i] == i) grp_of2[i] = k++;
+        for (i = 0; i < s_hud_npic[pf]; i++) {
+            WsHudPic *q = &s_hud_pic[pf][i];
+            if (q->box >= 0 && q->box < n) q->side = s_hud_side[grp_of2[par[q->box]]];
+        }
+    }
 
 /* the x range a flat 2D draw covers on the 640-wide picture (0: not flat 2D, e.g. a 3D model) */
 static int ws_draw_x(const Nv2aBatch *b, const Nv2aBatchExt *x, int gpu, float *lo, float *hi)

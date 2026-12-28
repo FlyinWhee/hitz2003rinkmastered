@@ -722,6 +722,52 @@ void sub_0014A0F0(void) { sub_0014A0F0_gen(); }
 void hitz_autosave_trivia(uint32_t self, float dt);
 void sub_0011D070_enter(void)
 {
+/* The in-game card's picture box (olbio.fng "PORTRAIT", card +0x11C). The menu patch narrows it to a portrait's
+ * shape (hitz_fe_patch.c patch_portraits: 78 x 80 to 62 x 80), but the game shows a team's logo in the same box:
+ * 0x129140 fills it with the logo, 0x1289F0 / 0x128E10 / 0x1292C0 with a player (goals, penalties, ...). So the
+ * box follows what is about to be put in it: a logo gets the game's own width back, a player the portrait shape.
+ * An unpatched box (PLAYER PORTRAITS off) is never found narrow and is left alone.
+ * The size is written as the game writes a colour (0x178030): on every script of the object (list +0x48, next +4),
+ * track 4 of the script's tracks (count +0x1C, array +0x20, 0x18 bytes each: id, value bytes, type, flags), its
+ * base key (+0x10) holding width and height at +0x10; the track's top flag bit is cleared as the game does. */
+#define CARD_W_PORTRAIT 0.77f     /* HITZ_PORTRAIT_SHAPE */
+#define CARD_W_LOGO     0.975f    /* the game's 78 x 80 */
+static void card_picture(uint32_t card, int logo)
+{
+    static int narrowed;          /* the patch's box was seen this run */
+    uint8_t *mem = (uint8_t *)(uintptr_t)g_xbox_mem_offset;
+    uint32_t obj, scr, n = 0;
+#define CARD_OK(a) ((a) >= 0x10000u && (a) < 0x3FFFF00u)
+#define CARD_U32(a) (*(volatile uint32_t *)(mem + (a)))
+    if (!CARD_OK(card) || !CARD_OK(obj = CARD_U32(card + 0x11Cu))) return;
+    for (scr = CARD_U32(obj + 0x48u); CARD_OK(scr) && n < 16; scr = CARD_U32(scr + 4u), n++) {
+        uint32_t trk = CARD_U32(scr + 0x20u), key;
+        volatile float *wh;
+        float r;
+        if (CARD_U32(scr + 0x1Cu) < 5u || !CARD_OK(trk)) continue;
+        trk += 4u * 0x18u;
+        if (mem[trk + 1u] != 12 || !CARD_OK(key = CARD_U32(trk + 0x10u))) continue;
+        wh = (volatile float *)(mem + key + 0x10u);
+        if (!(wh[1] > 1.0f && wh[1] < 1000.0f)) continue;
+        r = wh[0] / wh[1];
+        if (r > CARD_W_PORTRAIT - 0.01f && r < CARD_W_PORTRAIT + 0.01f) {
+            narrowed = 1;
+            if (!logo) continue;
+            wh[0] = CARD_W_LOGO * wh[1];
+        } else if (!logo && narrowed && r > CARD_W_LOGO - 0.01f && r < CARD_W_LOGO + 0.01f) {
+            wh[0] = CARD_W_PORTRAIT * wh[1];
+        } else continue;
+        mem[trk + 3u] &= 0x7F;
+        fprintf(stderr, "[FE] card picture: %s, %.0f x %.0f\n", logo ? "a team's logo" : "a player", wh[0], wh[1]);
+    }
+#undef CARD_OK
+#undef CARD_U32
+}
+void sub_00129140_enter(void) { card_picture(g_ecx, 1); }
+void sub_001289F0_enter(void) { card_picture(g_ecx, 0); }
+void sub_00128E10_enter(void) { card_picture(g_ecx, 0); }
+void sub_001292C0_enter(void) { card_picture(g_ecx, 0); }
+
     hitz_autosave_trivia(g_ecx, *(volatile float *)((uintptr_t)g_xbox_mem_offset + g_esp + 4u));   /* arg: the frame's time */
 }
 
