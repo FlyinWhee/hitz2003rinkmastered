@@ -25,7 +25,7 @@ FOOT = '''
 </html>
 '''
 def hero(kicker, title, lead, toc=()):
-    t = ''.join('<a href="#%s">%s</a>' % (a, b) for a, b in toc)
+    t = ''.join('<a href="%s">%s</a>' % (a if '.html' in a else '#' + a, b) for a, b in toc)
     return ('<div class="page-hero"><div class="wrap"><span class="kicker">%s</span><h1 class="chrome">%s</h1>'
             '<p class="lead">%s</p>%s</div></div>') % (kicker, title, lead, ('<div class="toc">%s</div>' % t) if t else '')
 def compare(shot, cap):
@@ -60,12 +60,16 @@ def pic(name, alt):
     return '<a class="zoom" href="media/%s.webp"><img src="media/%s.webp" alt="%s" width="%d" height="%d" loading="lazy"></a>' % ((name, name, alt) + size(name))
 def shot(name, cap):
     return '<figure class="shot">%s<figcaption>%s</figcaption></figure>' % (pic(name, cap), cap)
-def walk(steps):
-    """A walkthrough: (title, text, picture, what the picture shows) per step."""
-    return '<ol class="walk">%s</ol>' % ''.join(
-        '<li><div><h3>%s</h3><p>%s</p></div>%s</li>' % (t, x, pic(n, alt)) for t, x, n, alt in steps)
-def tool(name, title, text, alt, lead=False):
-    return '<div class="tool%s">%s<div><h3>%s</h3><p>%s</p></div></div>' % (' lead-tool' if lead else '', pic(name, alt), title, text)
+def walk(steps, plain=False):
+    """Steps or tools, (title, text, picture, what the picture shows) each. site.js turns the list into a viewer: the titles
+    on one side, one picture on the other, so its height stays that of one picture. plain: no numbers."""
+    return '<ol class="walk%s">%s</ol>' % (' plain' if plain else '', ''.join(
+        '<li><div><h3>%s</h3><p>%s</p></div>%s</li>' % (t, x, pic(n, alt)) for t, x, n, alt in steps))
+def tabs(label, panels):
+    """Panels behind a switch, (id, name, content) each; #id opens one. Without script they follow each other."""
+    return ('<div class="tabs" data-tabs><div class="tab-bar" role="group" aria-label="%s" hidden>%s</div>%s</div>') % (
+        label, ''.join('<button data-tab="%s">%s</button>' % (i, n) for i, n, c in panels),
+        ''.join('<div class="tab-panel" id="%s">%s</div>' % (i, c) for i, n, c in panels))
 def duo(kicker, title, text, side, flip=False, id=''):
     return ('<div class="duo reveal%s"%s><div><span class="kicker">%s</span><h2 style="margin-top:12px">%s</h2>%s</div>%s</div>') % (
         ' flip' if flip else '', (' id="%s"' % id) if id else '', kicker, title, text, side)
@@ -197,50 +201,49 @@ def wall():
         '<img src="media/jersey_%s_home.webp" data-home="media/jersey_%s_home.webp" data-away="media/jersey_%s_away.webp" '
         'alt="%s" width="300" height="484" loading="lazy">' % (t, t, t, t) for t in JERSEYS))
 PAGES['mods.html'] = ('Mods', 'The Studio, a full editor for the teams, players and art of NHL Hitz 2003, and what it can do.',
-  hero('Mods', 'Your league.<br>Your rules.', 'The Studio is an editor for everything a Hitz fan would want to change: rosters, ratings, uniforms, logos, faces, menus, even the announcer. It is a free, optional download inside the Rinkmastered app.',
-       [('studio', 'The Studio'), ('showcase', 'What it can do'), ('play', 'Add a mod'), ('make', 'Make a mod'), ('can', 'Everything you can change')]) +
-  sec(headline('The Studio', 'Every tool in one place', 'You do not need to know how the game\'s files work. Click a picture to see it full size.') +
-      '<div class="tools">' +
-      tool('studio_uniform', 'Uniform editor', 'Home, away and alternate uniforms on the game\'s own skater, in 3D. Pick the stripes, colours, crest, shoulder patches, and the fonts for names and numbers. Drag things into place on the flat sheet and watch the skater change.', 'The uniform editor, with the 3D skater beside the flat sheet', lead=True) +
-      tool('studio_import', 'Roster import', 'Brings in today\'s NHL rosters from NHL.com, the best eleven of each team, and rates every player from real stats and tracking data. Dials set how fast, how extreme and how even the league plays, and you can watch any player\'s ratings move.', 'The roster import, tuning the ratings of six players') +
-      tool('studio_players', 'Players', 'Ratings, size, number, position, handedness and photo for everyone on a team, with the real stats behind the numbers.', 'A team\'s player list with one player open') +
-      tool('studio_faces', 'Faces', 'Makes a player\'s 3D head from his headshot, or from a picture of your own. Turn it around and check it before you play.', 'The Faces tab: a 3D head made from a headshot') +
-      tool('studio_goalie', 'Goalie gear', 'Modern pads, blockers, catchers and masks, coloured part by part.', 'A goalie in the editor with modern gear') +
-      tool('studio_logo', 'Logo editor', 'Give it one picture. It makes the spinning 3D logo, the menu tile, centre ice and the pennant.', 'One logo in every form the game uses') +
-      tool('studio_title', 'Title screen', 'Your own picture and Hitz logo. Drag them where you want them, with the fire and the puck, or without. You can add an intro movie too.', 'The title screen editor') +
-      tool('studio_menus', 'Menus', 'Every picture in the menus, and the seven fonts they are written in.', 'The menu picture editor') +
-      tool('studio_voice', 'Commentator', 'New names for the announcer to call. Record them yourself, or connect an AI voice model of your own, on your own Fish Audio account.', 'The Commentator page with one player\'s calls') +
-      '</div>', id='studio') +
+  hero('Mods', 'Your league.<br>Your rules.', 'The Studio is an editor for everything a Hitz fan would want to change. It is a free, optional download inside the Rinkmastered app.',
+       [('studio', 'The Studio'), ('showcase', 'What it can do'), ('uniforms', 'Uniforms'), ('play', 'Add a mod'), ('make-a-mod.html', 'Make a mod')]) +
+  sec(headline('The Studio', 'Every tool in one place') +
+      walk([
+          ('Uniforms', 'Home, away and alternate, on the game\'s own skater, in 3D. Pick stripes, colours, crest, patches and fonts, drag things into place, and watch the skater change.', 'studio_uniforms_wpg', 'The uniform editor, with the 3D skater beside the flat sheet'),
+          ('Roster import', 'Today\'s NHL rosters from NHL.com, every player rated from real stats and tracking data. Dials set how fast, how extreme and how even the league plays.', 'studio_import', 'The roster import, tuning the ratings of six players'),
+          ('Players', 'Ratings, size, number, position, handedness and photo, with the real stats behind the numbers.', 'studio_players', 'A team\'s player list with one player open'),
+          ('Faces', 'A 3D head from a headshot, or from a picture of your own. Turn it around and check it before you play.', 'studio_faces', 'The Faces tab: a 3D head made from a headshot'),
+          ('Goalie gear', 'Modern pads, blockers, catchers and masks, coloured part by part.', 'studio_goalie', 'A goalie in the editor with modern gear')], plain=True) +
+      '<p class="also"><b>And the rest of the game:</b> logos, the title screen, an intro movie, menu art and fonts, and the announcer\'s calls. <a href="make-a-mod.html#can">Everything you can change</a></p>', id='studio') +
   sec(headline('What it can do', 'The NHL, 2026-27', 'Made in the Studio by the author of Rinkmastered, to find out how far a mod can go.') +
       '<div class="legal" style="margin-bottom:32px"><b>This mod is not available to download, here or anywhere else.</b> It uses the names, logos and faces of the NHL, its teams and its players, which are not ours to give out. It is here to show what the tools can do.</div>'
       '<figure class="clip"><video class="loop" src="media/mod_reel.webm" poster="media/mod_reel_poster.webp" muted loop playsinline preload="none" aria-label="Seattle at Vegas with the 2026-27 mod: a goal, its replay and the next face-off"></video>'
-      '<figcaption>Seattle at Vegas: two teams that did not exist in 2003, with their rosters, uniforms and centre ice.</figcaption></figure>', alt=True, id='showcase') +
-  sec(duo('Rosters', '32 teams, 352 players',
-          '<p>Two goalies and nine skaters for every team, with this season\'s numbers and photos. The ratings come from real stats, then get fitted to the balance of the 2003 game, so it still plays like Hitz.</p><p>Vegas and Seattle have their own teams and arenas.</p>',
-          '<div class="stack">' + shot('mod_players', 'Choose Players, Edmonton.') + '</div>')) +
+      '<figcaption>Seattle at Vegas: two teams that did not exist in 2003, with their rosters, uniforms and centre ice.</figcaption></figure>' +
+      band([('32', 'teams, on this season\'s rosters'), ('352', 'players, with their photos and ratings from real stats'),
+            ('64', 'home and away uniforms'), ('2', 'new arenas, for Vegas and Seattle')]), alt=True, id='showcase') +
   sec('<div class="wall-head"><div><span class="kicker">Uniforms</span><h2 style="margin-top:12px">All 32, home and away</h2></div>'
       '<div class="wall-tabs"><button data-side="home" aria-pressed="true">Home</button><button data-side="away" aria-pressed="false">Away</button></div></div>' + wall() +
-      '<div class="pics">' + shot('studio_compare_wsh', 'Washington: the 2003 uniform beside the new one, in the Studio.') + shot('mod_jerseys', 'Choose Jerseys, in the game.') + '</div>', alt=True) +
+      '<div class="pics">' + shot('studio_compare_wsh', 'Washington: the 2003 uniform beside the new one, in the Studio.') + shot('mod_jerseys', 'Choose Jerseys, in the game.') + '</div>', id='uniforms') +
   sec(duo('Faces', 'You know who that is',
           '<p>Every player has their own head, made from their headshot in the Studio, with the same skin tone on the hands. These are all from the game, before the opening face-off.</p>',
           shot('mod_face_mcdavid', 'Connor McDavid, Edmonton.'), flip=True) +
-      '<div class="pics three">' + shot('mod_face_crosby', 'Sidney Crosby, Pittsburgh. Visor included.') + shot('mod_face_ovechkin', 'Alex Ovechkin, Washington.') + shot('mod_face_matthews', 'Auston Matthews, Toronto.') + '</div>') +
+      '<div class="pics three">' + shot('mod_face_crosby', 'Sidney Crosby, Pittsburgh. Visor included.') + shot('mod_face_ovechkin', 'Alex Ovechkin, Washington.') + shot('mod_face_matthews', 'Auston Matthews, Toronto.') + '</div>', alt=True) +
   sec(headline('Sound and screens', 'Down to the title screen', 'The announcer calls all 352 players by name when they score, save, shoot and hit. They are AI speech, made with a private voice model on its owner\'s own account.') +
-      '<div class="pics">' + shot('mod_title', 'The mod\'s title screen.') + shot('mod_menu', 'The main menu, with redrawn art and a new font.') + '</div>', alt=True) +
+      '<div class="pics">' + shot('mod_title', 'The mod\'s title screen.') + shot('mod_menu', 'The main menu, with redrawn art and a new font.') + '</div>') +
   sec(headline('Add a mod', 'Playing someone\'s mod', 'A mod comes as one .hitzmod file. This site does not host or link any; they come from the people who make them.') +
       walk([
           ('Add it', 'In the Rinkmastered app, open Mods and choose <b>Add a mod</b>, then pick the .hitzmod file. You can also drop it into the <code>mods</code> folder yourself.', 'app_mods_added', 'The app\'s Mods page after adding a mod called My League'),
           ('Switch it on', 'Press <b>Use this</b>. One mod is active at a time, and Original Game is always in the list.', 'app_mods_active', 'My League is now the active mod'),
           ('Play', 'The Play page names the mod you are about to start. Each mod keeps its own seasons and saves, so nothing you have played is touched.', 'app_play_mod', 'The Play page, ready to start My League'),
-          ('Or switch in the game', 'Press Back (View) on the main menu, or F1, and open <b>Mods</b>. The game restarts with the one you pick. If a mod brings its own title screen, menu art or intro movie, you can turn those off here.', 'mod_ingame', 'The Mods page inside the game')]), id='play') +
-  sec(headline('Make a mod', 'Your first team', 'The Riverside Otters do not exist. Here is how they got into the game.') +
+          ('Or switch in the game', 'Press Back (View) on the main menu, or F1, and open <b>Mods</b>. The game restarts with the one you pick. If a mod brings its own title screen, menu art or intro movie, you can turn those off here.', 'mod_ingame', 'The Mods page inside the game')]), alt=True, id='play') +
+  sec('<a class="banner" href="make-a-mod.html"><img src="media/own_game.webp" alt="" width="1600" height="900" loading="lazy">'
+      '<div><span class="kicker">Make a mod</span><h2>Your first team</h2><p>The Riverside Otters do not exist. See how they got into the game, in six steps.</p><span class="btn">Make a mod</span></div></a>', id='make'))
+PAGES['make-a-mod.html'] = ('Make a mod', 'Make your own team for NHL Hitz 2003 in the Studio, in six steps, and everything a mod can change.',
+  hero('Mods', 'Make a mod.', 'The Riverside Otters do not exist. Here is how they got into the game.', [('steps', 'Your first team'), ('can', 'Everything you can change'), ('mods.html', 'Back to Mods')]) +
+  sec(headline('Six steps', 'Your first team') +
       walk([
           ('Get the Studio', 'In the app, open Studio and download it. It is 123 MB on Windows and 191 MB on Linux, and you only need it to make mods.', 'app_studio_get', 'The Studio page in the app'),
           ('Start a mod and name a team', 'Open the Studio and press <b>New</b>, top right. Pick a team to replace, then type its city, name and arena.', 'own_team', 'The team page, now the Riverside Otters'),
           ('Give it a logo', 'On the Logo tab choose <b>Use my own</b> and pick a picture with a transparent background. The Studio makes the 3D logo, the menu tile and centre ice from it.', 'own_logo', 'The Otters\' logo as a 3D logo, a menu tile and centre ice'),
           ('Dress the team', 'On the Uniforms tab pick your colours and stripes, then do the same for the away uniform. Press <b>Save &amp; build</b>.', 'own_uniform', 'The Otters\' home uniform in the editor'),
           ('Play it', 'Press <b>Play this mod</b> and start the game. The Otters are in the team list.', 'own_game', 'The Riverside Otters in the game'),
-          ('Share it', 'On the Mod page give it a title, your name and a version, then press <b>Export</b>. You get one .hitzmod file.', 'own_mod', 'The Mod page with a title, author and version')]), alt=True, id='make') +
+          ('Share it', 'On the Mod page give it a title, your name and a version, then press <b>Export</b>. You get one .hitzmod file.', 'own_mod', 'The Mod page with a title, author and version')]), id='steps') +
   sec(headline('Reference', 'Everything you can change') +
       grid_table(['Area', 'What you can change', 'In the Studio'], [
           ('Teams', 'City, name, abbreviation, arena and starting line; teams beyond the original thirty', 'Teams › Overview'),
@@ -255,47 +258,41 @@ PAGES['mods.html'] = ('Mods', 'The Studio, a full editor for the teams, players 
           ('Title screen', 'Picture, logo, placement, the line under it, fire and puck', 'Mod'),
           ('Intro movie', 'Any video up to 5:55, in widescreen, up to 1080p', 'Mod'),
           ('About the mod', 'Title, author, version and description, shown in the game', 'Mod')], plain=(1,)) +
-      '<div class="legal" style="margin-top:36px">Mods belong to the people who make them. If you share one, respect the rights of the teams, leagues, players and voices in it.</div>', id='can'))
+      '<div class="legal" style="margin-top:36px">Mods belong to the people who make them. If you share one, respect the rights of the teams, leagues, players and voices in it.</div>', alt=True, id='can'))
 
 # ---------------------------------------------------------------- Install
 PAGES['install.html'] = ('Download', 'Download Rinkmastered and set it up on Windows, Linux or Steam Deck, step by step.',
   hero('Download', 'Your disc.<br>Your build.', 'One app does all of it: it builds the game on your computer from your own Xbox disc image, adds it to Steam and manages your mods.',
-       [('download', 'Download'), ('need', 'What you need'), ('win', 'Windows'), ('deck', 'Steam Deck and Linux'), ('where', 'Your files'), ('help', 'Troubleshooting')]) +
-  sec('<div data-downloads></div><noscript><p>The downloads are on the <a href="https://github.com/FlyinWhee/hitz2003rinkmastered/releases">project\'s releases page</a>.</p></noscript>', id='download') +
-  sec(headline('Before you start', 'What you need') +
-      grid_table(['', 'Windows', 'Linux', 'Steam Deck'], [
-          ('Your game', 'NHL Hitz 2003 for the original Xbox, USA release, as a disc image (.iso or .xiso) or the disc\'s extracted folder', 'Same', 'Same'),
-          ('System', 'Windows 10 or 11, 64-bit', '64-bit, from Ubuntu 22.04, Fedora 36 or Bazzite on', 'SteamOS 3'),
-          ('Graphics', 'Direct3D 11', 'Vulkan', 'Built in'),
-          ('Space', '2.3 GB, with 3.5 GB free during setup', 'About 2.5 GB, with 3.5 GB free during setup', 'Same as Linux; the SD card is fine'),
-          ('Internet', 'For the first setup, about 100 MB', 'Same', 'Same'),
-          ('Controller', 'Any pad, or the keyboard', 'Any pad, or the keyboard', 'Built in, and any you connect')]) +
-      '<p class="note-line" style="margin-top:28px"><b>Why does it build the game?</b> The original only runs on an Xbox. The app turns your copy into a PC program, on your computer, once. That is also why nothing from the game is included in the download.</p>', alt=True, id='need') +
-  sec(headline('Windows', 'Set up on Windows', 'About 20 minutes, most of it waiting.') +
-      walk([
+       [('download', 'Download'), ('win', 'Windows'), ('deck', 'Steam Deck and Linux'), ('help', 'Questions')]) +
+  sec('<div data-downloads></div><noscript><p>The downloads are on the <a href="https://github.com/FlyinWhee/hitz2003rinkmastered/releases">project\'s releases page</a>.</p></noscript>'
+      '<div class="need" id="need"><div><h3>Your game</h3><p>NHL Hitz 2003 for the original Xbox, USA release: a disc image (.iso or .xiso) or the extracted disc.</p></div>'
+      '<div><h3>Your system</h3><p>Windows 10 or 11 with Direct3D 11, a Steam Deck, or Linux with Vulkan (from Ubuntu 22.04, Fedora 36 or Bazzite on). All 64-bit.</p></div>'
+      '<div><h3>Space</h3><p>About 2.5 GB, with 3.5 GB free during setup. Setup downloads about 100 MB.</p></div>'
+      '<div><h3>Controller</h3><p>Any pad, or the keyboard.</p></div></div>', id='download') +
+  sec(headline('Setup', 'Step by step', 'About 20 minutes on a PC, most of it waiting while the app builds the game, once.') +
+      tabs('Your system', [
+        ('win', 'Windows', walk([
           ('Open the app and pick a folder', 'Rinkmastered.exe is the whole app, so there is no installer. Open it from your Downloads folder. Then choose an empty folder for the game, but not one inside Program Files.', 'app_win_folder', 'The app\'s first screen, with an install folder chosen'),
           ('Pick your disc image', 'Choose <b>Disc image</b> for an .iso or .xiso file, or <b>Folder</b> for an extracted disc. The app checks that it is the right release, then <b>Install</b> lights up.', 'app_win_disc', 'A supported disc image, checked and ready to install'),
           ('Let it build', 'The first time takes about 15 to 20 minutes. Leave the app open. The build tools it downloads are removed when it is done.', 'app_win_build', 'The build in progress'),
           ('Keep the copy in your game folder', 'The app has copied itself next to the game. Use that copy from now on. You can delete the one you downloaded.', 'app_win_done', 'Setup is done, and the app now lives in the game folder'),
           ('Add it to Steam, if you like', 'The Steam page puts the game in your library with its own artwork. Steam closes for a moment and starts again.', 'app_win_steam_done', 'The Steam page after adding the game'),
-          ('Play', 'Press <b>Play</b>, or start it from Steam.', 'app_win_play', 'The Play page')]), id='win') +
-  sec(headline('Steam Deck · Linux', 'Set up on a Steam Deck', 'The same steps work on a Linux PC. On a Deck this is the only time you need Desktop Mode. Plug it in first.') +
+          ('Play', 'Press <b>Play</b>, or start it from Steam.', 'app_win_play', 'The Play page')])),
+        ('deck', 'Steam Deck and Linux', '<p class="tab-note">The same steps work on a Linux PC. On a Deck this is the only time you need Desktop Mode. Plug it in first.</p>' +
       walk([
           ('Open the app in Desktop Mode', 'Download the AppImage, right-click it, open Properties › Permissions and tick <b>Is executable</b>. Then open it and choose an empty folder for the game. The SD card is fine.', 'app_deck_folder', 'The app on Linux, with an install folder chosen'),
           ('Pick your disc image and install', 'It can be on the SD card or a USB drive. The first build takes a while on a Deck, so leave it plugged in and awake.', 'app_deck_build', 'The build in progress on a Steam Deck'),
           ('Keep the copy in your game folder', 'The app has copied itself there. You can delete the AppImage you downloaded.', 'app_deck_done', 'Setup is done, and the app now lives in the game folder'),
           ('Add it to Steam', 'Open Steam in the app\'s menu, press Add to Steam, and let it close Steam for a moment.', 'app_deck_steam_ask', 'The app asks before it closes Steam'),
-          ('Go back to Game Mode', 'NHL Hitz 2003 Rinkmastered is in your library, under Non-Steam. You can switch mods inside the game, without coming back to the desktop.', 'app_deck_steam_done', 'The game is in the Steam library')]), alt=True, id='deck') +
+          ('Go back to Game Mode', 'NHL Hitz 2003 Rinkmastered is in your library, under Non-Steam. You can switch mods inside the game, without coming back to the desktop.', 'app_deck_steam_done', 'The game is in the Steam library')]))]), alt=True, id='setup') +
   sec(headline('Next', 'After setup') +
       '<div class="grid"><a class="card" href="mods.html#play"><h3>Add a mod</h3><p>Four steps, with pictures.</p></a>'
-      '<a class="card" href="mods.html#make"><h3>Make a mod</h3><p>Your own team, from nothing to the ice.</p></a>'
+      '<a class="card" href="make-a-mod.html"><h3>Make a mod</h3><p>Your own team, from nothing to the ice.</p></a>'
       '<a class="card" href="visuals.html#change"><h3>Change the picture</h3><p>Original, Enhanced, or your own mix.</p></a></div>') +
-  sec(headline('Your files', 'One folder', 'The game, your saves and your mods are all in the folder you chose. To back up, copy it.') +
-      '<div class="cols2"><div class="tree">&lt;your folder&gt;/\n  Rinkmastered.exe     <i>the app (AppImage on Linux)</i>\n  game/                <i>the game, built from your disc</i>\n  NHLHitz2003/\n    settings.ini       <i>your settings</i>\n    SaveData/          <i>seasons, franchise, records</i>\n    mods/              <i>your mods</i>\n    last_run.log       <i>send this with a bug report</i></div>'
-      '<div><p><b>Updates.</b> The app looks for a new version when it starts and asks before installing one. Some updates need the game built again. Your saves, settings and mods stay as they are.</p>'
-      '<p><b>Repair</b> checks the install and puts back what is missing. <b>Uninstall</b> removes the game and keeps your saves and mods, unless you tick the box.</p>'
-      '<p>The Studio, if you download it, is kept in <code>%LOCALAPPDATA%\\Rinkmastered</code> on Windows and <code>~/.local/share/Rinkmastered</code> on Linux.</p></div></div>', alt=True, id='where') +
-  sec(headline('Troubleshooting', 'If something goes wrong') + qa([
+  sec(headline('Questions', 'Good to know') + qa([
+      ('Why does it build the game?', 'The original only runs on an Xbox. The app turns your copy into a PC program, on your computer, once. That is also why nothing from the game is included in the download.'),
+      ('Where are my game, saves and mods?', 'All in the folder you chose. To back up, copy it.</p><div class="tree">&lt;your folder&gt;/\n  Rinkmastered.exe     <i>the app (AppImage on Linux)</i>\n  game/                <i>the game, built from your disc</i>\n  NHLHitz2003/\n    settings.ini       <i>your settings</i>\n    SaveData/          <i>seasons, franchise, records</i>\n    mods/              <i>your mods</i>\n    last_run.log       <i>send this with a bug report</i></div><p>The Studio, if you download it, is kept in <code>%LOCALAPPDATA%\\Rinkmastered</code> on Windows and <code>~/.local/share/Rinkmastered</code> on Linux.'),
+      ('How do updates, repair and uninstall work?', 'The app looks for a new version when it starts and asks before installing one. Some updates need the game built again; your saves, settings and mods stay. Repair puts back what is missing. Uninstall removes the game and keeps your saves and mods, unless you tick the box.'),
       ('Windows warns me about the app.', 'The app does not have a paid certificate, so Windows SmartScreen may stop it the first time. If you downloaded it from this project\'s releases page, choose More info, then Run anyway.'),
       ('The app says my disc is not supported.', 'It needs the USA release of NHL Hitz 2003 for the original Xbox. Other regions, and the GameCube and PlayStation 2 versions, do not work.'),
       ('Setup stopped or failed.', 'Open the app and install into the same folder again. It keeps what it already downloaded. If the build itself fails, send the build.log it leaves in the build folder.'),

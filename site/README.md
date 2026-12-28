@@ -2,12 +2,14 @@
 
 Plain static HTML, CSS and JS: open `index.html` in a browser, or serve the folder.
 
-- `index.html`: the home page. `visuals/gameplay/improvements/mods/install/releases.html` are written by
+- `index.html`: the home page. `visuals/gameplay/improvements/mods/make-a-mod/install/releases.html` are written by
   `python site/_page.py` from the bodies in that script (edit there, then rerun).
 - `assets/site.css`: the identity (colours, type, angled cuts) and all layout. Its tokens at the
   top are meant to be shared with the app and a future modern in-game interface.
 - `assets/site.js`: the shared header and footer, the release settings (download buttons, trailer), the before/after sliders,
-  full-size pictures, the jersey wall, scroll reveal.
+  full-size pictures, the jersey wall, scroll reveal, and the two things that keep the long pages short: `steps()` turns every
+  `walk` list into a viewer (titles beside one picture; one step at a time on a phone), `tabs()` puts Windows and Steam Deck
+  behind a switch (`install.html#win`, `#deck`). Without script both are plain lists.
 - `index.html` + `assets/home.css`: the home page, value first (the game playing at once as `media/hero.webm`, made by `scripts/site_webm/`; the
   same-frame comparison right under it, picture tiles, install).
 - `assets/theme-frost.css`: the site's theme (chosen 2026-12-13 over Ignition and Grit, which are in git history):
@@ -37,7 +39,7 @@ Before switching, check both links open: `curl -sIL <repo>/releases/latest/downl
 
 ## Pictures
 
-`_page.py` names pictures with `pic`, `shot`, `walk` and `tool` (`media/<name>.webp`; sizes in `size()`). There are no
+`_page.py` names pictures with `pic`, `shot` and `walk` (`media/<name>.webp`; sizes in `size()`). There are no
 placeholder slots: take the picture first. Where they come from:
 
 - `*_before` / `*_after`, `title`, `celebrate`, `six_*`, `season_list`: the game with no mod (`scripts/site_media.py`).

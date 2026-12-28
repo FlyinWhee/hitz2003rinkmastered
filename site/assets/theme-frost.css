@@ -101,7 +101,6 @@
 [data-theme="frost"] .card { background: rgba(160,210,255,.05); border-color: var(--line); }
 [data-theme="frost"] .card::before { background: var(--ice); }
 [data-theme="frost"] .feature li::before { background: var(--ice); }
-[data-theme="frost"] .step::before { color: var(--ice); }
 [data-theme="frost"] .spec th { color: var(--ice); font-style: normal; }
 [data-theme="frost"] .ed-tab { --line: #4cc9ff; --rink: transparent; --rink-bg: linear-gradient(180deg, #fff 0, #dfe8f2 47%, #7d8da3 52%, #f4f8fc 100%);
   --mastered: transparent; --mastered-bg: linear-gradient(180deg, #fff, #8fdcff 60%, #3fb2ff); }

@@ -24,7 +24,8 @@ Text comes from two files; pictures come from the game and are never committed.
 2. **Improvements.** If it is a player-visible change, add one line to the right area of `site/improvements.md`.
 3. **Feature pages.** Only if the change is a headline feature: edit the matching section in `site/_page.py`
    or `site/index.html`. Keep claims true: describe only what works and has been tested. Prefer tables,
-   timelines, stat rows over yet another picture + bullet list.
+   timelines, stat rows over yet another picture + bullet list. Keep the Mods and Download pages short: steps and
+   tools go in a `walk` (one picture at a time), making a mod has its own page (`make-a-mod.html`).
 4. **Screenshots.** Ask the user to capture in game, they drive the game (never take desktop screenshots):
    - Ctrl+F12: a same-moment Original / Enhanced pair. Ctrl+Shift+F12: record a clip (up to 30 s).
    - Files land in `%LOCALAPPDATA%\NHLHitz2003\sitecap\`; convert them with `scripts/site_media.py`.

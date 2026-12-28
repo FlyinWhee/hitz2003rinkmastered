@@ -22,6 +22,7 @@
     ['install.html', 'Download'],
     ['releases.html', 'Releases']
   ];
+  var SUB = { 'make-a-mod.html': 'mods.html' };   // pages inside another page's part of the site
   // The game's own logo (media/, not in git); the words NHL Hitz when it is missing
   // The site's mark: lockup V2 (the logo with the edition tab beside NHL), rendered to media/ (not in
   // git; tune-lockup.html is the tool that made them); the words when the image is missing
@@ -34,7 +35,7 @@
     var el = document.querySelector('header.top');
     if (!el) return;
     var links = PAGES.slice(1).map(function (p) {
-      return '<a href="' + p[0] + '"' + (p[0] === here ? ' aria-current="page"' : '') + '>' + p[1] + '</a>';
+      return '<a href="' + p[0] + '"' + (p[0] === (SUB[here] || here) ? ' aria-current="page"' : '') + '>' + p[1] + '</a>';
     }).join('');
     el.innerHTML = '<div class="wrap">' +
       '<a class="mark" href="index.html">' + LOGO + '</a>' +
@@ -132,6 +133,57 @@
     });
   }
 
+  // A walkthrough, or the Studio's tools: the titles on one side, one picture on the other. Without script, a plain list.
+  function steps() {
+    document.querySelectorAll('ol.walk').forEach(function (ol) {
+      var items = [].slice.call(ol.children), at = 0, box = document.createElement('div'), stage = document.createElement('div'), bar = document.createElement('div');
+      box.className = 'steps'; stage.className = 'stage'; bar.className = 'step-bar';
+      ol.parentNode.insertBefore(box, ol);
+      box.appendChild(ol);
+      var side = document.createElement('div');
+      side.className = 'step-side'; side.appendChild(stage); side.appendChild(bar); box.appendChild(side);
+      bar.innerHTML = '<button aria-label="Previous">‹</button><span aria-live="polite"></span><button aria-label="Next">›</button>';
+      var pics = items.map(function (li, i) {
+        var a = li.querySelector('.zoom'), h = li.querySelector('h3'), b = document.createElement('button');
+        while (h.firstChild) b.appendChild(h.firstChild);
+        h.appendChild(b);
+        b.dataset.n = i + 1;
+        b.onclick = function () { show(i); };
+        stage.appendChild(a);
+        return a;
+      });
+      function show(i) {
+        at = (i + items.length) % items.length;
+        items.forEach(function (li, k) { li.classList.toggle('on', k === at); li.querySelector('button').setAttribute('aria-expanded', k === at); pics[k].classList.toggle('on', k === at); });
+        bar.children[1].textContent = (at + 1) + ' / ' + items.length;
+      }
+      bar.children[0].onclick = function () { show(at - 1); };
+      bar.children[2].onclick = function () { show(at + 1); };
+      var x0 = null;                                                          // a swipe over the picture
+      stage.addEventListener('touchstart', function (e) { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+      stage.addEventListener('touchend', function (e) { var d = x0 === null ? 0 : e.changedTouches[0].clientX - x0; if (Math.abs(d) > 40) show(at + (d < 0 ? 1 : -1)); });
+      show(0);
+    });
+  }
+
+  // Panels behind a switch (the download page: Windows, Steam Deck and Linux). #win or #deck opens one, else the visitor's system does.
+  function tabs() {
+    document.querySelectorAll('[data-tabs]').forEach(function (box) {
+      var bar = box.querySelector('.tab-bar'), btns = [].slice.call(bar.children);
+      function open(id) {
+        if (!btns.some(function (b) { return b.dataset.tab === id; })) return false;
+        btns.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.tab === id); document.getElementById(b.dataset.tab).hidden = b.dataset.tab !== id; });
+        return true;
+      }
+      function hash() { var id = location.hash.slice(1); if (open(id)) document.getElementById(id).scrollIntoView(); }
+      bar.hidden = false;
+      bar.onclick = function (e) { var b = e.target.closest('button'); if (b) open(b.dataset.tab); };
+      open(system() === 'linux' ? 'deck' : btns[0].dataset.tab);
+      addEventListener('hashchange', hash);
+      hash();
+    });
+  }
+
   // The jersey wall (mods page): Home and Away swap every picture
   function wall() {
     var box = document.querySelector('.wall'), tabs = document.querySelector('.wall-tabs');
@@ -177,7 +229,7 @@
 
   // site/media is not in git: in a checkout without it, a missing picture leaves no broken frame behind
   function missing() {
-    document.querySelectorAll('.shot img, .walk img, .tool img').forEach(function (img) {
+    document.querySelectorAll('.shot img, .walk img').forEach(function (img) {
       function gone() { img.style.visibility = 'hidden'; }
       if (img.complete && !img.naturalWidth && img.loading !== 'lazy') gone(); else img.addEventListener('error', gone);
     });
@@ -307,5 +359,5 @@
     if (img && !img.complete) img.addEventListener('load', place);
   }
 
-  header(); footer(); downloads(); trailer(); lockupImages(); stickyHeader(); lockupTab(); reel(); missing(); sliders(); zoom(); wall(); reveal(); ledger();
+  header(); footer(); downloads(); trailer(); lockupImages(); stickyHeader(); lockupTab(); reel(); missing(); steps(); tabs(); sliders(); zoom(); wall(); reveal(); ledger();
 })();
