@@ -213,18 +213,18 @@ PAGES['mods.html'] = ('Mods', 'The Studio, a full editor for the teams, players 
       '</div>', id='studio') +
   sec(headline('What it can do', 'The NHL, 2026-27', 'Made in the Studio by the author of Rinkmastered, to find out how far a mod can go.') +
       '<div class="legal" style="margin-bottom:32px"><b>This mod is not available to download, here or anywhere else.</b> It uses the names, logos and faces of the NHL, its teams and its players, which are not ours to give out. It is here to show what the tools can do.</div>'
-      '<figure class="clip"><video class="loop" src="media/mod_reel.webm" poster="media/mod_reel_poster.webp" muted loop playsinline preload="none" aria-label="Nashville at Columbus with the 2026-27 mod"></video>'
-      '<figcaption>Nashville at Columbus, with this season\'s rosters and uniforms.</figcaption></figure>', alt=True, id='showcase') +
+      '<figure class="clip"><video class="loop" src="media/mod_reel.webm" poster="media/mod_reel_poster.webp" muted loop playsinline preload="none" aria-label="Seattle at Vegas with the 2026-27 mod: a goal, its replay and the next face-off"></video>'
+      '<figcaption>Seattle at Vegas: two teams that did not exist in 2003, with their rosters, uniforms and centre ice.</figcaption></figure>', alt=True, id='showcase') +
   sec(duo('Rosters', '32 teams, 352 players',
           '<p>Two goalies and nine skaters for every team, with this season\'s numbers and photos. The ratings come from real stats, then get fitted to the balance of the 2003 game, so it still plays like Hitz.</p><p>Vegas and Seattle have their own teams and arenas.</p>',
           '<div class="stack">' + shot('mod_players', 'Choose Players, Edmonton.') + '</div>')) +
   sec('<div class="wall-head"><div><span class="kicker">Uniforms</span><h2 style="margin-top:12px">All 32, home and away</h2></div>'
       '<div class="wall-tabs"><button data-side="home" aria-pressed="true">Home</button><button data-side="away" aria-pressed="false">Away</button></div></div>' + wall() +
-      '<div class="pics">' + shot('studio_compare', 'Colorado: the 2003 uniform beside the new one, in the Studio.') + shot('mod_jerseys', 'Choose Jerseys, in the game.') + '</div>', alt=True) +
+      '<div class="pics">' + shot('studio_compare_wsh', 'Washington: the 2003 uniform beside the new one, in the Studio.') + shot('mod_jerseys', 'Choose Jerseys, in the game.') + '</div>', alt=True) +
   sec(duo('Faces', 'You know who that is',
-          '<p>Every player has a head of his own, made from his headshot in the Studio, with his skin tone on the hands too.</p>',
-          shot('mod_tunnel', 'Edmonton in the tunnel before a game.'), flip=True) +
-      '<div class="pics three">' + shot('mod_back', 'Names and numbers in each team\'s own lettering.') + shot('mod_fight', 'Yes, they still fight.') + shot('mod_stars', 'Dallas, on the way out.') + '</div>') +
+          '<p>Every player has their own head, made from their headshot in the Studio, with the same skin tone on the hands. These are all from the game, before the opening face-off.</p>',
+          shot('mod_face_mcdavid', 'Connor McDavid, Edmonton.'), flip=True) +
+      '<div class="pics three">' + shot('mod_face_crosby', 'Sidney Crosby, Pittsburgh. Visor included.') + shot('mod_face_ovechkin', 'Alex Ovechkin, Washington.') + shot('mod_face_matthews', 'Auston Matthews, Toronto.') + '</div>') +
   sec(headline('Sound and screens', 'Down to the title screen', 'The announcer calls all 352 players by name when they score, save, shoot and hit. They are AI speech, made with a private voice model on its owner\'s own account.') +
       '<div class="pics">' + shot('mod_title', 'The mod\'s title screen.') + shot('mod_menu', 'The main menu, with redrawn art and a new font.') + '</div>', alt=True) +
   sec(headline('Add a mod', 'Playing someone\'s mod', 'A mod comes as one .hitzmod file. This site does not host or link any; they come from the people who make them.') +
