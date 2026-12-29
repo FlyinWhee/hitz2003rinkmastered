@@ -49,12 +49,9 @@ Highlights: Widescreen and up to 5× resolution · 3 on 3 for six players · Aut
 ### Changed
 - Renamed to Rinkmastered
 - Widescreen and render scale default to Auto; 21:9 dropped
-- Main menu help laid out as a page
 - The replay's Hide Help also hides the green target ring and the player markers, for a clear picture
 
 ### Fixed
-- Seasons saved after leaving could not be loaded
-- The referee sliding away at faceoffs
 - A crash starting a season with a modded league
 
 ## Dec 6 – 12 | Development log

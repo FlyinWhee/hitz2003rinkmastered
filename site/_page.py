@@ -150,8 +150,8 @@ PAGES['gameplay.html'] = ('Gameplay', '3 on 3 for six players, any modern contro
       shot('six_teams', 'Choose Teams with six controllers in: three a side.') + '</div>' +
       '<p class="note-line" style="margin-top:26px">Plug a controller in at any time and press a button to join. Mini games are still for up to four. There is no online play: this is a couch game, as it was in 2003.</p>', id='six') +
   sec(duo('Controllers', 'Your pad, your layout',
-          '<p>Xbox, PlayStation, Switch and generic pads all work, up to eight connected at once, with rumble. The buttons on screen are the ones on a modern pad: A B X Y, LB and RB, LT and RT.</p>'
-          '<p>Swap any button, turn vibration off, or copy one layout to every pad, from Options, the pause menu or Rinkmastered Options. Your layout applies during play; menus keep their usual buttons.</p>',
+          '<p>Xbox, PlayStation, Switch and generic pads all work, up to eight connected at once. The buttons on screen are the ones on a modern pad: A B X Y, LB and RB, LT and RT.</p>'
+          '<p>Swap any button on any pad, from Options, the pause menu or Rinkmastered Options. Your layout applies during play; menus keep their usual buttons.</p>',
           shot('controllers', 'The controllers screen, for each player.')), alt=True, id='pads') +
   sec(headline('Saves', 'It just saves', 'The memory card screens are gone. A small disk icon shows while the game saves.') +
       when([('After a match', 'Your settings, and the season or tourney you are playing.'), ('Leaving Options', 'Your settings, the moment you back out.'),

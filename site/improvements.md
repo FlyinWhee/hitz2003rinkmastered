@@ -6,34 +6,24 @@ An area: `## key | Title | short note`. A line: `- new|better|fix|gone: text`.
 ## controls | Controls | Any pad, modern buttons
 - new: Up to 8 controllers of any kind: Xbox, PlayStation, Switch, generic, and the Steam Deck's own
 - new: Plug a pad in at any time; it joins when you press a button
-- new: Rumble
 - new: Controls screen with remapping, per pad, in Options, the pause menu and Rinkmastered Options
-- new: Vibration on or off per pad; apply one layout to every pad
-- better: Modern buttons on screen, drawn in the game's own style: A B X Y, LB / RB, LT / RT
-- better: Any face button starts from the title screen
+- better: Button icons on screen match a modern controller
 - better: Back (View) opens Rinkmastered Options from anywhere
-- better: Choose Teams shows a modern controller for every pad
 
 ## menus | Menus and screens | Less Xbox, less waiting
 - new: Rinkmastered Options: every setting, in the game, with one switch between Original and Enhanced
 - new: Choose Season and Choose Tourney list your saves; load or delete in one press
 - new: Mods page in the game: pick the active mod, see its author and version, turn parts of it off
 - new: Skip the intro movie
-- better: The main menu and its backdrop fill a wide screen
-- better: Main menu help laid out as a proper page
+- better: Widescreen menus
 - better: Fast boot: the company logos sped up or skipped
 - better: Player photos in their true shape, not squeezed
-- better: A clean fade into the match instead of the Xbox controller card
-- better: Clear delete prompts: DELETE FRANCHISE, DELETE SEASON, with "this cannot be undone"
 - gone: Memory card screens and SAVE entries
-- gone: The old Xbox pad's black and white buttons, on screen
 
 ## saves | Saves | It just saves
 - new: Autosave for settings, seasons, tourneys and franchise, with a disk icon
 - new: Reset progress from Options
 - new: Optional: skip the trivia screen after a match
-- fix: Seasons saved on the way out load again
-- fix: A loaded season saves back to its own file, not to a second copy
 
 ## display | Display | Your screen, your resolution
 - new: Widescreen matches that show more of the rink: 16:9, 16:10 or Auto
@@ -49,7 +39,6 @@ An area: `## key | Title | short note`. A line: `- new|better|fix|gone: text`.
 - new: Reflections in the ice, in five styles
 - new: Ice that glints under the lights and wears as you skate
 - new: Numbers on the sleeves, for mods that set them
-- fix: The referee no longer slides away at some faceoffs
 
 ## play | Gameplay | The 2003 game underneath
 - new: 3 on 3 with six human players; mini games stay at four
