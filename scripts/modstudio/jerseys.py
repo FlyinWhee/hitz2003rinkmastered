@@ -1377,9 +1377,9 @@ def keep_lib_fonts(mod):
     st = {}
     if os.path.exists(_state_file(mod)):
         st = json.load(open(_state_file(mod)))
-    used = {v[2:] for team in st.values() if isinstance(team, dict) for side in ('home', 'away')
-            for k in ('num_font', 'name_font', 'anum_font')
-            for v in [(team.get(side) or {}).get(k) or ''] if v.startswith('u:')}
+    used = {v[2:] for team in st.values() if isinstance(team, dict)
+            for t in [team.get(side) or {} for side in ('home', 'away', 'alt')] + list((team.get('alt_num') or {}).values())
+            for k in ('num_font', 'name_font', 'anum_font') for v in [t.get(k) or ''] if v.startswith('u:')}
     import menufonts
     used |= menufonts.lib_fonts(mod)
     n = 0
@@ -1827,7 +1827,9 @@ def _glyph_texture(t, art, sd, part, mod=None):
     if g is None:
         r = texture(nm)
         g = r[0] if r is not None else None
-    return recolour(g, cols) if g is not None else None
+    if g is None:
+        return None
+    return recolour_own(g, cols) if t.get('own_glyphs') else recolour(g, cols)
 
 
 # ------------------------------------------------------------------ the name and number on the back
@@ -2406,6 +2408,7 @@ def team_state(mod, ab):
                 alt=dict(DEFAULTS, **dict(tp['home'], **migrate(st.get('alt') or st.get('home', {})))),
                 alt_pick=_pick_of(ab, st.get('alt_pick')),
                 alt_kit={c: clean_kit(k) for c, k in (st.get('alt_kit') or {}).items() if clean_kit(k)},
+                alt_num={c: clean_num(k) for c, k in (st.get('alt_num') or {}).items()},
                 goalie=st.get('goalie', goalie_default(ab)),
                 goalie_cols=goalie_raw(st.get('goalie_cols')), goalie_style=st.get('goalie_style', 'baseline'),
                 goalie_pattern=st.get('goalie_pattern', ''), goalie_wear=st.get('goalie_wear', 1.0),
@@ -2432,6 +2435,8 @@ def save_state(mod, ab, state):
     kits = {c: clean_kit(k) for c, k in (state.get('alt_kit') or {}).items() if clean_kit(k)}
     if kits:                                    # the gloves' and helmet's colours, per jersey of the game's
         allst[ab]['alt_kit'] = kits
+    if state.get('alt_num'):                    # its numbers and names, the same way
+        allst[ab]['alt_num'] = {c: clean_num(k) for c, k in state['alt_num'].items()}
     if state.get('alt'):
         allst[ab]['alt'] = state['alt']
     if state.get('alt_gear') == 'own':          # the alternate's own goalie gear, and its design (kept when off)
@@ -2601,17 +2606,12 @@ def art_thumb(mod, ab, name, size=96):
     return b.getvalue()
 
 
-def original(ab, side, part='', kit=None):
-    """the game's own texture for a team (side 'h' / 'a' ...), as a picture; kit: with its gloves and helmet
-    in the colours given (kit_sheet, kit_helmet)"""
+def original(ab, side, part=''):
+    """the game's own texture for a team (side 'h' / 'a' ...), as a picture"""
     import nhl
     art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
     r = texture(('HE%s%sA' % (art, side)) if part == 'HE' else '%s_%s%s' % (art, side, part))
-    if not r:
-        return None
-    kit = clean_kit(kit)
-    a = kit_helmet(kit) if part == 'HE' else kit_sheet(r[0], kit) if not part else None
-    return Image.fromarray(r[0] if a is None else a)
+    return Image.fromarray(r[0]) if r else None
 
 
 # One of the game's jerseys as the alternate keeps its cloth; its gloves (an area of the sheet of their own) and
@@ -2648,8 +2648,137 @@ def kit_helmet(kit):
     return paint_helmet({'helmet': kit['helmet']}) if 'helmet' in kit else None
 
 
+# Its numbers, name and sleeve numbers can be the mod's too: st['alt_num'][<jersey code>] = {on, the template keys of
+# the Numbers tab (NUM_KEYS), body c2 c3 c4: the jersey's colours, for the automatic ones}; off: the game's. Drawn as a
+# template's, from the jersey's own digits and letters (its code in place of the side's letter in their names).
+NUM_KEYS = tuple(k for k in DEFAULTS if k.startswith(('num_', 'name_', 'anum_')))
+
+
+def clean_num(st):
+    """a saved alt_num entry with every key"""
+    return dict({k: DEFAULTS[k] for k in NUM_KEYS + TEAM_ROLES}, on=bool(st.get('on')), **{k: st[k] for k in NUM_KEYS + TEAM_ROLES if k in st})
+
+
+def _glyph_layers(arr):
+    """a digits / letters texture's colours from the inside out: ([their most common RGB], per pixel its layer or -1).
+    Close shades are one colour (a fill has some); a rare one between two goes to the nearer"""
+    a = np.asarray(arr)
+    alpha = a[..., 3] > 127
+    px = a[alpha][:, :3].astype(np.int32)
+    lay = np.full(alpha.shape, -1, np.int32)
+    if not len(px):
+        return [], lay
+    cols, inv, counts = np.unique(px, axis=0, return_inverse=True, return_counts=True)
+    inv = inv.reshape(-1)
+    mids, share = [], []
+    for c in np.argsort(-counts):
+        d = [np.linalg.norm(cols[c] - m) for m in mids]
+        if d and min(d) < 72:
+            share[int(np.argmin(d))] += counts[c]
+        else:
+            mids.append(cols[c]); share.append(counts[c])
+    keep = sorted(np.argsort(share)[::-1][:3], key=lambda n: -share[n])
+    mids = [mids[n] for n in keep if share[n] > 0.04 * len(px)] or [mids[keep[0]]]
+    nearest = lambda: np.argmin(np.stack([np.linalg.norm(cols - m, axis=1) for m in mids]), 0)[inv]
+    near = nearest()
+    if len(mids) == 3:                                   # the blur between two colours is no outline of its own
+        for n in range(3):
+            lo, hi = (mids[i].astype(np.float32) for i in range(3) if i != n)
+            t = float(np.dot(mids[n] - lo, hi - lo) / max(1.0, float(np.dot(hi - lo, hi - lo))))
+            off = float(np.linalg.norm(lo + t * (hi - lo) - mids[n]))
+            m = np.zeros(alpha.shape, bool)
+            m[alpha] = near == n
+            solid = (m[1:, 1:] & m[:-1, 1:] & m[1:, :-1] & m[:-1, :-1]).sum() / max(1, m.sum())   # a real one is a band
+            if 0.1 < t < 0.9 and off < (51 if solid < 0.05 else 30 if solid < 0.15 else 6 if solid < 0.26 else 0):
+                del mids[n]
+                near = nearest()
+                break
+    depth, cur = np.zeros(alpha.shape, np.int32), alpha.copy()
+    for _ in range(11):
+        cur = ~_dil(~cur, 1) & alpha
+        depth += cur
+    dp = depth[alpha]
+    order = sorted(range(len(mids)), key=lambda n: -dp[near == n].mean() if (near == n).any() else 0)
+    lay[alpha] = np.array([order.index(n) for n in range(len(mids))])[near]
+    return [mids[n] for n in order], lay
+
+
+def _hex(c):
+    return '#%02X%02X%02X' % tuple(int(v) for v in c)
+
+
+def drawn_num(st):
+    """an alt_num entry to draw with (glyph_texture ...): the jersey's own glyphs recoloured by recolour_own"""
+    return dict(clean_num(st), own_glyphs=True)
+
+
+def glyph_colours(arr):
+    """a digits / letters texture's [fill, inner outline, outer outline], 'none' where it has fewer"""
+    out = [_hex(c) for c in _glyph_layers(arr)[0]] or ['#F4F4F4']
+    return out + ['none'] * (3 - len(out))
+
+
+def recolour_own(arr, cols):
+    """one of the game's jerseys' digits / letters with the colours that were changed (cols: fill, inner, outer): a
+    colour still its own leaves its pixels as they are; 'none': an inner outline takes the colour inside it, the
+    outer one turns see-through"""
+    mids, lay = _glyph_layers(arr)
+    out = np.array(arr, np.uint8)
+    cols = list(cols)[:len(mids)]
+    for n, c in enumerate(cols):
+        if c and c != 'none' and c.upper() == _hex(mids[n]):
+            continue
+        m = lay == n
+        if not c or c == 'none':
+            if n == len(mids) - 1 and n:
+                out[m, 3] = 0
+                continue
+            cols[n] = c = cols[n - 1] if n else _hex(mids[0])
+        shade = out[m][:, :3].astype(np.float32) @ W3 - float(np.array(mids[n], np.float32) @ W3)   # its shading kept
+        out[m, :3] = np.clip(rgb(c) * 255 + shade[:, None] * 0.6, 0, 255)
+    return out
+
+
+def num_start(art, code, chips):
+    """an alt_num entry to start from: the jersey's own digits and letters in their own colours"""
+    n, l = (glyph_colours(texture('%s_%s%s' % (art, code, p))[0]) for p in ('09', 'AZ'))
+    c = (chips + chips[:1] * 4)[:4] if chips else [DEFAULTS[k] for k in TEAM_ROLES]
+    return clean_num(dict(zip(TEAM_ROLES, c), on=True, num_fill=n[0], num_in=n[1], num_out=n[2], name_fill=l[0], name_out=l[1]))
+
+
+def game_preview(mod, ab, code, kit=None, num=None, names=None):
+    """one of the game's jerseys as the editor shows it: as the template preview (sheet, back at 520, helmet below it,
+    the arms beside it: RGBA), in its kit's colours, with the name and number of names on it"""
+    import nhl
+    art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
+    tex = {p: texture(p % (art, code)) for p in PARTS}
+    if tex[PARTS[0]] is None:
+        return None
+    kit, num = clean_kit(kit), drawn_num(num) if num and num.get('on') else None
+    sheet, back = tex[PARTS[0]][0], tex['%s_%sBAK'][0]
+    painted, hel = kit_sheet(sheet, kit), kit_helmet(kit)
+    if names:
+        t, name, number = num or DEFAULTS, names.get('name', SAMPLE_NAME), names.get('number', SAMPLE_NUMBER)
+        bk = np.asarray(back, np.float32)[..., :3] / 255
+        if num:
+            bk = back_with_name(mod, art, code, t, bk, name, number)
+        else:
+            raw = [font_raw('%s_%s%s' % (art, code, p)) for p in ('09', 'AZ')]
+            bk = compose_back(bk, {p: tex['%%s_%%s%s' % p][0] for p in ('09', 'AZ')}, back_layout(t, raw[0], raw[1], number, name))
+        back = (np.clip(bk, 0, 1) * 255).astype(np.uint8)
+    out = Image.new('RGBA', (776, 512), (29, 32, 38, 255))
+    out.paste(Image.fromarray(sheet if painted is None else painted).convert('RGB'), (0, 0))
+    out.paste(Image.fromarray(back).convert('RGB'), (520, 0))
+    out.paste(Image.fromarray(tex['HE%s%sA'][0] if hel is None else hel).convert('RGB'), (520, 264))
+    arm = arms_with_number(mod, art, code, num, names.get('number', SAMPLE_NUMBER)) if num and names else None
+    if arm is not None:
+        out.paste(Image.fromarray(arm), (656, 264))
+    return out
+
+
 def jersey_colours(art, code):
-    """one of the game's jerseys' colours for the editor: {hand, shell (as the game has them), chips: its main ones}"""
+    """one of the game's jerseys' colours for the editor: {hand, shell (as the game has them), chips: its main ones,
+    num: the numbers to start from (num_start)}"""
     s, he = texture('%s_%s' % (art, code)), texture('HE%s%sA' % (art, code))
     if s is None:
         return {}
@@ -2663,7 +2792,8 @@ def jersey_colours(art, code):
             chips.append(c)
     hexc = lambda c: '#%02X%02X%02X' % tuple(int(v) for v in c)
     shell = np.median(he[0][..., :3][helmet_base()[1]], 0) if he is not None else (128, 128, 128)
-    return dict(hand=_hand(s[0]), shell=hexc(shell), chips=[hexc(c) for c in chips[:7]])
+    chips = [hexc(c) for c in chips[:7]]
+    return dict(hand=_hand(s[0]), shell=hexc(shell), chips=chips, num=num_start(art, code, chips))
 
 
 def _hue_far(c, d):
@@ -3517,7 +3647,8 @@ def build(mod, teams=None, log=print):
     # whichever team's he wears (sub_000448F0) at the size of the one he has (hitz_backs.c backs_refit
     # copes with a mismatch, but a back too short has no arm window)
     tall = any((st_['mode'] == 'template' and any(_full(st_[k])['anum_on'] for k in ('home', 'away'))) or
-               (st_['alt_mode'] == 'template' and _full(st_['alt'])['anum_on'])
+               (st_['alt_mode'] == 'template' and _full(st_['alt'])['anum_on']) or
+               (st_['alt_mode'] == 'game' and _alt_num(st_)['anum_on'])
                for st_ in (team_state(mod, a_) for a_ in nhl.SLOT_OF))
     alt_on = {}                                # each built team's alternate offered or not (teams.db, alts.txt)
     fans = fan_textures()
@@ -3603,6 +3734,12 @@ def build(mod, teams=None, log=print):
     return n
 
 
+def _alt_num(st):
+    """the numbers of the game's jersey a team has as its alternate (alt_num); off: only defaults"""
+    n = st['alt_num'].get(st['alt_pick'] or '3') or {}
+    return drawn_num(n if n.get('on') else {})
+
+
 def _build_alt(mod, ab, art, st, dest, ini, tall, alt_on):
     """a team's alternate jersey: 'off' (not offered), 'game' (the game's own, where it has one, or a copy of the
     one picked from game_jerseys) or
@@ -3640,6 +3777,15 @@ def _build_alt(mod, ab, art, st, dest, ini, tall, alt_on):
                 if k in tex and not (tall and part == '%s_%sBAK'):
                     _write(dest, tex[k][1], tex[k][0], '%s_%s' % (ab, k)); n += 1
             ini[nm] = game_glyph_ini(art, pick)
+        num, code = _alt_num(st), pick or '3'
+        if num['on']:                         # its numbers and names in the mod's look; a font's places over the jersey's own
+            for part in ('09', 'AZ'):
+                g = glyph_texture(num, art, code, part, mod)
+                if g is not None and nm + part in tex:
+                    _write(dest, tex[nm + part][1], g, '%s_%s%s' % (ab, nm, part)); n += 0 if pick else 1
+            own = backs_ini(num, art, code, mod)
+            have = {ln.split('=')[0] for ln in own}
+            ini[nm] = own + [ln for ln in game_glyph_ini(art, code) if ln.split('=')[0] not in have]
         sheet, hel = kit_sheet(tex[nm][0], kit) if nm in tex else None, kit_helmet(kit)
         if sheet is not None:
             _write(dest, tex[nm][1], sheet, '%s_%s' % (ab, nm)); n += 1

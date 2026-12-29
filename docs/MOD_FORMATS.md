@@ -725,7 +725,7 @@ The Studio's Uniforms tab has a third side, Alternate, with its own choice (`alt
 `studio/uniforms.json`; `alt` holds its template, the home one to start with):
 
 - `off`: no alternate (byte 185 = 2);
-- `game`: one of the game's own jerseys for the team, as it is: its alternate, or the one picked (`alt_pick`, below);
+- `game`: one of the game's own jerseys for the team: its alternate, or the one picked (`alt_pick`, below);
 - `template`: drawn from the template like home and away, painted over the game's own alternate where
   there is one.
 
@@ -752,6 +752,13 @@ added copy of the home ones), and writes its digits' and letters' places to `bac
 formats. The unlockable throwback stays, so a picked one is there twice once unlocked.
 `alt_kit` (`{<jersey>: {gloves, glove_cuff, glove_fingers, helmet}}`, hex colours) repaints the gloves' area of the
 sheet and the helmet, as a template's; a key left out: the game's.
+`alt_num` (`{<jersey>: {on, num_* / name_* / anum_* keys, body, c2, c3, c4}}`, a template's Numbers keys) changes its
+numbers, name and sleeve numbers; without it, or `on` false, they are copied as they are, none on the sleeves. It
+starts from the jersey's own colours (`jerseys.num_start`, read by `_glyph_layers`: up to three, inside out; the blur
+between two is not counted as one). With no font picked, `jerseys.recolour_own` repaints the jersey's own digits and
+letters: a colour not changed keeps its pixels, so all 139 jerseys come out the same when nothing is. With a font
+they are drawn as a template's. Places and sleeve digits go to `backs.ini` `[<art>_3]`, so the game needs nothing new.
+The editor's picture of all this: `POST /api/uniform/game_preview` (`jerseys.game_preview`).
 
 ### Names and numbers on the back
 

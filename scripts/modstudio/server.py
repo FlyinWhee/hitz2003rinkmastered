@@ -295,7 +295,7 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/uniform/jersey_colours':   # one of the game's jerseys' colours
                 self._send(200, jerseys.jersey_colours(logos.SLOT_ART[__import__('nhl').SLOT_OF[q['abbr']]][0], q.get('side', 'h')))
             elif u.path in ('/api/uniform/original.png', '/api/uniform/jersey_thumb.png'):    # one of the game's jerseys; small
-                im = jerseys.jersey_thumb(q['abbr'], q.get('side', 'h')) if u.path.endswith('thumb.png') else jerseys.original(q['abbr'], q.get('side', 'h'), q.get('part', ''), json.loads(q['kit']) if q.get('kit') else None)
+                im = jerseys.jersey_thumb(q['abbr'], q.get('side', 'h')) if u.path.endswith('thumb.png') else jerseys.original(q['abbr'], q.get('side', 'h'), q.get('part', ''))
                 if im is None:
                     self._send(404, {'error': 'no texture'})
                 else:
@@ -602,6 +602,13 @@ class Handler(BaseHTTPRequestHandler):
                         out.paste(_Im.new('RGBA', (jerseys.ARM_A, jerseys.ARM_H), (0, 0, 0, 0)), (656, 264))
                         out.paste(_Im.fromarray(arm), (656, 264))
                 b = _io.BytesIO(); out.save(b, 'PNG', compress_level=1); self._send(200, b.getvalue(), 'image/png')   # loopback: speed over size
+            elif u.path == '/api/uniform/game_preview':     # one of the game's jerseys, its gloves, helmet and numbers the mod's
+                import io as _io
+                im = jerseys.game_preview(safe_mod(body['mod']), body['abbr'], body['code'], body.get('kit'), body.get('num'), body.get('names'))
+                if im is None:
+                    self._send(404, {'error': 'no such jersey'})
+                else:
+                    b = _io.BytesIO(); im.save(b, 'PNG', compress_level=1); self._send(200, b.getvalue(), 'image/png')
             elif u.path == '/api/uniform/fan':          # the crowd's jersey for a template (t: none = the game's, swapped)
                 import io as _io
                 from PIL import Image as _Im
