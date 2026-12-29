@@ -1114,7 +1114,7 @@ class Editor {
     const gap = kind === 'hem' ? `<label class="ue-hemgap">Start <input type="number" min="0" max="212" step="1" data-hemgap value="${512 - t.hem_y}"> px above the bottom edge${512 - t.hem_y > 0 && list.length && list[0][0] !== 'rest' ? ' <small>(jersey colour below)</small>' : ''}</label>` : '';
     return `<div class="ue-stripebox" data-kind="${kind}"><p class="ue-note">${note}</p>${gap}
       <div class="ue-stripes">${rows || `<p class="ue-note">No stripes${kind === 'sock' ? ': a plain sock' : kind === 'pant' ? ': plain pants' : ''}.</p>`}</div>
-      <div class="ue-stripe-foot"><button class="ue-btn" data-add${list.length >= 8 ? ' disabled' : ''}>+ Add stripe</button>
+      <div class="ue-stripe-foot"><button class="ue-btn" data-add${list.length >= 10 ? ' disabled title="10 stripes at most"' : ''}>+ Add stripe</button>
         ${follow || own ? '' : `<button class="ue-btn ghost" data-follow title="${kind === 'sock' ? "use the jersey's hem stripes again" : "the preset's stripes again"}">${kind === 'sock' ? 'Match the jersey' : 'Back to the preset'}</button>`}
         <small>${total} px${kind === 'sock' && t.sock_y + total > 128 ? ' · runs past the ankle' : ''}</small></div></div>`;
   }
