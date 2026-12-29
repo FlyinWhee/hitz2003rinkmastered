@@ -1,6 +1,8 @@
 # Writes the detail pages from their bodies below, inside the shared page shell.
 # Run: python site/_page.py   (plain static HTML out; nothing else is needed to serve the site)
 import os
+# The Mods page's video of the NHL mod: its YouTube address. Its cover is media/mod_video.webp (replace both together).
+SHOWCASE = 'https://youtu.be/j8xLn8G907I'
 HERE = os.path.dirname(os.path.abspath(__file__))
 HEAD = '''<!DOCTYPE html>
 <html lang="en" data-theme="frost">
@@ -213,10 +215,9 @@ PAGES['mods.html'] = ('Mods', 'The Studio, a full editor for the teams, players 
       '<p class="also"><b>And the rest of the game:</b> logos, the title screen, an intro movie, menu art and fonts, and the announcer\'s calls. <a href="make-a-mod.html#can">Everything you can change</a></p>', id='studio') +
   sec(headline('What it can do', 'The NHL, 2026-27', 'Made in the Studio by the author of Rinkmastered, to find out how far a mod can go.') +
       '<div class="legal" style="margin-bottom:32px"><b>This mod is not available to download, here or anywhere else.</b> It uses the names, logos and faces of the NHL, its teams and its players, which are not ours to give out. It is here to show what the tools can do.</div>'
-      '<figure class="clip"><video class="loop" src="media/mod_reel.webm" poster="media/mod_reel_poster.webp" muted loop playsinline preload="none" aria-label="Seattle at Vegas with the 2026-27 mod: a goal, its replay and the next face-off"></video>'
-      '<figcaption>Seattle at Vegas: two teams that did not exist in 2003, with their rosters, uniforms and centre ice.</figcaption></figure>' +
+      '<div class="show"><a class="video" href="' + SHOWCASE + '" aria-label="Play the video: gameplay with the 2026-27 mod"><img src="media/mod_video.webp" alt="" loading="lazy"><span>▶</span></a>' +
       band([('32', 'teams, on this season\'s rosters'), ('352', 'players, with their photos and ratings from real stats'),
-            ('64', 'home and away uniforms'), ('2', 'new arenas, for Vegas and Seattle')]), alt=True, id='showcase') +
+            ('64', 'home and away uniforms'), ('2', 'new arenas, for Vegas and Seattle')]) + '</div>', alt=True, id='showcase') +
   sec('<div class="wall-head"><div><span class="kicker">Uniforms</span><h2 style="margin-top:12px">All 32, home and away</h2></div>'
       '<div class="wall-tabs"><button data-side="home" aria-pressed="true">Home</button><button data-side="away" aria-pressed="false">Away</button></div></div>' + wall() +
       '<div class="pics">' + shot('studio_compare_wsh', 'Washington: the 2003 uniform beside the new one, in the Studio.') + shot('mod_jerseys', 'Choose Jerseys, in the game.') + '</div>', id='uniforms') +

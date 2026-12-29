@@ -412,10 +412,19 @@ html .top.stuck { position: fixed; top: 0; left: 0; right: 0; z-index: 50; backg
 .banner img { width: 100%; height: auto; }
 .banner h2 { margin-top: 12px; } .banner p { color: #c5d0de; }
 
-/* ---- the showcase: a clip, pairs of pictures and the jersey wall ---- */
-.clip { margin: 0; }
-.clip video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 4px; }
-.clip figcaption { margin-top: 10px; color: var(--muted); font-size: 14px; }
+/* ---- a video: its cover, then the player; never taller than the window ---- */
+.video { display: block; position: relative; width: 100%; max-width: calc((100vh - 170px) * 16 / 9); aspect-ratio: 16 / 9; border: 0; background: #000; border-radius: 4px; overflow: hidden; }
+.video img { width: 100%; height: 100%; object-fit: cover; opacity: .8; transition: opacity .2s; }
+.video:hover img { opacity: 1; }
+.video span { position: absolute; inset: 0; margin: auto; width: 84px; height: 84px; display: grid; place-items: center; font-size: 32px; padding-left: 7px; color: #fff; background: rgba(208,17,29,.92); border-radius: 50%; }
+.trailer-box .video { margin: 0 auto; }
+
+/* ---- the showcase: the video with its numbers beside it, pairs of pictures and the jersey wall ---- */
+.show { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); gap: 28px; align-items: stretch; }
+.show .band { margin: 0; grid-template-columns: 1fr; }
+.show .band div { display: grid; grid-template-columns: 92px 1fr; gap: 14px; align-items: center; padding: 10px 22px; border-right: 0; }
+.show .band div + div { border-top: 1px solid var(--line); }
+.show .band strong { font-size: 46px; }
 .pics { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 28px; }
 .pics.three { grid-template-columns: repeat(3, 1fr); }
 .wall-head { display: flex; justify-content: space-between; align-items: end; gap: 20px; flex-wrap: wrap; margin-bottom: 20px; }
@@ -424,17 +433,13 @@ html .top.stuck { position: fixed; top: 0; left: 0; right: 0; z-index: 50; backg
 .wall-tabs button[aria-pressed="true"] { color: #fff; border-color: var(--heat); }
 .wall { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
 .wall img { width: 100%; height: auto; aspect-ratio: 300 / 484; background: #141a24; }
-.trailer-box { aspect-ratio: 16 / 9; background: #000; }
-.trailer-box > * { width: 100%; height: 100%; border: 0; padding: 0; display: block; position: relative; background: #000; }
-.trailer-box button { cursor: pointer; }
-.trailer-box button img { width: 100%; height: 100%; object-fit: cover; opacity: .75; }
-.trailer-box button span { position: absolute; inset: 0; margin: auto; width: 96px; height: 96px; display: grid; place-items: center; font-size: 38px; padding-left: 8px; color: #fff; background: rgba(208,17,29,.92); border-radius: 50%; }
 .note-line { max-width: 760px; color: #c5d0de; }
 section { scroll-margin-top: 64px; }
 [hidden] { display: none !important; }
 
 @media (max-width: 1000px) { .need { grid-template-columns: 1fr 1fr; gap: 20px 32px; } .walk li { grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1.2fr); } .walk .zoom { margin-left: 0; } }
 @media (max-width: 760px) {
+  .show { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .dl, .pics, .pics.three, .banner, .need { grid-template-columns: 1fr; }
   .need { gap: 18px; } .banner { gap: 20px; }
   .walk { gap: 44px; }

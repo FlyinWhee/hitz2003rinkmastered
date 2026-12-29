@@ -97,18 +97,34 @@
   function trailer() {
     var sec = document.querySelector('#trailer');
     if (!sec || !SITE.trailer) return;
-    var box = sec.querySelector('.trailer-box'), yt = SITE.trailer.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/)([\w-]{11})/);
+    var box = sec.querySelector('.trailer-box');
     sec.hidden = false;
-    if (!yt) {
-      box.innerHTML = '<video controls preload="metadata" playsinline poster="media/hero_poster.webp"></video>';
+    if (!ytId(SITE.trailer)) {
+      box.innerHTML = '<video class="video" controls preload="metadata" playsinline poster="media/hero_poster.webp"></video>';
       box.firstChild.src = SITE.trailer;
       return;
     }
-    box.innerHTML = '<button aria-label="Play the trailer"><img src="media/hero_poster.webp" alt=""><span>▶</span></button>';
-    box.firstChild.onclick = function () {
-      box.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + yt[1] + '?autoplay=1&rel=0" title="Trailer" ' +
-        'allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>';
-    };
+    box.innerHTML = '<a class="video" aria-label="Play the trailer"><img src="media/hero_poster.webp" alt=""><span>▶</span></a>';
+    box.firstChild.href = SITE.trailer;
+  }
+
+  // A YouTube video, <a class="video" href="https://youtu.be/...">: the cover turns into the player after a click.
+  // Without script, and when the page is opened from disk (YouTube refuses to play there), the link opens YouTube.
+  function ytId(url) { var m = url.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/)([\w-]{11})/); return m && m[1]; }
+  function videos() {
+    if (location.protocol === 'file:') return;
+    document.querySelectorAll('a.video').forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        e.preventDefault();
+        var f = document.createElement('iframe');
+        f.className = 'video'; f.title = a.getAttribute('aria-label').replace(/^Play the /, '');
+        f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'; f.allowFullscreen = true;
+        f.referrerPolicy = 'strict-origin-when-cross-origin';
+        f.src = 'https://www.youtube-nocookie.com/embed/' + ytId(a.href) + '?autoplay=1&rel=0';
+        a.replaceWith(f);
+        f.focus();
+      });
+    });
   }
 
   // Pictures open full size: <a class="zoom" href="media/x.webp"><img></a> (without script, a plain link)
@@ -359,5 +375,5 @@
     if (img && !img.complete) img.addEventListener('load', place);
   }
 
-  header(); footer(); downloads(); trailer(); lockupImages(); stickyHeader(); lockupTab(); reel(); missing(); steps(); tabs(); sliders(); zoom(); wall(); reveal(); ledger();
+  header(); footer(); downloads(); trailer(); videos(); lockupImages(); stickyHeader(); lockupTab(); reel(); missing(); steps(); tabs(); sliders(); zoom(); wall(); reveal(); ledger();
 })();

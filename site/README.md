@@ -48,6 +48,8 @@ placeholder slots: take the picture first. Where they come from:
 - `app_*`: the app's own page (`tool/rinktool/ui`) in headless Edge with a stand-in for the Python side, so no real folders show.
 - `studio_*`, `own_*`, `jersey_*`: the Studio in headless Edge on a copy of the mods folder. `own_*` is an invented team.
 - `mod_*`: the game with the 2026-27 mod. Mods page only.
+- The Mods page's video is on YouTube: its address is `SHOWCASE` at the top of `_page.py`, its cover `media/mod_video.webp`; replace
+  both together. It loads after a click. Test it at `http://localhost:<port>`: YouTube may refuse to play on `127.0.0.1` or from disk.
 
 ## The game's logo
 
