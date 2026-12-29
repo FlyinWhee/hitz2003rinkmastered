@@ -132,22 +132,19 @@ def _entry(name):
     return e
 
 
-def alt_lines(art, code='h'):
-    """alts.txt's lines for one art: '<new hash> <source hash> <name>' per part: the exe adds each as a copy of
-    the source entry, the home one or a picked jersey's (hitz_jersey_patch.c; in place of the game's own
-    alternate where it has one), salted as salt.txt says (salt_list, _salts_write)"""
+def alt_lines(art):
+    """alts.txt's lines for one art: '<new hash> <home hash> <name>' per part: the exe adds each as a copy of
+    the home entry (hitz_jersey_patch.c), salted as salt.txt says (salt_list)"""
     ents = _bundle()[1]
-    return ['%08X %08X %s' % (_hash(part % (art, '3')), _hash(part % (art, code)), part % (art, '3'))
-            for part in PARTS if _hash(part % (art, code)) in ents]
+    return ['%08X %08X %s' % (_hash(part % (art, '3')), _hash(part % (art, 'h')), part % (art, '3'))
+            for part in PARTS if _hash(part % (art, 'h')) in ents]
 
 
 # The jerseys the game holds for a team besides its alternate: its 2003 pair (h white, a dark) and the
 # throwbacks (<art>_<yy>, five textures each as any other). A player unlocks 53 of them; UNOFFERED are on the
-# disc but in no list of the game's. Any can be the team's alternate as it is (st['alt_pick'], alt_mode
-# 'game'): alts.txt then names its entries as the source of <art>_3, so its own digits and letters, with
-# their glyph tables, come along. The copies of a team that has an alternate of its own are salted with
-# PICK_SALT + its place among those teams (the other teams' with alt_salt, as every alternate added).
-PICK_SALT = 0xB8
+# disc but in no list of the game's. Any can be the team's alternate (st['alt_pick'], alt_mode 'game'): the
+# build copies its five pictures into the mod as the alternate's, as it does a template's, and its digits' and
+# letters' places into backs.ini (game_glyph_ini).
 UNOFFERED = {'ana_95', 'ana_98', 'car_79', 'car_93', 'cgy_81', 'col_81', 'phx_94', 'pit_91', 'pit_92', 'pit_95', 'stl_92'}
 # the city a throwback is from, where it is not the team's (the game's own names: "1980 QUEBEC JERSEY")
 PICK_CITY = {'atl': 'Atlanta', 'car': 'Hartford', 'clm': 'Cleveland', 'col_76': 'Colorado', 'col': 'Quebec', 'min': 'Minnesota',
@@ -170,18 +167,6 @@ def game_jerseys(art):
             out.append(dict(code='%02d' % y, name=('19%02d %s' % (y, city)).strip(),
                             note='never offered in the game' if k in UNOFFERED else 'a throwback players unlock'))
     return out
-
-
-def pick_salt(art):
-    if art in alt_arts():
-        return alt_salt(art)
-    return PICK_SALT + sorted(a for a in _nhl_arts() if game_has_alt(a)).index(art)
-
-
-def pick_texture(art, code, part):
-    """(picture, renderer keys) of a picked jersey's texture as the team's alternate: keyed as the game will
-    hold the copy (salted)"""
-    return texture(part % (art, code), pick_salt(art))
 
 
 def jersey_thumb(ab, code):
@@ -250,11 +235,10 @@ def gear_kit(mod, ab, st):
     return goalie_pics('original', ab)
 
 
-def texture(name, salt=None):
+def texture(name):
     """(picture RGBA array, renderer keys) of one of the game's uniform textures, or None. A twin the
     Studio paints (salt_list) is keyed as the game will hold it: with its one salted byte. An alternate
-    texture the game lacks: the home one, keyed as the game's salted copy (ALT_SALT). salt: keyed as a copy
-    salted with it (pick_texture)"""
+    texture the game lacks: the home one, keyed as the game's salted copy (ALT_SALT)"""
     import gc_textures
     import img_chunks
     import lzss
@@ -272,7 +256,7 @@ def texture(name, salt=None):
         b, c2 = gc_textures._rebase(d, c)
         a = texcodec.xb_decode(b, c2)
         if a is not None:
-            x = salt or (alt_salt(src[1]) if src else salt_list().get(_hash(name)))
+            x = alt_salt(src[1]) if src else salt_list().get(_hash(name))
             if x:
                 b = _salted(b, c2, x)
             return np.ascontiguousarray(a), gc_textures.xbox_keys(b, c2)
@@ -1788,6 +1772,21 @@ def glyph_ini(t, art, sd, mod=None):
         out += ['%s_h=%d' % (pre, lay['h']), '%s_box=%s' % (pre, box(lay['boxes']))]
         if lay['cond']:
             out += ['name_cond=%s' % box(lay['cond']), 'name_fit=%d' % NAME_FIT]
+    return out
+
+
+def game_glyph_ini(art, sd):
+    """the places of one of the game's jerseys' own digits and letters as backs.ini lines (its glyph tables), for
+    a copy of it painted over another jersey, whose tables place them differently"""
+    out = []
+    for part, pre, W, H in (('09', 'num', 512, 256), ('AZ', 'name', 256, 128)):
+        raw = font_raw('%s_%s%s' % (art, sd, part))
+        if raw is None:
+            continue
+        first, _, h, recs = raw
+        out += ['%s_h=%d' % (pre, h), '%s_box=%s' % (pre, ','.join(
+            '%d %d %d %d %d %d' % (first + k, round(r[0] * W), round(r[1] * H), round(r[2] * W), round(r[3] * H), r[4])
+            for k, r in enumerate(recs) if r[4]))]
     return out
 
 
@@ -3510,6 +3509,8 @@ def build(mod, teams=None, log=print):
     for f in os.listdir(dest):
         if f.endswith('.png') and f.split('_')[1] in abs_:
             os.remove(os.path.join(dest, f))
+    with open(os.path.join(dest, 'salt.txt'), 'w', newline='\n') as fh:   # the twins the game salts (texture)
+        fh.write(''.join('%08X %d\n' % (h, x) for h, x in sorted(salt_list().items())))
     n = 0
     ini = _backs_ini_read(dest)                # the name and number moves (hitz_jersey_patch.c)
     # every back as tall if any team has sleeve numbers: a player's back is made once and refreshed from
@@ -3595,7 +3596,6 @@ def build(mod, teams=None, log=print):
         log("%d crowd file(s) under the teams' abbreviations in %s" % (len(fan_made), fan_dir))
     _backs_ini_write(dest, ini)
     _alts_write(mod, dest, alt_on, log)
-    _salts_write(dest)
     k = keep_lib_fonts(mod)
     if k:
         log('%d library font(s) copied into the mod (studio/fonts/library)' % k)
@@ -3604,14 +3604,14 @@ def build(mod, teams=None, log=print):
 
 
 def _build_alt(mod, ab, art, st, dest, ini, tall, alt_on):
-    """a team's alternate jersey: 'off' (not offered), 'game' (the game's own, where it has one, or the one
-    picked from game_jerseys, copied by the exe under the alternate's names, alts.txt) or
+    """a team's alternate jersey: 'off' (not offered), 'game' (the game's own, where it has one, or a copy of the
+    one picked from game_jerseys) or
     'template' (painted from st['alt'] over the game's own or over the copy of the home ones the exe
     adds, alts.txt). Returns the textures written"""
     am, pick = st['alt_mode'], st['alt_pick'] if st['alt_mode'] == 'game' else ''
     if am == 'game' and not pick and not game_has_alt(art):
         am = 'off'
-    alt_on[ab] = am + ('+pick' + pick if pick else '')
+    alt_on[ab] = 'template' if pick else am   # a picked jersey is painted as a template's is (alts.txt)
     nm = art + '_3'
     ini.pop(nm, None)
     if am == 'off':
@@ -3629,11 +3629,17 @@ def _build_alt(mod, ab, art, st, dest, ini, tall, alt_on):
         alt_on[ab] += '+gear'
     tex = {}
     for part in PARTS:
-        r = pick_texture(art, pick, part) if pick else texture(part % (art, '3'))
+        r, src = texture(part % (art, '3')), texture(part % (art, pick)) if pick else None
         if r is not None:
-            tex[part % (art, '3')] = r
+            tex[part % (art, '3')] = (src[0], r[1]) if src else r
     if am == 'game':                          # its cloth as it is (rows below the back when every back is tall)
         kit = st['alt_kit'].get(pick or '3', {})
+        if pick:                              # the picked jersey's five pictures, and where its digits and letters are
+            for part in PARTS:
+                k = part % (art, '3')
+                if k in tex and not (tall and part == '%s_%sBAK'):
+                    _write(dest, tex[k][1], tex[k][0], '%s_%s' % (ab, k)); n += 1
+            ini[nm] = game_glyph_ini(art, pick)
         sheet, hel = kit_sheet(tex[nm][0], kit) if nm in tex else None, kit_helmet(kit)
         if sheet is not None:
             _write(dest, tex[nm][1], sheet, '%s_%s' % (ab, nm)); n += 1
@@ -3667,8 +3673,7 @@ ALTS_TXT = 'alts.txt'
 def _alts_write(mod, dest, alt_on, log=print):
     """the alternates offered: each built team's teams.db byte 185 (its regular jerseys: 3 = home, away
     and the alternate; sub_0018EE70) in the mod's FE/teams.db, and textures/uniforms/alts.txt, the
-    alternates the exe adds to the jersey bundle as copies of the home ones (a template's, for a team without
-    one of the game's) or of a picked jersey"""
+    alternates the exe adds to the jersey bundle as copies of the home ones (teams without the game's own)"""
     import hitzdata
     import nhl
     if not alt_on:
@@ -3699,34 +3704,18 @@ def _alts_write(mod, dest, alt_on, log=print):
                     keep[f[2]] = ln.strip()
     for ab, am in alt_on.items():
         art = logos.SLOT_ART[nhl.SLOT_OF[ab]][0]
-        pick = next((x[4:] for x in am.split('+') if x.startswith('pick')), '')
-        if pick or (am.split('+')[0] == 'template' and art in alt_arts()):
-            for ln in alt_lines(art, pick or 'h'):
+        if am.split('+')[0] == 'template' and art in alt_arts():
+            for ln in alt_lines(art):
                 keep[ln.split()[2]] = ln
         if am.endswith('+gear'):
             for ln in alt_gear_lines(art):
                 keep[ln.split()[2]] = ln
     if keep:
         with open(p, 'w', encoding='utf-8', newline='\n') as fh:
-            fh.write('; the alternate jerseys the game adds as copies of others: new hash, source hash, name (Mod Studio)\n')
+            fh.write('; the alternate jerseys the game adds as copies of the home ones: new hash, home hash, name (Mod Studio)\n')
             fh.write(''.join(keep[k] + '\n' for k in sorted(keep)))
     elif os.path.exists(p):
         os.remove(p)
-
-
-def _salts_write(dest):
-    """textures/uniforms/salt.txt: the entries the game salts (texture), and the picked jerseys standing in for
-    a team's own alternate (alts.txt, pick_salt)"""
-    salts = dict(salt_list())
-    own = {_hash(part % (art, '3')): art for art in _nhl_arts() if game_has_alt(art) for part in PARTS}
-    p = os.path.join(dest, ALTS_TXT)
-    if os.path.exists(p):
-        for ln in open(p, encoding='utf-8'):
-            f = ln.split()
-            if len(f) == 3 and not f[0].startswith(';') and int(f[0], 16) in own:
-                salts[int(f[0], 16)] = pick_salt(own[int(f[0], 16)])
-    with open(os.path.join(dest, 'salt.txt'), 'w', newline='\n') as fh:
-        fh.write(''.join('%08X %d\n' % (h, x) for h, x in sorted(salts.items())))
 
 
 BACKS_INI = 'backs.ini'

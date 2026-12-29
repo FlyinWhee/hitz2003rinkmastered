@@ -745,13 +745,13 @@ The game's jerseys as an alternate (2026-12-29). The bundle holds 64 throwbacks,
 `_<yy>09`, `_<yy>AZ`, `HE<art><yy>A`), for 28 teams (none for Florida and Nashville). Players unlock 53; 11 are in no
 list of the game's (`jerseys.UNOFFERED`: ana 95 98, car 79 93 (Hartford), cgy 81, col 81 (Quebec), phx 94 (Winnipeg),
 pit 91 92 95, stl 92). The Alternate side shows them all with the 2003 pair and alternate (`jerseys.game_jerseys`);
-a click only looks, a button uses one (`alt_pick` = `h`, `a` or the year; none: `<art>_3`). The build then writes
-`alts.txt` lines whose source is that jersey, so its digits' and letters' glyph tables come along. Where the bundle
-has an `<art>_3` already, the exe puts the picked entry in its row (`JERSEYS_VERSION` 8; an older exe keeps the
-game's alternate). Those copies are salted with `PICK_SALT` (0xB8) + the art's place among the teams with an alternate
-of their own (`_salts_write`). The unlockable throwback stays, so a picked one is there twice once unlocked.
+a click only looks, a button uses one (`alt_pick` = `h`, `a` or the year; none: `<art>_3`). The build copies
+its five pictures into the mod as the alternate's, the same way as a template's (over the game's own, or over the
+added copy of the home ones), and writes its digits' and letters' places to `backs.ini` `[<art>_3]` (`num_box`,
+`name_box`: `jerseys.game_glyph_ini`), since each jersey's glyph table differs. All 139 have the same five sizes and
+formats. The unlockable throwback stays, so a picked one is there twice once unlocked.
 `alt_kit` (`{<jersey>: {gloves, glove_cuff, glove_fingers, helmet}}`, hex colours) repaints the gloves' area of the
-sheet (the mod then holds its own copy of that sheet) and the helmet, as a template's; a key left out: the game's.
+sheet and the helmet, as a template's; a key left out: the game's.
 
 ### Names and numbers on the back
 
