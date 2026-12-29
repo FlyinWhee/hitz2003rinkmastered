@@ -307,7 +307,7 @@ body { overflow-x: hidden; }
 .mk { font: italic 800 12px/1 var(--display); letter-spacing: .1em; text-transform: uppercase; padding: 4px 0; text-align: center; align-self: start; border: 1px solid; }
 .mk.new { color: var(--heat-hot); border-color: rgba(255,178,26,.5); }
 .mk.better { color: var(--ice); border-color: rgba(76,201,255,.45); }
-.mk.fix { color: #9be29b; border-color: rgba(155,226,155,.45); }
+.mk.back, .mk.fix { color: #9be29b; border-color: rgba(155,226,155,.45); }
 .mk.gone { color: var(--muted); border-color: var(--line); }
 
 /* release notes */

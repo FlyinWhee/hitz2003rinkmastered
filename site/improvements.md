@@ -1,7 +1,8 @@
 # Improvements
 
 The full list on the website's Improvements page (built by site/_page.py).
-An area: `## key | Title | short note`. A line: `- new|better|fix|gone: text`.
+An area: `## key | Title | short note`. A line: `- new|better|back|fix|gone: text`
+(back: another version of the 2003 game had it, the Xbox one did not).
 
 ## controls | Controls | Any pad, modern buttons
 - new: Up to 8 controllers of any kind: Xbox, PlayStation, Switch, generic, and the Steam Deck's own
@@ -41,7 +42,7 @@ An area: `## key | Title | short note`. A line: `- new|better|fix|gone: text`.
 - new: Numbers on the sleeves, for mods that set them
 
 ## play | Gameplay | The 2003 game underneath
-- new: 3 on 3 with six human players; mini games stay at four
+- back: Six players in 3 on 3, as on the PS2; the Xbox version stopped at four
 - new: Extra teams in exhibition, seasons, playoffs and tourneys (from mods)
 - better: Every visual change can be turned off; Original puts the 2003 picture back
 

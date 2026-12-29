@@ -145,7 +145,7 @@ PAGES['visuals.html'] = ('Visuals', 'NHL Hitz 2003 in widescreen, at your screen
 PAGES['gameplay.html'] = ('Gameplay', '3 on 3 for six players, any modern controller, seasons that save themselves, and the original game underneath.',
   hero('Gameplay', 'Six players.<br>Zero save screens.', 'The skating, hitting, fighting, computer players and rules are the 2003 game\'s, untouched. What changed is everything around a match.',
        [('six', 'Six players'), ('pads', 'Controllers'), ('saves', 'Autosave'), ('seasons', 'Seasons'), ('teams', 'More teams')]) +
-  sec(headline('Couch play', '3 on 3. Six humans.', 'Hitz was always 3 on 3, but the Xbox had four controller ports. Now every skater on the ice can be a person.') +
+  sec(headline('Couch play', '3 on 3. Six humans.', 'The PS2 version let six people play. The Xbox version stopped at four. This one has all six back.') +
       '<div class="pics">' + shot('six_ice', 'Six players at the opening face-off. Each has a ring, a number and a boost bar in their own colour.') +
       shot('six_teams', 'Choose Teams with six controllers in: three a side.') + '</div>' +
       '<p class="note-line" style="margin-top:26px">Plug a controller in at any time and press a button to join. Mini games are still for up to four. There is no online play: this is a couch game, as it was in 2003.</p>', id='six') +
@@ -182,7 +182,7 @@ def read_improvements(path=os.path.join(HERE, 'improvements.md')):
             areas[-1][3].append((kind.strip(), _html.escape(text.strip(), quote=False)))
     return areas
 L = read_improvements()
-KIND = {'new': 'New', 'better': 'Better', 'fix': 'Fixed', 'gone': 'Gone'}
+KIND = {'new': 'New', 'better': 'Better', 'back': 'Back', 'fix': 'Fixed', 'gone': 'Gone'}
 def ledger_html():
     chips = '<button data-area="all" aria-pressed="true">All</button>' + ''.join(
         '<button data-area="%s">%s</button>' % (k, t) for k, t, n, it in L)
@@ -193,7 +193,7 @@ def ledger_html():
     return ('<div class="ledger-tools">%s<input type="search" placeholder="Search %d changes" aria-label="Search the changes"></div>'
             '<div class="ledger">%s</div>') % (chips, total, secs)
 PAGES['improvements.html'] = ('Improvements', 'Everything Rinkmastered changes in NHL Hitz 2003, in one list.',
-  hero('Improvements', 'Everything<br>we changed.', '<a href="visuals.html">Visuals</a>, <a href="gameplay.html">gameplay</a> and <a href="mods.html">mods</a> have their own pages. This is the whole list, down to the small fixes.') +
+  hero('Improvements', 'Everything<br>we changed.', '<a href="visuals.html">Visuals</a>, <a href="gameplay.html">gameplay</a> and <a href="mods.html">mods</a> have their own pages. This is the whole list.') +
   sec(ledger_html(), id='all'))
 
 # ---------------------------------------------------------------- Mods

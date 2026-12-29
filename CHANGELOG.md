@@ -31,7 +31,7 @@ Write for players: plain words, no code names, no file paths.
 ## 1.0.0 | In development
 > The first release. Everything on this site, set up from your own disc in one app.
 
-Highlights: Widescreen and up to 5× resolution · 3 on 3 for six players · Autosave everywhere · Rinkmastered Options in game · Mods · Windows, Linux and Steam Deck
+Highlights: Widescreen and up to 5× resolution · Six players, as on the PS2 · Autosave everywhere · Rinkmastered Options in game · Mods · Windows, Linux and Steam Deck
 
 ### Added
 - Rinkmastered app: setup from your disc, play, mods, Add to Steam, signed updates
