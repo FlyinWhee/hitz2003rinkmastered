@@ -1,7 +1,7 @@
 """Put the website on Cloudflare: the files in site/ and the pictures they use, as a Worker with static files only.
 
-    python scripts/site_cloudflare/deploy.py rinkmastered.example            build build/site-dist and deploy it
-    python scripts/site_cloudflare/deploy.py rinkmastered.example --build    build only (look at it with any local server)
+    python scripts/site_cloudflare/deploy.py rinkmastered.net            build build/site-dist and deploy it
+    python scripts/site_cloudflare/deploy.py rinkmastered.net --build    build only (look at it with any local server)
 
 The domain must be in the Cloudflare account that `npx wrangler login` signed in to; its DNS record and certificate are
 made by the deploy. www.<domain> goes to a second, tiny Worker that redirects to <domain>.

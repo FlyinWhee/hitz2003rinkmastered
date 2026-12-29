@@ -74,7 +74,7 @@ rendered again from it at the logo's full size (headless Edge, transparent backg
 
 ## Deploying (Cloudflare, the project's own domain)
 
-`python scripts/site_cloudflare/deploy.py <domain>` builds `build/site-dist` (pages and the pictures they use, from this computer)
+`python scripts/site_cloudflare/deploy.py rinkmastered.net` builds `build/site-dist` (pages and the pictures they use, from this computer)
 and puts it on the domain. `--build` only builds. It serves `mods.html` as `/mods`; the old addresses redirect.
 
 ## Deploying (GitHub Pages)

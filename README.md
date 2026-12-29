@@ -4,7 +4,7 @@ A modernized PC version of NHL Hitz 2003, built from a static recompilation of t
 widescreen, higher resolutions, modern controllers, autosave and a mod studio, each change switchable
 back to the original look.
 
-**Upcoming.** Nothing is released yet. Website: https://flyinwhee.github.io/hitz2003rinkmastered/
+**Upcoming.** Nothing is released yet. Website: https://rinkmastered.net/
 
 You will need your own copy of the game; no game files are included or distributed here.
 

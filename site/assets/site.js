@@ -32,7 +32,7 @@
     ' onerror="this.outerHTML=\'<span>Rink<b>mastered</b></span>\'">';
   document.documentElement.classList.toggle('studio-out', SITE.studio);
   var here = location.pathname.split('/').pop() || 'index.html';
-  if (here.indexOf('.') < 0) here += '.html';        // rinkmastered.com serves mods.html as /mods
+  if (here.indexOf('.') < 0) here += '.html';        // rinkmastered.net serves mods.html as /mods
 
   function header() {
     var el = document.querySelector('header.top');
