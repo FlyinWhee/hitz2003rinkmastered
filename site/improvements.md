@@ -57,13 +57,13 @@ An area: `## key | Title | short note`. A line: `- new|better|fix|gone: text`.
 - better: Every visual change can be turned off; Original puts the 2003 picture back
 
 ## mods | Mods | Plain folders, one click
-- new: The Studio: teams, players, faces, logos, uniforms, goalie gear, menus, announcer calls
+- new: The Studio (coming later): teams, players, faces, logos, uniforms, goalie gear, menus, announcer calls
 - new: .hitzmod packages: drop one in the mods folder, or add it from the app
 - new: Each mod keeps its own saves
 - new: Today's NHL rosters, with ratings fitted to the game's own balance
 - new: Mods can bring their own title screen, menu art, fonts and intro movie
 
 ## app | The app | Set up and stay set up
-- new: Rinkmastered app: setup from your disc image, play, mods, Add to Steam, the Studio
+- new: Rinkmastered app: setup from your disc image, play, mods, Add to Steam
 - new: The game, saves and mods in the one folder you choose
 - new: Signed updates that keep your saves, settings and mods

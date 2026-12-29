@@ -11,6 +11,9 @@ with the app (its standard input closes).
 
 HITZ_STUDIO_ARCHIVE=<file> uses a local pack instead of downloading it (still checked); either that or
 HITZ_STUDIO=download makes a source checkout use the pack too.
+
+The Studio opens to players when the pack's release on GitHub (tag studio-<id>) is made public: while it is a draft its
+files are a 404 and the app says "Not yet available". No app update is needed for that (docs/RELEASING.md).
 """
 import atexit
 import os
@@ -19,6 +22,8 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 
 from . import paths, toolchain
 
@@ -64,8 +69,27 @@ def state():
                 disk_mb=round(e.get('unpacked', 0) / 1e6))
 
 
+def available():
+    """can the pack be downloaded? True, False (its release is not public yet), or None (GitHub was not reached)"""
+    if _python() is not None or os.environ.get('HITZ_STUDIO_ARCHIVE'):
+        return True
+    man = toolchain.manifest('studio-pack.json')
+    if toolchain.OS not in man:
+        return False
+    try:
+        req = urllib.request.Request(man['url'] + man[toolchain.OS]['file'], method='HEAD')
+        with urllib.request.urlopen(req, timeout=10):   # noqa: S310 -- the pinned release
+            return True
+    except urllib.error.HTTPError as e:
+        return False if e.code in (404, 410) else None
+    except OSError:
+        return None
+
+
 def download(job):
     if _packed():
+        if available() is False:
+            raise RuntimeError('The Studio is not yet available.')
         toolchain.fetch_pack(job, toolchain.manifest('studio-pack.json'), _base(), 'the Studio', 'HITZ_STUDIO_ARCHIVE')
     job.stage = 'The Studio is ready'
     return state()

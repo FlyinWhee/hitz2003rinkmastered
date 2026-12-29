@@ -5,6 +5,7 @@
   // ---- Release settings: the only place to change when 1.0.0 goes out (site/README.md, "Going live") ----
   var SITE = {
     released: false,   // true once a release with the app files is GitHub's "Latest"; false shows "Coming soon"
+    studio: false,     // true once the Studio's download is public (docs/RELEASING.md); false marks it as coming
     trailer: '',       // the trailer's address: YouTube, or an .mp4 / .webm; '' keeps the section hidden
     repo: 'https://github.com/FlyinWhee/hitz2003rinkmastered'
   };
@@ -29,7 +30,9 @@
   var THEME = 'frost';   /* the site's theme (decided 2026-12-13); the pictures are named after it */
   var LOGO = '<img class="mark-img" src="media/lockup_v2_' + THEME + '.webp" alt="NHL Hitz 2003 Rinkmastered"' +
     ' onerror="this.outerHTML=\'<span>Rink<b>mastered</b></span>\'">';
+  document.documentElement.classList.toggle('studio-out', SITE.studio);
   var here = location.pathname.split('/').pop() || 'index.html';
+  if (here.indexOf('.') < 0) here += '.html';        // rinkmastered.com serves mods.html as /mods
 
   function header() {
     var el = document.querySelector('header.top');

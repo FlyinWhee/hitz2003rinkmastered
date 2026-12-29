@@ -31,11 +31,11 @@ Write for players: plain words, no code names, no file paths.
 ## 1.0.0 | In development
 > The first release. Everything on this site, set up from your own disc in one app.
 
-Highlights: Widescreen and up to 5× resolution · 3 on 3 for six players · Autosave everywhere · Rinkmastered Options in game · The Mod Studio · Windows, Linux and Steam Deck
+Highlights: Widescreen and up to 5× resolution · 3 on 3 for six players · Autosave everywhere · Rinkmastered Options in game · Mods · Windows, Linux and Steam Deck
 
 ### Added
-- Rinkmastered app: setup from your disc, play, mods, Add to Steam, the Studio, signed updates
-- Native Linux and Steam Deck build (in testing)
+- Rinkmastered app: setup from your disc, play, mods, Add to Steam, signed updates
+- Native Linux and Steam Deck build
 - Title screen: the Rinkmastered line; mods can bring their own picture, logo and placement
 - Choose Season and Choose Tourney list, load and delete saves on one screen
 - Extra teams in seasons, playoffs and tourneys
@@ -43,6 +43,7 @@ Highlights: Widescreen and up to 5× resolution · 3 on 3 for six players · Aut
 - Live ice wear, and Modern and Realistic reflections, in replays too
 - Mods can bring their own intro movie, any length, widescreen and up to 1080p
 - Mods have a version: shown in game and in the app, and part of the exported file's name
+- The Studio, the mod editor, is not out yet: it will be a free download on the app's Studio page
 - The app updates itself: it offers each new release and asks before building the game again
 
 ### Changed

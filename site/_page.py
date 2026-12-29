@@ -203,9 +203,9 @@ def wall():
         '<img src="media/jersey_%s_home.webp" data-home="media/jersey_%s_home.webp" data-away="media/jersey_%s_away.webp" '
         'alt="%s" width="300" height="484" loading="lazy">' % (t, t, t, t) for t in JERSEYS))
 PAGES['mods.html'] = ('Mods', 'The Studio, a full editor for the teams, players and art of NHL Hitz 2003, and what it can do.',
-  hero('Mods', 'Your league.<br>Your rules.', 'The Studio is an editor for everything a Hitz fan would want to change. It is a free, optional download inside the Rinkmastered app.',
+  hero('Mods', 'Your league.<br>Your rules.', 'The Studio is an editor for everything a Hitz fan would want to change. <span class="if-soon">It is coming after the game, as a free download inside the Rinkmastered app.</span><span class="if-out">It is a free, optional download inside the Rinkmastered app.</span>',
        [('studio', 'The Studio'), ('showcase', 'What it can do'), ('uniforms', 'Uniforms'), ('play', 'Add a mod'), ('make-a-mod.html', 'Make a mod')]) +
-  sec(headline('The Studio', 'Every tool in one place') +
+  sec(headline('The Studio<i class="soon if-soon">Coming soon</i>', 'Every tool in one place') +
       walk([
           ('Uniforms', 'Home, away and alternate, on the game\'s own skater, in 3D. Pick stripes, colours, crest, patches and fonts, drag things into place, and watch the skater change.', 'studio_uniforms_wpg', 'The uniform editor, with the 3D skater beside the flat sheet'),
           ('Roster import', 'Today\'s NHL rosters from NHL.com, every player rated from real stats and tracking data. Dials set how fast, how extreme and how even the league plays.', 'studio_import', 'The roster import, tuning the ratings of six players'),
@@ -239,7 +239,7 @@ PAGES['make-a-mod.html'] = ('Make a mod', 'Make your own team for NHL Hitz 2003 
   hero('Mods', 'Make a mod.', 'The Riverside Otters do not exist. Here is how they got into the game.', [('steps', 'Your first team'), ('can', 'Everything you can change'), ('mods.html', 'Back to Mods')]) +
   sec(headline('Six steps', 'Your first team') +
       walk([
-          ('Get the Studio', 'In the app, open Studio and download it. It is 123 MB on Windows and 191 MB on Linux, and you only need it to make mods.', 'app_studio_get', 'The Studio page in the app'),
+          ('Get the Studio', '<span class="if-soon">Not out yet. When it is, open Studio in the app and download it.</span><span class="if-out">In the app, open Studio and download it.</span> It is 123 MB on Windows and 191 MB on Linux, and you only need it to make mods.', 'app_studio_get', 'The Studio page in the app'),
           ('Start a mod and name a team', 'Open the Studio and press <b>New</b>, top right. Pick a team to replace, then type its city, name and arena.', 'own_team', 'The team page, now the Riverside Otters'),
           ('Give it a logo', 'On the Logo tab choose <b>Use my own</b> and pick a picture with a transparent background. The Studio makes the 3D logo, the menu tile and centre ice from it.', 'own_logo', 'The Otters\' logo as a 3D logo, a menu tile and centre ice'),
           ('Dress the team', 'On the Uniforms tab pick your colours and stripes, then do the same for the away uniform. Press <b>Save &amp; build</b>.', 'own_uniform', 'The Otters\' home uniform in the editor'),
@@ -292,7 +292,7 @@ PAGES['install.html'] = ('Download', 'Download Rinkmastered and set it up on Win
       '<a class="card" href="visuals.html#change"><h3>Change the picture</h3><p>Original, Enhanced, or your own mix.</p></a></div>') +
   sec(headline('Questions', 'Good to know') + qa([
       ('Why does it build the game?', 'The original only runs on an Xbox. The app turns your copy into a PC program, on your computer, once. That is also why nothing from the game is included in the download.'),
-      ('Where are my game, saves and mods?', 'All in the folder you chose. To back up, copy it.</p><div class="tree">&lt;your folder&gt;/\n  Rinkmastered.exe     <i>the app (AppImage on Linux)</i>\n  game/                <i>the game, built from your disc</i>\n  NHLHitz2003/\n    settings.ini       <i>your settings</i>\n    SaveData/          <i>seasons, franchise, records</i>\n    mods/              <i>your mods</i>\n    last_run.log       <i>send this with a bug report</i></div><p>The Studio, if you download it, is kept in <code>%LOCALAPPDATA%\\Rinkmastered</code> on Windows and <code>~/.local/share/Rinkmastered</code> on Linux.'),
+      ('Where are my game, saves and mods?', 'All in the folder you chose. To back up, copy it.</p><div class="tree">&lt;your folder&gt;/\n  Rinkmastered.exe     <i>the app (AppImage on Linux)</i>\n  game/                <i>the game, built from your disc</i>\n  NHLHitz2003/\n    settings.ini       <i>your settings</i>\n    SaveData/          <i>seasons, franchise, records</i>\n    mods/              <i>your mods</i>\n    last_run.log       <i>send this with a bug report</i></div><p>The Studio, once it is out and you download it, is kept in <code>%LOCALAPPDATA%\\Rinkmastered</code> on Windows and <code>~/.local/share/Rinkmastered</code> on Linux.'),
       ('How do updates, repair and uninstall work?', 'The app looks for a new version when it starts and asks before installing one. Some updates need the game built again; your saves, settings and mods stay. Repair puts back what is missing. Uninstall removes the game and keeps your saves and mods, unless you tick the box.'),
       ('Windows warns me about the app.', 'The app does not have a paid certificate, so Windows SmartScreen may stop it the first time. If you downloaded it from this project\'s releases page, choose More info, then Run anyway.'),
       ('The app says my disc is not supported.', 'It needs the USA release of NHL Hitz 2003 for the original Xbox. Other regions, and the GameCube and PlayStation 2 versions, do not work.'),

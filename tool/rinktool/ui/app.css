@@ -130,6 +130,7 @@ main { overflow: auto; padding: 38px 46px 60px; scrollbar-color: #2a4260 transpa
 .field input { flex: 1; min-width: 0; background: rgba(3,8,15,.7); border: 0; box-shadow: inset 0 0 0 1px var(--line); color: var(--text);
   border-radius: 2px; padding: 10px 12px; font: 14px var(--font); }
 .field input:focus { outline: none; box-shadow: inset 0 0 0 1px var(--ice), 0 0 14px rgba(143,220,255,.2); }
+.soon { font: 700 24px/1 var(--display); text-transform: uppercase; letter-spacing: .06em; color: var(--ice); margin: 18px 0 8px; }
 .note { min-height: 1.4em; font-size: 13px; color: var(--muted); }
 .note.ok { color: var(--good); }
 .note.bad { color: var(--bad); }

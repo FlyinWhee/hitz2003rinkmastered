@@ -32,6 +32,8 @@ Everything is in `SITE` at the top of `assets/site.js`:
   GitHub's **Latest** release with `Rinkmastered.exe` and `Rinkmastered-x86_64.AppImage` attached: the buttons go to
   `releases/latest/download/<file>`, which is a 404 until then. Later releases need no change here, but a release without
   those two files (the Studio's, the website media's) must never be marked Latest.
+- `studio: false` marks the Studio as coming (`.if-soon` / `.if-out` texts). `true` once its download is public: docs/RELEASING.md,
+  "Opening the Studio".
 - `trailer: ''` keeps the home page's trailer section hidden. Put a YouTube address (or an .mp4 / .webm) there to show it.
 - The sizes under the buttons are in `APPS`, just below; they show only when `released` is true.
 
@@ -69,6 +71,11 @@ them as pictures, one per theme: `media/lockup_v1_<theme>.webp` (1000 px) and `m
 `tune-lockup.html` is the design tool that made them, kept for changes: sliders drive the live lockup's variables
 (`assets/lockup.css`, colours per theme on `.ed-tab`) and print the changed values; after a change the pictures are
 rendered again from it at the logo's full size (headless Edge, transparent background).
+
+## Deploying (Cloudflare, the project's own domain)
+
+`python scripts/site_cloudflare/deploy.py <domain>` builds `build/site-dist` (pages and the pictures they use, from this computer)
+and puts it on the domain. `--build` only builds. It serves `mods.html` as `/mods`; the old addresses redirect.
 
 ## Deploying (GitHub Pages)
 

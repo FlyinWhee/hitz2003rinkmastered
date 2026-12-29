@@ -263,6 +263,10 @@ class Api:
         return studio.state()
 
     @_safe
+    def studio_available(self):
+        return {'available': studio.available()}
+
+    @_safe
     def studio_download(self):
         return self._run('studio', studio.download)
 

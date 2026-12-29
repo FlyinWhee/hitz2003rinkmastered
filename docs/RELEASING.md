@@ -81,14 +81,27 @@ player turns them on (`[debug] bug_reports=1`, `RINKMASTERED_BUG_REPORTS=1`, `--
 two builds have different game source ids, so moving from an RC to the release rebuilds the game.
 (The private test builds with a pre-built game, draft release `linux-test`, were dropped on 2026-12-19.)
 
+## Opening the Studio
+
+The Studio comes after the game. The app looks for its download each time the Studio page opens, and says "Not yet
+available" while the release `studio-<id>` (the id in `tool/rinktool/studio-pack.json`) is a draft. To open it to
+everyone, with no app update:
+
+1. `gh release edit studio-sp2 --draft=false --latest=false` (never Latest: that mark belongs to the app's release).
+2. Set `studio: true` in `site/assets/site.js` and put the website out again.
+
+To close it again: `gh release edit studio-sp2 --draft`. Do not replace the files in that release: the app checks them
+against the sizes and SHA-256 it was built with. The Studio's own pages are in the app, so changes to them reach players
+as an app update. `HITZ_STUDIO_ARCHIVE=<file>` tests the page with a local pack while the release is a draft.
+
 ## If something goes wrong
 
 - **A bad release is out.** Publish a fixed one with a higher version (1.0.2): apps only move forward. Deleting a
   release or marking an older one "latest" stops apps that have not updated from getting the bad one, but does not
   move back the ones that did.
 - **Apps find no update, or an old one.** The "Latest" release is not an app release. The download releases
-  (`toolchain-*`, `studio-*`, `site-media`) were made by hand and the Studio runtime `studio-sp2` is "Latest" today
-  (2026-12-19). Make new ones with `gh release create ... --latest=false`, and after publishing an app release check
+  (`toolchain-*`, `studio-*`, `site-media`) were made by hand and `toolchain-tc1` is "Latest" today
+  (2026-12-28; the Studio's are drafts until it opens). Make new ones with `gh release create ... --latest=false`, and after publishing an app release check
   that it carries the "Latest" mark (Edit > Set as the latest release).
 - **The workflow fails at "Notes from CHANGELOG.md".** The section is missing, or still `In development`, or its
   heading is not `## X.Y.Z | date` with the same X.Y.Z as the version input.
