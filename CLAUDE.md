@@ -16,7 +16,7 @@ Start here:
 - [docs/RELEASING.md](docs/RELEASING.md) — cutting an app release; CHANGELOG.md is the one source of notes
   (website, GitHub release, the app's update notice).
 - [docs/FIX_LOG.md](docs/FIX_LOG.md) — the running list of what the user reports while testing and its fix; add a row for each.
-- Upstream's docs: `STATUS.md`, `docs/` (Linux, installers, textures). README.md is a placeholder ("upcoming") for the public repo; upstream's was removed from the history (2026-12-13).
+- Upstream's docs: `STATUS.md`, `docs/` (Linux, installers, textures). README.md is the public repo's front page (keep it in step with the website: `site-update` skill); upstream's was removed from the history (2026-12-13).
 
 ## Rules of the road
 
