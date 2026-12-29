@@ -725,7 +725,7 @@ The Studio's Uniforms tab has a third side, Alternate, with its own choice (`alt
 `studio/uniforms.json`; `alt` holds its template, the home one to start with):
 
 - `off`: no alternate (byte 185 = 2);
-- `game`: the game's own, as it is, for the 15 teams that have one;
+- `game`: one of the game's own jerseys for the team, as it is: its alternate, or the one picked (`alt_pick`, below);
 - `template`: drawn from the template like home and away, painted over the game's own alternate where
   there is one.
 
@@ -740,6 +740,18 @@ count and index size grow with them. Each copy is salted through `salt.txt` like
 its own art (`jerseys.alt_salt`: 0xA5 plus the art's place, above the twins' 1..64). That way its keys
 are its own even where two teams' home textures are twins. `jerseys.texture()` reads such a name as the
 home texture keyed with that salt, so the Studio paints it like any other.
+
+The game's jerseys as an alternate (2026-12-29). The bundle holds 64 throwbacks, `<art>_<yy>` (`_<yy>BAK`,
+`_<yy>09`, `_<yy>AZ`, `HE<art><yy>A`), for 28 teams (none for Florida and Nashville). Players unlock 53; 11 are in no
+list of the game's (`jerseys.UNOFFERED`: ana 95 98, car 79 93 (Hartford), cgy 81, col 81 (Quebec), phx 94 (Winnipeg),
+pit 91 92 95, stl 92). The Alternate side shows them all with the 2003 pair and alternate (`jerseys.game_jerseys`);
+a click only looks, a button uses one (`alt_pick` = `h`, `a` or the year; none: `<art>_3`). The build then writes
+`alts.txt` lines whose source is that jersey, so its digits' and letters' glyph tables come along. Where the bundle
+has an `<art>_3` already, the exe puts the picked entry in its row (`JERSEYS_VERSION` 8; an older exe keeps the
+game's alternate). Those copies are salted with `PICK_SALT` (0xB8) + the art's place among the teams with an alternate
+of their own (`_salts_write`). The unlockable throwback stays, so a picked one is there twice once unlocked.
+`alt_kit` (`{<jersey>: {gloves, glove_cuff, glove_fingers, helmet}}`, hex colours) repaints the gloves' area of the
+sheet (the mod then holds its own copy of that sheet) and the helmet, as a template's; a key left out: the game's.
 
 ### Names and numbers on the back
 

@@ -41,6 +41,7 @@ const NAME_PLACE = [['', '', [['name_out_w', 'Outline width', 0, 6, 1], ['name_h
 // a goalie design's settings (jerseys.GOALIE_KEYS): the team's, or an alternate's own (alt_goalie)
 const GOALIE_KEYS = ['goalie', 'goalie_cols', 'goalie_style', 'goalie_pattern', 'goalie_wear', 'goalie_look', 'goalie_mask',
   'goalie_mask_logo', 'goalie_mask_img', 'goalie_mask_outline', 'goalie_mask_size', 'goalie_mask_dx', 'goalie_mask_dy'];
+const KIT_ROWS = [['k:gloves', 'Gloves: hand', 'hand'], ['k:glove_cuff', 'Gloves: cuff', 'hand'], ['k:glove_fingers', 'Gloves: fingers', 'hand'], ['k:helmet', 'Helmet', 'shell']];   // over one of the game's jerseys (jerseys.KIT_KEYS)
 const HELMET_ROLES = [['helmet', 'Shell', true, 'jersey']];
 const ROLES =JERSEY_ROLES.concat(COLLAR_ROLES, ZONE_ROLES, PANT_ROLES, PANT_PIC_ROLES, GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, ANUMROLES, HELMET_ROLES);
 // a sock stripe's colour: one of the template's colours (follows it) or its own
@@ -80,7 +81,7 @@ const CLOTH_PLACE = [['', "the weave and vent holes (1 = the game's strength)", 
 // kept in localStorage: the inspector's width (dragged or toggled), its last wide width, which sections
 // are open, the stage's view
 const OPEN = 'ue-open', VIEW = 'ue-view';
-const RARE = ['cloth', 'numprev'];                     // sections folded until opened
+const RARE = ['cloth', 'numprev', 'galts'];                     // sections folded until opened
 // sections that are a feature: an On/Off switch in the header; off, the section stays shut; on, it opens
 // (and may still be folded). Their template key; pant_img is a picture's name ('' = none).
 const FEATURES = { side: 'side_on', zone: 'zone_on', pant_pic: 'pant_img', arms: 'anum_on' };
@@ -148,7 +149,7 @@ class Editor {
           <div class="ue-title"><span></span></div>
           <div class="ue-seg" data-g="mode" title="the game's own uniform (home and away swapped), or one drawn from a stripe template"><button data-v="keep">Game's</button><button data-v="template">Template</button></div>
           <div class="ue-seg" data-g="side"><button data-v="home" title="home: the dark uniform">Home</button><button data-v="away" title="away: the white uniform">Away</button><button data-v="alt" title="the alternate (third) jersey: offered from the start, no unlock; the unlockable throwbacks stay as they are">Alternate</button></div>
-          <div class="ue-seg" data-g="altmode" title="the alternate jersey: none, the game's own from 2003, or one drawn from a stripe template"><button data-v="off">None</button><button data-v="game">Game's</button><button data-v="template">Template</button></div>
+          <div class="ue-seg" data-g="altmode" title="the alternate jersey: none, one of the game's own, or one drawn from a stripe template"><button data-v="off">None</button><button data-v="game">Game's</button><button data-v="template">Template</button></div>
         </div>
         <div class="ue-canvas-wrap"></div>
         <div class="ue-viewbar">
@@ -171,12 +172,12 @@ class Editor {
 
   // the team shown: its uniforms from the cache (as last edited), else from the mod
   async load(ab) {
-    this.team = ab;
+    this.team = ab; this.look = null;
     let c = this.uni.cache[ab];
     if (!c) {
       const st = await this.api('/api/uniform?mod=' + encodeURIComponent(this.mod) + '&abbr=' + ab);
       const extras = {};
-      for (const k of ['palette', 'crest_aspect', 'art', 'nhl', 'fonts', 'own_font', 'ttfs', 'game_alt']) { extras[k] = st[k]; delete st[k]; }
+      for (const k of ['palette', 'crest_aspect', 'art', 'nhl', 'fonts', 'own_font', 'ttfs', 'game_alt', 'game_jerseys']) { extras[k] = st[k]; delete st[k]; }
       c = this.uni.cache[ab] = { st, saved: JSON.stringify(st), extras };
       if (extras.ttfs) this.uni.ttfs = extras.ttfs;
     }
@@ -193,15 +194,24 @@ class Editor {
 
   t() { return this.st[this.side]; }
   // the side shown is drawn from a template (home and away: the team's mode; the alternate: its own)
-  tmplOn() { return this.side === 'alt' ? this.st.alt_mode === 'template' : this.st.mode === 'template'; }
-  altName() { return { off: 'none', game: "the game's own", template: 'template' }[this.st.alt_mode] || 'none'; }
+  tmplOn() { return this.side === 'alt' ? !this.look && this.st.alt_mode === 'template' : this.st.mode === 'template'; }
+  altName() { const j = this.jersey(this.look || (this.st.alt_mode === 'game' && this.altCode()));
+    return (j ? j.name : { off: 'none', game: "the game's own", template: 'template' }[this.st.alt_mode] || 'none') + (this.look ? ' (only looking)' : ''); }
+  // the jerseys the game holds for this team (its alternate, its 2003 pair, the throwbacks); the one that is
+  // the alternate in Game's mode; this.look: one only looked at on the stage, nothing changed
+  jerseys() { return this.c.extras.game_jerseys || []; }
+  jersey(code) { return this.jerseys().find(j => j.code === code); }
+  altCode() { return this.st.alt_pick || (this.c.extras.game_alt ? '3' : ''); }
+  useJersey(code) { this.st.alt_pick = code === '3' ? '' : code; this.st.alt_mode = 'game'; this.look = null; this.render(); }
   dirty() { return this.saved && JSON.stringify(this.st) !== this.saved; }
   info() { return this.meta.teams.find(x => x.abbr === this.team); }
 
   seg(g, v) {
+    if (g !== 'view') this.look = null;
     if (g === 'mode') { this.st.mode = v; this.render(); }
     if (g === 'side') { this.side = v; this.render(); }
-    if (g === 'altmode') { if (v === 'game' && !this.c.extras.game_alt) return; this.st.alt_mode = v; this.render(); }
+    if (g === 'altmode') { if (v === 'game' && !this.altCode()) { const first = this.jerseys().find(j => /^\d\d$/.test(j.code)) || this.jerseys()[0]; if (!first) return; this.st.alt_pick = first.code; }
+      this.st.alt_mode = v; this.render(); }
     if (g === 'view') { this.view = v; store.set(VIEW, v); this.root.querySelectorAll('.ue-seg[data-g=view] button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); this.stage(); }
   }
 
@@ -219,8 +229,8 @@ class Editor {
       g.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === cur);
         if (g.dataset.g === 'view' && b.dataset.v === 'compare') b.style.display = tmpl ? '' : 'none';
         if (g.dataset.g === 'view' && b.dataset.v === 'fan') b.style.display = alt ? 'none' : '';
-        if (g.dataset.g === 'altmode' && b.dataset.v === 'game') { b.disabled = !this.c.extras.game_alt;
-          b.title = b.disabled ? 'the game has no alternate for this team: draw one from a template' : "the game's own alternate jersey from 2003, as it is"; } });
+        if (g.dataset.g === 'altmode' && b.dataset.v === 'game') { b.disabled = !this.jerseys().length;
+          b.title = b.disabled ? 'the game has no jerseys for this team: draw one from a template' : "one of the game's own jerseys for this team, as it is: its 2003 alternate or a throwback"; } });
     });
     R.querySelector('.ue-reg').parentElement.style.display = tmpl ? '' : 'none';
     const to = this.side === 'home' ? 'away' : 'home';
@@ -249,14 +259,15 @@ class Editor {
   // ------------------------------------------------------------------ stage
   stage() {
     const W = this.root.querySelector('.ue-canvas-wrap');
-    const tmpl = this.tmplOn(), gameSide = this.side === 'alt' ? '3' : this.side === 'home' ? 'a' : 'h';    // the game's dark one is worn at home
-    if (this.side === 'alt' && this.st.alt_mode === 'off') {        // nothing to show: no alternate
+    const tmpl = this.tmplOn(), gameSide = this.side === 'alt' ? this.look || this.altCode() : this.side === 'home' ? 'a' : 'h';    // the game's dark one is worn at home
+    if (this.side === 'alt' && !this.look && this.st.alt_mode === 'off') {        // nothing to show: no alternate
       if (this.viewer) { this.viewer.dispose(); this.viewer = null; }
       this.img = null; this.svg = null; this.canvas = null;
-      W.innerHTML = `<div class="ue-under"><div class="ue-hint">No alternate jersey: the team has home and away, and the throwbacks a player unlocks.</div></div>`;
+      W.innerHTML = `<div class="ue-under"><div class="ue-hint">No alternate jersey: the team has home and away, and the throwbacks a player unlocks.${this.jerseys().length ? " Click one of the game's jerseys in the panel to look at it." : ''}</div></div>`;
       return;
     }
-    const origUrl = (side, part = '') => `/api/uniform/original.png?abbr=${this.team}&side=${side}${part ? '&part=' + part : ''}`;
+    const kit = () => this.side === 'alt' && !this.look && Object.keys(this.kit()).length ? '&kit=' + encodeURIComponent(JSON.stringify(this.kit())) : '';
+    const origUrl = (side, part = '') => `/api/uniform/original.png?abbr=${this.team}&side=${side}${part ? '&part=' + part : ''}${part === 'BAK' ? '' : kit()}`;
     const v = this.view, with3d = v === 'both' || v === '3d', withSheet = v !== '3d' && v !== 'fan';
     // the 3D view is kept when it shows the same model (another team, side or mode): no new WebGL scene,
     // and the camera stays where it was put
@@ -273,7 +284,7 @@ class Editor {
     if (withSheet && !tmpl) sheet = `<div class="ue-keepsheet"><img src="${origUrl(gameSide)}" alt=""><img src="${origUrl(gameSide, 'BAK')}" alt=""></div>`;
     if (v === 'fan') sheet = `<div class="ue-fan"><img alt=""><p class="ue-note"></p></div>`;
     W.innerHTML = `<div class="ue-stagebox v-${v}">${with3d ? model : ''}${sheet}</div>
-      <div class="ue-under"><div class="ue-hint">${!tmpl && this.side === 'alt' ? "The game's own alternate jersey from 2003: offered from the start, no unlock"
+      <div class="ue-under"><div class="ue-hint">${!tmpl && this.side === 'alt' ? (this.look ? 'Only looking: use it as the alternate with the button in the panel' : "One of the game's own jerseys, as it is: offered from the start, no unlock")
         : !tmpl ? "The game's own uniform, as worn " + (this.side === 'home' ? 'at home' : 'away') + ' after the swap'
         : v === 'fan' ? 'The picture the fans in the stands wear (256 x 128, as the game draws it): the jersey, then the fan’s jeans, hands and face'
         : v === 'compare' ? "Drag the divider: left the game's own, right the template"
@@ -301,6 +312,15 @@ class Editor {
         a.src = origUrl(gameSide); b.src = origUrl(gameSide, 'BAK');
       }
     });
+    this.redress = () => {                               // the gloves' or helmet's colour changed (the game's own jersey)
+      const im = this.root.querySelector('.ue-keepsheet img');
+      if (im) im.src = origUrl(gameSide);
+      if (!this.viewer) return;
+      const vw = this.viewer, n = this._dressN = (this._dressN || 0) + 1, a = new Image(), hl = new Image();
+      a.onload = () => { if (n === this._dressN && this.viewer === vw) vw.setTextures(a, null); };
+      hl.onload = () => { if (n === this._dressN && this.viewer === vw) vw.setHelmet(hl); };
+      a.src = origUrl(gameSide); hl.src = origUrl(gameSide, 'HE');
+    };
     if (with3d && kept) {
       W.querySelector('.ue-3d').replaceWith(kept);
       this.viewer.resize(); dress(this.viewer);
@@ -664,21 +684,26 @@ class Editor {
   // The team's colours (from its logo) stay on top; below them a tab per piece of the uniform.
   inspector() {
     const B = this.root.querySelector('.ue-insp-body');
-    if (this.side === 'alt' && this.st.alt_mode !== 'template') {
-      const game = this.st.alt_mode === 'game', has = !!this.c.extras.game_alt;
+    if (this.side === 'alt' && !this.tmplOn()) {
+      const mode = this.st.alt_mode, game = mode === 'game' && !this.look, any = this.jerseys().length;
       B.innerHTML = `<details class="ue-sec" open><summary>Alternate jersey</summary><div class="ue-sec-in">
-        <p class="ue-note">${game ? "The team wears the game's own alternate jersey from 2003 as its third choice."
-          : 'No alternate: the team has its home and away jerseys.'} An alternate is offered on Choose Jerseys from the start, with no unlock; the throwbacks a player unlocks stay as they are.</p>
-        ${has ? '' : '<p class="ue-note">The game has no alternate for this team: one drawn from a template is added to the game as a new jersey.</p>'}
-        <button class="ue-btn" style="width:100%" id="ue-alttmpl">Draw from a template</button>
-        ${game ? '<button class="ue-btn ghost" style="width:100%;margin-top:8px" id="ue-altoff">No alternate</button>'
-          : has ? `<button class="ue-btn ghost" style="width:100%;margin-top:8px" id="ue-altgame">Use the game's own</button>` : ''}</div></details>`;
-      if (game) B.innerHTML += `<div class="ue-sec ue-plain"><h3>Goalies</h3><div class="ue-sec-in">${this.goalieBody((k, n, inner) => k === 'g_kit' ? inner : `<h4 class="ue-gh">${n}</h4>${inner}`, (a, b) => a + b)}</div></div>`;
+        <p class="ue-note">${{ game: `The team's third choice is one of the game's own jerseys, as it is: <b>${h((this.jersey(this.altCode()) || { name: 'its 2003 alternate' }).name)}</b>.`,
+          template: "The team's third choice is drawn from your template. Using one of the game's jerseys instead keeps your design here." }[mode]
+          || 'No alternate: the team has its home and away jerseys.'} An alternate is offered on Choose Jerseys from the start, with no unlock; the throwbacks a player unlocks stay as they are.</p>
+        ${any ? '' : '<p class="ue-note">The game has no jerseys for this team: one drawn from a template is added to the game as a new jersey.</p>'}
+        <button class="ue-btn" style="width:100%" id="ue-alttmpl">${mode === 'template' ? 'Back to your design' : 'Draw from a template'}</button>
+        ${mode === 'off' ? '' : '<button class="ue-btn ghost" style="width:100%;margin-top:8px" id="ue-altoff">No alternate</button>'}</div></details>
+        ${any ? `<details class="ue-sec" open><summary>The game's jerseys</summary><div class="ue-sec-in">${this.gallery()}</div></details>` : ''}`;
+      if (game) B.innerHTML += `<div class="ue-sec ue-plain"><h3>Gloves and helmet</h3><div class="ue-sec-in" data-kitbox>${this.kitPanel()}</div></div>
+        <div class="ue-sec ue-plain"><h3>Goalies</h3><div class="ue-sec-in">
+        <div class="ue-gtop"><span>Show in 3D</span><div class="ue-seg"><button data-show="" class="${this.goalieView ? '' : 'on'}">Skater</button><button data-show="1" class="${this.goalieView ? 'on' : ''}">Goalie</button></div></div>
+        ${this.goalieBody((k, n, inner) => k === 'g_kit' ? inner : `<h4 class="ue-gh">${n}</h4>${inner}`, (a, b) => a + b)}</div></div>`;
       B.querySelector('#ue-alttmpl').onclick = () => this.seg('altmode', 'template');
-      const off = B.querySelector('#ue-altoff'), gm = B.querySelector('#ue-altgame');
+      const off = B.querySelector('#ue-altoff');
       if (off) off.onclick = () => this.seg('altmode', 'off');
-      if (gm) gm.onclick = () => this.seg('altmode', 'game');
-      if (game) { this.inspectorColorsRebind(); this.goalieBind(); }
+      B.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { this.goalieView = !!b.dataset.show; this.inspector(); this.stage(); });
+      this.galleryBind();
+      if (game) { if (!/^[gk]:/.test(this.active)) this.active = 'k:gloves'; this.inspectorColorsRebind(); this.goalieBind(); this.kitColours(); }
       return;
     }
     if (!this.tmplOn()) {
@@ -699,7 +724,7 @@ class Editor {
       return `<label class="ue-switch${on ? ' on' : ''}" title="${on ? 'on: switch it off' : 'off: switch it on'}"><input type="checkbox" data-feat="${key}"${on ? ' checked' : ''}><span>${on ? 'On' : 'Off'}</span></label>`; };
     // every tab: two columns when the panel is wide, each stacked on its own; one column: ORDER (the columns
     // melt away). Section keys are unique across the tabs (their open state is kept by key).
-    const ORDER = { jersey: ['colours', 'pics', 'hem', 'sleeve', 'zone', 'collar', 'style', 'side', 'cloth'],
+    const ORDER = { jersey: ['galts', 'colours', 'pics', 'hem', 'sleeve', 'zone', 'collar', 'style', 'side', 'cloth'],
       socks: ['sock_col', 'sock_stripes', 'sock_place'], pants: ['pant_col', 'pant_stripes', 'pant_pic'],
       gear: ['gloves', 'helmet'], numbers: ['place', 'font', 'number', 'name', 'arms', 'numprev'],
       goalie: ['g_kit', 'g_set', 'g_pads', 'g_blocker', 'g_glove', 'g_mask', 'g_stick'] }[tab] || [];
@@ -710,7 +735,8 @@ class Editor {
     let body = '';
     // two columns, each stacked on its own (no gaps); one column: ORDER (the columns melt away)
     if (tab === 'jersey') body = cols(
-      sec('colours', 'Colours', `<p class="ue-note">The team colours: stripes, panels and lines can follow them (pick one in their colour lists, or click a chip at the top).</p>${colours(JERSEY_ROLES)}`)
+      (this.side === 'alt' && this.jerseys().length ? sec('galts', "The game's jerseys", this.gallery()) : '')
+      + sec('colours', 'Colours', `<p class="ue-note">The team colours: stripes, panels and lines can follow them (pick one in their colour lists, or click a chip at the top).</p>${colours(JERSEY_ROLES)}`)
       + sec('hem', 'Hem stripes', this.stripeList('hem') + this.sliders(HEM_PLACE))
       + sec('zone', 'Shoulder zone', this.zonePanel())
       + sec('collar', 'Collar', `<p class="ue-note">The band round the neck, a narrow band along its inside edge, the tab at its front (part of the collar: narrow at the neck edge, wider at the outer edge; the collar's colours stop at it), and the NHL shield on it.</p>${colours(COLLAR_ROLES.slice(0, 2))}${this.sliders(COLLAR_PLACE)}
@@ -798,6 +824,59 @@ class Editor {
       this._broEl = B; this._bro = new ResizeObserver(() => B.style.setProperty('--ue-bodyh', B.clientHeight + 'px')); this._bro.observe(B);
     }
     this.goalieBind();
+    this.galleryBind();
+  }
+
+  // the gloves' and helmet's colours over the game's jersey in use (kept per jersey; '' as the game has them)
+  kit() { return (this.st.alt_kit || {})[this.altCode()] || {}; }
+  kitPanel() {
+    const c = (this.c.jcol || {})[this.altCode()] || {};
+    return `<p class="ue-note">The jersey stays as it is. A colour here repaints the gloves, or makes the helmet a plain one without its 2003 marks; "as it is" leaves the game's.</p>
+      ${c.chips ? `<div class="ue-palette"><small>This jersey</small>${c.chips.map(x => `<button class="ue-chip sm" data-kc="${x}" style="background:${x}" title="${x}: copy it to the selected colour (gloves, helmet or goalie gear)"></button>`).join('')}</div>` : ''}
+      <div class="ue-colors">${KIT_ROWS.map(([k]) => this.kitRow(k)).join('')}</div>`;
+  }
+
+  kitRow(k) {
+    const [, label, own] = KIT_ROWS.find(r => r[0] === k), v = this.kit()[k.slice(2)] || '', c = (this.c.jcol || {})[this.altCode()] || {};
+    const hand = this.kit().gloves, gl = /cuff|fingers/.test(k) && (hand || this.kit().glove_cuff || this.kit().glove_fingers), shown = v || (gl && hand) || c[own] || '#808080';
+    return `<div class="ue-color${v ? '' : ' auto'}${this.active === k ? ' active' : ''}" data-k="${k}"><span class="sw" style="background:${shown}"><input type="color" value="${shown}" title="pick a colour"></span>
+      <label>${label}${v ? '' : ` <small style="color:var(--ue-faint)">${gl ? 'as the hand' : 'as it is'}</small>`}</label><input class="hex" value="${v}" placeholder="${gl ? 'as the hand' : 'as it is'}" spellcheck="false">
+      <button class="ue-iconbtn${v ? '' : ' on'}" data-auto title="${v ? 'back to the game\u2019s own' : 'set a colour'}">A</button></div>`;
+  }
+
+  kitDraw() {
+    const x = this.root.querySelector('[data-kitbox]');
+    if (!x) return;
+    x.innerHTML = this.kitPanel(); this.inspectorColorsRebind(); this.kitChips();
+  }
+
+  kitChips() { this.root.querySelectorAll('[data-kc]').forEach(b => b.onclick = () => { if (/^[gk]:/.test(this.active)) this.setColor(this.active, b.dataset.kc); }); }
+
+  async kitColours() {                                    // the jersey's own colours, read once
+    this.kitChips();
+    const code = this.altCode(), c = this.c, all = c.jcol || (c.jcol = {});
+    if (all[code]) return;
+    all[code] = await this.api(`/api/uniform/jersey_colours?abbr=${this.team}&side=${code}`);
+    if (!this.gone && this.c === c && this.altCode() === code) this.kitDraw();
+  }
+
+  // the game's own jerseys for this team, front and back: click one to look at it on the skater, then use it
+  gallery() {
+    const used = this.st.alt_mode === 'game' ? this.altCode() : '', on = this.look || used, L = this.look && this.jersey(this.look);
+    return `<p class="ue-note">Every jersey the disc has for this team. Click one to look at it.</p>
+      <div class="ue-jerseys">${this.jerseys().map(j => `<button class="ue-jersey${j.code === on ? ' on' : ''}" data-jersey="${j.code}">
+        <img loading="lazy" alt="" src="/api/uniform/jersey_thumb.png?abbr=${this.team}&side=${j.code}"><b>${h(j.name)}</b><small>${j.code === used ? 'the alternate now' : h(j.note)}</small></button>`).join('')}</div>
+      ${L && this.look !== used ? `<button class="ue-btn" style="width:100%;margin-top:10px" data-usejersey>Use ${h(L.name)} as the alternate</button>` : ''}`;
+  }
+
+  galleryBind() {
+    const B = this.root.querySelector('.ue-insp-body');
+    B.querySelectorAll('[data-jersey]').forEach(b => b.onclick = () => {
+      const top = B.scrollTop, c = b.dataset.jersey;
+      this.look = this.st.alt_mode === 'game' && c === this.altCode() ? null : c;
+      this.goalieView = false; this.render(); B.scrollTop = top; });
+    const u = B.querySelector('[data-usejersey]');
+    if (u) u.onclick = () => this.useJersey(this.look);
   }
 
   // Both goalies' kit (the Goalies tab): Modern (a style, then per item a base colour and primary /
@@ -1272,6 +1351,19 @@ class Editor {
       this.inspectorColorsRebind(); this.refreshGear(); this.footer();
       return;
     }
+    if (String(k).startsWith('k:')) {                     // the gloves or helmet over one of the game's jerseys
+      const all = this.st.alt_kit = this.st.alt_kit || {}, code = this.altCode(), kit = all[code] = { ...all[code] };
+      if (v) kit[k.slice(2)] = v; else delete kit[k.slice(2)];
+      if (!Object.keys(kit).length) delete all[code];
+      for (const [r] of KIT_ROWS) {                        // the row in hand keeps its colour picker open
+        const row = this.root.querySelector(`.ue-color[data-k="${r}"]`);
+        if (row && !(r === k && row.querySelector('input[type=color]') === document.activeElement)) row.outerHTML = this.kitRow(r);
+        else if (row) { row.querySelector('.sw').style.background = v; row.querySelector('.hex').value = v; row.classList.toggle('auto', !v); }
+      }
+      this.inspectorColorsRebind(); this.footer();
+      clearTimeout(this._kt); this._kt = setTimeout(() => this.redress && this.redress(), 120);
+      return;
+    }
     const m = /^(sock|hem|sleeve|pant|zone):(\d+)$/.exec(String(k));
     if (m) {                                            // a stripe of one of the lists
       const s = this.ownStripes(m[1]), i = +m[2];
@@ -1299,7 +1391,7 @@ class Editor {
     // (re-)attach the handlers of the colour rows
     const B = this.root.querySelector('.ue-insp-body'), t = this.t();
     B.querySelectorAll('.ue-color').forEach(row => {
-      const k = row.dataset.k, get = () => k.startsWith('g:') ? this.gGet(k) : t[k];
+      const k = row.dataset.k, get = () => k.startsWith('g:') ? this.gGet(k) : k.startsWith('k:') ? this.kit()[k.slice(2)] : t[k];
       row.onclick = () => { this.active = k; B.querySelectorAll('.ue-color, .ue-stripe').forEach(x => x.classList.toggle('active', x === row)); };
       row.querySelector('input[type=color]').oninput = e => this.setColor(k, e.target.value.toUpperCase());
       row.querySelector('.hex').onchange = e => { const v = e.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) this.setColor(k, ('#' + v.replace('#', '')).toUpperCase()); else e.target.value = get() || ''; };

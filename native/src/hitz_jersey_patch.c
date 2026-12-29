@@ -30,7 +30,9 @@
  * team the Studio lists them in textures/uniforms/alts.txt ("<new hash> <home hash> <name>" per line) and
  * each is added here as a new index row (the index is searched linearly: a row at the end is found like
  * any other) holding a copy of the home entry, salted as salt.txt says so that a picture can tell it
- * from the home one (jerseys.py alt_lines).
+ * from the home one (jerseys.py alt_lines). The source can be any jersey of the bundle: a throwback picked
+ * as the team's alternate (<art>_80 ...), its digits' and letters' glyph tables with it. Where the bundle
+ * has the alternate already, its row then holds the picked one instead.
  *
  * Alternate goalie gear: a team whose alternate has gear of its own lists its six gear entries the same
  * way, <art>_g3<item> as copies of <art>_g<item> (jerseys.py alt_gear_lines). The game names a side's gear
@@ -56,7 +58,7 @@ typedef void IWICImagingFactory;
 #include <string.h>
 #include "texture_memory_hash.h"
 
-#define JERSEYS_VERSION 7   /* 3: the digits' and letters' chunk follows their glyph table; 4: taller backs; 5: their outer chunk grows too; 6: twins salted; 7: alternates added (alts.txt) */
+#define JERSEYS_VERSION 8   /* 3: the digits' and letters' chunk follows their glyph table; 4: taller backs; 5: their outer chunk grows too; 6: twins salted; 7: alternates added (alts.txt); 8: or replaced */
 
 typedef struct { uint64_t key; wchar_t path[MAX_PATH]; } Pic;
 typedef struct { uint32_t hash; uint8_t x; } Salt;
@@ -335,13 +337,14 @@ int hitz_jerseys_ensure(const wchar_t *patch_dir, const wchar_t *game_dir, const
     rhash = (uint32_t *)malloc((count + (size_t)nalt) * sizeof *rhash);
     if (!rows || !rhash) goto fail;
     for (count2 = 0; count2 < count; count2++) { rows[count2] = count2; memcpy(&rhash[count2], in + 0x20 + 16ull * count2, 4); }
-    for (i = 0; i < nalt; i++) {          /* an alternate: a new row, unless the bundle has it already */
+    for (i = 0; i < nalt; i++) {          /* an alternate: a new row, or the bundle's own holding another jersey */
         uint32_t r, have = UINT32_MAX, from = count;
         for (r = 0; r < count2; r++) {
             if (rhash[r] == alts[i].hash) have = r;
             if (r < count && rhash[r] == alts[i].src) from = r;
         }
-        if (have != UINT32_MAX || from == count) continue;
+        if (from == count) continue;
+        if (have != UINT32_MAX) { rows[have] = from; added++; continue; }
         rows[count2] = from; rhash[count2] = alts[i].hash; count2++; added++;
     }
     {

@@ -277,6 +277,14 @@ main.ue-full { padding: 0 !important; }
 .ue-gkit small { font-size: 11px; color: var(--ue-faint); }
 .ue-gkit:hover { border-color: #3a404a; }
 .ue-gkit.on { border-color: var(--ue-acc); background: #2a2415; }
+/* the game's own jerseys for a team: front and back */
+.ue-jerseys { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; margin-top: 8px; }
+.ue-jersey { display: grid; gap: 2px; align-content: start; padding: 6px; border: 1px solid var(--ue-line); border-radius: 8px; background: #14171b; color: var(--ue-text); text-align: left; cursor: pointer; }
+.ue-jersey img { width: 100%; height: auto; aspect-ratio: 258 / 112; border-radius: 4px; background: #0e1013; }
+.ue-jersey b { font-size: 12.5px; font-weight: 600; }
+.ue-jersey small { font-size: 11px; color: var(--ue-faint); }
+.ue-jersey:hover { border-color: #3a404a; }
+.ue-jersey.on { border-color: var(--ue-acc); background: #2a2415; }
 .ue-color.ue-goff { opacity: .45; pointer-events: none; }
 .ue-gh { margin: 12px 0 4px; font-size: 12px; font-weight: 600; }
 .ue-bar .ue-toggle { flex: none; font-size: 12px; white-space: nowrap; }

@@ -263,7 +263,8 @@ class Handler(BaseHTTPRequestHandler):
                 st.update(palette=jerseys.palette(mod, q['abbr']), crest_aspect=jerseys.crest_aspect(mod, q['abbr']),
                           fonts=jerseys.font_list(), ttfs=jerseys.ttf_list(mod), own_font=logos.SLOT_ART[__import__('nhl').SLOT_OF[q['abbr']]][0],
                           art=jerseys.art_list(mod, q['abbr']), nhl=jerseys.nhl_list(q['abbr']),
-                          game_alt=jerseys.game_has_alt(logos.SLOT_ART[__import__('nhl').SLOT_OF[q['abbr']]][0]))
+                          game_alt=jerseys.game_has_alt(logos.SLOT_ART[__import__('nhl').SLOT_OF[q['abbr']]][0]),
+                          game_jerseys=jerseys.game_jerseys(logos.SLOT_ART[__import__('nhl').SLOT_OF[q['abbr']]][0]))
                 self._send(200, st)
             elif u.path == '/api/uniform/art.png':      # one of the team's own pictures, small
                 png = jerseys.art_thumb(safe_mod(q['mod']), q['abbr'], q['name'])
@@ -291,8 +292,10 @@ class Handler(BaseHTTPRequestHandler):
                 cols = json.loads(q['cols']) if q.get('cols') else None    # the modern kit: {item: {layer: hex}}
                 b = io.BytesIO(); jerseys.goalie_strip(q['kit'], q.get('abbr'), cols, q.get('style', 'baseline'), float(q.get('wear', 1)), _gmask(q, cols)).save(b, 'PNG')
                 self._send(200, b.getvalue(), 'image/png')
-            elif u.path == '/api/uniform/original.png':
-                im = jerseys.original(q['abbr'], q.get('side', 'h'), q.get('part', ''))
+            elif u.path == '/api/uniform/jersey_colours':   # one of the game's jerseys' colours
+                self._send(200, jerseys.jersey_colours(logos.SLOT_ART[__import__('nhl').SLOT_OF[q['abbr']]][0], q.get('side', 'h')))
+            elif u.path in ('/api/uniform/original.png', '/api/uniform/jersey_thumb.png'):    # one of the game's jerseys; small
+                im = jerseys.jersey_thumb(q['abbr'], q.get('side', 'h')) if u.path.endswith('thumb.png') else jerseys.original(q['abbr'], q.get('side', 'h'), q.get('part', ''), json.loads(q['kit']) if q.get('kit') else None)
                 if im is None:
                     self._send(404, {'error': 'no texture'})
                 else:
