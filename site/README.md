@@ -77,18 +77,9 @@ rendered again from it at the logo's full size (headless Edge, transparent backg
 `python scripts/site_cloudflare/deploy.py rinkmastered.net` builds `build/site-dist` (pages and the pictures they use, from this computer)
 and puts it on the domain. `--build` only builds. It serves `mods.html` as `/mods`; the old addresses redirect.
 
-## Deploying (GitHub Pages)
+The pictures and video come from the game, so they never go into git: they are deployed from `site/media` on this computer. As a
+backup they are also one zip on the GitHub release `site-media` (`scripts/site_pack.py --zip`, then
+`gh release upload site-media build/site-media.zip --clobber`). `site_pack.py` alone lists what the pages use, what is missing and
+what is unused; `--prune` deletes the unused.
 
-The pictures and video come from the game, so they never go into git. They travel as one zip attached to a GitHub
-Release tagged `site-media`; `.github/workflows/site.yml` downloads it, unpacks it into `site/media` and publishes
-the site (pushes to `main` that touch `site/`, or run it by hand). Dev files (`_page.py`, this README,
-`tune-lockup.html`) are left out of the published site.
-
-1. `python scripts/site_pack.py` lists what the pages use, what is missing and what is unused (`--prune` deletes
-   the unused, `--zip` writes `build/site-media.zip` with exactly the used files).
-2. First time: Settings > Pages > Source: GitHub Actions, then
-   `gh release create site-media build/site-media.zip --title "Website media" --notes "Pictures for the website"`.
-3. After changing pictures: `gh release upload site-media build/site-media.zip --clobber`, then run the workflow.
-
-GitHub Pages on a free account needs a public repository; the release's zip is public there too, as the pictures
-are on the live site anyway.
+The copy on GitHub Pages was turned off on 2026-12-28.

@@ -52,7 +52,7 @@
     if (!el) return;
     el.innerHTML = '<div class="wrap">' +
       '<div><div class="mark">' + LOGO + '</div>' +
-      '<p>A fan-made PC version of NHL Hitz 2003.<br>' +
+      '<p>A free fan remaster of NHL Hitz 2003, made for fun and not for profit.<br>' +
       'Unofficial. Not affiliated with or endorsed by the NHL, the NHLPA, Midway or Warner Bros.<br>' +
       'You need your own copy of the original game.</p></div>' +
       '<div>' + PAGES.map(function (p) { return '<a href="' + p[0] + '">' + p[1] + '</a>'; }).join(' &nbsp;·&nbsp; ') +

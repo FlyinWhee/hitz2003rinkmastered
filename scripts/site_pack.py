@@ -1,7 +1,7 @@
-"""Pack the website's media for the GitHub Pages deploy.
+"""List and pack the website's media.
 
-The site's pictures and video come from the game, so they stay out of git: they travel as one zip attached to a
-GitHub Release (tag `site-media`), and .github/workflows/site.yml unpacks it into site/media at each deploy.
+The site's pictures and video come from the game, so they stay out of git. scripts/site_cloudflare/deploy.py puts
+the used ones online from site/media; a zip of them on the GitHub release `site-media` is the backup.
 
     python scripts/site_pack.py            # list what the pages use, what is missing, what is unused
     python scripts/site_pack.py --zip      # write build/site-media.zip with exactly the files the pages use

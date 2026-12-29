@@ -9,8 +9,13 @@ HEAD = '''<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} · NHL Hitz Rinkmastered</title>
-<meta name="description" content="{desc}">
+<title>{title} · NHL Hitz 2003 Rinkmastered, a fan remaster</title>
+<meta name="description" content="{desc} A free, unofficial fan project.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="NHL Hitz 2003 Rinkmastered, a fan remaster">
+<meta property="og:title" content="{title} · NHL Hitz 2003 Rinkmastered">
+<meta property="og:description" content="{desc} A free, unofficial fan project.">
+<meta property="og:image" content="https://rinkmastered.net/media/hero_poster.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,600;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">

@@ -5,7 +5,7 @@ description: Update the Rinkmastered website (site/) and release notes after a f
 
 # Updating the website
 
-The site is static HTML in `site/`, deployed to GitHub Pages by `.github/workflows/site.yml`.
+The site is static HTML in `site/`, deployed to https://rinkmastered.net (Cloudflare) from this computer by `scripts/site_cloudflare/deploy.py`.
 Text comes from two files; pictures come from the game and are never committed.
 
 ## Sources of truth
@@ -38,8 +38,8 @@ Text comes from two files; pictures come from the game and are never committed.
    then `python scripts/site_pack.py --zip` to write `build/site-media.zip`.
 7. **Commit** on the current work branch.
 8. **Publish: ask first.** Never push, upload or create a release without the user's go-ahead for that action.
-   - Pages: push to `main` of the user's repo (`rinkmastered` remote); the workflow rebuilds the pages.
-   - New pictures: `gh release upload site-media build/site-media.zip --clobber`, then run the Website workflow.
+   - Site: `python scripts/site_cloudflare/deploy.py rinkmastered.net`, then push the commit to `main` (`rinkmastered` remote).
+   - New pictures: `gh release upload site-media build/site-media.zip --clobber`, as a backup (the deploy takes them from `site/media`).
    - A release: follow docs/RELEASING.md (date the CHANGELOG section, set the app version, push, run the Public app
      workflow with tag and version; it takes the release text and the app's update notice from CHANGELOG.md).
 
