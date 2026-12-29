@@ -47,12 +47,7 @@ Highlights: Widescreen and up to 5× resolution · 3 on 3 for six players · Aut
 - The app updates itself: it offers each new release and asks before building the game again
 
 ### Changed
-- Renamed to Rinkmastered
-- Widescreen and render scale default to Auto; 21:9 dropped
 - The replay's Hide Help also hides the green target ring and the player markers, for a clear picture
-
-### Fixed
-- A crash starting a season with a modded league
 
 ## Dec 6 – 12 | Development log
 > Franchise autosave, wide menus on every arc-backdrop screen, the team-centred Studio.
