@@ -2,10 +2,11 @@
 # game code in them. The app builds the game on the player's PC from their own disc (tool/rinktool/gamebuild.py),
 # with build tools it downloads once (the toolchain-<id> release, scripts/make_toolchain.py).
 #
-# Runs on every push to main that changes the app or the game's source (a preview: draft release app-preview,
-# no version), and by hand (Actions > Public app > Run workflow) for a release. The apps go to a DRAFT release
-# named by the tag input: check them, then publish the release yourself. scripts/check_public_app.py fails the run if anything from the
-# game (its program, disc data, the recompiler's output) is in what an app bundles.
+# Runs by hand only (Actions > Public app > Run workflow), never on a push. The apps go to a DRAFT release named by
+# the tag input: check them, then publish the release yourself. scripts/check_public_app.py fails the run if
+# anything from the game (its program, disc data, the recompiler's output) is in what an app bundles.
+# The copies the jobs hand each other (artifacts) can be downloaded by any signed-in GitHub user, unlike a draft:
+# the last step deletes them, and a failed run's go after a day.
 #
 # With a version (X.Y.Z), the release also gets feed.json, signed with the UPDATE_SIGNING_KEY secret: once you
 # publish the release, it is the newest and installed apps offer the update (tool/rinktool/update.py).
@@ -15,15 +16,11 @@
 name: Public app
 
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['site/**', 'docs/**', '**.md', '.claude/**', '.github/workflows/site.yml']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Draft release tag (e.g. v1.0.0-preview1)'
+        description: 'Draft release tag (e.g. v1.0.0-rc1)'
         required: true
-        default: 'app-preview'
       version:
         description: 'App version (X.Y.Z), dated in CHANGELOG.md. With one, the release gets its notes and the signed update feed'
         required: false
@@ -31,6 +28,7 @@ on:
 
 permissions:
   contents: write
+  actions: write      # deleting the run's own artifacts
 
 concurrency:
   group: app-public
@@ -38,7 +36,7 @@ concurrency:
 
 env:
   SDL3_VERSION: 3.4.22
-  TAG: ${{ inputs.tag || 'app-preview' }}      # a push has no inputs: the preview
+  TAG: ${{ inputs.tag }}
   VERSION: ${{ inputs.version }}
 
 jobs:
@@ -72,6 +70,7 @@ jobs:
         with:
           name: windows
           path: ${{ runner.temp }}/out/Rinkmastered.exe
+          retention-days: 1
 
   linux:
     runs-on: ubuntu-22.04        # glibc 2.35: the oldest system the AppImage runs on
@@ -144,6 +143,7 @@ jobs:
         with:
           name: linux
           path: ${{ runner.temp }}/out/Rinkmastered-x86_64.AppImage
+          retention-days: 1
 
   release:
     needs: [windows, linux]
@@ -184,3 +184,9 @@ jobs:
           gh release upload "$TAG" out/windows/Rinkmastered.exe out/linux/Rinkmastered-x86_64.AppImage \
             --repo "$GITHUB_REPOSITORY" --clobber
           if [ -f out/feed.json ]; then gh release upload "$TAG" out/feed.json --repo "$GITHUB_REPOSITORY" --clobber; fi
+      - name: Delete this run's stored copies (the release has them now)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].id')
+          for id in $ids; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; done

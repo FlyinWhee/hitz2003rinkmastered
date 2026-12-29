@@ -90,7 +90,7 @@ Planned (state 2026-12-12; the installer and Linux are high priority but come la
    with pinned sticks is ignored), no HLSL compiler on Bazzite (overlay shaders ship pre-compiled in the
    seeded cache; bundle vkd3d if more are needed). Proton stays the fallback.
    Distribution (user, 2026-12-13): the pre-built game in the tool is for PRIVATE testing only (Linux AppImage on the
-   draft release linux-test; that workflow was dropped 2026-12-19, the public draft builds both apps on every push to main,
+   draft release linux-test; that workflow was dropped 2026-12-19, the Public app workflow builds both apps, by hand only since 2026-12-29,
    docs/RELEASING.md). Before any public release, move to the Def Jam
    recomp's model: the public app has no game code and builds the game on the player's PC from their disc.
    IN PROGRESS (2026-12-14): the Windows game builds with Zig (x86_64-windows-gnu, no MSVC; native/CMakeLists.txt's
@@ -167,7 +167,7 @@ Next (user, 2026-12-14), after the public build model (the Def Jam way, in progr
   pipeline is keyed by NHL abbreviation, not a technical wall); Export in the top bar beside Open… (DONE 2026-12-19).
 - The Studio as a download in the app: BUILT (2026-12-15, tested on Windows; not uploaded, not run on Linux). The app
   carries only the Studio's scripts; its Python + numpy, Pillow, OpenCV, MediaPipe are a pinned pack
-  (scripts/make_studio_pack.py -> release studio-sp1, rinktool/studio-pack.json), fetched from the Studio page
+  (scripts/make_studio_pack.py -> release studio-sp2, rinktool/studio-pack.json), fetched from the Studio page
   and run as its own process (tool/rinktool/studio.py). Steam library artwork too (2026-12-16): the app ships only our
   own pictures (tool/art/steamart: the user's generated arena picture tool/art/steam_bg.jpg, the V1 tab); the HITZ logo is read from the player's game files at
   Add to Steam (tool/rinktool/steamart.py).

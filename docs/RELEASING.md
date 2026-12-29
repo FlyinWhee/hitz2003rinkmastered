@@ -23,7 +23,7 @@ Write them once, in `CHANGELOG.md` at the top of the repo (its format is explain
 
 | Where it shows | What of the section | Made by |
 |---|---|---|
-| The website's Releases page | all of it, marked "Coming" (undated) or "Built" (dated) | `site/_page.py`, on every push of `CHANGELOG.md` to main |
+| The website's Releases page | all of it, marked "Coming" (undated) or "Built" (dated) | `site/_page.py`, when the website is next put out |
 | The GitHub release's text | all of it, as Markdown | `scripts/release_notes.py X.Y.Z` in the Public app workflow |
 | The app's "update available" notice | the summary line and the highlights | `scripts/release_notes.py --short X.Y.Z` into `feed.json` |
 
@@ -53,8 +53,8 @@ the site-update skill (`.claude/skills/site-update/SKILL.md`) covers them.
    `In development` to the release date (`## 1.0.1 | 2027-01-10`). The workflow refuses an undated section.
 2. **Version.** The app's own version is `VERSION` in `tool/rinktool/install.py`. Set it to the same X.Y.Z:
    the app compares it with the feed's to decide whether an update is newer.
-3. **Commit and push** to `main` of the rinkmastered remote. This also republishes the website (the section now
-   shows as built) and builds a preview of both apps (draft release `app-preview`, below).
+3. **Commit and push** to `main` of the rinkmastered remote. A push builds no app: the next step does. Put
+   the website out too (the site-update skill), so the section shows as built.
 4. **Build.** Actions > Public app > Run workflow, with tag `v1.0.1` and version `1.0.1`. Or:
 
    ```
@@ -70,9 +70,10 @@ the site-update skill (`.claude/skills/site-update/SKILL.md`) covers them.
    their next start-up check. (The website has no download links yet; when it does, point them at
    `releases/latest`.)
 
-A preview for testing (no version): every push to `main` that changes the app or the game's source (anything but
-the website, docs and `.md` files) builds both apps into the draft release `app-preview`; by hand, `-f tag=app-preview`
-only. It gets the apps and a short "preview" text, no `feed.json`, so it never reaches installed apps. Leave it a draft.
+A test build (no version): the same command with only a tag, `-f tag=v1.0.0-rc1` until 1.0.0 is out. The draft gets the
+apps and a short "preview" text, no `feed.json`, so it never reaches installed apps. Leave it a draft.
+Pushes stopped building a draft of their own (`app-preview`) on 2026-12-29: it was the RC built twice. Each run deletes
+the copies it stored on GitHub Actions once the draft has them; a failed run's go after a day.
 
 Tester keys: an app built without a version (a preview, or an RC such as `-f tag=v1.0.0-rc1`) builds the game as a
 tester build (`tool/build.py` puts `TEST_BUILD` in its source snapshot; `gamebuild.py` passes `HITZ_TEST_BUILD`), with
