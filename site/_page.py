@@ -104,8 +104,8 @@ PAGES['visuals.html'] = ('Visuals', 'NHL Hitz 2003 in widescreen, at your screen
        'Scores and boost meters sit at the sides of the screen, the clock stays in the middle',
        'The main menu and the screens that share its backdrop fill the screen; the rest keep their 4:3 shape'],
       '<div class="stack">' + compare('rink', 'The same moment of play. The rink keeps its height and gains the sides.') + compare('menu', 'The main menu, out to the edges.') + '</div>', id='wide')) +
-  sec(headline('Resolution', 'Up to 5× the detail', 'The Xbox drew 480 lines. Rinkmastered draws the same scene again at a multiple of that, with smoother edges and clearer ice in the distance.') +
-      band([('480', 'lines on the Xbox'), ('1080', 'lines with Auto, on a 1080p or larger screen'), ('2400', 'lines at most'), ('60', 'frames a second, as in 2003')]) +
+  sec(headline('Resolution', 'Up to 5× the detail', 'The original drew 480 lines. Rinkmastered draws the same scene again at a multiple of that, with smoother edges and clearer ice in the distance.') +
+      band([('480', 'lines in the original'), ('1080', 'lines with Auto, on a 1080p or larger screen'), ('2400', 'lines at most'), ('60', 'frames a second, as in 2003')]) +
       compare('closeup', 'A close-up after a goal. The face, crest and stitching were always in the art; now you can see them.'), alt=True, id='res') +
   sec(headline('Arena and ice', 'Light the building', 'Each of these is a setting of its own, tuned to sit inside the 2003 look.') +
       '<div class="stack">' + compare('faceoff', 'An opening face-off. Players and boards reflect in the ice.') +
@@ -145,7 +145,7 @@ PAGES['visuals.html'] = ('Visuals', 'NHL Hitz 2003 in widescreen, at your screen
 PAGES['gameplay.html'] = ('Gameplay', '3 on 3 for six players, any modern controller, seasons that save themselves, and the original game underneath.',
   hero('Gameplay', 'Six players.<br>Zero save screens.', 'The skating, hitting, fighting, computer players and rules are the 2003 game\'s, untouched. What changed is everything around a match.',
        [('six', 'Six players'), ('pads', 'Controllers'), ('saves', 'Autosave'), ('seasons', 'Seasons'), ('teams', 'More teams')]) +
-  sec(headline('Couch play', '3 on 3. Six humans.', 'The PS2 version let six people play. The Xbox version stopped at four. This one has all six back.') +
+  sec(headline('Couch play', '3 on 3. Six humans.', 'Three a side, and every skater on the ice can be a person.') +
       '<div class="pics">' + shot('six_ice', 'Six players at the opening face-off. Each has a ring, a number and a boost bar in their own colour.') +
       shot('six_teams', 'Choose Teams with six controllers in: three a side.') + '</div>' +
       '<p class="note-line" style="margin-top:26px">Plug a controller in at any time and press a button to join. Mini games are still for up to four. There is no online play: this is a couch game, as it was in 2003.</p>', id='six') +
@@ -263,7 +263,7 @@ PAGES['make-a-mod.html'] = ('Make a mod', 'Make your own team for NHL Hitz 2003 
 
 # ---------------------------------------------------------------- Install
 PAGES['install.html'] = ('Download', 'Download Rinkmastered and set it up on Windows, Linux or Steam Deck, step by step.',
-  hero('Download', 'Your disc.<br>Your build.', 'One app does all of it: it builds the game on your computer from your own Xbox disc image, adds it to Steam and manages your mods.',
+  hero('Download', 'Your disc.<br>Your build.', 'One app does all of it: it builds the game on your computer from your own disc image, adds it to Steam and manages your mods.',
        [('download', 'Download'), ('win', 'Windows'), ('deck', 'Steam Deck and Linux'), ('help', 'Questions')]) +
   sec('<div data-downloads></div><noscript><p>The downloads are on the <a href="https://github.com/FlyinWhee/hitz2003rinkmastered/releases">project\'s releases page</a>.</p></noscript>'
       '<div class="need" id="need"><div><h3>Your game</h3><p>NHL Hitz 2003 for the original Xbox, USA release: a disc image (.iso or .xiso) or the extracted disc.</p></div>'
@@ -291,7 +291,7 @@ PAGES['install.html'] = ('Download', 'Download Rinkmastered and set it up on Win
       '<a class="card" href="make-a-mod.html"><h3>Make a mod</h3><p>Your own team, from nothing to the ice.</p></a>'
       '<a class="card" href="visuals.html#change"><h3>Change the picture</h3><p>Original, Enhanced, or your own mix.</p></a></div>') +
   sec(headline('Questions', 'Good to know') + qa([
-      ('Why does it build the game?', 'The original only runs on an Xbox. The app turns your copy into a PC program, on your computer, once. That is also why nothing from the game is included in the download.'),
+      ('Why does it build the game?', 'The original only runs on its old console. The app turns your copy into a PC program, on your computer, once. That is also why nothing from the game is included in the download.'),
       ('Where are my game, saves and mods?', 'All in the folder you chose. To back up, copy it.</p><div class="tree">&lt;your folder&gt;/\n  Rinkmastered.exe     <i>the app (AppImage on Linux)</i>\n  game/                <i>the game, built from your disc</i>\n  NHLHitz2003/\n    settings.ini       <i>your settings</i>\n    SaveData/          <i>seasons, franchise, records</i>\n    mods/              <i>your mods</i>\n    last_run.log       <i>send this with a bug report</i></div><p>The Studio, once it is out and you download it, is kept in <code>%LOCALAPPDATA%\\Rinkmastered</code> on Windows and <code>~/.local/share/Rinkmastered</code> on Linux.'),
       ('How do updates, repair and uninstall work?', 'The app looks for a new version when it starts and asks before installing one. Some updates need the game built again; your saves, settings and mods stay. Repair puts back what is missing. Uninstall removes the game and keeps your saves and mods, unless you tick the box.'),
       ('Windows warns me about the app.', 'The app does not have a paid certificate, so Windows SmartScreen may stop it the first time. If you downloaded it from this project\'s releases page, choose More info, then Run anyway.'),

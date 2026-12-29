@@ -2,7 +2,7 @@
 
 The full list on the website's Improvements page (built by site/_page.py).
 An area: `## key | Title | short note`. A line: `- new|better|back|fix|gone: text`
-(back: another version of the 2003 game had it, the Xbox one did not).
+(back: a 2003 version of the game already had it, so it is not new).
 
 ## controls | Controls | Any pad, modern buttons
 - new: Up to 8 controllers of any kind: Xbox, PlayStation, Switch, generic, and the Steam Deck's own
@@ -11,7 +11,7 @@ An area: `## key | Title | short note`. A line: `- new|better|back|fix|gone: tex
 - better: Button icons on screen match a modern controller
 - better: Back (View) opens Rinkmastered Options from anywhere
 
-## menus | Menus and screens | Less Xbox, less waiting
+## menus | Menus and screens | Less waiting
 - new: Rinkmastered Options: every setting, in the game, with one switch between Original and Enhanced
 - new: Choose Season and Choose Tourney list your saves; load or delete in one press
 - new: Mods page in the game: pick the active mod, see its author and version, turn parts of it off
@@ -42,7 +42,7 @@ An area: `## key | Title | short note`. A line: `- new|better|back|fix|gone: tex
 - new: Numbers on the sleeves, for mods that set them
 
 ## play | Gameplay | The 2003 game underneath
-- back: Six players in 3 on 3, as on the PS2; the Xbox version stopped at four
+- back: 3 on 3 with six human players
 - new: Extra teams in exhibition, seasons, playoffs and tourneys (from mods)
 - better: Every visual change can be turned off; Original puts the 2003 picture back
 
