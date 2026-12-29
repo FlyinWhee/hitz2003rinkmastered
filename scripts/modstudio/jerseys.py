@@ -528,6 +528,7 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
                 num_font='', name_font='', num_in_w=3, num_out_w=3, num_size=100, num_width=100,
                 name_out_w=2, name_size=100, name_width=100, name_h=36, num_wt=0, name_wt=0, num_slant=0, name_slant=0,
                 num_x=0, num_y=0, num_gap=4, name_x=0, name_y=0, name_gap=1,
+                name_plate=False, name_plate_fill='', name_plate_line='', name_plate_line_w=2, name_plate_w=180, name_plate_pad=4,
                 anum_on=False, anum_font='', anum_fill='', anum_in='', anum_out='', anum_in_w=1, anum_out_w=1,
                 anum_size=85, anum_width=100, anum_gap=2, anum_x=0, anum_y=0,
                 pant_stripes=None, pant_x=63, waist_y=434,
@@ -547,7 +548,7 @@ DEFAULTS = dict(style='classic', body='#F4F4F4', c2='#1F3F7A', c3='#F4F4F4', c4=
 # instead of a hex (pants='c2'): it follows that colour (_full resolves them before painting).
 TEAM_ROLES = ('body', 'c2', 'c3', 'c4')
 COLOUR_KEYS = ('collar', 'collar_in', 'tab_col', 'zone_col', 'zone_line', 'pants', 'gloves', 'glove_cuff', 'glove_fingers', 'socks', 'helmet',
-               'num_fill', 'num_in', 'num_out', 'name_fill', 'name_out', 'side_col', 'anum_fill', 'anum_in', 'anum_out',
+               'num_fill', 'num_in', 'num_out', 'name_fill', 'name_out', 'name_plate_fill', 'name_plate_line', 'side_col', 'anum_fill', 'anum_in', 'anum_out',
                'pant_img_col')
 # pant_img: a picture on the side of the pants ('' none, 'logo' the team's logo, else as crest_img), centred
 # (pant_img_x, pant_img_y) on the shell, pant_img_w its longest side, turned pant_img_rot degrees
@@ -795,6 +796,8 @@ def paint_template_back(t, shade):
         if not front:
             hem_band(p, a, b, col, 0, 256, t['hem_peak_back'], back=True)
     zone_back_paint(p, t)
+    for r in name_plate(t):
+        p.rect(*r)
     return p.out()
 
 
@@ -1883,6 +1886,41 @@ def _glyph_rec(raw, ch):
     return recs[k] if 0 <= k < count else None
 
 
+def name_plate(t):
+    """the box behind the name (name_plate): [(x0, y0, x1, y1, colour)] on the back as stored, its outline then its
+    fill. Part of the back's picture, so one width for every player; it follows the name's place and letters' height"""
+    t = _full(t)
+    if not t['name_plate']:
+        return []
+    letters = name_colours(t)[0]
+    far = lambda a, b: float(np.abs(rgb(a) - rgb(b)).sum())
+    fill = t['name_plate_fill'] or max((c for c in (t['c2'], t['c3'], t['c4'], '#F4F4F4', '#1A1A1A') if c and c != 'none' and far(c, t['body']) > 0.3),
+                                       key=lambda c: far(c, letters))          # automatic: what the letters show best on
+    line = t['name_plate_line'] or letters
+    ttf = t['num_font'] if t['name_font'] == '' else t['name_font'] != 'game'
+    h = (int(t['name_h']) if ttf else 28) + 2 * int(t['name_plate_pad'])
+    w, lw = int(t['name_plate_w']), 0 if line == 'none' else int(t['name_plate_line_w'])
+    x0 = BACK_GAME['name_cx'] - int(t['name_x']) - w // 2
+    y0 = BACK_GAME['name_cy'] + int(t['name_y']) - h // 2
+    x1, y1 = x0 + w, y0 + h
+    out = [(x0, y0, x1, y0 + lw, line), (x0, y1 - lw, x1, y1, line), (x0, y0, x0 + lw, y1, line), (x1 - lw, y0, x1, y1, line)] if lw else []
+    return out + ([(x0 + lw, y0 + lw, x1 - lw, y1 - lw, fill)] if fill != 'none' else [])
+
+
+def plate_on(back, t):
+    """the box behind the name on one of the game's own backs (uint8), on the cloth's folds; as it is without one"""
+    rects = name_plate(t)
+    if not rects:
+        return back
+    p = Paint(white_bases()[1], DEFAULTS['weave'])
+    out, m = np.array(back, np.uint8), np.zeros(p.sh.shape, bool)
+    for r in rects:
+        p.rect(*r)
+        m |= (p.xx >= r[0]) & (p.xx < r[2]) & (p.yy >= r[1]) & (p.yy < r[3])
+    out[m, :3] = (np.clip(p.out(), 0, 1) * 255).astype(np.uint8)[m]
+    return out
+
+
 def back_tables(t, art, sd, mod=None):
     """(digits, letters, condensed letters) tables of a template, for back_layout"""
     return (glyph_table(t, art, sd, '09', mod), glyph_table(t, art, sd, 'AZ', mod),
@@ -2757,6 +2795,8 @@ def game_preview(mod, ab, code, kit=None, num=None, names=None):
     kit, num = clean_kit(kit), drawn_num(num) if num and num.get('on') else None
     sheet, back = tex[PARTS[0]][0], tex['%s_%sBAK'][0]
     painted, hel = kit_sheet(sheet, kit), kit_helmet(kit)
+    if num:
+        back = plate_on(back, num)
     if names:
         t, name, number = num or DEFAULTS, names.get('name', SAMPLE_NAME), names.get('number', SAMPLE_NUMBER)
         bk = np.asarray(back, np.float32)[..., :3] / 255
@@ -3771,13 +3811,17 @@ def _build_alt(mod, ab, art, st, dest, ini, tall, alt_on):
             tex[part % (art, '3')] = (src[0], r[1]) if src else r
     if am == 'game':                          # its cloth as it is (rows below the back when every back is tall)
         kit = st['alt_kit'].get(pick or '3', {})
+        num, code, bk = _alt_num(st), pick or '3', nm + 'BAK'
+        if num['on'] and num['name_plate'] and bk in tex:
+            tex[bk] = (plate_on(tex[bk][0], num), tex[bk][1])
+            if not pick and not tall:
+                _write(dest, tex[bk][1], tex[bk][0], '%s_%s' % (ab, bk)); n += 1
         if pick:                              # the picked jersey's five pictures, and where its digits and letters are
             for part in PARTS:
                 k = part % (art, '3')
                 if k in tex and not (tall and part == '%s_%sBAK'):
                     _write(dest, tex[k][1], tex[k][0], '%s_%s' % (ab, k)); n += 1
             ini[nm] = game_glyph_ini(art, pick)
-        num, code = _alt_num(st), pick or '3'
         if num['on']:                         # its numbers and names in the mod's look; a font's places over the jersey's own
             for part in ('09', 'AZ'):
                 g = glyph_texture(num, art, code, part, mod)

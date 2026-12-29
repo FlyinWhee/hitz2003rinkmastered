@@ -19,6 +19,7 @@ const GLOVE_ROLES = [['gloves', 'Hand', true, 'pants'], ['glove_cuff', 'Cuff', t
 const SOCK_ROLES = [['socks', 'Sock', true, 'jersey']];
 // the fifth: the colour may be 'none' (that outline left out)
 const NUMROLES = [['num_fill', 'Fill', true, '', false], ['num_in', 'Inner outline', true, '', true], ['num_out', 'Outer outline', true, '', true]];
+const PLATE_ROLES = [['name_plate_fill', 'Box', true, 'stands out', true], ['name_plate_line', 'Outline', true, 'letters', true]];
 const NAMEROLES = [['name_fill', 'Letters', true, 'number fill', false], ['name_out', 'Outline', true, 'inner outline', true]];
 // the numbers on the arms (jerseys.arm_digits): their own colours (empty: the back number's), sizes in px of the arm window
 const ANUMROLES = [['anum_fill', 'Fill', true, 'number fill', false], ['anum_in', 'Inner outline', true, 'number inner', true], ['anum_out', 'Outer outline', true, 'number outer', true]];
@@ -38,12 +39,13 @@ const NUM_PLACE = [['', 'with a font picked: its outlines, size and weight', [['
 const NAME_PLACE = [['', '', [['name_out_w', 'Outline width', 0, 6, 1, 'ttf'], ['name_h', 'Letter height (px; the game\'s 28)', 24, 38, 1, 'ttf'],
   ['name_size', 'Height (% of its box)', 60, 100, 1, 'ttf'], ['name_width', 'Width (%)', 50, 150, 1, 'ttf'],
   ['name_wt', 'Weight (bolder, px)', 0, 3, 0.5, 'ttf'], ['name_slant', 'Slant (italic, °)', 0, 20, 1, 'ttf']]]];
+const PLATE_PLACE = [['', 'the same box for every player; it moves with the name', [['name_plate_w', 'Width (px)', 60, 240, 2], ['name_plate_pad', 'Above and below (px)', 0, 14, 1], ['name_plate_line_w', 'Outline width', 1, 6, 1]]]];
 // a goalie design's settings (jerseys.GOALIE_KEYS): the team's, or an alternate's own (alt_goalie)
 const GOALIE_KEYS = ['goalie', 'goalie_cols', 'goalie_style', 'goalie_pattern', 'goalie_wear', 'goalie_look', 'goalie_mask',
   'goalie_mask_logo', 'goalie_mask_img', 'goalie_mask_outline', 'goalie_mask_size', 'goalie_mask_dx', 'goalie_mask_dy'];
 const KIT_ROWS = [['k:gloves', 'Gloves: hand', 'hand'], ['k:glove_cuff', 'Gloves: cuff', 'hand'], ['k:glove_fingers', 'Gloves: fingers', 'hand'], ['k:helmet', 'Helmet', 'shell']];   // over one of the game's jerseys (jerseys.KIT_KEYS)
 const HELMET_ROLES = [['helmet', 'Shell', true, 'jersey']];
-const ROLES =JERSEY_ROLES.concat(COLLAR_ROLES, ZONE_ROLES, PANT_ROLES, PANT_PIC_ROLES, GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, ANUMROLES, HELMET_ROLES);
+const ROLES =JERSEY_ROLES.concat(COLLAR_ROLES, ZONE_ROLES, PANT_ROLES, PANT_PIC_ROLES, GLOVE_ROLES, SOCK_ROLES, NUMROLES, NAMEROLES, PLATE_ROLES, ANUMROLES, HELMET_ROLES);
 // a sock stripe's colour: one of the template's colours (follows it) or its own
 // the team colours (the Jersey tab's Colours): anything else may follow one of them
 const TEAM_ROLES = [['body', 'Jersey'], ['c2', 'Main stripe'], ['c3', 'Accent stripe'], ['c4', 'Second accent']];
@@ -84,7 +86,7 @@ const OPEN = 'ue-open', VIEW = 'ue-view';
 const RARE = ['cloth', 'numprev', 'galts'];                     // sections folded until opened
 // sections that are a feature: an On/Off switch in the header; off, the section stays shut; on, it opens
 // (and may still be folded). Their template key; pant_img is a picture's name ('' = none).
-const FEATURES = { side: 'side_on', zone: 'zone_on', pant_pic: 'pant_img', arms: 'anum_on' };
+const FEATURES = { side: 'side_on', zone: 'zone_on', pant_pic: 'pant_img', arms: 'anum_on', plate: 'name_plate' };
 const store = { get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const SIDE_PLACE = [['Placement', 'from the side seams', [['side_w', 'Front width', 0, 90, 1], ['side_back', 'Back width', 0, 90, 1],
@@ -751,7 +753,7 @@ class Editor {
     // melt away). Section keys are unique across the tabs (their open state is kept by key).
     const ORDER = { jersey: ['galts', 'colours', 'pics', 'hem', 'sleeve', 'zone', 'collar', 'style', 'side', 'cloth'],
       socks: ['sock_col', 'sock_stripes', 'sock_place'], pants: ['pant_col', 'pant_stripes', 'pant_pic'],
-      gear: ['gloves', 'helmet'], numbers: ['place', 'font', 'number', 'name', 'arms', 'numprev'],
+      gear: ['gloves', 'helmet'], numbers: ['place', 'font', 'number', 'name', 'plate', 'arms', 'numprev'],
       goalie: ['g_kit', 'g_set', 'g_pads', 'g_blocker', 'g_glove', 'g_mask', 'g_stick'] }[tab] || [];
     const cols = (left, right) => `<div class="ue-cols"><div class="ue-col">${left}</div><div class="ue-col">${right}</div></div>`;
     const sec = (key, title, inner) => key ? `<details class="ue-sec${FEATURES[key] && !t[FEATURES[key]] ? ' off' : ''}" data-s="${key}" style="order:${ORDER.indexOf(key)}"${isOpen(key) ? ' open' : ''}><summary>${title}${FEATURES[key] ? sw(key) : ''}</summary><div class="ue-sec-in">${inner}</div></details>`
@@ -782,6 +784,7 @@ class Editor {
     if (tab === 'numbers') body = cols(sec('font', 'Fonts', this.fontPicker())
       + sec('number', 'Number', `<p class="ue-note">Automatic colours follow the jersey; ∅ leaves an outline out.</p>${colours(NUMROLES)}${this.sliders(NUM_PLACE)}`)
       + sec('name', 'Name', `<p class="ue-note">The letters of the name above the number. The game draws A-Z only: an apostrophe or a hyphen leaves a gap.</p>${colours(NAMEROLES)}${this.sliders(NAME_PLACE)}`)
+      + sec('plate', 'Box around the name', `${colours(PLATE_ROLES)}${this.sliders(PLATE_PLACE)}`)
       + sec('arms', 'Sleeve numbers', `<p class="ue-note">The number on both sleeves (the upper arms), from the model's own arm patches (the game left them blank).</p>${colours(ANUMROLES)}${this.sliders(ANUM_LOOK)}`)
       + sec('numprev', 'Flat preview', `<div class="ue-numbers"><img alt=""></div><p class="ue-note">The back as the game builds it in a match, then the digits and letters.</p>`),
       sec('place', 'Placement', this.placement())).replace('<div class="ue-cols">', '<div class="ue-cols ue-stickyr">');
@@ -876,7 +879,7 @@ class Editor {
   }
 
   kitChips() { this.root.querySelectorAll('[data-kc]').forEach(b => b.onclick = () => { if (this.altActive()) this.setColor(this.active, b.dataset.kc); }); }
-  altActive() { const k = String(this.active); return /^[gk]:/.test(k) || !!(this.num() && this.num().on && NUMROLES.concat(NAMEROLES, ANUMROLES).some(r => r[0] === k)); }
+  altActive() { const k = String(this.active); return /^[gk]:/.test(k) || !!(this.num() && this.num().on && NUMROLES.concat(NAMEROLES, PLATE_ROLES, ANUMROLES).some(r => r[0] === k)); }
 
   // the numbers, name and sleeve numbers over the game's jersey in use: the Numbers tab's own pieces, off to start
   numPanel() {
@@ -884,6 +887,7 @@ class Editor {
     return `<label class="ue-toggle ue-bigtoggle"><input type="checkbox" data-numon${on ? ' checked' : ''}> Change the numbers and names</label>
       <p class="ue-note">${on ? "They start as this jersey's own. Pick fonts, colours and places; add numbers on the sleeves. The colours of this jersey at Gloves and helmet go to the selected row here too." : "Off: this jersey's own numbers and letters, as the game has them, and none on the sleeves."}</p>
       ${on ? g('Fonts', this.fontPicker()) + g('Number', cols(NUMROLES) + this.sliders(NUM_PLACE)) + g('Name', cols(NAMEROLES) + this.sliders(NAME_PLACE))
+        + g('Box around the name', `<label class="ue-toggle ue-bigtoggle"><input type="checkbox" data-plate${t.name_plate ? ' checked' : ''}> Draw a box</label>${t.name_plate ? cols(PLATE_ROLES) + this.sliders(PLATE_PLACE) : ''}`)
         + g('Sleeve numbers', `<label class="ue-toggle ue-bigtoggle"><input type="checkbox" data-anumon${t.anum_on ? ' checked' : ''}> On both sleeves</label>${t.anum_on ? cols(ANUMROLES) + this.sliders(ANUM_LOOK) : ''}`)
         + g('Placement', this.placement()) : ''}`;
   }
@@ -899,6 +903,7 @@ class Editor {
       if (on && this.viewer && !this.goalieView) this.viewer.view('back');
     };
     if (!(this.num() && this.num().on)) return;
+    B.querySelector('[data-plate]').onchange = e => { this.num().name_plate = e.target.checked; this.changed(); this.inspector(); if (e.target.checked) this.lookAt('back'); };
     B.querySelector('[data-anumon]').onchange = e => { this.num().anum_on = e.target.checked; this.changed(); this.inspector(); if (e.target.checked) this.lookAt('arm'); };
     this.bindSliders(B); this.fontBind(); this.sampleBind();
     B.querySelectorAll('[data-look]').forEach(b => b.onclick = () => this.lookAt(b.dataset.look));
@@ -1105,7 +1110,7 @@ class Editor {
     if (k === 'pants' && !String(this.active).startsWith('pant')) this.active = 'pants';
     if (k === 'jersey' && !JERSEY_ROLES.concat(COLLAR_ROLES, ZONE_ROLES).some(r => r[0] === this.active)) this.active = 'body';
     if (k === 'goalie' && !String(this.active).startsWith('g:')) this.active = 'g:pads:base';
-    if (k === 'numbers' && !NUMROLES.concat(NAMEROLES).some(r => r[0] === this.active)) this.active = 'num_fill';
+    if (k === 'numbers' && !NUMROLES.concat(NAMEROLES, PLATE_ROLES, ANUMROLES).some(r => r[0] === this.active)) this.active = 'num_fill';
     this.inspector();
     if ((k === 'goalie') !== !!this.goalieView) { this.goalieView = k === 'goalie'; this.stage(); return; }   // his tab: the goalie
     if (this.viewer) { if (k === 'numbers') this.viewer.view('back'); else this.viewer.focus(TAB_FOCUS[k] || null); }   // each tab's own camera
@@ -1515,7 +1520,7 @@ class Editor {
     const fixed = v => typeof v === 'string' && v.startsWith('#');
     let n = 0;
     for (const k of Object.keys(t)) {
-      if (!/^(num_|name_|anum_)/.test(k) || (fixed(t[k]) || fixed(o[k])) && /_(fill|in|out)$/.test(k)) continue;
+      if (!/^(num_|name_|anum_)/.test(k) || (fixed(t[k]) || fixed(o[k])) && /_(fill|in|out|line)$/.test(k)) continue;
       if (o[k] !== t[k]) { o[k] = t[k]; n++; }
     }
     this.footer(`Numbers &amp; names copied to ${other}: ${n} setting${n === 1 ? '' : 's'} changed (Revert undoes it).`, true);

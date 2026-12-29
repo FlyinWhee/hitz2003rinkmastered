@@ -787,6 +787,12 @@ from entry hooks on the three functions, recognising the team by its texture's n
 loader's: h = h * 33 + c from -1, letters lowered) in the slot's numbers / letters record (the loader
 object + slot x 0xF0 + 0xBC / 0xD0; +0x14 its font: +8 first character, +0xA count, +0xC height).
 
+**A box around the name** (2026-12-29; `name_plate`, off by default): `jerseys.name_plate` paints it into the back's
+picture before the game stamps the name: `name_plate_w` px wide (one width for every player, as it is in the
+picture), as tall as the letters + `name_plate_pad` above and below, moving with `name_x` / `name_y`; its fill
+`name_plate_fill` ('' the colour the letters show best on, `none` only the outline) and outline `name_plate_line`
+('' the letters' colour, `none`), `name_plate_line_w` px. On one of the game's jerseys (`alt_num`): `jerseys.plate_on`.
+
 **Glyph boxes of the mod's own** (2026-12-06). The game's letters are 28 px tall against a 99 px
 number (real jerseys: ~38 %), and a font's glyphs squeezed into the game's boxes keep the game's
 spacing. Drawn from a font file, a template's glyphs get boxes of their own (`jerseys.glyph_layout`):
