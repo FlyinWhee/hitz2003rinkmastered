@@ -332,6 +332,13 @@ PLAYERS8.append(('sub_000DA1C0', 'loc_000DA1C0: ;\n',
 BASE = [('sub_000CD800', 'loc_000CD800: ;\n',
          'loc_000CD800: ;\n    { extern void hitz_popup_trace(uint32_t, uint32_t); hitz_popup_trace(MEM32(esp + 4), MEM32(esp + 8)); }\n', 1)]
 
+# The next game's date on two season screens has its year in the code (2002 / 2003 by month): a mod's
+# season (mod.ini [teams] season=, hitz_teams.c) gives its own.
+for _f in ('sub_000FE520', 'sub_00115E90'):
+    for _v, _k in ((0x7D3, 1), (0x7D2, 0)):
+        BASE.append((_f, '    eax = 0x%X;' % _v,
+                     '    { extern uint32_t hitz_season_year(int); eax = hitz_season_year(%d); }' % _k, 1))
+
 SETS = {'base': BASE}
 OPTIONAL = {'players8': PLAYERS8}
 

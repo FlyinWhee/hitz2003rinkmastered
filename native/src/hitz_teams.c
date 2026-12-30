@@ -18,11 +18,21 @@
  *
  * The stadium list (exhibition's arena select) names each arena from a table in the game's data, by
  * stadium number (0x30AC30: 88 pointers; a team's home arena has its slot's number: "MONTE CARLO" at
- * 50). The mod names its extra teams' arenas:
+ * 50). The mod names the arenas of its extra teams and of the teams whose city it changed (Winnipeg in
+ * Atlanta's slot 1, Utah in Phoenix's 22):
  *
  *     arena50=VEGAS         (capitals, up to 31 letters; written by the Studio from the team's city)
+ *     arena1=WINNIPEG
  *
  * and the table's entries are pointed at those (kept in free guest memory).
+ *
+ * The season's dates carry their year in the code: 2002 for October to December, 2003 after. A mod's:
+ *
+ *     season=2026           (the year it starts in; 1990-2098)
+ *
+ * changes the twelve years by month at 0x2CC3C4, the calendar's titles "2002" / "2003" (0x2C1930, 0x2C1938),
+ * the two screens with the years in their code (gen_patches.py SEASON_YEAR) and the calendar's months, which
+ * have the 2002-03 weekdays built in (sub_000D3D40, recomp_manual.c). The dates themselves are the game's.
  *
  * Each stadium number also picks its arena pack (0x30A7C8: Stadium/<name>.xtp), rink model (0x30A650),
  * rink size (0x30ADB8), crowd (0x30AF30) and the stadium list's preview and icon (0x30AAB8, 0x30A940).
@@ -55,7 +65,7 @@ extern ptrdiff_t g_xbox_mem_offset;
 #define MAX_NHL   (30 + MAX_EXTRA)
 #define ARENA_NAMES_VA 0x30AC30u    /* char *name[88], by stadium number */
 #define ARENA_COUNT    88u
-#define ARENA_TEXT_VA  0x601800u    /* free guest memory (docs/SIX_PLAYER.md map): MAX_EXTRA names of 32 bytes */
+#define ARENA_TEXT_VA  0x601A00u    /* free guest memory (docs/SIX_PLAYER.md map): MAX_NHL names of 32 bytes (to 0x601EC0) */
 #define ARENA_TEXT_LEN 32u
 #define PACK_TEXT_VA   0x601900u    /* free guest memory: MAX_EXTRA pack names of 32 bytes */
 #define GAME_VA        0x4911D4u    /* the game: +0x1C its mode (1 franchise, 2 season, 4 tourney) */
@@ -64,7 +74,10 @@ extern ptrdiff_t g_xbox_mem_offset;
 /* by stadium number: pack, rink model, rink size, crowd, stadium list preview, icon */
 static const uint32_t k_stad[STAD_TABLES] = {0x30A7C8u, 0x30A650u, 0x30ADB8u, 0x30AF30u, 0x30AAB8u, 0x30A940u};
 
-static int s_loaded, s_n, s_norder;
+#define YEARS_VA       0x2CC3C4u    /* int year[12], by month (January first) */
+#define YEAR_TEXT_VA   0x2C1930u    /* "2002", 8 bytes; "2003" after it */
+
+static int s_loaded, s_n, s_norder, s_season = 2002;
 static uint32_t s_extra[MAX_EXTRA], s_order[MAX_NHL];
 static int s_has_pack[MAX_EXTRA], s_stad_junior = -1;
 static uint32_t s_junior[MAX_EXTRA][STAD_TABLES], s_full[MAX_EXTRA][STAD_TABLES];
@@ -99,7 +112,7 @@ static void load(void)
     const WCHAR *dir;
     WCHAR ini[MAX_PATH], buf[512];
     uint32_t tmp[MAX_NHL];
-    int i, n;
+    int i, n, named = 0;
     if (s_loaded) return;
     s_loaded = 1;
     dir = hitz_mod_dir();
@@ -115,19 +128,31 @@ static void load(void)
         for (j = 0; j < s_norder; j++) if (s_order[j] == tmp[i]) dup = 1;
         if (!dup && is_nhl(tmp[i])) s_order[s_norder++] = tmp[i];
     }
-    for (i = 0; i < s_n; i++) {                     /* the extra teams' arena names */
+    n = (int)GetPrivateProfileIntW(L"teams", L"season", 0, ini);
+    if (n >= 1990 && n <= 2098) {                   /* the season's years */
+        s_season = n;
+        for (i = 0; i < 12; i++) G32(YEARS_VA + 4u * (uint32_t)i) = (uint32_t)(i >= 9 ? n : n + 1);
+        for (i = 0; i < 2; i++) {
+            char y[8] = {0};
+            int k;
+            snprintf(y, sizeof y, "%d", n + i);
+            for (k = 0; k < 5; k++) *(volatile uint8_t *)((uintptr_t)g_xbox_mem_offset + YEAR_TEXT_VA + 8u * (uint32_t)i + (uint32_t)k) = (uint8_t)y[k];
+        }
+        fprintf(stderr, "[TEAMS] season %d-%d\n", n, n + 1);
+    }
+    for (i = 0; i < (int)ARENA_COUNT && named < MAX_NHL; i++) {    /* the arena names: extra teams, moved teams */
         WCHAR key[16];
         char name[ARENA_TEXT_LEN];
-        uint32_t va = ARENA_TEXT_VA + ARENA_TEXT_LEN * (uint32_t)i;
+        uint32_t va = ARENA_TEXT_VA + ARENA_TEXT_LEN * (uint32_t)named;
         int k, len;
-        if (s_extra[i] >= ARENA_COUNT) continue;
-        swprintf_s(key, 16, L"arena%u", s_extra[i]);
+        swprintf_s(key, 16, L"arena%u", (unsigned)i);
         GetPrivateProfileStringW(L"teams", key, L"", buf, 512, ini);
         len = WideCharToMultiByte(1252, 0, buf, -1, name, (int)ARENA_TEXT_LEN, NULL, NULL);
         if (len <= 1) continue;                     /* none (or too long): the game's own */
         for (k = 0; k < len; k++) *(volatile uint8_t *)((uintptr_t)g_xbox_mem_offset + va + (uint32_t)k) = (uint8_t)name[k];
-        G32(ARENA_NAMES_VA + 4u * s_extra[i]) = va;
-        fprintf(stderr, "[TEAMS] arena %u: %s\n", s_extra[i], name);
+        G32(ARENA_NAMES_VA + 4u * (uint32_t)i) = va;
+        named++;
+        fprintf(stderr, "[TEAMS] arena %u: %s\n", (unsigned)i, name);
     }
     for (i = 0; i < s_n; i++) {                     /* the extra teams' NHL arena packs */
         WCHAR key[16], file[MAX_PATH];
@@ -179,6 +204,32 @@ void hitz_teams_stadium(void)
             G32(k_stad[t] + 4u * s_extra[i]) = junior ? s_junior[i][t] : s_full[i][t];
         fprintf(stderr, "[TEAMS] stadium %u: %s\n", s_extra[i], junior ? "junior rink (franchise)" : "NHL arena");
     }
+}
+
+/* the season's year: the one it starts in, or (second) the one it ends in */
+uint32_t hitz_season_year(int second)
+{
+    load();
+    return (uint32_t)(s_season + (second ? 1 : 0));
+}
+
+/* the season calendar's page for a month (0 January) in a mod's season: 5 weeks of 7 cells, day 1 in cell
+ * *first, *end the cell after the last day. Returns how many columns the weekdays' names are moved right
+ * (the game's way for a month that would need 6 weeks: day 1 in the first column), or -1: the game's own */
+int hitz_season_month(uint32_t month, uint32_t *first, uint32_t *end)
+{
+    static const int k_days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};   /* the schedule's: no Feb 29 */
+    static const int k_t[12] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
+    int y, w, turn = 0;
+    load();
+    if (s_season == 2002 || month > 11u || (month > 3u && month < 9u)) return -1;
+    y = s_season + (month < 9u);
+    if (month < 2u) y--;                                /* the weekday of the 1st, 0 Sunday (Sakamoto) */
+    w = (y + y / 4 - y / 100 + y / 400 + k_t[month] + 1) % 7;
+    if (w + k_days[month] > 35) { turn = 7 - w; w = 0; }
+    *first = (uint32_t)w;
+    *end = (uint32_t)(w + k_days[month]);
+    return turn;
 }
 
 /* every NHL team's slot, in the mod's order (then any it does not list): the clips' jersey tour */

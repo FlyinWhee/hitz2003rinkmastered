@@ -426,12 +426,28 @@ function introMovie(box) {
       box.innerHTML = `<div class="imv-row">${mv.has_thumb ? `<img class="imv-thumb" src="/api/mod/intro_movie.jpg?mod=${e}&v=${Date.now()}">` : ''}
         <div><div><b>${h(mv.source || 'intro.mpg')}</b></div>
         <div class="muted">${mv.seconds ? clock(mv.seconds) : ''}${mv.w ? ` · ${mv.w} x ${mv.h}` : ''}${mv.fps ? ` · ${mv.fps} fps` : ''} · ${mv.sound ? 'with sound' : 'no sound'} · ${mb} MB</div>
+        ${mv.sound ? `<div class="bar" style="margin:8px 0 0"><label class="mf" style="margin:0"><span>Volume</span>
+          <input type="range" class="imv-vol" min="${mv.volume_range[0]}" max="${mv.volume_range[1]}" step="1" value="${mv.volume || 0}" title="0 is as loud as the game's own intro movie"></label>
+          <span class="muted imv-db"></span><button class="imv-setvol">Apply</button></div>
+          ${mv.over > 1 ? `<div class="muted imv-over">Its sound is ${Math.round(mv.over)} dB louder than the game's own intro movie. Apply at 0 dB matches it.</div>` : ''}` : ''}
         <div class="bar" style="margin:8px 0 0">${sizeSel(mv.size)}<button class="imv-pick">Replace…</button><button class="imv-x">The game's movie</button></div></div></div>`;
     } else {
       box.innerHTML = `<div class="bar" style="margin:8px 0 0"><span class="muted">None: the game's own intro movie plays.</span>${sizeSel('720')}<button class="imv-pick">Choose a video…</button></div>`;
     }
     if (fail) box.insertAdjacentHTML('beforeend', `<div class="imv-err">${h(fail)}</div>`);
     box.querySelector('.imv-pick').onclick = pick;
+    const vol = box.querySelector('.imv-vol');
+    if (vol) {
+      const go = box.querySelector('.imv-setvol'), db = box.querySelector('.imv-db');
+      const say = () => { const v = +vol.value;
+        db.textContent = v ? `${v > 0 ? '+' : ''}${v} dB` : '0 dB (as the game)'; go.disabled = v === mv.volume; };
+      vol.oninput = say; say();
+      go.onclick = async () => {
+        go.disabled = vol.disabled = true; go.textContent = 'Applying…';
+        try { show(await api('/api/mod/intro_movie_volume', { mod, volume: +vol.value })); }
+        catch (x2) { show(st, x2.message); }
+      };
+    }
     const x = box.querySelector('.imv-x');
     if (x) x.onclick = async () => show(await api('/api/mod/intro_movie_remove', { mod }));
   };

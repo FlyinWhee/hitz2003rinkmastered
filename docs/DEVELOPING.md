@@ -68,6 +68,7 @@ at the end ("Keeping the docs current").
 | `[saves] skip_trivia` | 0 (default) / 1: no trivia question after a match (the settings are still saved then; SKIP TRIVIA) |
 | `[teams] nhl` (a mod's `mod.ini`, not settings.ini) | team slots beyond 0-29 that hold NHL teams (the NHL import: `50,54` for Vegas, Seattle); Choose Teams lists them with the league (`hitz_teams.c`) |
 | `[teams] order` (a mod's `mod.ini`) | the NHL teams' order in Choose Teams (the import writes them by city) |
+| `[teams] season` (a mod's `mod.ini`) | the year its season starts in, for the season's dates and calendar (the Studio writes the import's; none: the game's 2002) |
 | `[display] frame_rate` | cap in Hz: 30, 60 (default), 120, 144, 240, 0 uncapped (breaks the game's screen timers) |
 | `[display] vsync` | 1 (default) / 0 |
 | `[display] msaa` | 1, 2 (default), 4, 8 |
@@ -103,6 +104,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | Variable | Effect |
 |---|---|
 | `RECOMP_WIDESCREEN=<0-3>` | overrides `[display] widescreen` |
+| `RECOMP_WS_HUD_LOG=<file>` | every 2D piece the wide HUD places, a line each: frame, texture, box, side (0 middle, else the edge); a panel whose side changes while it moves is a jump on screen |
 | `RECOMP_WS_TRACE=<file>` | when the file appears, the next frame's draws are logged once (`[DLOG]`) |
 | `RECOMP_FAST_INTRO=<factor>` | boot fast-forward clock factor (0/1 off) |
 | `RECOMP_NATIVE_PADS=0/1` | overrides `[input] native_pads` |

@@ -39,7 +39,7 @@ TITLE_W, TITLE_H = 1920, 1080
 EXT = '.hitzmod'
 SUBTITLE_PNG = 'title/subtitle.png'
 SUBTITLE_KEYS = ('B6FA7ED2CD786FBF', 'ED76EDEEEAB80935')   # title_puck_ps2.tga (8888: linear, swizzled)
-SKIP = {'.package'}
+SKIP = {'.package', 'movies/intro_sound.mp2'}      # the second: the Studio's copy of the intro's sound as it came (movie.py)
 
 
 def _dir(mod):

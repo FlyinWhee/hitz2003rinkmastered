@@ -721,10 +721,23 @@ def sync_teams(mod):
     return twins
 
 
+def _imported_season(mod):
+    """the year the season of the mod's last NHL import starts in ("26-27" in its players' notes: 2026), or None"""
+    try:
+        with open(_notes_path(mod)) as fh:
+            notes = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    got = [int(k[:2]) for n in notes.values() for k in ((n.get('nhl') or {}).get('seasons') or {}) if re.match(r'\d\d-\d\d$', k)]
+    return 2000 + max(got) if got else None
+
+
 def write_mod_ini(mod, teams):
     """mod.ini [teams]: the extra NHL slots, and the NHL teams' order for Choose Teams (by city, as the
-    game's own list was in 2003), and each extra team's arena name for the stadium list (its city, in
-    capitals) -- read by the game (hitz_teams.c)"""
+    game's own list was in 2003), and for the stadium list the arena name of each extra team and of each team
+    whose city is not the game's (Winnipeg in Atlanta's slot, Utah in Phoenix's): its city, in capitals;
+    and the season's year, the one of the players' import (the game's dates are 2002-03's)
+    -- read by the game (hitz_teams.c)"""
     import configparser
     import logos
     path = os.path.join(hitzdata.MODS, mod, 'mod.ini')
@@ -740,7 +753,12 @@ def write_mod_ini(mod, teams):
     cp.set('teams', 'order', ','.join(str(s) for s in order))
     for k in [k for k in cp.options('teams') if k.startswith('arena') or k.startswith('pack')]:
         cp.remove_option('teams', k)
-    for s in extra:                                        # the stadium list's name for each extra team's arena
+    base = hitzdata.decode(hitzdata.read_files(None))['teams']
+    moved = [s for s in slots if s not in extra and teams[s].get('city') != base[s].get('city')]
+    year = _imported_season(mod)
+    if year:
+        cp.set('teams', 'season', str(year))
+    for s in moved + extra:                                # the stadium list's names (the game's own table has the 2003 cities)
         city = re.sub(r"[^A-Z0-9 .'-]", '', teams[s].get('city', '').upper())[:31].strip()
         if city:
             cp.set('teams', 'arena%d' % s, city)

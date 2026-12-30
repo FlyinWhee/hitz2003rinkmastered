@@ -462,6 +462,55 @@ void hitz_teams_stadium(void);
 void sub_0003F680_enter(void) { hitz_teams_stadium(); }
 void sub_000581B0_enter(void) { hitz_teams_stadium(); }
 
+/* the season calendar's page (thiscall (first cell out, end cell out); this +0x404 the month; returns the
+ * weekday names' shift): the months of 2002-03 are built in; a mod's season has its own (hitz_teams.c) */
+extern void sub_000D3D40_gen(void);
+int hitz_season_month(uint32_t month, uint32_t *first, uint32_t *end);
+void sub_000D3D40(void)
+{
+    uint32_t month = *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + g_ecx + 0x404u);
+    uint32_t pf = PADS_ARG(1), pe = PADS_ARG(2), first, end;
+    int turn = hitz_season_month(month, &first, &end);
+    sub_000D3D40_gen();
+    if (turn < 0) return;
+    *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + pf) = first;
+    *(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + pe) = end;
+    g_eax = (uint32_t)turn;
+}
+
+/* The announcer learns names once, as a match is set up: sub_00150080 hands the speech library
+ * (sub_001D1980: this, name part, ids, count) the ids of the players in the two line-ups, once per
+ * name part. A substitution during the match builds the teams again (sub_0007FE70 from sub_00059960)
+ * and loads no names, so a player brought in from the bench was never named (2026-12-30). The calls
+ * with player ids get both teams' whole rosters instead: 11 records of 0x8C bytes each at
+ * [[0x4B4F7C] + 0x80 + 4 * team], id at +2. At most 22 names; the smallest name part has 32 slots. */
+#define NAME_IDS_VA 0x601F00u   /* free guest memory (docs/SIX_PLAYER.md map): up to 32 ids */
+#define NAME_IDS_MAX 32
+void sub_001D1980_enter(void)
+{
+#define N32(a) (*(volatile uint32_t *)((uintptr_t)g_xbox_mem_offset + (uint32_t)(a)))
+    uint32_t ret = N32(g_esp), ids = N32(g_esp + 8u), n = N32(g_esp + 12u), mgr = N32(0x4B4F7Cu), i, t, k, m = 0;
+    if (ret < 0x0015014Fu || ret > 0x001501EBu || !mgr || n > NAME_IDS_MAX) return;   /* the calls with player ids */
+    for (i = 0; i < n; i++) N32(NAME_IDS_VA + 4u * m++) = N32(ids + 4u * i);
+    for (t = 0; t < 2; t++) {
+        uint32_t rec = N32(mgr + 0x80u + 4u * t);
+        for (i = 0; rec && i < 11u; i++) {
+            uint32_t id = *(volatile uint16_t *)((uintptr_t)g_xbox_mem_offset + rec + i * 0x8Cu + 2u);
+            if (!id || id == 0xFFFFu) continue;
+            for (k = 0; k < m && N32(NAME_IDS_VA + 4u * k) != id; k++) { }
+            if (k == m && m < NAME_IDS_MAX) N32(NAME_IDS_VA + 4u * m++) = id;
+        }
+    }
+    N32(g_esp + 8u) = NAME_IDS_VA;
+    N32(g_esp + 12u) = m;
+    if (ret == 0x0015014Fu) {
+        fprintf(stderr, "[SPEECH] names for %u players (%u in the line-ups):", (unsigned)m, (unsigned)n);
+        for (i = 0; i < m; i++) fprintf(stderr, " %u", (unsigned)N32(NAME_IDS_VA + 4u * i));
+        fprintf(stderr, "\n");
+    }
+#undef N32
+}
+
 /* the pause menu's replay updates: a clip render sets its time (hitz_clips_render.h) */
 void sub_000B8580_enter(void) { extern void hitz_clips_replay_tick(uint32_t esp); hitz_clips_replay_tick(g_esp); }
 

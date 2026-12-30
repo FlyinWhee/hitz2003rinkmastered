@@ -34,7 +34,7 @@ The name is only a label; the id inside decides the folder.
 | `menu_case` | the menus' words' case by font, e.g. `title_18:upper med_bold_16:title` (`upper`, `lower`, `title`, `sentence`; the Studio's Menus > Fonts > Case). The exe rewrites the layouts' words (`patch_case`, hitz_fe_patch.c); see "Menu fonts" |
 | `menu_case_keep` | words kept as written whatever the case, e.g. `NHL McDavid` (NHL, CPU, MVP, OT and a few more are kept anyway) |
 | `menu_movie` | `0`: the menus' moving picture (`Movies/bg.avi`, inside the arc at the right of the backdrop) is not drawn (`menu_movie_off`, backend_d3d11.c). The arc's picture, `d_slider` (drawn 300 x 480), covers the same part of the screen: what a mod paints inside the arc shows instead, black where it is see-through |
-| (file) `movies/intro.mpg` | the mod's intro movie, in place of the game's (`Movies/FMV.avi`; no mod.ini key: the file is enough). MPEG-1 video + MP2 sound (48 kHz stereo) in an MPEG program stream, any size and shape (the Studio makes it fit 1280 x 720 or 1920 x 1080), any length up to 5:55. Played by `hitz_movie.c` (pl_mpeg): drawn whole over the frame (black bars), its sound in place of the game's; the game's own movie runs hidden under it as the screen's clock (Mocap.avi, 6 min, when the mod's is longer than 74 s) and is skipped when it ends; a button skips both. The Studio's Mod page > Intro movie converts any video (`movie.py`, ffmpeg from imageio-ffmpeg), with `movies/intro.jpg` (a frame) and `intro.json` (source, length, size) beside it. Players switch it off in MODS... (INTRO MOVIE:, `[mods_off] <mod>=movie`) |
+| (file) `movies/intro.mpg` | the mod's intro movie, in place of the game's (`Movies/FMV.avi`; no mod.ini key: the file is enough). MPEG-1 video + MP2 sound (48 kHz stereo) in an MPEG program stream, any size and shape (the Studio makes it fit 1280 x 720 or 1920 x 1080), any length up to 5:55. Played by `hitz_movie.c` (pl_mpeg): drawn whole over the frame (black bars), its sound in place of the game's; the game's own movie runs hidden under it as the screen's clock (Mocap.avi, 6 min, when the mod's is longer than 74 s) and is skipped when it ends; a button skips both. The Studio's Mod page > Intro movie converts any video (`movie.py`, ffmpeg from imageio-ffmpeg), with `movies/intro.jpg` (a frame) and `intro.json` (source, length, size, volume) beside it. Its sound is brought to the loudness of the game's own intro (`GAME_LUFS`; videos are mastered 10 to 20 dB louder) and the card's Volume moves it around that: only the sound is rewritten, always from `intro_sound.mp2`, the sound as it came (not in packages). Players switch it off in MODS... (INTRO MOVIE:, `[mods_off] <mod>=movie`) |
 | `title_logo_x`, `title_logo_y`, `title_logo_scale` | the logo moved (screen units from where it sits, + right / down; a 16:9 screen is 853 x 480) and scaled; the puck and the fire follow it (they are FIRE GROUP's children, OVER HITZ is moved with them about the group's point -1, 32.5) |
 | `subtitle_x`, `subtitle_y` | the line's centre (default 0, 112; PRESS START is at 0, 140) |
 | `title_crop` | the Studio's own: the picture's pan (pixels at 1920x1080) and zoom over `title/source.png`, which it cuts into `title/title.png` |
@@ -232,11 +232,18 @@ Choose Teams' list is built by `sub_000DBD90`: teams 0..35, then the unlocked on
 
     arena50=VEGAS        (the stadium list's name for the team's arena: its city, in capitals)
     arena54=SEATTLE
+    arena1=WINNIPEG      (and of a team whose city is not the game's: slot 1 was Atlanta, 22 Phoenix)
+    arena22=UTAH
+    season=2026          (the year the season starts in: the import's, from its players' notes)
 
 and the game lays the NHL teams out together in that order (`hitz_teams.c`). The stadium list
 (exhibition's arena select) names arenas from a table in the code, by stadium number (`0x30AC30`,
 88 pointers: a team's home arena has its slot's number, "MONTE CARLO" at 50); the game points the
-extra teams' entries at the mod's `arena<slot>` names (kept in free guest memory, `0x601800`).
+entries of the mod's `arena<slot>` names (any slot, up to 38) at them (kept in free guest memory, `0x601A00`).
+
+The season's dates are the game's (`FE/schedule.db`: 1,230 games, "Oct 9 02", two slots each), their year is in
+the code: `season=` changes the years by month (`0x2CC3C4`), the calendar's title texts (`0x2C1930`), two screens'
+constants (gen_patches.py) and the calendar's pages, whose weekdays are built in for 2002-03 (`sub_000D3D40`).
 
 Each stadium number also picks its arena pack (`0x30A7C8`, `Stadium/<name>.xtp`), rink model
 (`0x30A650`), rink size (`0x30ADB8`), crowd (`0x30AF30`) and the stadium list's preview and icon
@@ -498,7 +505,10 @@ clip size, u16 60 (the RIFF header's size), u16 pad. At a match's start the anno
 (`sub_00150080`) hands bSpeech (`sub_001D1980`) the player ids it may name, once per name part; each
 id is found by a **linear** scan of the lookup list, and the cache entry at the same position is
 copied into one of the part's 32 slots (the clip streams from the .dat when it plays). Ids missing
-from the list get no name.
+from the list get no name. The game hands over the two line-ups only, and a substitution during the
+match (`sub_00059960` builds the teams again) loads no names: a player brought in was never named.
+`sub_001D1980_enter` (recomp_manual.c) hands over both whole rosters, 22 ids, instead (2026-12-30;
+`[SPEECH] names for 22 players` in the log).
 
 **A mod's name calls** live in its voice library, keyed by who is called rather than by game id (a
 re-import may renumber players): `speech/voice/<key>/pNNN.wav` (PCM, any rate; the Studio writes
