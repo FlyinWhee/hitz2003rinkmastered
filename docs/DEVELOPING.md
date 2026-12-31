@@ -134,6 +134,7 @@ Upstream's many `RECOMP_*` switches are documented in its own code comments; the
 | `RECOMP_MENU_DUMP=<file.bmp>` | writes the in-game settings screen to a BMP on every redraw (frame dumps do not see the overlay; needs a non-minimised window) |
 | `RECOMP_NO_PATCHES=1` | ignore the `patches\` layer (original menus) |
 | `RECOMP_NO_DEMO_LABEL=1` / `2` | footage for the website: the attract demo without its "demo mode" line (1), and without the HITZ logo in the corner too (2). The menu patch hides them in `demo.fng` (`hitz_fe_patch.c` `patch_demo`); never a setting. Its value is part of the menus stamp, so the next launch without it puts the line back (a 50 ms rebuild). Record with Ctrl+Shift+F12 or `RECOMP_SITE_PAIR` (below) |
+| `RECOMP_DEMO_NOW=1` | the title screen's wait for the attract demo runs 12 times faster (black meanwhile): for filming |
 | `RECOMP_MOD=<name>` | activate a mod for this run (overrides `[mods] active`) |
 | `RECOMP_MOD_LOG=1/2` | log keyed textures (hits, or hits and misses) — for mapping mod textures |
 | `RECOMP_BACKS_TRACE=1` | logs the back stamping (`[BACKS]`: each slot's numbers / letters record and the team found, each glyph moved, each sleeve number) and the skater's materials and arm vertices (`hitz_backs.c`) |

@@ -128,6 +128,15 @@ void xbox_time_ff_end(void)
                 (double)(n.QuadPart - s_ff_start) / (double)(s_ff_limit / 20), (long long)s_ff_k);
 }
 int xbox_time_ff_active(void) { return s_ff_state == 1; }
+/* once more after the boot's own has ended (RECOMP_DEMO_NOW: the wait on the title screen); same 20 s limit */
+void xbox_time_ff_again(int k)
+{
+    LARGE_INTEGER n;
+    if (k < 2 || s_ff_state != 2) return;
+    QueryPerformanceCounter(&n);
+    s_ff_start = n.QuadPart; s_ff_k = k;
+    InterlockedExchange(&s_ff_state, 1);
+}
 
 static LONGLONG hp_counts(LONGLONG now)
 {

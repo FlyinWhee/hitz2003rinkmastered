@@ -288,6 +288,14 @@ static void fe_trace(const char *what)
             const char *s = base ? base + 1 : buf;
             /* "PRESS START": face buttons count (hitz_pads.c) until Start goes through; bg.fng and
              * mainmenu.fng load under the title, so they do not end it, anything else does */
+            {   /* RECOMP_DEMO_NOW=1 (filming): the title screen's wait for the attract demo runs fast */
+                extern void xbox_time_ff_again(int k);
+                extern void xbox_time_ff_end(void);
+                static int now = -1, on;
+                if (now < 0) { const char *e = getenv("RECOMP_DEMO_NOW"); now = e && *e == '1'; }
+                if (now && !_stricmp(s, "title.fng")) { xbox_time_ff_again(12); on = 1; }
+                else if (on && _stricmp(s, "bg.fng") && _stricmp(s, "mainmenu.fng")) { xbox_time_ff_end(); on = 0; }
+            }
             if (!_stricmp(s, "title.fng")) hitz_pads_title(1);
             else if (_stricmp(s, "bg.fng") && _stricmp(s, "mainmenu.fng")) hitz_pads_title(0);
             if (!_stricmp(s, "bg.fng") || !_stricmp(s, "mainmenu.fng"))
