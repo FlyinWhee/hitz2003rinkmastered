@@ -45,6 +45,7 @@ Highlights: Widescreen and up to 5× resolution · 3 on 3 for six players · Aut
 - Mods can bring their own intro movie, any length, widescreen and up to 1080p
 - Mods can set the season's year: the dates and the calendar follow
 - Mods have a version: shown in game and in the app, and part of the exported file's name
+- The Studio's NHL Rosters: today's whole rosters rated from real stats, lineups you can swap, and dials for how physical the league plays
 - The Studio, the mod editor, is not out yet: it will be a free download on the app's Studio page
 - The app updates itself: it offers each new release and asks before building the game again
 

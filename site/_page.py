@@ -61,7 +61,7 @@ def size(name):
         return 300, 484
     if name in ('options', 'customize', 'controllers', 'mod_ingame'):
         return 1152, 648
-    return {'studio_import': (1600, 740), 'own_mod': (1030, 579)}.get(name, (1600, 900))
+    return {'own_mod': (1030, 579)}.get(name, (1600, 900))
 def pic(name, alt):
     """A picture that opens full size."""
     return '<a class="zoom" href="media/%s.webp"><img src="media/%s.webp" alt="%s" width="%d" height="%d" loading="lazy"></a>' % ((name, name, alt) + size(name))
@@ -209,37 +209,42 @@ def wall():
         'alt="%s" width="300" height="484" loading="lazy">' % (t, t, t, t) for t in JERSEYS))
 PAGES['mods.html'] = ('Mods', 'The Studio, a full editor for the teams, players and art of NHL Hitz 2003, and what it can do.',
   hero('Mods', 'Your league.<br>Your rules.', 'The Studio is an editor for everything a Hitz fan would want to change. <span class="if-soon">It is coming after the game, as a free download inside the Rinkmastered app.</span><span class="if-out">It is a free, optional download inside the Rinkmastered app.</span>',
-       [('studio', 'The Studio'), ('showcase', 'What it can do'), ('uniforms', 'Uniforms'), ('play', 'Add a mod'), ('make-a-mod.html', 'Make a mod')]) +
+       [('studio', 'The Studio'), ('rosters', 'NHL rosters'), ('showcase', 'What it can do'), ('uniforms', 'Uniforms'), ('play', 'Add a mod'), ('make-a-mod.html', 'Make a mod')]) +
   sec(headline('The Studio<i class="soon if-soon">Coming soon</i>', 'Every tool in one place') +
       walk([
           ('Uniforms', 'Home, away and alternate, on the game\'s own skater, in 3D. Pick stripes, colours, crest, patches and fonts, drag things into place, and watch the skater change.', 'studio_uniforms_wpg', 'The uniform editor, with the 3D skater beside the flat sheet'),
-          ('Roster import', 'Today\'s NHL rosters from NHL.com, every player rated from real stats and tracking data. Dials set how fast, how extreme and how even the league plays.', 'studio_import', 'The roster import, tuning the ratings of six players'),
+          ('NHL rosters', 'Today\'s NHL in one go, every player rated from real stats and tracking data. You see who comes in and who goes out on every team before you save. <a href="#rosters">A closer look</a>', 'studio_rosters', 'Every team\'s changes on one page: who goes out and who comes in'),
           ('Players', 'Ratings, size, number, position, handedness and photo, with the real stats behind the numbers.', 'studio_players', 'A team\'s player list with one player open'),
           ('Faces', 'A 3D head from a headshot, or from a picture of your own. Turn it around and check it before you play.', 'studio_faces', 'The Faces tab: a 3D head made from a headshot'),
           ('Goalie gear', 'Modern pads, blockers, catchers and masks, coloured part by part.', 'studio_goalie', 'A goalie in the editor with modern gear')], plain=True) +
       '<p class="also"><b>And the rest of the game:</b> logos, the title screen, an intro movie, menu art and fonts, and the announcer\'s calls. <a href="make-a-mod.html#can">Everything you can change</a></p>', id='studio') +
+  sec(headline('NHL rosters', 'Build the team you want', 'Fetch today\'s rosters, then make them yours. Nothing in your mod\'s rosters changes until you save, one team or the whole league.') +
+      walk([
+          ('Pick who plays', 'Eleven players dress. The rest of the roster is right below them, rated too. Choose someone and see both players side by side, with what the swap does to the team.', 'studio_swap', 'Montréal: Arber Xhekaj in, Chris Kreider out, compared side by side'),
+          ('Bring back the big hitters', 'In 2003 nearly every team had a tough guy, so every team gets one here too. Go Old-school for more of them and bigger hits, Pure skill to pick on talent alone, or turn the dials yourself. The ratings on screen follow as you move them.', 'studio_dials', 'Edmonton in the Old-school style, with every rating\'s change marked'),
+          ('See the real numbers', 'Open a player for the ratings next to the real season behind them: goals, hits, fights, ice time and top speed.', 'studio_player', 'Connor McDavid\'s ratings and NHL numbers')], plain=True), alt=True, id='rosters') +
   sec(headline('What it can do', 'The NHL, 2026-27', 'Made in the Studio by the author of Rinkmastered, to find out how far a mod can go.') +
       '<div class="legal" style="margin-bottom:32px"><b>This mod is not available to download, here or anywhere else.</b> It uses the names, logos and faces of the NHL, its teams and its players, which are not ours to give out. It is here to show what the tools can do.</div>'
       '<div class="show"><a class="video" href="' + SHOWCASE + '" aria-label="Play the video: gameplay with the 2026-27 mod"><img src="media/mod_video.webp" alt="" loading="lazy"><span>▶</span></a>' +
       band([('32', 'teams, on this season\'s rosters'), ('352', 'players, with their photos and ratings from real stats'),
-            ('64', 'home and away uniforms'), ('2', 'new arenas, for Vegas and Seattle')]) + '</div>', alt=True, id='showcase') +
+            ('64', 'home and away uniforms'), ('2', 'new arenas, for Vegas and Seattle')]) + '</div>', id='showcase') +
   sec('<div class="wall-head"><div><span class="kicker">Uniforms</span><h2 style="margin-top:12px">All 32, home and away</h2></div>'
       '<div class="wall-tabs"><button data-side="home" aria-pressed="true">Home</button><button data-side="away" aria-pressed="false">Away</button></div></div>' + wall() +
-      '<div class="pics">' + shot('studio_compare_wsh', 'Washington: the 2003 uniform beside the new one, in the Studio.') + shot('mod_jerseys', 'Choose Jerseys, in the game.') + '</div>', id='uniforms') +
+      '<div class="pics">' + shot('studio_compare_wsh', 'Washington: the 2003 uniform beside the new one, in the Studio.') + shot('mod_jerseys', 'Choose Jerseys, in the game.') + '</div>', alt=True, id='uniforms') +
   sec(duo('Faces', 'You know who that is',
           '<p>Every player has their own head, made from their headshot in the Studio, with the same skin tone on the hands. These are all from the game, before the opening face-off.</p>',
           shot('mod_face_mcdavid', 'Connor McDavid, Edmonton.'), flip=True) +
-      '<div class="pics three">' + shot('mod_face_crosby', 'Sidney Crosby, Pittsburgh. Visor included.') + shot('mod_face_ovechkin', 'Alex Ovechkin, Washington.') + shot('mod_face_matthews', 'Auston Matthews, Toronto.') + '</div>', alt=True) +
+      '<div class="pics three">' + shot('mod_face_crosby', 'Sidney Crosby, Pittsburgh. Visor included.') + shot('mod_face_ovechkin', 'Alex Ovechkin, Washington.') + shot('mod_face_matthews', 'Auston Matthews, Toronto.') + '</div>') +
   sec(headline('Sound and screens', 'Down to the title screen', 'The announcer calls all 352 players by name when they score, save, shoot and hit. They are AI speech, made with a private voice model on its owner\'s own account.') +
-      '<div class="pics">' + shot('mod_title', 'The mod\'s title screen.') + shot('mod_menu', 'The main menu, with redrawn art and a new font.') + '</div>') +
+      '<div class="pics">' + shot('mod_title', 'The mod\'s title screen.') + shot('mod_menu', 'The main menu, with redrawn art and a new font.') + '</div>', alt=True) +
   sec(headline('Add a mod', 'Playing someone\'s mod', 'A mod comes as one .hitzmod file. This site does not host or link any; they come from the people who make them.') +
       walk([
           ('Add it', 'In the Rinkmastered app, open Mods and choose <b>Add a mod</b>, then pick the .hitzmod file. You can also drop it into the <code>mods</code> folder yourself.', 'app_mods_added', 'The app\'s Mods page after adding a mod called My League'),
           ('Switch it on', 'Press <b>Use this</b>. One mod is active at a time, and Original Game is always in the list.', 'app_mods_active', 'My League is now the active mod'),
           ('Play', 'The Play page names the mod you are about to start. Each mod keeps its own seasons and saves, so nothing you have played is touched.', 'app_play_mod', 'The Play page, ready to start My League'),
-          ('Or switch in the game', 'Press Back (View) on the main menu, or F1, and open <b>Mods</b>. The game restarts with the one you pick. If a mod brings its own title screen, menu art or intro movie, you can turn those off here.', 'mod_ingame', 'The Mods page inside the game')]), alt=True, id='play') +
+          ('Or switch in the game', 'Press Back (View) on the main menu, or F1, and open <b>Mods</b>. The game restarts with the one you pick. If a mod brings its own title screen, menu art or intro movie, you can turn those off here.', 'mod_ingame', 'The Mods page inside the game')]), id='play') +
   sec('<a class="banner" href="make-a-mod.html"><img src="media/own_game.webp" alt="" width="1600" height="900" loading="lazy">'
-      '<div><span class="kicker">Make a mod</span><h2>Your first team</h2><p>The Riverside Otters do not exist. See how they got into the game, in six steps.</p><span class="btn">Make a mod</span></div></a>', id='make'))
+      '<div><span class="kicker">Make a mod</span><h2>Your first team</h2><p>The Riverside Otters do not exist. See how they got into the game, in six steps.</p><span class="btn">Make a mod</span></div></a>', alt=True, id='make'))
 PAGES['make-a-mod.html'] = ('Make a mod', 'Make your own team for NHL Hitz 2003 in the Studio, in six steps, and everything a mod can change.',
   hero('Mods', 'Make a mod.', 'The Riverside Otters do not exist. Here is how they got into the game.', [('steps', 'Your first team'), ('can', 'Everything you can change'), ('mods.html', 'Back to Mods')]) +
   sec(headline('Six steps', 'Your first team') +
@@ -258,7 +263,8 @@ PAGES['make-a-mod.html'] = ('Make a mod', 'Make your own team for NHL Hitz 2003 
           ('Logos', '3D logo, menu tiles, centre ice, pennants', 'Teams › Logo'),
           ('Uniforms', 'Home, away and alternate: stripes, colours, crests, patches, name and number fonts, sleeve numbers', 'Teams › Uniforms'),
           ('Goalies', 'Modern pads, blocker, catcher, stick and mask', 'Teams › Uniforms'),
-          ('A whole league', 'Today\'s NHL rosters, or the players and lineups from another mod', 'Import'),
+          ('Today\'s NHL', 'Every team\'s current roster, who dresses, how physical and how fast the league plays', 'NHL Rosters'),
+          ('Another mod\'s league', 'Its players and lineups', 'Import'),
           ('Menus', 'Every menu picture and seven fonts', 'Menus'),
           ('Announcer', 'Calls for players and teams', 'Commentator'),
           ('Title screen', 'Picture, logo, placement, the line under it, fire and puck', 'Mod'),

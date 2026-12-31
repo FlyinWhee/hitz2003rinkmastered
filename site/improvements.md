@@ -51,6 +51,7 @@ An area: `## key | Title | short note`. A line: `- new|better|back|fix|gone: tex
 - new: .hitzmod packages: drop one in the mods folder, or add it from the app
 - new: Each mod keeps its own saves
 - new: Today's NHL rosters, with ratings fitted to the game's own balance
+- new: Pick who dresses from each full NHL roster, with a tough guy on every team if you want one
 - new: Mods can bring their own title screen, menu art, fonts and intro movie
 
 ## app | The app | Set up and stay set up
