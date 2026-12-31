@@ -7285,8 +7285,8 @@ static void mesh_dump(const Nv2aBatchExt *x, const Nv2aGpuVs *gv)
 
 /* The masked transitions stamp the mask's part above a rising level into the depth buffer and draw the held screen where
  * that depth is. But the game's end of scene has turned the depth test and writes off, so the held screen covered
- * everything: half a second of a frozen picture, then a cut (the game's own code does this, so the console most likely
- * did too). Give the two draws the depth they were written for. [display] wipes=0: as in 2003. */
+ * everything: half a second of a frozen picture, then a cut. The PS2 version shows the wipes (user, 2026-12-31); whether
+ * the Xbox did is not known. Give the two draws the depth they were written for. [display] wipes=0: the freeze. */
 static const Nv2aRenderState *wipe_state(const RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs)
 {
     static Nv2aRenderState w;

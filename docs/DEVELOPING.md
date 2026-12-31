@@ -62,7 +62,7 @@ at the end ("Keeping the docs current").
 | `[display] pad_notes` | 1 (default): a note at the bottom right when a controller joins (its number); 0 none |
 | `[display] quality_low` | 0 (default) / 1: the quality PRESENTATION > Enhanced was last set to (QUALITY Low), kept so switching back to Enhanced from Original keeps it |
 | `[display] hud_edges` | 1 (default) HUD at the screen edges in wide matches / 0 HUD in the 4:3 middle (`RECOMP_WS_TRACE` logs the `[WS] hud cluster` decisions) |
-| `[display] wipes` | 1 (default) the game's masked transitions (ice shards, iris; between replay shots) cut the old picture away as drawn / 0 as in 2003: the picture freezes for half a second, then cuts (`wipe_state`) |
+| `[display] wipes` | 1 (default) the game's masked transitions (ice shards, iris; between replay shots) cut the old picture away, as on the PS2 / 0: the picture freezes for half a second, then cuts (`wipe_state`) |
 | `[display] wide_menus` | 1 (default) the menu screens laid out for a wide screen (every screen with the arc backdrop) / 0 every menu a pillarboxed 4:3 picture; no menu row yet |
 | `[display] model_detail` | 1 (default) players, goalies and fans always drawn with their full model / 0 the game's swaps by size on screen (MODEL DETAIL in CUSTOMIZE...; the Original presentation sets 0) |
 | `[display] portraits` | 1 (default) player portraits at their true shape / 0 the game's squeezed boxes (PLAYER PORTRAITS in CUSTOMIZE...; the Original presentation sets 0). The menus are patched at start-up, so a change shows at the next launch |
