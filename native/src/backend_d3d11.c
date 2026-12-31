@@ -91,6 +91,7 @@ typedef struct {
     ID3D11Texture2D        *mtex;    /* F1 anti-aliasing: the multisampled surface that is drawn to; */
     ID3D11RenderTargetView *mrtv;    /*   tex above is its resolved, single-sample copy */
     uint8_t ms, dirty;               /* drawn with MSAA / drawn to since the last resolve */
+    uint8_t snap;                    /* the game's copy of the screen (be_blit), held or faded over a cut */
 } RenderTarget;
 static void rt_resolve(RenderTarget *r);
 static void kit_flush(void);       /* a mod's menu frame layer, laid over its picture */
@@ -6826,6 +6827,21 @@ static void refl_trace(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderStat
     if (s_rt_n < (int)sizeof s_rt_seq) s_rt_seq[s_rt_n++] = k;
 }
 
+/* The game's transitions (0x43F3E8; after a replay, a faceoff cut) copy the screen and draw the copy over the
+ * scene until the next shot is ready: held, faded, or cut away by a mask (extracted/Wipes: shards of ice from either
+ * side, an iris). Is this draw that picture (1), or the mask before it (2)? */
+static int snap_draw(const RenderTarget *r, const Nv2aBatch *b)
+{
+    const Nv2aBatchExt *x = nv2a_pbx_current();
+    const Nv2aTexture *t = x && x->tex_valid[0] ? &x->tex[0] : b->texture;
+    int i;
+    if (!t || t->width != r->w || t->height != r->h || t->offset == r->va) return 0;
+    if (t->color == 0x1F) return 2;            /* 8-bit alpha at the screen's size: only the masks are */
+    for (i = 0; i < g.nrt; i++)
+        if (g.rt[i].snap && g.rt[i].va == t->offset && g.rt[i].w == t->width && g.rt[i].h == t->height) return 1;
+    return 0;
+}
+
 static int clips_hide(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs, int gpu);   /* hitz_clips_render.h */
 static void ssao_note_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs, int gpu)
 {
@@ -6833,7 +6849,9 @@ static void ssao_note_draw(RenderTarget *r, const Nv2aBatch *b, const Nv2aRender
     if (!post3d_on() || s_ao_fail) return;
     if (s_ao_flip != g.flips) { s_ao_flip = g.flips; s_ao_seen = 0; s_ao_done = 0; s_ao_rt = NULL; s_ao_m_ok = 0; s_ice_v_ok = 0; }
     if (s_ao_done || r->w < 600 || !r->dtex) return;
-    if (draw_is_3d(b, gpu)) {
+    /* the held screen is drawn by a vertex program, like the models, but the scene ends there: taken for one of them,
+       the haze came after it, a second time over the picture and with the shapes of the scene running behind it */
+    if (draw_is_3d(b, gpu) && !snap_draw(r, b)) {
         if (rs->depth_test_enable) {
             volatile const float *gm = (volatile const float *)((uintptr_t)xbox_GetMemoryOffset() + 0x00359720u);
             if (gm[0] > 0.0f && gm[5] != 0.0f && gm[11] != 0.0f && gm[14] != 0.0f) {
@@ -7265,6 +7283,28 @@ static void mesh_dump(const Nv2aBatchExt *x, const Nv2aGpuVs *gv)
     }
 }
 
+/* The masked transitions stamp the mask's part above a rising level into the depth buffer and draw the held screen where
+ * that depth is. But the game's end of scene has turned the depth test and writes off, so the held screen covered
+ * everything: half a second of a frozen picture, then a cut (the game's own code does this, so the console most likely
+ * did too). Give the two draws the depth they were written for. [display] wipes=0: as in 2003. */
+static const Nv2aRenderState *wipe_state(const RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs)
+{
+    static Nv2aRenderState w;
+    static uint32_t mask_flip = 0xFFFFFFFFu;
+    static int on = -1;
+    int k = snap_draw(r, b);
+    if (!k) return rs;
+    if (on < 0) on = cfg_get_s("display", "wipes", 1) != 0;
+    if (!on || !r->dsv || rs->depth_test_enable) return rs;
+    if (k == 2 && rs->alpha_test_enable) {
+        w = *rs; w.depth_test_enable = 1; w.depth_func = 0x207; w.depth_write = 1; w.color_mask = 0;   /* always */
+        mask_flip = g.flips;
+        return &w;
+    }
+    if (k == 1 && rs->depth_func == 0x202 && mask_flip == g.flips) { w = *rs; w.depth_test_enable = 1; return &w; }   /* equal */
+    return rs;
+}
+
 static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
 {
     const Nv2aRenderState *rs;
@@ -7475,6 +7515,7 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     r->uses++;
     ensure_depth(r, rs);
     ssao_note_draw(r, b, rs, gpu);       /* ambient occlusion before the first 2D draw */
+    rs = wipe_state(r, b, rs);
     if (clips_hide(r, b, rs, gpu)) return;   /* a clip render without the display over the picture */
     refl_plain(r, b, rs);                /* contact: the bare ice, after the plain ice draws */
     s_rf_draw = refl_draw(r, b, rs);     /* soft reflections: the translucent ice layer */
@@ -7668,6 +7709,13 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
     dc.afunc = rs->alpha_func & 7u;
     dc.pad1 = ws_squeeze(r, b, x ? x : nv2a_pbx_current(), gpu, &dc.pad2);   /* widescreen: 2D stays 4:3 (pad2: HUD at the edges) */
     dc.wsy_s = s_ws_ysc; dc.wsy_o = s_ws_yoff;
+    if (dc.pad1 == 1.0f && dc.wsy_s == 0.0f && snap_draw(r, b)) {
+        /* The Xbox's library moves what the game gives in screen units by 0.53125 pixels, nothing on its 480 lines.
+           Drawn larger, the held screen left a line of the running scene at the top and the left, and was softened by
+           falling between the pixels: put back, it is the last frame pixel for pixel. */
+        dc.pad2 = -2.0f * 0.53125f / (float)r->w;
+        dc.wsy_s = 1.0f; dc.wsy_o = 2.0f * 0.53125f / (float)r->h;
+    }
     {   /* Enhanced ice: constants for ice_post in the combiner pixel shader (cbuffer ICE, b3).
          * Ice is drawn by the fixed-function path; the rink's transform comes from the GPU draws
          * (constants 0-3 and 74) and is reused for the few ice pieces the CPU path transforms. */
@@ -10702,6 +10750,7 @@ static void be_blit(uint32_t src_va, uint32_t dst_va, uint32_t w, uint32_t h)
     if (!s) return;
     rt_resolve(s);
     batch_copy(g.ctx, (ID3D11Resource *)d->tex, (ID3D11Resource *)s->tex);
+    d->snap = 1;
     d->uses = 1;    /* keep it out of the eviction of unused entries */
     logf_("blit 0x%08X -> 0x%08X %ux%u flip %u\n", src_va, dst_va, w, h, g.flips);
 }
