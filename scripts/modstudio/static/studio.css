@@ -215,14 +215,86 @@ a.btn.primary { background:var(--accent); color:#111; border-color:var(--accent)
   .tm-head { flex-wrap: wrap; row-gap: 0; }
 }
 
-/* Import: the Tune card */
-.tune-stat { margin-top: 8px; line-height: 1.6; }
-table.watch-t { margin-top: 8px; }
-table.watch-t small.up { color: #6fcf7f; }
-table.watch-t small.down { color: #e8736b; }
-.roster a.watch { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; }
-table.watch-t a[data-unwatch] { color: inherit; text-decoration: none; opacity: .6; font-size: 16px; padding: 0 4px; }
-table.watch-t a[data-unwatch]:hover { opacity: 1; }
+/* NHL Rosters (rosters.js): teams | the overview, or a team's 11 as cards over its bench | the dials, a player or a swap */
+.nr-start { max-width:520px; margin:12vh auto 0; padding:0 20px; }
+.nr-start h2 { margin:0 0 8px; font-size:24px; } .nr-start p { color:var(--ue-dim); font-size:14px; } .nr-start .ue-btn { margin-top:8px; padding:10px 20px; }
+.ue.nr-ue { --ue-insp-w:336px; }
+.nr { color-scheme:dark; }
+.nr [hidden] { display:none; }
+.nr .ue-status { max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nr .tm-save .ue-btn { white-space:nowrap; }
+.nr .tm-title a { color:var(--ue-acc); }
+.nr-h { margin:12px 8px 4px; font-size:12px; color:var(--ue-dim); font-weight:600; }
+.ue-team.nr-pl img { border-radius:50%; object-fit:cover; object-position:50% 20%; background:#2a3140; }
+.nr-over i { width:34px; height:34px; border-radius:8px; display:grid; place-items:center; font:700 11px system-ui; background:#2c313a; color:var(--ue-acc2); }
+.nr-stage { padding:16px 18px 28px; container-type:inline-size; }
+.nr-stage h3 { margin:18px 0 8px; font-size:13px; font-weight:600; color:var(--ue-dim); } .nr-stage h3:first-child { margin-top:0; }
+small.nr-up { color:#6fcf7f; } small.nr-dn { color:#e8736b; } .tm-title small small { display:inline; }
+.nr-tag { font-style:normal; font-size:10.5px; font-weight:600; padding:1px 7px; border-radius:99px; background:#3a2a1c; color:#f0a35e; white-space:nowrap; }
+.nr-tag.out { background:#3f2323; color:#f09a92; } .nr-tag.in { background:#1f3626; color:#86d997; }
+/* a face, a name, five ratings, the overall: the cards and the bench alike */
+.nr-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(212px, 1fr)); gap:10px; }
+.nr-stage .nr-card, .nr-b { text-align:left; border:1px solid var(--ue-line); background:#1a1e25; border-radius:10px; }
+.nr-card { display:grid; grid-template-columns:48px minmax(0, 1fr) auto; gap:8px 10px; align-items:center; padding:10px 12px; position:relative; }
+.nr-card:hover, .nr-b:hover { background:#222730; border-color:#3a404a; }
+.nr-card.sel, .nr-b.sel, .nr-card.drop { border-color:var(--ue-acc); background:#2a2617; } .nr-card.no { opacity:.35; }
+.nr-card img, .nr-b img { width:48px; height:48px; object-fit:cover; object-position:50% 15%; border-radius:50%; background:#2a3140; }
+.nr-n { min-width:0; } .nr-n b, .nr-n small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .nr-n b { font-size:13.5px; font-weight:600; } .nr-n small { color:var(--ue-dim); font-size:12px; }
+.nr-o { display:flex; align-items:baseline; gap:4px; justify-content:flex-end; } .nr-o b { font-size:21px; font-weight:700; font-variant-numeric:tabular-nums; }
+.nr-five { display:grid; grid-template-columns:repeat(5, 1fr); gap:4px; font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
+.nr-five > span { position:relative; } .nr-five > span > small:first-child { display:block; font-size:10px; font-weight:500; color:var(--ue-faint); }
+.nr-five .hi { color:var(--ue-acc2); } .nr-five .lo { color:var(--ue-dim); font-weight:500; } .nr-five .nr-up, .nr-five .nr-dn { font-size:10px; margin-left:2px; }
+.nr-card .nr-five { grid-column:1 / -1; } .nr-card > .nr-tag { position:absolute; top:-7px; right:10px; }
+.nr-bh { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:24px 0 8px; } .nr-bh h3 { margin:0; }
+.nr-bench { display:grid; gap:5px; }
+.nr-b { display:grid; width:100%; grid-template-columns:36px minmax(110px, 1fr) auto minmax(190px, 260px) 62px; gap:12px; align-items:center; padding:5px 12px 5px 8px; }
+.nr-b img { width:36px; height:36px; } .nr-b .nr-o b { font-size:17px; }
+.nr-b.mini { grid-template-columns:36px minmax(0, 1fr) auto auto; gap:10px; margin-top:5px; }
+@container (max-width: 560px) { .nr-b:not(.mini) { grid-template-columns:36px minmax(0, 1fr) auto auto; } .nr-b:not(.mini) .nr-five { grid-column:2 / -1; grid-row:2; } }
+/* narrow windows: the panel stays beside the lineup (the other tabs put it below): a dial's effect is seen as it moves */
+@media (max-width: 1060px) {
+  .ue.nr-ue { grid-template-columns:minmax(0, 1fr) 290px; grid-template-rows:minmax(0, 1fr); height:100%; }
+  .nr .tm-body { overflow:hidden; } .nr-ue .ue-insp { border-left:1px solid var(--ue-line); border-top:0; } .nr-ue .ue-insp-body { overflow:auto; }
+}
+/* overview */
+.nr-lead { margin:0 0 14px; font-size:14px; }
+.nr-ohd, .nr-row { display:grid; grid-template-columns:minmax(150px, 1fr) minmax(0, 1.15fr) minmax(0, 1.15fr); gap:14px; align-items:center; }
+.nr-ohd { padding:0 12px 6px; color:var(--ue-dim); font-size:12px; font-weight:600; }
+.nr-row { width:100%; text-align:left; padding:8px 12px; margin-bottom:6px; border:1px solid var(--ue-line); border-radius:10px; background:#1a1e25; } .nr-row:hover { background:#222730; border-color:#3a404a; }
+.nr-row b { font-weight:600; } .nr-row small { display:block; color:var(--ue-dim); font-size:12px; } .nr-row small em { font-style:normal; color:#f0a35e; }
+.nr-tm, .nr-chip { display:flex; align-items:center; gap:10px; min-width:0; } .nr-tm img { width:32px; height:32px; object-fit:contain; }
+.nr-tm > span, .nr-chip > span { min-width:0; } .nr-tm b, .nr-chip b, .nr-chip small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nr-chip + .nr-chip { margin-top:6px; } .nr-chip img { width:36px; height:36px; border-radius:50%; object-fit:cover; object-position:50% 15%; background:#2a3140; flex:none; }
+/* the panel: swap, player */
+.nr-sh { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; } .nr .nr-ue .nr-sh h3, .nr .ue-insp h3 { text-transform:none; letter-spacing:0; font-size:13px; } .nr-sh h3 { margin:0 !important; }
+.nr-ue .nr-x { border:0; background:transparent; font-size:20px; line-height:1; padding:2px 6px; color:var(--ue-dim); } .nr-ue .nr-x:hover { color:var(--ue-text); }
+.nr-vs { display:grid; grid-template-columns:1fr 1fr; gap:12px; text-align:center; }
+.nr-who { display:flex; flex-direction:column; align-items:center; gap:4px; } .nr-who img { width:92px; height:92px; border-radius:50%; object-fit:cover; object-position:50% 15%; background:#2a3140; }
+.nr-who.in img { box-shadow:0 0 0 2px #4d9a5f; } .nr-who.out img { box-shadow:0 0 0 2px #9a4d4d; } .nr-who .nr-tag { margin-top:-13px; position:relative; }
+.nr-who b { font-size:14px; line-height:1.25; } .nr-who small, .nr-who p { color:var(--ue-dim); font-size:12px; margin:0; } .nr-who p + p { margin-top:2px; }
+.nr-cmp { display:grid; grid-template-columns:24px 1fr 70px 1fr 24px; gap:8px; align-items:center; margin:7px 0; font-variant-numeric:tabular-nums; } .nr-cmp span { text-align:center; color:var(--ue-dim); font-size:12px; }
+.nr-cmp > b { font-weight:500; color:var(--ue-dim); } .nr-cmp > b:last-child { text-align:right; } .nr-cmp > b.w { color:var(--ue-text); font-weight:700; } .nr-cmp.big > b { font-size:18px; }
+.nr-cmp i, .nr-bar i { height:6px; border-radius:3px; background:#101215; overflow:hidden; display:flex; } .nr-cmp i.l { justify-content:flex-end; } .nr-cmp u { height:100%; background:#77808d; border-radius:3px; }
+.nr-cmp:has(b.w:first-child) i.l u, .nr-cmp:has(b.w:last-child) i:not(.l) u { background:var(--ue-acc); }
+.nr-to { margin-bottom:10px; } .nr-ue .nr-go { width:100%; }
+.nr-me { display:flex; gap:12px; align-items:center; } .nr-me img { width:72px; height:72px; border-radius:50%; object-fit:cover; object-position:50% 15%; background:#2a3140; } .nr-me > div { flex:1; min-width:0; } .nr-me h2 { margin:0; font-size:16px; } .nr-me .muted { font-size:12px; } .nr-me strong { font-size:28px; }
+.nr-bar { display:grid; grid-template-columns:72px 1fr 24px; gap:10px; align-items:center; margin:6px 0; font-size:12.5px; } .nr-bar span { color:var(--ue-dim); } .nr-bar b { background:var(--ue-acc); border-radius:3px; } .nr-bar em { font-style:normal; font-weight:600; text-align:right; }
+/* (the Studio's own table look is for wide pages) */
+.nr-num th, .nr-num td { padding:3px 0; border:0; text-align:right; position:static; background:none; font-variant-numeric:tabular-nums; font-size:12.5px; }
+.nr-num th { text-transform:none; letter-spacing:0; } .nr-num td:first-child { text-align:left; color:var(--ue-dim); }
+/* the dials */
+.nr-pre { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; } .nr-ue .nr-pre button { padding:8px 4px; font-size:12.5px; font-weight:600; border-radius:8px; }
+.nr-ue .nr-pre button.on { border-color:var(--ue-acc); background:#2a2617; color:var(--ue-acc2); }
+.nr-dial { margin:0 0 16px; } .nr-dial:last-child { margin:0; }
+.nr-dh { display:flex; align-items:center; gap:10px; min-height:26px; } .nr-dh label { display:flex; align-items:center; gap:9px; cursor:pointer; } .nr-dh label, .nr-dh .nm { flex:1; font-weight:600; }
+.nr-dh output { font-size:12px; color:var(--ue-dim); } .nr-dial.mine output { color:var(--ue-acc2); } .nr-dh select { padding:3px 6px; font-size:12px; }
+.nr-dh input[role=switch] { appearance:none; width:30px; height:17px; border-radius:99px; margin:0; padding:0; border:0; background:#3a404a; position:relative; cursor:pointer; flex:none; transition:background .15s; }
+.nr-dh input[role=switch]::after { content:''; position:absolute; left:2px; top:2px; width:13px; height:13px; border-radius:50%; background:#fff; transition:transform .15s; }
+.nr-dh input[role=switch]:checked { background:var(--ue-acc); } .nr-dh input[role=switch]:checked::after { transform:translateX(13px); }
+.nr-dial > input[type=range] { display:block; width:100%; margin:4px 0; padding:0; accent-color:var(--ue-acc); } .nr-dial p { margin:2px 0 0; font-size:12px; color:var(--ue-dim); }
+.nr-dial.off > input[type=range], .nr-dial.off select { display:none; } .nr-dial.off label span { color:var(--ue-dim); }
+.nr-more summary { font-weight:600; } .nr-more[open] summary { margin-bottom:14px; }
+.nr-facts { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:12.5px; } .nr-facts span { color:var(--ue-dim); } .nr-facts b { font-weight:500; text-align:right; }
 
 /* Commentator: players | the selected player's 13 calls (original take, new take, the line, make) */
 .cm { display:grid; grid-template-columns:260px minmax(0, 1fr); gap:12px; align-items:start; }

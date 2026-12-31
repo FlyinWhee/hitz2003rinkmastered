@@ -1,7 +1,8 @@
 """The NHL import, as a readable report: what each team's lineup would be and why.
 
     python scripts/modstudio/nhl_report.py MTL EDM          (teams by NHL abbreviation; none = all)
-        [--speed-skill 0.75] [--team-spread 1.0] [--league]   (--league: team table and top players)
+        [--speed-skill 0.75] [--team-spread 1.0] [--grit 0.25] [--tough 1] [--league]   (--league: team table and top
+        players; --grit, --tough: how much physical play counts for the lineup, tough guys a team at least)
 
 Prints Markdown tables: each player's NHL lines (this season and last), NHL EDGE (top speed, shot
 speed), his rank at his position, the ratings the import derives (as the game shows them), the game's
@@ -40,11 +41,14 @@ def main():
     ap.add_argument('teams', nargs='*')
     ap.add_argument('--speed-skill', type=float)
     ap.add_argument('--team-spread', type=float)
+    ap.add_argument('--grit', type=float)
+    ap.add_argument('--tough', type=int)
     ap.add_argument('--league', action='store_true')
     a = ap.parse_args()
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
-    over = {k: v for k, v in (('speed_skill', a.speed_skill), ('team_spread', a.team_spread)) if v is not None}
+    over = {k: v for k, v in (('speed_skill', a.speed_skill), ('team_spread', a.team_spread),
+                             ('grit', a.grit), ('heavy_spots', a.tough)) if v is not None}
     res = nhl.import_current(None, log=lambda *x: None, settings=over)
     st = res['staged']
     P = {p['id']: p for p in st['players']}

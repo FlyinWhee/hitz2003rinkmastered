@@ -1,18 +1,19 @@
 // Hitz Mod Studio: the page -- the top bar (sections, the mod being edited) and the pages it shows.
-// Teams is the workspace (teams.js), Menus the menus' pictures (menus.js); Import, Tools and Mod are pages.js; Commentator is commentator.js.
+// Teams is the workspace (teams.js), NHL Rosters today's league (rosters.js), Menus the menus' pictures (menus.js); Import, Tools and Mod are pages.js; Commentator is commentator.js.
 import { $, state, api, h, loadData, dirtyTeams } from './core.js';
 import * as teams from './teams.js';
 import { importPage, toolsPage, modPage, importPkg } from './pages.js';
 import { commentatorPage } from './commentator.js';
 import { menusPage } from './menus.js';
+import { rostersPage } from './rosters.js';
 import { resumeExport, startExport } from './exporting.js';
 
-const PAGES = { teams: teams.mount, import: importPage, menus: menusPage, commentator: commentatorPage, tools: toolsPage, mod: modPage };
+const PAGES = { teams: teams.mount, rosters: rostersPage, import: importPage, menus: menusPage, commentator: commentatorPage, tools: toolsPage, mod: modPage };
 let cur = null;
 
 async function render() {
   document.querySelectorAll('header nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === state.page));
-  document.querySelector('main').classList.toggle('ue-full', state.page === 'teams' || state.page === 'menus');     // the workspace fills the window
+  document.querySelector('main').classList.toggle('ue-full', ['teams', 'rosters', 'menus'].includes(state.page));     // the workspace fills the window
   document.documentElement.style.setProperty('--hdr', document.querySelector('header').offsetHeight + 'px');
   if (cur && cur.destroy) cur.destroy();
   cur = null;
@@ -51,7 +52,7 @@ function liveUi() {
 async function openMod() {
   state.mod = $('#mod').value;
   await loadData();
-  state.art = null; state.imp = null; state.player = null;
+  state.art = null; state.imp = null; state.nr = null; state.player = null;
 }
 
 const discardOk = () => { const n = dirtyTeams().length; return !n || confirm(`${n} team(s) have unsaved changes. Discard them?`); };

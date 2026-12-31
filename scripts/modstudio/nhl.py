@@ -121,7 +121,7 @@ def _team_names(standings):
 
 
 STATS = 'https://api.nhle.com/stats/rest/en'
-LINEUP = {'G': 2, 'skaters': 9, 'min_D': 2, 'max_D': 3, 'min_C': 1}   # the game's NHL lineups: 11 (2-4 D, 2.5 on average)
+LINEUP = {'G': 2, 'skaters': 9, 'min_D': 2, 'min_C': 1}   # the game's NHL lineups: 11 (2-4 D, 2.5 on average); rosters.py picks them
 
 
 def _bulk(report, season):
@@ -218,10 +218,11 @@ def _at(sorted_vals, r):
     return sorted_vals[i]
 
 
-def _value(e):
-    """how good a player is, for picking the lineup (ranked within the position later)"""
+def lineup_value(e, full=40.0):
+    """how good a player is, for picking the lineup (rosters.py): points and ice time, defencemen's blocks,
+    goalies' saves; numbers from fewer than `full` games count for less"""
     s = e['st']
-    trust = min(1.0, s['gp'] / 40.0)
+    trust = min(1.0, s['gp'] / float(full))
     if e['position'] == 0:
         if s['sv'] is None:
             return 0.0
@@ -230,22 +231,6 @@ def _value(e):
     if e['position'] == 3:
         return trust * (0.5 * s['pts'] + 0.06 * toi + 0.02 * s['blk'])
     return trust * (s['pts'] + 0.02 * toi)
-
-
-def _pick_lineup(es):
-    """the game's lineup: 2 goalies, 9 skaters (2-3 defencemen, at least one centre), best first"""
-    g = sorted([e for e in es if e['position'] == 0], key=_value, reverse=True)[:LINEUP['G']]
-    sk = sorted([e for e in es if e['position'] != 0], key=_value, reverse=True)
-    pick = []
-    for pos, need in ((3, LINEUP['min_D']), (1, LINEUP['min_C'])):
-        pick += [e for e in sk if e['position'] == pos and e not in pick][:need]
-    for e in sk:
-        if len(pick) >= LINEUP['skaters']:
-            break
-        if e in pick or (e['position'] == 3 and sum(1 for x in pick if x['position'] == 3) >= LINEUP['max_D']):
-            continue
-        pick.append(e)
-    return sorted(pick, key=_value, reverse=True) + g
 
 
 # The game's own overall (0x1958E0, computed at load into byte 59): a weighted mean of five ratings.
@@ -311,17 +296,18 @@ def _game_lineups(base):
 
 def import_current(mod, log=print, settings=None):
     """today's league, staged on top of the mod's (or the game's) data: {'staged', 'diff', 'notes', 'settings'}.
-    Each NHL team gets the game's lineup (2 goalies, 9 skaters), its best by the last two seasons; ratings
+    Each NHL team gets the game's lineup (2 goalies, 9 skaters) by the lineup rules (rosters.py); ratings
     from the rating model (ratings.py, docs/NHL_IMPORT.md) with the mod's import settings (+ `settings`)."""
     return import_finish(import_prepare(mod, log), settings)
 
 
-def import_prepare(mod, log=print):
-    """the slow half of an import: rosters, lineups, NHL stats and EDGE, the model's EA estimates.
-    import_finish (fast) turns it into ratings and the staged league with the dials of the moment."""
+def import_prepare(mod, log=print, progress=lambda what, done=0, total=0: None):
+    """the slow half of an import: every NHL team's whole roster, NHL stats and EDGE, the model's EA estimates.
+    rosters.resolve (fast) picks the lineups and rates everyone with the dials of the moment; import_finish
+    makes the staged league of it."""
     import ratings
     model = ratings.load_model()
-    base = hitzdata.decode(hitzdata.read_files(mod))
+    progress('Reading the rosters')
     cur, prev, prev2 = ratings.seasons()
     standings = _get(API + '/standings/now')
     names = _team_names(standings)
@@ -331,6 +317,7 @@ def import_prepare(mod, log=print):
         return ab, _get('%s/roster/%s/current' % (API, ab))
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         rosters = dict(ex.map(roster, TEAMS))
+    progress('Reading the league\'s stats')
     data = ratings.league(cur, prev, prev2)
     got = {('roster', ab): r for ab, r in rosters.items()}
     for (rep, sn), rows in data.items():
@@ -352,10 +339,14 @@ def import_prepare(mod, log=print):
                     'height': p.get('heightInInches') or 72, 'height_cm': p.get('heightInCentimeters') or 183,
                     'weight': min(255, p.get('weightInPounds') or 200),
                     'weight_kg': min(255, p.get('weightInKilograms') or 91), 'age': year - birth,
-                    'st': _blend(p['id'], seasons), 'ratings': {},
+                    'st': _blend(p['id'], seasons), 'st1': _blend(p['id'], seasons[:1]), 'ratings': {},
                     'lines': {label: _season_line(p['id'], sn) for label, sn in zip(labels, seasons)}})
-    lineups = {ab: _pick_lineup(es) for ab, es in by_team.items()}
-    entries = [e for ab in TEAMS for e in lineups.get(ab, [])]
+                for label, x in zip(labels, (cur, prev)):              # majors: fights, nearly always
+                    line = by_team[ab][-1]['lines'][label]
+                    if line and 'pim' in line:
+                        line['maj'] = (got[('skater/penalties', x)].get(p['id']) or {}).get('majorPenalties') or 0
+    entries = [e for ab in TEAMS for e in by_team.get(ab, [])]
+    done = []
 
     def features(e):                                   # NHL EDGE tracking + the league reports -> the model's inputs
         if e['position'] == 0:
@@ -364,12 +355,20 @@ def import_prepare(mod, log=print):
         else:
             e['edge'] = ratings.skater_edge(e['nhl_id'], (prev, cur))
             e['f'] = ratings.skater_features(data, e['nhl_id'], cur, prev, e['edge'])
-        return 0
+        done.append(1)
+        progress('Reading NHL EDGE tracking', len(done), len(entries))
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         list(ex.map(features, entries))
     for e in entries:
         grp = ratings.group_of(e['position'])
         e['est'] = ratings.predict(model, grp, ratings.vector(e['f'], grp, e['position'] == 1))
+        if e['f'] and e['st1']['gp']:                  # the same from this season alone, for the form dial
+            f1 = (ratings.goalie_features(data, e['nhl_id'], (cur,), e['edge']) if grp == 'G' else
+                  ratings.skater_features(data, e['nhl_id'], cur, prev, e['edge'], (cur,)))
+            if f1:                                     # (how much he plays over the years is not form)
+                f1.update({k: e['f'][k] for k in ('gp', 'gs') if k in e['f']})
+                e['est1'] = ratings.predict(model, grp, ratings.vector(f1, grp, e['position'] == 1))
+    progress('Reading EA SPORTS NHL\'s ratings')
     try:
         ea = ratings.ea_by_nhl_id(data, ratings.ea_ratings())
     except Exception:
@@ -377,27 +376,32 @@ def import_prepare(mod, log=print):
     # ratings land on the ORIGINAL game's spread, never the mod's own (a re-import would otherwise
     # measure itself against its last import and flatten a little more each time)
     game = hitzdata.decode(hitzdata.read_files(None))
-    return {'mod': mod, 'base': base, 'quant': _quantiles(game['players'], game['teams']),
-            'game': game, 'entries': entries, 'lineups': lineups,
-            'ea': {pid: e['ovr'] for pid, e in ea.items()}, 'names': names, 'cur': cur, 'prev': prev, 'model': model}
+    return {'mod': mod, 'quant': _quantiles(game['players'], game['teams']), 'game': game, 'rosters': by_team,
+            'fetched': time.strftime('%Y-%m-%d %H:%M'), 'ea': {pid: e['ovr'] for pid, e in ea.items()}, 'names': names, 'cur': cur, 'prev': prev, 'model': model}
 
 
-def import_finish(ctx, settings=None):
-    """ratings with the given dials, and the staged league (fast: no fetching)"""
+def import_finish(ctx, settings=None, only=None):
+    """lineups and ratings with the given dials, and the staged league (fast: no fetching). `only`: the teams
+    (NHL abbreviations) to bring up to date, the others staying as the mod has them; none: all"""
     import ratings
+    import rosters
     st_ = ratings.load_settings(ctx['mod'], settings)
-    base, entries, lineups, ea, names = ctx['base'], ctx['entries'], ctx['lineups'], ctx['ea'], ctx['names']
+    res = rosters.resolve(ctx, st_)
+    want = [ab for ab in TEAMS if not only or ab in only]
+    lineups, ea, names = res['lineups'], ctx['ea'], ctx['names']
+    entries = [e for ab in want for e in lineups.get(ab, [])]
     cur, prev, model = ctx['cur'], ctx['prev'], ctx['model']
+    base = hitzdata.decode(hitzdata.read_files(ctx['mod']))         # as saved now: teams may have been edited since the fetch
     staged = json.loads(json.dumps(base))
     players, teams = staged['players'], staged['teams']
-    sd_before, sd_after = ratings.rate_all(entries, lineups, ctx['quant'], ctx['game'], st_)
+    sd_before, sd_after = res['sd']
     tmpl = {}                                          # bytes the NHL cannot give (appearance / style)
     for p in base['players']:
         tmpl.setdefault(p['position'], []).append(p['index'])
     next_index, next_id = len(players), max(FIRST_NEW_ID, max(p['id'] for p in players) + 1)
     added_before = {}                                  # a re-import updates these (same names: in order)
     try:                                               # hands from the faces made in the Studio (facegen)
-        made_hands = {int(k, 16): r['hands'] for k, r in json.load(open(os.path.join(hitzdata.MODS, ctx['mod'], 'studio', 'faces.json'))).items() if r.get('hands')}
+        made_hands = {int(k, 16): r['hands'] for k, r in json.load(open(os.path.join(hitzdata.MODS, ctx['mod'] or '', 'studio', 'faces.json'))).items() if r.get('hands')}
     except (OSError, ValueError):
         made_hands = {}
     for p in players:
@@ -437,21 +441,24 @@ def import_finish(ctx, settings=None):
             next_index += 1
             next_id += 1
     by_id = {p['id']: p for p in players}
-    for ab in TEAMS:
+    for ab in want:
         apply_team(teams[SLOT_OF[ab]], ab, [e['id'] for e in lineups.get(ab, [])], names, by_id)
     edged = sum(1 for e in entries if e['position'] and e.get('edge'))
-    notes = ['%d players: each team\'s best 2 goalies and 9 skaters (2-3 defencemen) over seasons %s and %s.'
-             % (len(entries), cur, prev),
+    eff, why = res['s'], [w for ab in want for w in res['why'].get(ab, {}).values()]
+    notes = ['%d players: each team\'s 2 goalies and 9 skaters by the lineup rules, over seasons %s and %s '
+             '(physical play %d%%, at least %d hitter(s) or fighter(s) a team: %d dressed for it; %d in lineups set by hand).'
+             % (len(entries), cur, prev, round(100 * eff['grit']), eff['heavy_spots'], why.count('heavy'), why.count('pick')),
              'Ratings: the rating model (learned %s from %s) estimates each player\'s EA SPORTS NHL attributes from his '
              'NHL stats and NHL EDGE tracking (%d of the skaters have it); each Hitz rating is a mix of them, ranked at '
              'its position and placed on the original game\'s own spread, keeping its trade-offs (fast players less '
              'physical). Speed: skating%s. Character: %s.'
              % (model.get('learned', '?'), model.get('source', 'EA'), edged,
-                '' if not st_['speed_skill'] else ' plus %d%% offensive skill' % round(50 * st_['speed_skill']),
+                '' if not eff['speed_skill'] else ' plus %d%% offensive skill' % round(50 * eff['speed_skill']),
                 'the original game\'s range' if st_.get('character', 1) == 1 else
                 ('tamer (%.2f)' if st_['character'] < 1 else 'beyond the original (%.2f)') % st_['character']),
+             'Team overalls as their players make them.' if eff['team_spread'] is None else
              'Teams spread like the original game\'s%s: the spread of team overalls (as the game shows them) %.1f -> %.1f.'
-             % ('' if st_['team_spread'] == 1 else ' x %.2f' % st_['team_spread'], 0.7 * sd_before, 0.7 * sd_after),
+             % ('' if eff['team_spread'] == 1 else ' x %.2f' % eff['team_spread'], 0.7 * sd_before, 0.7 * sd_after),
              'EA SPORTS NHL overalls (for comparison) found for %d players.' % sum(1 for e in entries if e['nhl_id'] in ea),
              'Vegas and Seattle take slots %d and %d (the game\'s fictional Monte Carlo High Rollers and Hong Kong '
              'Silicon, first built as Las Vegas and Seattle); Choose Teams lists all %d teams by city.'

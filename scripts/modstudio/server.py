@@ -20,6 +20,8 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', 'mods'))
 import hitzdata  # noqa: E402
 
+_IMPORTING = {'what': '', 'done': 0, 'total': 0}      # how a fetch is getting on
+_SETTINGS_LOCK = __import__('threading').Lock()
 _IMPORTS = {}        # mod -> the last fetched NHL import (nhl.import_prepare), for re-rating it with other dials
 import lineups  # noqa: E402
 import nhl  # noqa: E402
@@ -134,6 +136,14 @@ def safe_mod(name):
     if not name or any(c in name for c in '\\/:*?"<>|') or '..' in name:
         raise ValueError('invalid mod name')
     return name
+
+
+def nhl_page(ctx, settings):
+    """the NHL Rosters page's data: the fetched league, the mod's rules, and what they make of it"""
+    import ratings
+    import rosters
+    s = ratings.load_settings(ctx['mod'], settings)
+    return dict(rosters.fetched(ctx), settings=s, defaults=ratings.DEFAULTS, view=rosters.view(ctx, s))
 
 
 def list_mods():
@@ -303,6 +313,11 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/nhl/settings':         # the mod's import settings (the dials), defaults filled in
                 import ratings
                 self._send(200, ratings.load_settings(safe_mod(q['mod'])))
+            elif u.path == '/api/nhl/fetched':          # the league fetched for this mod since the Studio started, if any
+                ctx = _IMPORTS.get(safe_mod(q['mod']))
+                self._send(200, nhl_page(ctx, None) if ctx else {'fetched': None})
+            elif u.path == '/api/nhl/progress':
+                self._send(200, _IMPORTING)
             elif u.path == '/api/mod/info':             # mod.ini [mod]: the mod's identity
                 self._send(200, modpkg.info(safe_mod(q['mod'])))
             elif u.path == '/api/mod/intro_movie':      # the mod's intro movie and its conversion's progress
@@ -434,28 +449,30 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/activate':
                 set_active(safe_mod(body['mod']) if body.get('mod') else '')
                 self._send(200, list_mods())
-            elif u.path == '/api/nhl/import':
-                import ratings
+            elif u.path == '/api/nhl/import':           # fetch the league: every NHL roster, its stats, the ratings
                 mod = safe_mod(body['mod'])
-                ctx = _IMPORTS[mod] = nhl.import_prepare(mod)            # kept: the dials re-rate it at once
-                res = nhl.import_finish(ctx, body.get('settings') or {})
-                ratings.save_settings(mod, res['settings'])      # the mod remembers its dials
-                new = [p for p in res['staged']['players'] if p.get('headshot')]
-                res['notes'].append('%d portrait(s) downloaded.' % nhl.fetch_portraits(mod, new))
-                res['roster'] = ratings.roster_list(ctx)
-                self._send(200, res)
-            elif u.path in ('/api/nhl/preview', '/api/nhl/finish'):    # the fetched import with other dials
+                try:
+                    ctx = _IMPORTS[mod] = nhl.import_prepare(mod, progress=lambda what, done=0, total=0:      # kept: the dials re-rate it at once
+                                                             _IMPORTING.update(what=what, done=done, total=total))
+                finally:
+                    _IMPORTING.update(what='', done=0, total=0)
+                self._send(200, nhl_page(ctx, body.get('settings')))
+            elif u.path in ('/api/nhl/preview', '/api/nhl/finish'):    # the fetched league with these rules and picks
                 import ratings
+                import rosters
                 mod = safe_mod(body['mod'])
                 ctx = _IMPORTS.get(mod)
                 if not ctx:
                     self._send(409, {'error': 'Fetch the NHL rosters first.'})
-                elif u.path == '/api/nhl/preview':
-                    self._send(200, ratings.preview(ctx, body.get('settings') or {}, [int(i) for i in body.get('watch') or []]))
-                else:
-                    res = nhl.import_finish(ctx, body.get('settings') or {})
-                    ratings.save_settings(mod, res['settings'])
-                    self._send(200, res)
+                    return
+                s = ratings.load_settings(mod, body.get('settings') or {})
+                if u.path == '/api/nhl/preview':
+                    out = rosters.view(ctx, s)
+                else:                                   # staged for the mod: every team, or only some
+                    out = nhl.import_finish(ctx, s, body.get('teams'))
+                with _SETTINGS_LOCK:                    # the mod remembers its rules and picks
+                    ratings.save_settings(mod, s)
+                self._send(200, out)
             elif u.path == '/api/face/make':           # [{first, last, nhl_id, donor?}] -> a background job
                 mod = safe_mod(body['mod'])
                 try:
@@ -751,6 +768,8 @@ def main():
     a = ap.parse_args()
     # no address reuse: on Windows it lets a second server bind a port another one still answers on
     ThreadingHTTPServer.allow_reuse_address = False
+    # a page asks for a dozen files at once: past the default 5 waiting, Windows refuses some and the page stays blank
+    ThreadingHTTPServer.request_queue_size = 128
     try:
         srv = ThreadingHTTPServer(('127.0.0.1', a.port), Handler)
     except OSError:

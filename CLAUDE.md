@@ -111,7 +111,9 @@ Mod Studio refactor: DONE, accepted for 1.0 (user, 2026-12-12). Team-centred lay
    original game's trade-offs (fast = less physical; defencemen lean physical); Tune card with live EA
    comparison and watched players; dials speed + skill, character, team spread. Players and lineups from
    another roster mod (lineups.py, filled from the NHL API) replaced the Dolphin art tool (2026-12-11).
-   Next: the Import page's per-player "why" and league checks, then flags and locks on the Players tab;
+   NHL Rosters page (2026-12-31; user-approved, not yet played in a match): its own section; whole rosters rated, swaps compared side by
+   side, what a save changes per team, live dials, a tough guy on every team (`rosters.py`, docs/NHL_IMPORT.md).
+   Next: flags and locks on the Players tab;
    optional: too many elite centres (26% at 85+ vs 17%).
 
 Open issues:

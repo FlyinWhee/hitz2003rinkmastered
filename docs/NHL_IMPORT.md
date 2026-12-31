@@ -1,11 +1,11 @@
 # The NHL import: rosters and ratings
 
-The Mod Studio's Import page (Today's NHL) gives each NHL team its current 11-player lineup (2 goalies and
+The Mod Studio's NHL Rosters page gives each NHL team its current 11-player lineup (2 goalies and
 9 skaters, like the game's own lineups), with today's names, numbers, positions, sizes, handedness and
 NHL.com portraits. This page explains where the **ratings** come from, and the dials a modder has.
 
-Code: `scripts/modstudio/ratings.py` (the model, the settings, the scale), `nhl.py` (`import_current`:
-rosters, lineups, portraits), `nhl_report.py` (the same import as Markdown tables, for tuning).
+Code: `scripts/modstudio/rosters.py` (who dresses, the page's data), `ratings.py` (the model, the settings, the scale), `nhl.py` (`import_current`:
+rosters, portraits, the staged league), `static/rosters.js` (the page), `nhl_report.py` (the same import as Markdown tables, for tuning).
 
 ## The idea in one paragraph
 
@@ -19,8 +19,9 @@ That keeps NHL Hitz's own balance whatever the season.
 
 ## Step by step
 
-1. **Lineups.** Each team's roster from the NHL. Its best 2 goalies and 9 skaters (2-3 defencemen, at
-   least one centre) by points per game and ice time over this season and last (`nhl._pick_lineup`).
+1. **Lineups** (`rosters.pick_lineup`). Each team's whole roster from the NHL; 2 goalies and 9 skaters dress (2-3
+   defencemen, at least one centre), by points per game and ice time over this season and last
+   (`nhl.lineup_value`), then two rules for the physical game ("Lineups" below).
 2. **Inputs** (`ratings.skater_features`, `goalie_features`), per player:
    - skaters, this season and last: goals, assists and points per 60 minutes, power-play points, shots and
      shot attempts per 60, shooting %, ice time, +/-, hits, blocks, takeaways and giveaways per 60,
@@ -57,6 +58,8 @@ That keeps NHL Hitz's own balance whatever the season.
    - `r63` (meaning unknown) takes the game's links fully: in the original it is nearly independent;
    - goalies: all their ratings take the game's goalie correlations.
    So the mod keeps the game's trade-offs and archetypes.
+   The scale is set by the players the rules dress (`ref`); everyone else on a roster is placed among them. So every
+   rostered player has ratings, and a lineup changed by hand changes nobody's.
 6. **Onto the game's scale**: players are ranked at their position on each rating and given the original
    game's value at that rank (the game's own NHL lineups, per position and rating; never the mod's data, or a
    re-import would measure itself against its last import). The character dial sets how much of the game's
@@ -100,19 +103,34 @@ on the team.
 Defaults are in `ratings.DEFAULTS`; a mod keeps the dials it was last imported with in
 `<mod>/studio/import.json` (only what differs from the defaults).
 
-On the Import page, after Fetch, the **Tune** card re-rates the fetched league as the dials move (about 20 ms:
-the server keeps the fetched import, `nhl.import_prepare`; `ratings.preview` re-rates it, `nhl.import_finish`
-builds the league on Apply). It shows:
+The NHL Rosters page re-rates the whole fetched league (about 800 players) as a dial moves, in about 0.1 s: the
+server keeps the fetch (`nhl.import_prepare`), `rosters.view` answers `/api/nhl/preview`, `nhl.import_finish` builds
+the league on a save (all teams, or one). Nothing is written to the mod before a save, except the dials and lineups
+themselves (`studio/import.json`).
 
-- **Against EA SPORTS NHL**: for the players EA rates, how closely our overalls follow EA's order (rank
-  agreement), and how far each is, on average, from the overall he would get if our overalls at his position
-  were handed out in EA's order (`ratings.ea_view`; in the game's own points, so the dials' effect is
-  directly comparable). Skaters and goalies apart.
-- **Teams**: the spread of team overalls (the original game's is 3.1) and the top and bottom three.
-- **Watched players** (type a name, or click one in the team lists): every rating and the overall, the change
-  since the fetch, the overall EA's order would give him and EA's own overall.
+- **All teams**: who goes out and who comes in on each team, against the mod as it is now.
+- **A team**: its 11 as cards, the rest of its roster below. Click a player on the bench (or drag him onto a card):
+  the two side by side, the team's overall before and after, Swap. Click a card: who could take his spot.
+- **The small + and -**: what the last dial move or swap changed.
 
-The dials:
+## Lineups
+
+- **A tough guy on every team** (`heavy_spots`, default 1, 0-3): a team that would dress fewer real hitters or fighters
+  than this gives one the place of its lowest-valued skater. "Real": 1 standard deviation above the average of his
+  position group (`rosters.HEAVY`) in body checking, fighting, strength and aggression as the model estimates them.
+  He may be a fourth defenceman. The original does this: 27 of its 30 NHL teams dress a bruiser, 1.13 a team;
+  the import had none on 8 teams before (2026-12-31), and dresses one on every team now.
+- **Hits and fights earn a spot** (`grit`, 0..1, default 0.25): physical play added to a skater's value. Only what is more
+  than half a deviation above average counts, and nobody loses value for being soft.
+- **Hot right now** (`form`, off; 0.6 when on): value and EA estimates lean to this season's numbers alone (in full from 20 games).
+- **Most defencemen** (`max_D`, 3), **Games to prove himself** (`trust_games`, 40).
+- **Lineups set by hand** (`picks`: {team: the 11's NHL ids}) stay whatever the dials say; a player traded away since
+  leaves a place the rules fill.
+
+A dial can be switched off (`off`: a list of settings; what off means: `ratings.NEUTRAL`) and keeps its place.
+With `grit`, `heavy_spots`, `form`, `hits` and `size` off the import is exactly what it was before 2026-12-31.
+
+The rating dials:
 
 - **Speed: skating + skill** (`speed_skill`, 0..1, default 0.75). The game's overall counts speed four times,
   so speed decides who feels like a star. 0: speed is skating only (EA speed, acceleration, agility); 1: half
@@ -125,7 +143,16 @@ The dials:
   stretched around the game's median past its range (1.5: 1.25x, floor 25, ceiling 99), for more dramatic
   players; the EA comparison shows the cost (at 1.5 skaters are about 1 point further from EA's order).
 
-In the file only, for now:
+- **Bigger hits all around** (`hits`, off; 0.3 when on, 0..0.6): every skater's checking and toughness lean up their scale, as
+  `physical_d` does for defencemen (on top of it).
+- **Big bodies hit harder** (`size`, off; 0.5 when on, 0..1): weight (70%) and height (30%) at his position, added to the
+  scores behind checking and toughness.
+- Under More dials: `physical_d`, `shape`, `goalie_variety` (below).
+
+The styles are starting points: Balanced (the defaults), Old-school (two tough guys, grit 0.6, `hits` and `size` on),
+Pure skill (no lineup or rating help for physical play).
+
+In the file, or under More dials:
 
 - `recipes`: each Hitz rating's EA attributes and weights (shooting: wrist and slap shot accuracy and power;
   passing: passing, offensive awareness, puck control; checking: body checking, strength, aggression;
@@ -151,7 +178,7 @@ then need no EA data at all; EA's site is read again only to show EA's own overa
 
 ## Tuning without the Studio
 
-    .venv\Scripts\python scripts\modstudio\nhl_report.py MTL EDM [--speed-skill 0.5] [--team-spread 1.25]
+    .venv\Scripts\python scripts\modstudio\nhl_report.py MTL EDM [--speed-skill 0.5] [--team-spread 1.25] [--grit 0.5] [--tough 2]
     .venv\Scripts\python scripts\modstudio\nhl_report.py --league
 
 prints each team's lineup with NHL lines, EDGE top speed and shot speed, rank, the Hitz ratings, the overall,
@@ -159,7 +186,7 @@ the model's EA estimate and EA's own overall. Nothing is written.
 
 ## Another mod's players and lineups
 
-The Import page's second card takes someone else's roster work instead of the rating model: a GameCube
+The Import page takes someone else's roster work instead of the rating model: a GameCube
 roster mod (its zip or extracted folder, e.g. NHL Hitz Legacy's "Root" zip, read by `scripts/mods/gc_import.py`)
 or another mod of this game, by name (`scripts/modstudio/lineups.py`).
 

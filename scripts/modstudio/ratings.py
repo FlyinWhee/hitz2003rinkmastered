@@ -32,6 +32,15 @@ MODEL_PATH = os.path.join(HERE, 'data', 'rating_model.json')
 # ------------------------------------------------------------------------------------------- settings
 # Hitz rating <- EA attributes (weights add up to 1). Speed is handled apart: skating, plus skill.
 DEFAULTS = {
+    # who dresses (rosters.py)
+    'grit': 0.25,                  # how much hitting and fighting add to a skater's value (0: skill only)
+    'heavy_spots': 1,              # each team dresses at least this many real hitters or fighters, if it has them
+    'max_D': 3,                    # defencemen dressed at most (a hitter's place can add one; the game: 2 to 4)
+    'trust_games': 40,             # games over the two seasons for a player's numbers to count in full
+    'form': 0.6,                   # how far this season's numbers alone decide (0: both seasons, by games played)
+    'picks': {},                   # lineups the modder changed by hand: {team: [the 11's NHL ids]}
+    'off': ['form', 'hits', 'size'],    # rules switched off (their dials keep their place): see NEUTRAL
+    # how they are rated
     'speed_skill': 0.75,           # 0: speed is pure skating; 1: half skating, half offensive skill (stars play fast)
     'team_spread': 1.0,            # teams' overalls spread like the original game's (x this); 0.5: closer, 1.5: further
     'recipes': {
@@ -67,7 +76,12 @@ DEFAULTS = {
                                    # game: taking the game's links keeps fast defencemen physical)
     'physical_d': 0.25,            # big hits are the game: defencemen's checking and toughness lean up their scale
                                    # (0: the original's spread; 0.25: a typical D sits ~5 points higher)
+    'hits': 0.3,                   # the same lean for every skater, defencemen's on top of their own
+    'size': 0.5,                   # how much height and weight add to checking and toughness (1: as much as the stats)
 }
+# what a rule switched off counts as
+NEUTRAL = {'grit': 0.0, 'heavy_spots': 0, 'speed_skill': 0.0, 'team_spread': None, 'physical_d': 0.0, 'shape': 0.0,
+           'goalie_variety': 0.0, 'form': 0.0, 'hits': 0.0, 'size': 0.0}
 HITZ_SKATER = ('speed', 'shooting', 'passing', 'checking', 'toughness', 'r78', 'r63')
 SHAPED = ('speed', 'shooting', 'passing', 'checking', 'toughness', 'r78', 'r63')
 SKILL = ('speed', 'shooting', 'passing')
@@ -82,7 +96,7 @@ def load_settings(mod=None, override=None):
     s = json.loads(json.dumps(DEFAULTS))
     for src in ([json.load(open(settings_path(mod)))] if mod and os.path.exists(settings_path(mod)) else []) + [override or {}]:
         for k, v in src.items():
-            if isinstance(v, dict) and isinstance(s.get(k), dict):
+            if k != 'picks' and isinstance(v, dict) and isinstance(s.get(k), dict):     # (picks: as sent, whole)
                 for k2, v2 in v.items():
                     if isinstance(v2, dict) and isinstance(s[k].get(k2), dict):
                         s[k][k2] = dict(v2)
@@ -91,6 +105,11 @@ def load_settings(mod=None, override=None):
             else:
                 s[k] = v
     return s
+
+
+def effective(settings):
+    """the settings with the rules that are switched off at their neutral values"""
+    return dict(settings, **{k: NEUTRAL[k] for k in settings.get('off') or [] if k in NEUTRAL})
 
 
 def save_settings(mod, settings):
@@ -205,8 +224,8 @@ def _age(bd, season):
     return int(season[4:]) - y - (1 if m >= 10 else 0)
 
 
-def skater_features(data, pid, cur, prev, edge):
-    ss = (prev, cur)
+def skater_features(data, pid, cur, prev, edge, ss=None):
+    ss = ss or (prev, cur)
     sm, gp = _agg(data, pid, 'skater/summary', ('goals', 'assists', 'points', 'ppPoints', 'shots', 'plusMinus',
                                                 'penaltyMinutes', 'timeOnIcePerGame', 'faceoffWinPct', 'shootingPct'), ss)
     if not gp:
@@ -412,10 +431,11 @@ def scores(est, goalie, s):
     return out
 
 
-def _z(v):
+def _z(v, ref=slice(None)):
+    """standardized by the reference players' mean and spread (ref: a mask; all, unless told)"""
     v = np.asarray(v, float)
-    sd = v.std()
-    return (v - v.mean()) / sd if sd > 1e-9 else v * 0.0
+    m, sd = v[ref].mean(), v[ref].std()
+    return (v - m) / sd if sd > 1e-9 else v * 0.0
 
 
 def _msqrt(c, inverse=False):
@@ -427,30 +447,30 @@ def _msqrt(c, inverse=False):
 _TARGET = {}
 
 
-def _shape(Z, T, fixed):
+def _shape(Z, T, fixed, ref=slice(None)):
     """give the columns of Z (standardized scores) the correlations T, keeping the `fixed` columns as they are
     (skaters: speed, shooting, passing keep their order, so a slow star keeps the speed his skill gives him).
     The others are rebuilt as what T says they share with the fixed ones, plus their own remaining character
-    (whitened), scaled to what T leaves for it."""
-    n, m = Z.shape
+    (whitened), scaled to what T leaves for it. Correlations are measured on the `ref` rows."""
+    m, n = Z.shape[1], len(Z[ref])
     fx = list(fixed)
     oth = [i for i in range(m) if i not in fx]
     Y = Z[:, oth]
     if fx:
         X = Z[:, fx]
-        Cx = np.corrcoef(X.T) if len(fx) > 1 else np.eye(1)
+        Cx = np.corrcoef(X[ref].T) if len(fx) > 1 else np.eye(1)
         Cxi = np.linalg.inv(Cx + 1e-6 * np.eye(len(fx)))
         B = Cxi @ T[np.ix_(fx, oth)]
-        E = Y - X @ (Cxi @ (X.T @ Y / n))
+        E = Y - X @ (Cxi @ (X[ref].T @ Y[ref] / n))
         R = T[np.ix_(oth, oth)] - B.T @ Cx @ B
         base = X @ B
     else:
         E, R, base = Y, T, 0.0
-    E = np.array([_z(c) for c in E.T]).T                 # correlations, so the whitening floor means the same
-    Ew = E @ _msqrt(np.corrcoef(E.T) if len(oth) > 1 else np.eye(1), inverse=True)
+    E = np.array([_z(c, ref) for c in E.T]).T            # correlations, so the whitening floor means the same
+    Ew = E @ _msqrt(np.corrcoef(E[ref].T) if len(oth) > 1 else np.eye(1), inverse=True)
     out = Z.copy()
     out[:, oth] = base + Ew @ _msqrt(R)
-    return np.array([_z(c) for c in out.T]).T
+    return np.array([_z(c, ref) for c in out.T]).T
 
 
 def game_shape(game, pos, keys):
@@ -478,7 +498,9 @@ def rate(entries, quant, s, game=None, model=None):
     2. the profile is given the original game's shape: the scores are decorrelated, then correlated as the
        game's ratings are (so a fast player tends to be less physical, as in the game), by s['shape'];
     3. each rating is ranked and placed on the original game's spread at that rank; s['character'] widens
-       the range used (1: the game's own lowest to highest)."""
+       the range used (1: the game's own lowest to highest).
+    The scale is set by the reference players (those with 'ref', the lineups' own; all when none has it): the
+    others are placed among them, so who else is on a roster changes nobody's ratings."""
     model = model or load_model()
     ch = float(s.get('character', 1.0))
     lo, hi = (0.05 * (1 - ch), 1 - 0.03 * (1 - ch)) if ch < 1 else (0.0, 1.0)
@@ -489,46 +511,56 @@ def rate(entries, quant, s, game=None, model=None):
     for pos, es in by.items():
         goalie = pos == 0
         keys = HITZ_GOALIE if goalie else SHAPED
+        ref = np.array([e.get('ref', True) for e in es])
+        if not ref.any():
+            ref[:] = True
         if goalie:
-            base = _z([e['score']['goalie'] for e in es])
+            base = _z([e['score']['goalie'] for e in es], ref)
             var = float(s.get('goalie_variety', 1.0))
             cols = []
             for k in keys:
                 rel = _reliability(model, s['goalie_recipes'].get(k, {}))
-                att = _z([e['score'].get('g_' + k, 0) for e in es])
-                att = _z(att - (att @ base) / len(es) * base)       # only what the overall doesn't already say
+                att = _z([e['score'].get('g_' + k, 0) for e in es], ref)
+                att = _z(att - (att[ref] @ base[ref]) / ref.sum() * base, ref)    # only what the overall doesn't already say
                 cols.append(base + var * (0.5 + rel) * att)
             Z = np.array(cols).T
         else:
-            Z = np.array([_z([e['score'][k] for e in es]) for k in keys]).T
-        Z = np.array([_z(c) for c in Z.T]).T if len(es) > 1 else Z
+            Z = np.array([_z([e['score'][k] for e in es], ref) for k in keys]).T
+        Z = np.array([_z(c, ref) for c in Z.T]).T if len(es) > 1 else Z
         a = float(s.get('shape', 1.0))
-        if game is not None and a > 0 and len(es) > len(keys):
+        if game is not None and a > 0 and ref.sum() > len(keys):
             T = game_shape(game, pos, keys)
             if goalie:
-                Z = (1 - a) * Z + a * _shape(Z, T, [])
+                Z = (1 - a) * Z + a * _shape(Z, T, [], ref)
             else:
                 # 1. shooting and passing: part of the way to the game's (looser) links with speed; speed itself
                 #    keeps its order, so a slow star isn't made slower for scoring a lot
                 fx = [keys.index(k) for k in SKILL]
                 b = a * float(s.get('shape_skill', 0.7))
-                Zs = (1 - b) * Z[:, fx] + b * _shape(Z[:, fx], T[np.ix_(fx, fx)], [0])
-                Z[:, fx] = np.array([_z(c) for c in Zs.T]).T
+                Zs = (1 - b) * Z[:, fx] + b * _shape(Z[:, fx], T[np.ix_(fx, fx)], [0], ref)
+                Z[:, fx] = np.array([_z(c, ref) for c in Zs.T]).T
                 # 2. the physical side: part of the way to the game's links with those three
                 oth = [i for i in range(len(keys)) if i not in fx]
                 c = a * float(s.get('shape_physical', 0.75))
                 if pos == 3:        # defencemen: the stats tie their speed and physical play harder than the
                     c = a * float(s.get('shape_physical_d', 1.0))   # game does: they take the game's links fully
                 cs = np.array([a if keys[i] == 'r63' else c for i in oth])   # r63: unknown, so wholly the game's
-                Zp = (1 - cs) * Z[:, oth] + cs * _shape(Z, T, fx)[:, oth]
-                Z[:, oth] = np.array([_z(col) for col in Zp.T]).T
+                Zp = (1 - cs) * Z[:, oth] + cs * _shape(Z, T, fx, ref)[:, oth]
+                Z[:, oth] = np.array([_z(col, ref) for col in Zp.T]).T
         cols = {k: Z[:, i] for i, k in enumerate(keys)}
-        n = max(1, len(es) - 1)
+        n = max(1, int(ref.sum()) - 1)
+        own = np.nonzero(ref)[0]
         for k, col in cols.items():
             vals = quant.get((pos, k))
             med = vals[len(vals) // 2] if vals else 50
-            lean = float(s.get('physical_d', 0.25)) if pos == 3 and k in ('checking', 'toughness') else 0.0
-            for r, i in enumerate(np.argsort(col, kind='stable')):
+            lean = 0.0
+            if not goalie and k in ('checking', 'toughness'):
+                lean = min(0.8, float(s.get('hits', 0.0)) + (float(s.get('physical_d', 0.25)) if pos == 3 else 0.0))
+            line = own[np.argsort(col[own], kind='stable')]
+            ranks = [(r, i) for r, i in enumerate(line)]
+            # the others: between the two reference players around him, no further than the last of them
+            ranks += [(min(n, max(0.0, np.searchsorted(col[line], col[i]) - 0.5)), i) for i in np.nonzero(~ref)[0]]
+            for r, i in ranks:
                 v = nhl._at(vals, lo + (hi - lo) * (r / n) ** (1 - lean))
                 es[i]['ratings'][k] = int(round(min(99, max(25, med + stretch * (v - med))))) if stretch != 1 else v
         name = {0: 'goalies', 1: 'centres', 2: 'wingers', 3: 'defencemen'}[pos]
@@ -536,24 +568,27 @@ def rate(entries, quant, s, game=None, model=None):
             e['rank'] = '%d of %d %s' % (place + 1, len(es), name)
 
 
-def spread_teams(lineups, base, factor):
+def spread_teams(lineups, base, factor, rosters=None):
     """stretch (or pull together) the teams' overalls so their spread is the original game's x factor;
-    each player moves with his team, keeping his profile"""
+    each player moves with his team, keeping his profile (`rosters`: {team: everyone on it}, who all move)"""
     _, m0, sd0 = nhl._game_team_stats(base)
     teams = [es for es in lineups.values() if es]
+    move = [(rosters or lineups)[ab] for ab, es in lineups.items() if es]
 
     def team_ovr(es):
         return sum(nhl.game_ovr(dict(e['ratings'], position=e['position'])) for e in es) / len(es)
     ovr = [team_ovr(es) for es in teams]
     m = sum(ovr) / len(ovr)
     sd = (sum((x - m) ** 2 for x in ovr) / len(ovr)) ** 0.5 or 1.0
+    if factor is None:                  # the rule is off: teams as their players make them
+        return sd, sd
     k = sd0 * factor / sd
     # and no team further from the middle than the original game's best and worst (x factor)
     P = {p['id']: p for p in base['players']}
     g = [sum(nhl.game_ovr(P[i]) for i in t['roster'] if i in P) / max(1, sum(1 for i in t['roster'] if i in P))
          for t in base['teams'][:30]]
     lo, hi = m - factor * (m0 - min(g)), m + factor * (max(g) - m0)
-    for es, o in zip(teams, ovr):
+    for es, o in zip(move, ovr):
         delta = min(hi, max(lo, m + (o - m) * k)) - o
         if abs(delta) < 0.3:
             continue
@@ -564,16 +599,35 @@ def spread_teams(lineups, base, factor):
     return sd, sd0 * factor
 
 
-def rate_all(entries, lineups, quant, game, s):
-    """the fast part of an import: EA-scale scores -> Hitz ratings -> the teams' spread. Returns the spread
-    of team overalls (raw) before and after the team dial."""
+def _add_size(entries, w):
+    """big players hit harder and fall less: height and weight added to the scores behind checking and toughness"""
+    for pos in (1, 2, 3):
+        es = [e for e in entries if e['position'] == pos]
+        if len(es) < 2:
+            continue
+        ref = np.array([e['ref'] for e in es])
+        size = 0.7 * _z([e['weight'] for e in es], ref) + 0.3 * _z([e['height'] for e in es], ref)
+        for k in ('checking', 'toughness'):
+            sd = np.std([e['score'][k] for e in es if e['ref']])
+            for e, z in zip(es, size):
+                e['score'][k] += w * sd * z
+
+
+def rate_all(entries, lineups, quant, game, s, rosters=None):
+    """the fast part of an import: EA-scale scores -> Hitz ratings -> the teams' spread. `lineups` set the scale;
+    `entries` (and `rosters`, by team) may hold more players, rated on it. Returns the spread of team overalls
+    (raw) before and after the team dial."""
+    dressed = {id(e) for es in lineups.values() for e in es}
     for e in entries:
+        e['ref'] = id(e) in dressed
         e['ratings'] = {}
         e['score'] = scores(e['est'], e['position'] == 0, s)
+    if s.get('size'):
+        _add_size(entries, float(s['size']))
     rate(entries, quant, s, game)
-    out = spread_teams(lineups, game, s['team_spread'])
+    out = spread_teams(lineups, game, s['team_spread'], rosters)
     for _ in range(2):                  # the range limit pulls the spread in: stretch again toward the target
-        spread_teams(lineups, game, s['team_spread'])
+        spread_teams(lineups, game, s['team_spread'], rosters)
     if float(s.get('character', 1.0)) <= 1:
         # the team step can push the best past anything the original game has: keep its range per rating,
         # and no overall above the game's best at the position
@@ -592,7 +646,7 @@ def rate_all(entries, lineups, quant, game, s):
     return out
 
 
-def _shown(e):
+def shown_ovr(e):
     return nhl.shown(nhl.game_ovr(dict(e['ratings'], position=e['position'])))
 
 
@@ -605,47 +659,17 @@ def ea_view(entries, ea):
         diffs, ours_all, ea_all = [], [], []
         for pos in ((1, 2, 3) if lab == 'skaters' else (0,)):
             es = [e for e in entries if e['position'] == pos and e['nhl_id'] in ea]
-            ours = sorted((_shown(e) for e in es), reverse=True)
+            ours = sorted((shown_ovr(e) for e in es), reverse=True)
             for v, e in zip(ours, sorted(es, key=lambda e: -ea[e['nhl_id']])):
                 view[e['nhl_id']] = v
-                diffs.append(_shown(e) - v)
-                ours_all.append(_shown(e))
+                diffs.append(shown_ovr(e) - v)
+                ours_all.append(shown_ovr(e))
                 ea_all.append(ea[e['nhl_id']])
         if len(ours_all) > 2:
             stats[lab] = {'corr': round(_spearman(np.array(ours_all), np.array(ea_all)), 2),
                           'gap': round(float(np.mean(np.abs(diffs))), 1),
                           'within3': round(100 * float(np.mean(np.abs(np.array(diffs)) <= 3))), 'n': len(diffs)}
     return view, stats
-
-
-def preview(ctx, settings, watch=()):
-    """the import's result with these dials, without building the league: how it compares with EA, the
-    teams' spread, and the watched players (NHL ids) in full"""
-    s = load_settings(ctx['mod'], settings)
-    copy = {id(e): dict(e, ratings={}) for e in ctx['entries']}
-    entries = list(copy.values())
-    lineups = {ab: [copy[id(e)] for e in es] for ab, es in ctx['lineups'].items()}
-    rate_all(entries, lineups, ctx['quant'], ctx['game'], s)
-    view, stats = ea_view(entries, ctx['ea'])
-    teams = sorted(((ab, float(np.mean([_shown(e) for e in es]))) for ab, es in lineups.items() if es), key=lambda x: -x[1])
-    vals = [v for _, v in teams]
-    out = {'ea': stats, 'teams': {'sd': round(float(np.std(vals)), 1), 'top': [(ab, round(v, 1)) for ab, v in teams[:3]],
-                                  'bottom': [(ab, round(v, 1)) for ab, v in teams[-3:]]},
-           'players': []}
-    by = {e['nhl_id']: e for e in entries}
-    for pid in watch:
-        e = by.get(pid)
-        if e:
-            out['players'].append({'nhl_id': pid, 'name': '%s %s' % (e['first'], e['last']), 'team': e['team'],
-                                   'position': e['position'], 'ratings': {k: nhl.shown(v) for k, v in e['ratings'].items()},
-                                   'ovr': _shown(e), 'ea': ctx['ea'].get(pid), 'ea_view': view.get(pid), 'rank': e.get('rank')})
-    return out
-
-
-def roster_list(ctx):
-    """the import's players, for picking whom to watch"""
-    return [{'nhl_id': e['nhl_id'], 'name': '%s %s' % (e['first'], e['last']), 'team': e['team'], 'position': e['position']}
-            for e in ctx['entries']]
 
 
 if __name__ == '__main__':
