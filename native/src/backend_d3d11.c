@@ -9930,6 +9930,8 @@ static ID3D11Texture2D *s_mv_tex;
 static ID3D11ShaderResourceView *s_mv_srv, *s_mv_black;
 static ID3D11SamplerState *s_mv_smp;
 static int s_mv_w, s_mv_h, s_mv_have;
+static int s_mv_cover;           /* the mod's movie was up: frames the black may still stay (see movie_frame) */
+static uint32_t s_mv_game_flip;  /* the last frame the game drew its own movie on, while s_mv_cover */
 static void movie_frame(RenderTarget *best)
 {
     extern int hitz_movie_active(void);
@@ -9939,7 +9941,17 @@ static void movie_frame(RenderTarget *best)
     int w = 0, h = 0, slot = -1, ended = 0;
     UINT W, H;
     D3D11_VIEWPORT vp;
-    if (!hitz_movie_active()) { s_mv_have = 0; return; }
+    if (!hitz_movie_active()) {
+        /* the game asks for its title screen a frame or so before it stops drawing its own movie: black until then */
+        s_mv_have = 0;
+        if (!s_mv_cover) return;
+        if (s_mv_game_flip != g.flips) {
+            fprintf(stderr, "[MOVIE] the game's own movie hidden for %d more frames\n", 60 - s_mv_cover);
+            s_mv_cover = 0;
+            return;
+        }
+        s_mv_cover--;
+    } else s_mv_cover = 60;
     if (!best || !best->rtv || !cc_setup()) return;
     if (!s_mv_black) {
         static const uint32_t blk = 0xFF000000u;
@@ -10397,6 +10409,10 @@ static void be_flip(void)
 static void be_draw(const Nv2aSurface *s, const Nv2aBatch *b)
 {
     uint64_t t0 = qpc_us();
+    if (s_mv_cover && b) {                 /* the game's own movie, hidden under a mod's */
+        const Nv2aBatchExt *xm = nv2a_pbx_current();
+        if (full_movie_tex((xm && xm->tex_valid[0]) ? &xm->tex[0] : b->texture)) s_mv_game_flip = g.flips;
+    }
     if (s_pack_kit && b && s) {            /* a mod's frame tiles gather in their layer; anything else lays it down first */
         const Nv2aBatchExt *xk = nv2a_pbx_current();
         const Nv2aTexture *tk = (xk && xk->tex_valid[0]) ? &xk->tex[0] : b->texture;
