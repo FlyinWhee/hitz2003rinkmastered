@@ -285,7 +285,7 @@ static int msaa_effective(void)
 }
 
 #define SET_ITEMS 25
-enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_TRIVIA, IT_SLEEVE, IT_CLOSE, IT_QUIT, IT_WEAR, IT_PORTRAIT, IT_NOINTRO, IT_MODELS };   /* IT_WEAR and after: in-game screen only, not F1's */
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_TRIVIA, IT_SLEEVE, IT_CLOSE, IT_QUIT, IT_WEAR, IT_PORTRAIT, IT_NOINTRO, IT_MODELS, IT_CUTS };   /* IT_WEAR and after: in-game screen only, not F1's */
 
 static volatile LONG s_bugcap_req;          /* F12: a bug capture (bugcap_frame) */
 static volatile LONG s_site_req;            /* Ctrl+F12: a website pair (1); Ctrl+Shift+F12: start / stop a clip (2) */
@@ -376,6 +376,7 @@ static int s_pp_fxaa = 1, s_pp_sharp = 0, s_pp_color = 0;
 static int s_ssao = 1;   /* ambient occlusion: 0 off, 1 low, 2 high */
 static int s_wear = 1;   /* ice wear: what the skaters do live (short-lived cuts, stop scrapes, crease scuffs, wear where play has been) */
 static int s_models = 1;           /* players and crowd: 0 the game's models by size on screen, 1 always the full ones */
+static int s_wipes = 1;            /* between replay shots: 1 the game's wipes, 2 a crossfade, 0 the freeze without its depth (wipe_state) */
 int hitz_model_detail(void) { return s_models; }      /* recomp_manual.c model_detail */
 static int s_bloom = 1, s_haze = 1, s_sheen = 1, s_scratches = 1, s_rblur = 1;   /* reflections: 0 sharp, 1 soft, 2 softer */   /* bloom: 0 off, 1 low; arena haze: 0 off, 1 on */
 static int post_any(void) { return s_pp_fxaa || s_pp_sharp || s_pp_color; }
@@ -561,6 +562,7 @@ static void settings_load(void)
     s_bloom = clampi(cfg_get_s("post", "bloom", ENH_BLOOM), 0, 1);
     s_haze = clampi(cfg_get_s("post", "haze", ENH_HAZE), 0, 1);
     s_sheen = clampi(cfg_get_s("post", "sheen", ENH_SHEEN), 0, 1);
+    s_wipes = clampi(cfg_get("wipes", 1), 0, 2);
     s_models = clampi(cfg_get("model_detail", ENH_MODELS), 0, 1);
     if (getenv("RECOMP_MODEL_DETAIL")) s_models = clampi(atoi(getenv("RECOMP_MODEL_DETAIL")), 0, 1);   /* test override, not saved */
     s_scratches = clampi(cfg_get_s("post", "scratches", ENH_SCRATCHES), 0, 1);
@@ -630,7 +632,7 @@ static int set_count(int i)
     case IT_INTRO: return 3;
     case IT_SHARP: return 4;
     case IT_SSAO: return 3;
-    case IT_BLOOM: case IT_HAZE: case IT_SHEEN: case IT_SCRATCH: case IT_WEAR: case IT_PORTRAIT: case IT_NOINTRO: case IT_MODELS: return 2;
+    case IT_BLOOM: case IT_HAZE: case IT_SHEEN: case IT_SCRATCH: case IT_WEAR: case IT_PORTRAIT: case IT_NOINTRO: case IT_MODELS: case IT_CUTS: return 2;
     case IT_RBLUR: return 5;
     case IT_HIRES: return set_disabled(IT_HIRES) ? 0 : 2;
     }
@@ -654,6 +656,7 @@ static int set_get(int i)
     case IT_SCRATCH: return s_scratches;
     case IT_WEAR: return s_wear;
     case IT_MODELS: return s_models;
+    case IT_CUTS: return s_wipes == 2;
     case IT_RBLUR: return s_rblur;
     case IT_INTRO: { int v = cfg_get_s("startup", "fast_intro", ENH_FAST_INTRO); return v < 0 ? 0 : v > 2 ? 2 : v; }
     case IT_STRETCH: return s_stretch ? 1 : 0;
@@ -689,6 +692,7 @@ static const char *set_text(int i)
     case IT_SCRATCH: return v ? "On" : "Off";
     case IT_WEAR: return v ? "On" : "Off";
     case IT_MODELS: return v ? "Full" : "Original";
+    case IT_CUTS: return v ? "Crossfade" : "Wipes";
     case IT_RBLUR: return v == 4 ? "Modern" : v == 3 ? "Realistic" : v == 2 ? "Softer" : v ? "Soft" : "Sharp";
     case IT_ICE: return SET_ICE[v];
     case IT_STRETCH: return SET_STRETCH[v];
@@ -767,6 +771,7 @@ static void set_put(int i, int v)
     case IT_SHEEN: s_sheen = v; cfg_put_s("post", "sheen", v); break;
     case IT_SCRATCH: s_scratches = v; cfg_put_s("post", "scratches", v); break;
     case IT_MODELS: s_models = v; cfg_put("model_detail", v); break;
+    case IT_CUTS: s_wipes = v ? 2 : 1; cfg_put("wipes", s_wipes); break;
     case IT_WEAR: s_wear = v; cfg_put_s("post", "wear", v); break;
     case IT_RBLUR: s_rblur = v; cfg_put_s("post", "reflections", v); break;
     case IT_FPS: s_fpsi = v; s_present_override = -1; cfg_put("frame_rate", (int)SET_FPS_HZ[v]); xbox_set_vblank_hz(SET_FPS_HZ[v] ? SET_FPS_HZ[v] : 60); break;
@@ -898,7 +903,7 @@ static const int GM_TOP[] = { IT_PRESET, IT_QUALITY, IT_FS, IT_ADV, IT_CTRL, IT_
 static const int GM_ADV[] = { IT_HDR_DISPLAY, IT_FS, IT_RES, IT_WIDE, IT_HUD, IT_STRETCH, IT_FPS, IT_VSYNC,
                               IT_HDR_IMAGE, IT_AA, IT_PAA, IT_ANISO, IT_MODELS, IT_SHARP, IT_COLOR,
                               IT_HDR_ARENA, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_WEAR, IT_RBLUR,
-                              IT_HDR_GAME, IT_SLEEVE, IT_PORTRAIT, IT_INTRO, IT_NOINTRO, IT_TRIVIA };
+                              IT_HDR_GAME, IT_CUTS, IT_SLEEVE, IT_PORTRAIT, IT_INTRO, IT_NOINTRO, IT_TRIVIA };
 static int s_gm_page;                        /* 0 top, 1 advanced, 2 controls (its own screen), 3 mods, 4 the mod's parts */
 #define MODS_ROWS 20                         /* the mods page: NONE and up to 19 mods */
 static int gm_top_n(void);
@@ -984,6 +989,7 @@ static const char *gm_label(int it)
     case IT_SCRATCH: return "ICE SCRATCHES:";
     case IT_WEAR: return "ICE WEAR:";
     case IT_MODELS: return "MODEL DETAIL:";
+    case IT_CUTS: return "REPLAY TRANSITIONS:";
     case IT_RBLUR: return "REFLECTIONS:";
     case IT_QUIT: return "EXIT GAME";
     case IT_PRESET: return "PRESENTATION:";
@@ -1025,6 +1031,7 @@ static const char *gm_help(int it)
     case IT_SHEEN: return "THE ARENA LIGHTS GLINT ON FRESH ICE";
     case IT_SCRATCH: return "MARKED ICE THAT AGES OVER A PERIOD";
     case IT_MODELS: return "FULL: THE BEST MODELS AT ANY DISTANCE";
+    case IT_CUTS: return "BETWEEN REPLAY SHOTS: THE GAME'S WIPES, OR A CROSSFADE";
     case IT_WEAR: return "SKATES CUT, SCRAPE AND SCUFF THE ICE LIVE";
     case IT_RBLUR: return "HOW SHARP PLAYERS AND BOARDS REFLECT IN THE ICE";
     case IT_QUIT: { static char q[200]; snprintf(q, sizeof q, "CLOSE %s", hitz_caps(HITZ_FULL_NAME)); return q; }
@@ -1068,6 +1075,7 @@ static void gm_value(int it, char *out, size_t n)
     case IT_RBLUR: snprintf(out, n, "%s", v == 4 ? "MODERN" : v == 3 ? "REALISTIC" : v == 2 ? "SOFTER" : v ? "SOFT" : "SHARP"); return;
     case IT_BLOOM: snprintf(out, n, "%s", v ? "LOW" : "OFF"); return;
     case IT_MODELS: snprintf(out, n, "%s", v ? "FULL" : "ORIGINAL"); return;
+    case IT_CUTS: snprintf(out, n, "%s", v ? "CROSSFADE" : "WIPES"); return;
     case IT_INTRO: snprintf(out, n, "%s", v == 2 ? "SKIP" : v ? "FAST" : "OFF"); return;
     }
     snprintf(out, n, "%s", v ? "ON" : "OFF");
@@ -7286,16 +7294,28 @@ static void mesh_dump(const Nv2aBatchExt *x, const Nv2aGpuVs *gv)
 /* The masked transitions stamp the mask's part above a rising level into the depth buffer and draw the held screen where
  * that depth is. But the game's end of scene has turned the depth test and writes off, so the held screen covered
  * everything: half a second of a frozen picture, then a cut. The PS2 version shows the wipes (user, 2026-12-31); whether
- * the Xbox did is not known. Give the two draws the depth they were written for. [display] wipes=0: the freeze. */
+ * the Xbox did is not known. Give the two draws the depth they were written for. REPLAY TRANSITIONS
+ * ([display] wipes): 1 wipes; 2 a crossfade in their place; 0 the freeze. */
 static const Nv2aRenderState *wipe_state(const RenderTarget *r, const Nv2aBatch *b, const Nv2aRenderState *rs)
 {
     static Nv2aRenderState w;
     static uint32_t mask_flip = 0xFFFFFFFFu;
-    static int on = -1;
     int k = snap_draw(r, b);
     if (!k) return rs;
-    if (on < 0) on = cfg_get_s("display", "wipes", 1) != 0;
-    if (!on || !r->dsv || rs->depth_test_enable) return rs;
+    if (s_wipes == 2 && k == 2 && rs->alpha_test_enable) {       /* the mask: not drawn */
+        w = *rs; w.color_mask = 0; w.depth_write = 0;
+        mask_flip = g.flips;
+        return &w;
+    }
+    if (s_wipes == 2 && k == 1 && rs->depth_func == 0x202 && mask_flip == g.flips) {
+        /* the mask's level goes 0..255 over half a second; the game's own crossfade takes a quarter */
+        uint32_t lv = rs->alpha_ref & 0xFFu, a = lv < 128u ? 255u - 2u * lv : 0u;
+        w = *rs; w.depth_test_enable = 0; w.depth_write = 0;
+        w.blend_enable = 1; w.blend_eq = 0x8006; w.blend_src = 0x8003; w.blend_dst = 0x8004;   /* by a constant alpha */
+        w.blend_color = a << 24;
+        return &w;
+    }
+    if (!s_wipes || !r->dsv || rs->depth_test_enable) return rs;
     if (k == 2 && rs->alpha_test_enable) {
         w = *rs; w.depth_test_enable = 1; w.depth_func = 0x207; w.depth_write = 1; w.color_mask = 0;   /* always */
         mask_flip = g.flips;
