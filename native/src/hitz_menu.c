@@ -372,7 +372,7 @@ static void setup(Canvas *c, uint32_t *px, int cw, int ch)
 static void panel(Canvas *c, float x0, float y0, float x1, float y1, const char *left, const char *right,
                   const char *strip)
 {
-    float sl = 0.9f, sr = 0.7f;
+    float sl = 0.9f, sr = 0.7f, ss = 0.6f, room = x1 - x0 - 36, w;
     box(c, x0, y0, x1, y1, 12, PANEL_BLACK, 120, 122, 128, 255);
     if (right && right[0])                                                       /* keep the two apart */
         while (sl > 0.6f && text_width(F_TITLE, left, sl) + text_width(F_TITLE, right, sr) > x1 - x0 - 46) {
@@ -382,7 +382,9 @@ static void panel(Canvas *c, float x0, float y0, float x1, float y1, const char 
     if (right && right[0]) text(c, F_TITLE, right, x1 - 13, y0 + 15, sr, 2, 255, 255, 255, 255);
     if (!strip) return;
     box(c, x0 + 10, y0 + 30, x1 - 10, y0 + 52, 7, 0, 0, 0, 70, OUTLINE);
-    text(c, F_BOLD, strip, (x0 + x1) / 2, y0 + 41.5f, 0.6f, 1, 70, 70, 238, 255);
+    w = text_width(F_BOLD, strip, ss);
+    if (w > room) ss *= room / w;                                                /* a long line stays inside the strip */
+    text(c, F_BOLD, strip, (x0 + x1) / 2, y0 + 41.5f, ss, 1, 70, 70, 238, 255);
 }
 
 /* A and B under the panel's right edge, where the pause menu puts its A SELECT */

@@ -248,7 +248,6 @@ static volatile LONG s_menu_request;         /* set by the pause-menu hook (reco
 extern volatile int nhl_input_block;           /* usb_gamepad.c override: the game sees neutral pads */
 static int s_pad_valid, s_unblock_wait;   /* controller 1 driving the overlay / waiting for its buttons to be released */
 static DWORD s_unblock_t;
-static RECT s_set_row[16];
 static int s_ztex_flush;          /* zeta_as_texture: drop its cached copies */
 static void rt_reset_all(void);
 static void ssao_reset(void);
@@ -1003,7 +1002,7 @@ static const char *gm_help(int it)
 {
     switch (it) {
     case IT_RES: return "SHARPER PICTURE. AUTO FITS YOUR SCREEN, UP TO 1080P";
-    case IT_WIDE: return "WIDER VIEW OF THE ICE IN GAMES. MENUS STAY 4:3";
+    case IT_WIDE: return "WIDER VIEW OF THE ICE, AND WIDE MENUS";
     case IT_FS: return "FILL THE SCREEN OR PLAY IN A WINDOW";
     case IT_STRETCH: return "STRETCH THE 4:3 PICTURE TO THE WINDOW SHAPE";
     case IT_FPS: return "FRAME RATE CAP. 60 IS THE ORIGINAL";
@@ -1015,8 +1014,8 @@ static const char *gm_help(int it)
     case IT_COLOR: return "ORIGINAL OR SLIGHTLY RICHER COLOR";
     case IT_INTRO: return "SKIP GOES STRAIGHT TO THE INTRO MOVIE. NEXT LAUNCH";
     case IT_HUD: return "SCORES AND BOOST METERS OUT BY THE SCREEN EDGES";
-    case IT_TRIVIA: return "NO TRIVIA QUESTION AFTER A MATCH (THE GAME STILL SAVES)";
-    case IT_SLEEVE: return "NUMBERS ON THE SLEEVES, FOR THE MOD TEAMS THAT HAVE THEM";
+    case IT_TRIVIA: return "NO TRIVIA QUESTION AFTER A MATCH";
+    case IT_SLEEVE: return "SLEEVE NUMBERS, ON MOD TEAMS THAT HAVE THEM";
     case IT_NOINTRO: return "STRAIGHT TO THE TITLE SCREEN, NO INTRO MOVIE";
     case IT_PORTRAIT: return "PLAYER PHOTOS NOT SQUEEZED. NEXT LAUNCH";
     case IT_SSAO: return "SOFT CONTACT SHADING ON THE ICE, BOARDS AND CROWD";
@@ -1024,17 +1023,17 @@ static const char *gm_help(int it)
     case IT_HAZE: return "A FAINT HAZE OVER THE FAR STANDS AND RAFTERS";
     case IT_SHEEN: return "THE ARENA LIGHTS GLINT ON FRESH ICE";
     case IT_SCRATCH: return "MARKED ICE THAT AGES OVER A PERIOD";
-    case IT_MODELS: return "FULL: PLAYERS AND CROWD NEVER SWAP MODELS";
+    case IT_MODELS: return "FULL: THE BEST MODELS AT ANY DISTANCE";
     case IT_WEAR: return "SKATES CUT, SCRAPE AND SCUFF THE ICE LIVE";
     case IT_RBLUR: return "HOW SHARP PLAYERS AND BOARDS REFLECT IN THE ICE";
     case IT_QUIT: { static char q[200]; snprintf(q, sizeof q, "CLOSE %s", hitz_caps(HITZ_FULL_NAME)); return q; }
     case IT_PRESET: return preset_get() == 0 ? "THE GAME AS IT SHIPPED, AT ITS OWN RESOLUTION"
                          : preset_enhanced() ? "SHARPER AND WIDER, WITH NEW LIGHTING AND ICE"
-                         : "YOUR OWN MIX FROM ADVANCED SETTINGS";
+                         : "YOUR OWN MIX, SET IN CUSTOMIZE";
     case IT_QUALITY: return preset_get() == 3 ? "LIGHTER ON THE GRAPHICS CARD, FOR WEAKER PCS"
                           : "EVERY EFFECT AT ITS BEST";
     case IT_ADV: return "EVERY DISPLAY AND GRAPHICS OPTION";
-    case IT_CTRL: return "REMAP THE BUTTONS AND SET VIBRATION, PER CONTROLLER";
+    case IT_CTRL: return "BUTTONS AND VIBRATION, FOR EACH CONTROLLER";
     case IT_MOD: {
         static char h[80];
         if (s_mod_n < 0) mods_refresh();
@@ -1067,6 +1066,7 @@ static void gm_value(int it, char *out, size_t n)
     case IT_SSAO: snprintf(out, n, "%s", v == 2 ? "HIGH" : v ? "LOW" : "OFF"); return;
     case IT_RBLUR: snprintf(out, n, "%s", v == 4 ? "MODERN" : v == 3 ? "REALISTIC" : v == 2 ? "SOFTER" : v ? "SOFT" : "SHARP"); return;
     case IT_BLOOM: snprintf(out, n, "%s", v ? "LOW" : "OFF"); return;
+    case IT_MODELS: snprintf(out, n, "%s", v ? "FULL" : "ORIGINAL"); return;
     case IT_INTRO: snprintf(out, n, "%s", v == 2 ? "SKIP" : v ? "FAST" : "OFF"); return;
     }
     snprintf(out, n, "%s", v ? "ON" : "OFF");
@@ -1209,7 +1209,7 @@ static int gm_quit_draw(void)
 
 static void set_draw(void)
 {
-    RECT cr, rr;
+    RECT cr, rr, row;
     POINT o = { 0, 0 };
     int cw, ch, dw, dh, dx, dy, rh, i, x, y;
     BITMAPINFO bi;
@@ -1268,13 +1268,13 @@ static void set_draw(void)
         char buf[96];
         y = dy + rh * 14 / 10 + i * rh;
         x = dx + rh / 3;
-        SetRect(&s_set_row[i], x, y, dx + dw - rh / 3, y + rh * 82 / 100);
+        SetRect(&row, x, y, dx + dw - rh / 3, y + rh * 82 / 100);
         br = CreateSolidBrush(sel ? RGB(255, 122, 0) : set_disabled(i) ? RGB(28, 34, 46) : RGB(52, 60, 78));   /* the quit prompt's buttons */
-        FillRect(mdc, &s_set_row[i], br); DeleteObject(br);
+        FillRect(mdc, &row, br); DeleteObject(br);
         SetTextColor(mdc, sel ? RGB(10, 10, 14) : set_disabled(i) ? RGB(92, 100, 114) : RGB(200, 210, 225));
-        rr = s_set_row[i]; rr.left += rh / 3;
+        rr = row; rr.left += rh / 3;
         DrawTextA(mdc, SET_LABEL[i], -1, &rr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        rr = s_set_row[i]; rr.right -= rh / 3;
+        rr = row; rr.right -= rh / 3;
         if (set_count(i))
             snprintf(buf, sizeof buf, "<  %s  >", set_text(i));
         else if (i == IT_QUIT && s_set_armed)
