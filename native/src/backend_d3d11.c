@@ -285,7 +285,7 @@ static int msaa_effective(void)
 }
 
 #define SET_ITEMS 25
-enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_TRIVIA, IT_SLEEVE, IT_CLOSE, IT_QUIT, IT_WEAR, IT_PORTRAIT, IT_NOINTRO };   /* IT_WEAR and after: in-game screen only, not F1's */
+enum { IT_RES, IT_FS, IT_WIDE, IT_STRETCH, IT_VSYNC, IT_FPS, IT_AA, IT_ANISO, IT_ICE, IT_PAA, IT_SHARP, IT_COLOR, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_RBLUR, IT_HIRES, IT_INTRO, IT_HUD, IT_TRIVIA, IT_SLEEVE, IT_CLOSE, IT_QUIT, IT_WEAR, IT_PORTRAIT, IT_NOINTRO, IT_MODELS };   /* IT_WEAR and after: in-game screen only, not F1's */
 
 static volatile LONG s_bugcap_req;          /* F12: a bug capture (bugcap_frame) */
 static volatile LONG s_site_req;            /* Ctrl+F12: a website pair (1); Ctrl+Shift+F12: start / stop a clip (2) */
@@ -375,6 +375,8 @@ static int s_hud_edges = 1;
 static int s_pp_fxaa = 1, s_pp_sharp = 0, s_pp_color = 0;
 static int s_ssao = 1;   /* ambient occlusion: 0 off, 1 low, 2 high */
 static int s_wear = 1;   /* ice wear: what the skaters do live (short-lived cuts, stop scrapes, crease scuffs, wear where play has been) */
+static int s_models = 1;           /* players and crowd: 0 the game's models by size on screen, 1 always the full ones */
+int hitz_model_detail(void) { return s_models; }      /* recomp_manual.c model_detail */
 static int s_bloom = 1, s_haze = 1, s_sheen = 1, s_scratches = 1, s_rblur = 1;   /* reflections: 0 sharp, 1 soft, 2 softer */   /* bloom: 0 off, 1 low; arena haze: 0 off, 1 on */
 static int post_any(void) { return s_pp_fxaa || s_pp_sharp || s_pp_color; }
 /* Enhanced ice, settings.ini [ice] mode (0 original, 1 enhanced). Strength and scale are tuning
@@ -559,6 +561,8 @@ static void settings_load(void)
     s_bloom = clampi(cfg_get_s("post", "bloom", ENH_BLOOM), 0, 1);
     s_haze = clampi(cfg_get_s("post", "haze", ENH_HAZE), 0, 1);
     s_sheen = clampi(cfg_get_s("post", "sheen", ENH_SHEEN), 0, 1);
+    s_models = clampi(cfg_get("model_detail", ENH_MODELS), 0, 1);
+    if (getenv("RECOMP_MODEL_DETAIL")) s_models = clampi(atoi(getenv("RECOMP_MODEL_DETAIL")), 0, 1);   /* test override, not saved */
     s_scratches = clampi(cfg_get_s("post", "scratches", ENH_SCRATCHES), 0, 1);
     s_wear = clampi(cfg_get_s("post", "wear", ENH_WEAR), 0, 1);
     if (getenv("RECOMP_SCRATCHES")) s_scratches = clampi(atoi(getenv("RECOMP_SCRATCHES")), 0, 1);   /* test override, not saved */
@@ -626,7 +630,7 @@ static int set_count(int i)
     case IT_INTRO: return 3;
     case IT_SHARP: return 4;
     case IT_SSAO: return 3;
-    case IT_BLOOM: case IT_HAZE: case IT_SHEEN: case IT_SCRATCH: case IT_WEAR: case IT_PORTRAIT: case IT_NOINTRO: return 2;
+    case IT_BLOOM: case IT_HAZE: case IT_SHEEN: case IT_SCRATCH: case IT_WEAR: case IT_PORTRAIT: case IT_NOINTRO: case IT_MODELS: return 2;
     case IT_RBLUR: return 5;
     case IT_HIRES: return set_disabled(IT_HIRES) ? 0 : 2;
     }
@@ -649,6 +653,7 @@ static int set_get(int i)
     case IT_SHEEN: return s_sheen;
     case IT_SCRATCH: return s_scratches;
     case IT_WEAR: return s_wear;
+    case IT_MODELS: return s_models;
     case IT_RBLUR: return s_rblur;
     case IT_INTRO: { int v = cfg_get_s("startup", "fast_intro", ENH_FAST_INTRO); return v < 0 ? 0 : v > 2 ? 2 : v; }
     case IT_STRETCH: return s_stretch ? 1 : 0;
@@ -683,6 +688,7 @@ static const char *set_text(int i)
     case IT_SHEEN: return v ? "On" : "Off";
     case IT_SCRATCH: return v ? "On" : "Off";
     case IT_WEAR: return v ? "On" : "Off";
+    case IT_MODELS: return v ? "Full" : "Original";
     case IT_RBLUR: return v == 4 ? "Modern" : v == 3 ? "Realistic" : v == 2 ? "Softer" : v ? "Soft" : "Sharp";
     case IT_ICE: return SET_ICE[v];
     case IT_STRETCH: return SET_STRETCH[v];
@@ -760,6 +766,7 @@ static void set_put(int i, int v)
     case IT_HAZE: s_haze = v; cfg_put_s("post", "haze", v); break;
     case IT_SHEEN: s_sheen = v; cfg_put_s("post", "sheen", v); break;
     case IT_SCRATCH: s_scratches = v; cfg_put_s("post", "scratches", v); break;
+    case IT_MODELS: s_models = v; cfg_put("model_detail", v); break;
     case IT_WEAR: s_wear = v; cfg_put_s("post", "wear", v); break;
     case IT_RBLUR: s_rblur = v; cfg_put_s("post", "reflections", v); break;
     case IT_FPS: s_fpsi = v; s_present_override = -1; cfg_put("frame_rate", (int)SET_FPS_HZ[v]); xbox_set_vblank_hz(SET_FPS_HZ[v] ? SET_FPS_HZ[v] : 60); break;
@@ -889,7 +896,7 @@ static const int GM_TOP[] = { IT_PRESET, IT_QUALITY, IT_FS, IT_ADV, IT_CTRL, IT_
 #define IT_HDR_GAME 113
 #define IT_IS_HDR(it) ((it) >= IT_HDR_DISPLAY && (it) <= IT_HDR_GAME)
 static const int GM_ADV[] = { IT_HDR_DISPLAY, IT_FS, IT_RES, IT_WIDE, IT_HUD, IT_STRETCH, IT_FPS, IT_VSYNC,
-                              IT_HDR_IMAGE, IT_AA, IT_PAA, IT_ANISO, IT_SHARP, IT_COLOR,
+                              IT_HDR_IMAGE, IT_AA, IT_PAA, IT_ANISO, IT_MODELS, IT_SHARP, IT_COLOR,
                               IT_HDR_ARENA, IT_SSAO, IT_BLOOM, IT_HAZE, IT_SHEEN, IT_SCRATCH, IT_WEAR, IT_RBLUR,
                               IT_HDR_GAME, IT_SLEEVE, IT_PORTRAIT, IT_INTRO, IT_NOINTRO, IT_TRIVIA };
 static int s_gm_page;                        /* 0 top, 1 advanced, 2 controls (its own screen), 3 mods, 4 the mod's parts */
@@ -916,7 +923,7 @@ static const struct { int it, orig, enh, low; } PRESETS[] = {
     { IT_SHEEN, 0, ENH_SHEEN, ENH_SHEEN }, { IT_SCRATCH, 0, ENH_SCRATCHES, ENH_SCRATCHES }, { IT_WEAR, 0, ENH_WEAR, ENH_WEAR },
     { IT_RBLUR, 0, ENH_REFLECTIONS, 1 }, { IT_ICE, 0, ENH_ICE, ENH_ICE }, { IT_HIRES, 0, ENH_HIRES, ENH_HIRES },
     { IT_INTRO, 0, ENH_FAST_INTRO, ENH_FAST_INTRO }, { IT_HUD, 0, ENH_HUD_EDGES, ENH_HUD_EDGES }, { IT_SLEEVE, 0, ENH_SLEEVES, ENH_SLEEVES },
-    { IT_PORTRAIT, 0, ENH_PORTRAITS, ENH_PORTRAITS },
+    { IT_PORTRAIT, 0, ENH_PORTRAITS, ENH_PORTRAITS }, { IT_MODELS, 0, ENH_MODELS, ENH_MODELS },
 };
 #define PRESET_N ((int)(sizeof PRESETS / sizeof PRESETS[0]))
 static int set_get(int i);
@@ -976,6 +983,7 @@ static const char *gm_label(int it)
     case IT_SHEEN: return "ICE SHEEN:";
     case IT_SCRATCH: return "ICE SCRATCHES:";
     case IT_WEAR: return "ICE WEAR:";
+    case IT_MODELS: return "MODEL DETAIL:";
     case IT_RBLUR: return "REFLECTIONS:";
     case IT_QUIT: return "EXIT GAME";
     case IT_PRESET: return "PRESENTATION:";
@@ -1016,6 +1024,7 @@ static const char *gm_help(int it)
     case IT_HAZE: return "A FAINT HAZE OVER THE FAR STANDS AND RAFTERS";
     case IT_SHEEN: return "THE ARENA LIGHTS GLINT ON FRESH ICE";
     case IT_SCRATCH: return "MARKED ICE THAT AGES OVER A PERIOD";
+    case IT_MODELS: return "FULL: PLAYERS AND CROWD NEVER SWAP MODELS";
     case IT_WEAR: return "SKATES CUT, SCRAPE AND SCUFF THE ICE LIVE";
     case IT_RBLUR: return "HOW SHARP PLAYERS AND BOARDS REFLECT IN THE ICE";
     case IT_QUIT: { static char q[200]; snprintf(q, sizeof q, "CLOSE %s", hitz_caps(HITZ_FULL_NAME)); return q; }

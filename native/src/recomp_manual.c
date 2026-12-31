@@ -122,10 +122,27 @@ void sub_00023E70_enter(void)
  * so fans at the sides of the wide image were culled. In wide frames, a 4:3 perspective copy
  * (aspect = -m5/m0, as 0x23E70 builds it) gets the wide aspect before the planes are made. */
 extern int hitz_widescreen_frame_wide(void);
+/* MODEL DETAIL. The game swaps models by their size on screen, seen as a jump when the camera closes in: a player
+ * (sub_001B9D80) is player15 / player33 / the full model (a goalie Player33 / Player) under 0.15 / 0.4 of the screen's
+ * height; a fan (sub_000375A0) is fanhi / fanlo / a flat picture past 400 / 3000 of scaled squared distance. Both
+ * read their limits after this function's caller ran, and nothing else reads them. Full: the best model at any size. */
+extern int hitz_model_detail(void);    /* backend_d3d11.c */
+static void model_detail(void)
+{
+    static int was = -1;
+    int full = hitz_model_detail();
+    if (full == was) return;
+    was = full;
+    *(volatile float *)((uintptr_t)g_xbox_mem_offset + 0x004DDEF4u) = full ? -1.0f : *(volatile float *)((uintptr_t)g_xbox_mem_offset + 0x0030B128u);
+    *(volatile float *)((uintptr_t)g_xbox_mem_offset + 0x004DDEF8u) = full ? -1.0f : *(volatile float *)((uintptr_t)g_xbox_mem_offset + 0x0030B12Cu);
+    *(volatile float *)((uintptr_t)g_xbox_mem_offset + 0x002B9EBCu) = full ? 1e30f : 400.0f;
+    *(volatile float *)((uintptr_t)g_xbox_mem_offset + 0x002B9EC0u) = full ? 1e30f : 3000.0f;
+}
 void sub_00037210_enter(void)
 {
     volatile float *m = (volatile float *)((uintptr_t)g_xbox_mem_offset + 0x00359720u);
     float a = hitz_widescreen_aspect(), cur;
+    model_detail();
     if (a <= 1.34f || !hitz_widescreen_frame_wide()) return;
     if (!(m[0] > 0.0f) || !(m[5] < 0.0f) || m[3] != 0.0f || m[11] == 0.0f) return;   /* perspective only */
     cur = -m[5] / m[0];
