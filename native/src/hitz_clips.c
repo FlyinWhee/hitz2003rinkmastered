@@ -114,7 +114,7 @@ void hitz_clips_stamp(char *out, int n)
 }
 
 /* ---- state ---- */
-enum { C_FRAME = 1, C_CUT, C_SAVE, C_DBEGIN, C_DFRAME, C_DEND, C_OFF };
+enum { C_FRAME = 1, C_CUT, C_UNKEEP, C_SAVE, C_DBEGIN, C_DFRAME, C_DEND, C_OFF };
 typedef struct {
     int op, buf, w, h, ok;
     int64_t a, b;
@@ -707,6 +707,7 @@ static DWORD WINAPI worker(void *arg)
             trim(&ring, c.a);
             break;
         case C_CUT: key = 1; break;                                      /* an exact first frame */
+        case C_UNKEEP: if (s_keep == c.a) s_keep = 0; break;             /* the recording's save is done (or it was thrown away) */
         case C_SAVE:
             if (run.x) enc_pump(&run, 2, 300);
             start_save(&ring, c.a, c.b, &c.info, 1);
@@ -830,7 +831,16 @@ void hitz_clips_direct_push(uint8_t *p, int w, int h, int64_t t) { push_frame(C_
 void hitz_clips_direct_begin(int w, int h, const HitzClipInfo *i) { send_op(C_DBEGIN, w, h, 0, 0, 0, i); }
 void hitz_clips_direct_end(int ok) { send_op(C_DEND, 0, 0, 0, 0, ok, NULL); }
 void hitz_clips_cut(void) { send_op(C_CUT, 0, 0, 0, 0, 0, NULL); }
-void hitz_clips_keep(int64_t from) { s_keep = from; }
+void hitz_clips_keep(int64_t from)
+{   /* the end goes through the queue: cleared at once, the frames still waiting in front of the save trimmed the
+     * recording to its last 23 seconds before it was written */
+    int64_t was = s_keep;
+    Cmd c;
+    if (from || !was) { s_keep = from; return; }
+    memset(&c, 0, sizeof c);
+    c.op = C_UNKEEP; c.buf = -1; c.a = was;
+    if (!cmd_send(&c)) s_keep = 0;
+}
 void hitz_clips_save(int64_t a, int64_t b, const HitzClipInfo *i) { send_op(C_SAVE, 0, 0, a, b, 0, i); }
 
 void hitz_clips_missed(void)
