@@ -688,6 +688,7 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == '/api/mod/export_show':
                 self._send(200, saving.show())
             elif u.path == '/api/mod/info':
+                modpkg.refresh_teams(safe_mod(body['mod']))
                 self._send(200, modpkg.set_info(safe_mod(body['mod']), body.get('fields', {})))
             elif u.path in ('/api/mod/title_image', '/api/mod/title_logo'):   # the screen's picture / the logo (data URL), or none
                 b64 = (body.get('data') or '').partition(',')[2]

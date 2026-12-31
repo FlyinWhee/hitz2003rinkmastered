@@ -2442,6 +2442,32 @@ static RcSpec s_spec[RC_SPEC_MAX];
 static uint32_t s_nspec, s_spec_fail;
 static uint64_t s_spec_ms;
 
+static uint32_t s_rc_cube;          /* the draw's stages with a cube map bound (bit = stage) */
+
+/* The combiner shader's text with stage st a cube map: sampled by direction, its value used. Done on the text, not
+ * with an #ifdef in it, so every other draw's shader keeps its text (the Linux shader seed is keyed by it). */
+static size_t rc_cube_text(char *src, size_t len, uint32_t st)
+{
+    char from[5][160], to[5][80];
+    int i;
+    snprintf(from[0], 160, "Texture2D tx%u :", st);                snprintf(to[0], 80, "TextureCube tx%u :", st);
+    snprintf(from[1], 160, "r = tx%u.Sample(sm%u, uv);", st, st);  snprintf(to[1], 80, "r = 0;");
+    snprintf(from[2], 160, "tx%u.Sample(sm%u, tcs[%u].xy / ((tcs[%u].w != 0.0) ? tcs[%u].w : 1.0) * uvs[%u].xy)", st, st, st, st, st, st);
+    snprintf(to[2], 80, "tx%u.Sample(sm%u, tcs[%u].xyz)", st, st, st);
+    snprintf(from[3], 160, "if (NEEDS(%uu))", st);                 snprintf(to[3], 80, "if (true)");
+    snprintf(from[4], 160, "if (mode == 3u) return float4(1, 1, 1, 1);"); snprintf(to[4], 80, "if (mode == 3u) return s;");
+    src[len] = 0;
+    for (i = 0; i < 5; i++) {
+        char *p = strstr(src, from[i]);
+        size_t a = strlen(from[i]), b = strlen(to[i]);
+        if (!p) { if (i < 4) return 0; continue; }           /* the last is shared by the stages */
+        memmove(p + b, p + a, len - (size_t)(p - src) - a + 1);
+        memcpy(p, to[i], b);
+        len = len - a + b;
+    }
+    return len;
+}
+
 static ID3D11PixelShader *rc_get_ps(const RcConsts *c)
 {
     uint32_t n = c->hdr[0] & 255u, i;
@@ -2458,6 +2484,7 @@ static ID3D11PixelShader *rc_get_ps(const RcConsts *c)
         uint32_t k;
         for (k = 0; k < 4; k++) { h ^= c->stg[2 * i][k]; h *= 1099511628211ull; }
     }
+    if (s_rc_cube) { h ^= s_rc_cube; h *= 1099511628211ull; }
     for (i = 0; i < s_nspec; i++)
         if (s_spec[i].key == h) return s_spec[i].ps ? s_spec[i].ps : g.ps_rc;
     if (s_nspec >= RC_SPEC_MAX) return g.ps_rc;
@@ -2474,8 +2501,9 @@ static ID3D11PixelShader *rc_get_ps(const RcConsts *c)
     len += (size_t)snprintf(src + len, 2048 - len, "\n");
     memcpy(src + len, k_hlsl_rc, sizeof k_hlsl_rc - 1);
     len += sizeof k_hlsl_rc - 1;
+    for (i = 0; i < 4 && len; i++) if (s_rc_cube >> i & 1u) len = rc_cube_text(src, len, i);
     t0 = GetTickCount();
-    blob = compile_hlsl_src(src, len, "ps_rc", "ps_4_0");
+    blob = len ? compile_hlsl_src(src, len, "ps_rc", "ps_4_0") : NULL;
     free(src);
     if (blob) {
         if (FAILED(shader_create_ps(blob, &ps)))
@@ -4033,6 +4061,90 @@ static ID3D11SamplerState *get_sampler(const Nv2aTexture *t)
     if (g.log && d.Filter == D3D11_FILTER_ANISOTROPIC) { static int n; if (n++ < 2) logf_("anisotropic sampler %ux\n", d.MaxAnisotropy); }
     cache_put(&s_samp, key, sizeof key, o);
     return o;
+}
+
+/* A cube map: its six faces decoded one by one (each with its mip levels, the next at a 128-byte boundary), made once
+ * for its content. Hitz has one or two small ones (64 x 64, R5G6B5): what the visors and the skates' steel reflect. */
+static ID3D11ShaderResourceView *cube_as_texture(const Nv2aTexture *t)
+{
+    static struct { uint32_t off, w, color, flip; uint64_t hash; ID3D11ShaderResourceView *srv; } c[16];
+    static int n;
+    const uint8_t *mem = (const uint8_t *)xbox_GetMemoryOffset() + t->offset;
+    uint32_t w = t->width, lv, levels = 1, bytes = 0, f, k, x, y, nl = t->levels ? t->levels : 1;
+    uint32_t texel = t->color == 0x0C || t->color == 0x0E || t->color == 0x0F ? 0 : t->color <= 5 ? 2 : t->color == 0x0B ? 1 : 4;
+    uint32_t *px, *p;
+    uint64_t h;
+    size_t need = 0;
+    int i;
+    D3D11_TEXTURE2D_DESC td;
+    D3D11_SHADER_RESOURCE_VIEW_DESC vd;
+    D3D11_SUBRESOURCE_DATA sd[6 * 10];
+    ID3D11Texture2D *tex = NULL;
+
+    if (!w || w != t->height || w > 512 || (w & (w - 1)) || t->pitch) return NULL;       /* swizzled or DXT, square */
+    for (lv = 0; lv < nl; lv++) {
+        uint32_t s = w >> lv ? w >> lv : 1;
+        bytes += texel ? s * s * texel : ((s + 3) / 4) * ((s + 3) / 4) * (t->color == 0x0C ? 8u : 16u);
+    }
+    bytes = (bytes + 127u) & ~127u;
+    for (i = 0; i < n; i++) if (c[i].off == t->offset && c[i].w == w && c[i].color == t->color) break;
+    if (i < n && c[i].flip == g.flips) return c[i].srv;
+    h = hash_span(mem, (size_t)bytes * 6);
+    if (i < n && c[i].hash == h) { c[i].flip = g.flips; return c[i].srv; }
+    if (i == n) { if (n < 16) n++; else i = (int)(g.flips & 15u); }
+    if (c[i].srv) { ID3D11ShaderResourceView_Release(c[i].srv); c[i].srv = NULL; }
+    c[i].off = t->offset; c[i].w = w; c[i].color = t->color; c[i].flip = g.flips; c[i].hash = h;
+    while (w >> levels) levels++;
+    for (lv = 0; lv < levels; lv++) need += (size_t)(w >> lv) * (w >> lv);
+    if (!(px = (uint32_t *)malloc(need * 6 * 4))) return NULL;
+    for (f = 0, p = px; f < 6; f++) {
+        Nv2aTexture face = *t;
+        face.offset += f * bytes;
+        if (!nv2a_backend_decode_texture(&face, p)) { free(px); return NULL; }
+        for (lv = 0; lv < levels; lv++) {
+            uint32_t s = w >> lv, *q = p + (size_t)s * s;
+            sd[f * levels + lv].pSysMem = p; sd[f * levels + lv].SysMemPitch = s * 4; sd[f * levels + lv].SysMemSlicePitch = 0;
+            for (y = 0; y < s / 2; y++) for (x = 0; x < s / 2; x++) {          /* the next level: 2 x 2 averaged */
+                uint32_t a[4], o = 0;
+                a[0] = p[2 * y * s + 2 * x]; a[1] = p[2 * y * s + 2 * x + 1]; a[2] = p[(2 * y + 1) * s + 2 * x]; a[3] = p[(2 * y + 1) * s + 2 * x + 1];
+                for (k = 0; k < 32; k += 8)
+                    o |= (((a[0] >> k & 255u) + (a[1] >> k & 255u) + (a[2] >> k & 255u) + (a[3] >> k & 255u) + 2u) / 4u) << k;
+                q[y * (s / 2) + x] = o;
+            }
+            p = q;
+        }
+    }
+    memset(&td, 0, sizeof td);
+    td.Width = td.Height = w; td.MipLevels = levels; td.ArraySize = 6; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_IMMUTABLE; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    td.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE;
+    memset(&vd, 0, sizeof vd);
+    vd.Format = td.Format; vd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE; vd.TextureCube.MipLevels = levels;
+    if (SUCCEEDED(ID3D11Device_CreateTexture2D(g.dev, &td, sd, &tex))) {
+        if (FAILED(ID3D11Device_CreateShaderResourceView(g.dev, (ID3D11Resource *)tex, &vd, &c[i].srv))) c[i].srv = NULL;
+        ID3D11Texture2D_Release(tex);
+    }
+    free(px);
+    logf_("cube map 0x%08X %ux%u fmt 0x%X levels %u: %s\n", t->offset, w, w, t->color, nl, c[i].srv ? "made" : "FAILED");
+    return c[i].srv;
+}
+
+static int envmap_off(void)            /* RECOMP_NO_ENVMAP=1: as before cube maps and generated coordinates */
+{
+    static int v = -1;
+    if (v < 0) { const char *e = getenv("RECOMP_NO_ENVMAP"); v = e && e[0] == '1'; }
+    return v;
+}
+
+/* Do the combiners read stage st's texture? (The game leaves a cube map bound under draws that do not.) */
+static int rc_reads_stage(const Nv2aCombiner *rc, uint32_t st)
+{
+    uint32_t i, k, r = 8u + st, n = rc->control & 255u;
+    for (i = 0; i < n && i < 8; i++)
+        for (k = 0; k < 32; k += 8)
+            if ((rc->color_icw[i] >> k & 15u) == r || (rc->alpha_icw[i] >> k & 15u) == r) return 1;
+    for (k = 0; k < 32; k += 8) if ((rc->final0 >> k & 15u) == r || (k && (rc->final1 >> k & 15u) == r)) return 1;
+    return 0;
 }
 
 static void dump_tex(ID3D11Texture2D *srct, const char *name, int alpha_only);
@@ -7501,8 +7613,13 @@ static void be_draw_impl(const Nv2aSurface *s, const Nv2aBatch *b)
             rcc.stg[2 * st][2] = rc->color_ocw[st]; rcc.stg[2 * st][3] = rc->alpha_ocw[st];
             rcc.stg[2 * st + 1][0] = rc->factor0[st]; rcc.stg[2 * st + 1][1] = rc->factor1[st];
         }
+        s_rc_cube = 0;
         for (st = 0; st < 4; st++) {
             ID3D11ShaderResourceView *sv = NULL;
+            if (x->tex_valid[st] && x->tex_cube[st] && ((rc->stage_program >> (st * 5)) & 0x1F) == 3 && !envmap_off() && rc_reads_stage(rc, st)) {
+                sv = cube_as_texture(&x->tex[st]);
+                if (sv) s_rc_cube |= 1u << st;
+            }
             if (x->tex_valid[st] && !x->tex_cube[st] && ((rc->stage_program >> (st * 5)) & 0x1F) != 0) {
                 RenderTarget *src = NULL;
                 sv = rt_as_texture(&x->tex[st], &src);

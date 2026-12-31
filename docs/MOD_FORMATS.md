@@ -224,7 +224,7 @@ jerseys, logos, roster), so the NHL import makes 50 the Golden Knights and 54 th
 
 Choose Teams' list is built by `sub_000DBD90`: teams 0..35, then the unlocked ones (`[0x4B4FEC]`
 +0x1C first, +0x20 count, and more). A mod lists its extra NHL slots and the league's order in
-`mod.ini`, written by the Studio on save (`nhl.write_mod_ini`):
+`mod.ini`, written by the Studio on a Teams or Mod page save and at the export (`nhl.write_mod_ini`):
 
     [teams]
     nhl=50,54

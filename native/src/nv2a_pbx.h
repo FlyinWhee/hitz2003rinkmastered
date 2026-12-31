@@ -42,6 +42,7 @@ typedef struct {
 #define GVS_OFF_ATTR  3072u
 #define GVS_OFF_IMM   3328u
 #define GVS_OFF_IDX   3584u
+#define NV2A_FFP_TEXGEN_HASH 0xFF010002u    /* the fixed-function program with generated texture coordinates */
 
 typedef struct {
     uint32_t prog[NV2A_VSH_SLOTS_MAX][4];   /* microcode, start slot .. FINAL */

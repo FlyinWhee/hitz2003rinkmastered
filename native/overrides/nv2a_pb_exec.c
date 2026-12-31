@@ -1968,9 +1968,12 @@ static uint32_t vertex_color(uint32_t index)
  * fixed-function batch shares the program path's near-plane clipping,
  * texturing, combiners and depth buffer.
  *
- * ponytail: no texture-coordinate generation or texture matrices (texture
- * coordinates are taken from the attribute streams as they are), no fog
- * coordinate, no specular, no point sprites. */
+ * Texture-coordinate generation (reflection, sphere and normal maps) and the
+ * texture matrices are done for batches that use them (ffp_texgen_on).
+ *
+ * ponytail: no eye- or object-linear texgen, no fog coordinate, no specular,
+ * no point sprites. Hitz asks for none of them (every draw of the menus, the
+ * exhibition screens and a demo match logged, 2026-12-30). */
 
 /* Is this batch transformed by the fixed-function unit? Inline-array batches
  * are left to the screen-space path, as they were before. */
@@ -2021,6 +2024,68 @@ static int ffp_flip_normals(void)
 #include "nv2a_ffp_lighting.inc"
 
 /* One fixed-function vertex, in the shape a vertex program produces. */
+/* SET_TEXGEN_S of a stage as the shaders take it: 0 from the attribute, 1 sphere map, 2 reflection map,
+ * 3 normal map. A title sets S, T and R alike (D3D has one TEXCOORDINDEX flag for the three). */
+static uint32_t ffp_texgen(uint32_t st)
+{
+    switch (s_reg[(0x03C0 + 16 * st) / 4]) {
+    case 0x2402: return 1;
+    case 0x8512: return 2;
+    case 0x8511: return 3;
+    default:     return 0;
+    }
+}
+
+/* Does this fixed-function batch make coordinates (or move them by a texture matrix) for a stage it samples?
+ * Hitz: the gloss of the main menu's models, of the players' helmets and visors -- a reflection map in stage 1.
+ * RECOMP_NO_ENVMAP=1: off, as it was before (to compare). */
+static int ffp_texgen_on(void)
+{
+    static int off = -1;
+    uint32_t st;
+    if (off < 0) { const char *e = getenv("RECOMP_NO_ENVMAP"); off = e && e[0] == '1'; }
+    if (off) return 0;
+    for (st = 0; st < 4; st++)
+        if (((s_gpu.rc.stage_program >> (5 * st)) & 0x1F) && (ffp_texgen(st) || s_reg[(0x0420 + 4 * st) / 4])) return 1;
+    return 0;
+}
+
+/* The coordinates of one vertex, as xemu's fixed-function shader makes them: the reflection of the ray from the
+ * eye about the normal, in eye space; then the stage's matrix. Mirrored by k_hlsl_ffp_texgen (d3d11_ffp_body.h). */
+static void ffp_texgen_vertex(uint32_t index, const float in[4], Nv2aVshOutput *out)
+{
+    const float *mv = (const float *)&s_reg[0x0480 / 4];
+    float nr[4], e[3], n[3], r[3], l, d;
+    uint32_t st;
+    int i;
+    if (!fetch_attr(&s_gpu.attr[2], index, nr)) memcpy(nr, s_gpu.imm_attr[2], sizeof nr);
+    for (i = 0; i < 3; i++) {
+        e[i] = mv[4 * i] * in[0] + mv[4 * i + 1] * in[1] + mv[4 * i + 2] * in[2] + mv[4 * i + 3];
+        n[i] = mv[4 * i] * nr[0] + mv[4 * i + 1] * nr[1] + mv[4 * i + 2] * nr[2];
+    }
+    l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    if (l > 1e-8f) { n[0] /= l; n[1] /= l; n[2] /= l; }
+    l = sqrtf(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
+    if (l > 1e-8f) { e[0] /= l; e[1] /= l; e[2] /= l; }
+    d = 2.0f * (n[0] * e[0] + n[1] * e[1] + n[2] * e[2]);
+    for (i = 0; i < 3; i++) r[i] = e[i] - d * n[i];
+    for (st = 0; st < 4; st++) {
+        uint32_t g = ffp_texgen(st);
+        float *t = out->tex[st];
+        if (g == 1) {
+            l = 2.0f * sqrtf(r[0] * r[0] + r[1] * r[1] + (r[2] + 1.0f) * (r[2] + 1.0f));
+            l = l > 1e-8f ? 1.0f / l : 0.0f;
+            t[0] = r[0] * l + 0.5f; t[1] = r[1] * l + 0.5f;
+        } else if (g) for (i = 0; i < 3; i++) t[i] = g == 2 ? r[i] : n[i];
+        if (s_reg[(0x0420 + 4 * st) / 4]) {
+            const float *m = (const float *)&s_reg[(0x06C0 + 0x40 * st) / 4];
+            float v[4];
+            memcpy(v, t, sizeof v);
+            for (i = 0; i < 4; i++) t[i] = m[4 * i] * v[0] + m[4 * i + 1] * v[1] + m[4 * i + 2] * v[2] + m[4 * i + 3] * v[3];
+        }
+    }
+}
+
 static int ffp_vertex(uint32_t index, Nv2aVshOutput *out)
 {
     const float *m = s_gpu.composite, *off = nv2a_vsh_constant(59);
@@ -2055,6 +2120,7 @@ static int ffp_vertex(uint32_t index, Nv2aVshOutput *out)
     fetch_attr(texcoord_attr(), index, out->tex[0]);
     for (st = 1; st < 4; st++)
         fetch_attr(&s_gpu.attr[9 + st], index, out->tex[st]);
+    if (ffp_texgen_on()) ffp_texgen_vertex(index, in, out);
     return 1;
 }
 
@@ -3495,6 +3561,29 @@ static void vxs_end(uint32_t n, int par)
 static int progress_logs(void);
 #include "nv2a_gvs_exec.inc"
 
+/* A point: a square of SET_POINT_SIZE (eighths of a pixel) about the vertex, all of it at the vertex's depth and
+ * colour. Hitz draws its sparks this way, 64 one-pixel points at a time. No distance scaling and no point sprites
+ * (it uses neither). Points are never culled: with culling on both windings are sent, and one of them stays. */
+static void raster_xf_point(const Nv2aVshOutput *v)
+{
+    Nv2aVshOutput q[4];
+    float h = (float)(s_reg[0x043C / 4] & 0x1FF) / 16.0f;
+    int k;
+    if (!(v->pos[3] > 1e-6f)) return;
+    if (h < 0.5f) h = 0.5f;
+    for (k = 0; k < 4; k++) {
+        q[k] = *v;
+        q[k].pos[0] += (k == 1 || k == 2 ? h : -h) * aa_scale_x();
+        q[k].pos[1] += (k >= 2 ? h : -h) * aa_scale_y();
+    }
+    raster_xf_clipped(&q[0], &q[1], &q[2]);
+    raster_xf_clipped(&q[0], &q[2], &q[3]);
+    if (s_reg[0x0308 / 4]) {                       /* SET_CULL_FACE_ENABLE */
+        raster_xf_clipped(&q[0], &q[2], &q[1]);
+        raster_xf_clipped(&q[0], &q[3], &q[2]);
+    }
+}
+
 static void raster_batch_program(void)
 {
     uint32_t i, n = s_gpu.idx_count, nu;
@@ -3691,6 +3780,10 @@ static void raster_batch_program(void)
             raster_xf_clipped(&s_xf[i], &s_xf[i+1], &s_xf[i+3]);
             raster_xf_clipped(&s_xf[i], &s_xf[i+3], &s_xf[i+2]);
         }
+        break;
+    case NV_PRIM_POINTS:
+        for (i = 0; i < n; i++)
+            raster_xf_point(&s_xf[i]);
         break;
     default:
         break;

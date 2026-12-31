@@ -111,6 +111,15 @@ def set_subtitle_image(mod, png):
 
 
 # ------------------------------------------------------------------ packages
+def refresh_teams(mod):
+    """mod.ini [teams] from the mod's saved teams (nhl.write_mod_ini: arena names, the season's year), on the Mod page's
+    save and at the export: a mod whose Teams page was last saved by an older Studio lacks the newer lines"""
+    if _ini(mod).has_section('teams'):
+        import hitzdata
+        import nhl
+        nhl.write_mod_ini(mod, hitzdata.decode(hitzdata.read_files(mod))['teams'])
+
+
 def package_name(mod):
     """the package's file name: <id>-v<version>.hitzmod (the version as typed, a leading v dropped; characters a
     file name cannot hold become _), or <id>.hitzmod without one. The name is only a label: a package unpacks to
@@ -128,6 +137,7 @@ def export(mod, out, progress=None):
     if not os.path.isdir(d):
         raise ValueError('no mod %s' % mod)
     set_info(mod, {})                                            # [mod] id= is there
+    refresh_teams(mod)
     import jerseys
     jerseys.keep_lib_fonts(mod)                                  # the library fonts it uses, along
     files = []

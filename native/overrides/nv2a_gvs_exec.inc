@@ -74,6 +74,13 @@ static void gvs_ffp_pack(void)
     slots[1] = (uint32_t)(texcoord_attr() - s_gpu.attr);
     slots[2] = gvs_ffp_attr_present(color_attr()); slots[3] = 0;
     memcpy(c + 75 * 4, slots, sizeof slots);
+    if (s_gvs.hash == NV2A_FFP_TEXGEN_HASH) {      /* 76: texgen per stage, 77: matrix on, 78..93: the matrices */
+        uint32_t gen[4], on[4], st;
+        for (st = 0; st < 4; st++) { gen[st] = ffp_texgen(st); on[st] = s_reg[(0x0420 + 4 * st) / 4] != 0; }
+        memcpy(c + 76 * 4, gen, sizeof gen);
+        memcpy(c + 77 * 4, on, sizeof on);
+        memcpy(c + 78 * 4, &s_reg[0x06C0 / 4], 4 * 64);
+    }
 }
 
 static void gvs_stats(void)
@@ -226,7 +233,7 @@ static int gvs_try_impl(void)
     if (ffp) {
         if (!gvs_ffp_attr_present(&s_gpu.attr[0])) return gvs_fail(GF_ATTR, n);
         s_gvs.fixed_function = 1;
-        s_gvs.hash = 0xFF010001u;
+        s_gvs.hash = ffp_texgen_on() ? NV2A_FFP_TEXGEN_HASH : 0xFF010001u;
         s_gvs.input_mask = (1u << 0) | (1u << 2) | (1u << 4) |
             (1u << (color_attr() - s_gpu.attr)) | (1u << (texcoord_attr() - s_gpu.attr)) |
             (1u << 10) | (1u << 11) | (1u << 12);

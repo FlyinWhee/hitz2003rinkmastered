@@ -46,3 +46,24 @@ static const char k_hlsl_ffp_body[] =
     "  }\n"
     "  O[3]=saturate(color);\n"
     "  O[9]=fetch(slots.y,vi); O[10]=fetch(10,vi); O[11]=fetch(11,vi); O[12]=fetch(12,vi);\n";
+
+/* Added after it for the draws that generate texture coordinates (NV2A_FFP_TEXGEN_HASH; ffp_texgen_vertex in the
+ * executor). Its own text, so the plain program above, and its entry in the Linux shader seed, stay as they are. */
+static const char k_hlsl_ffp_texgen[] =
+    "  {\n"
+    "    uint4 gen=asuint(K(76)), gon=asuint(K(77));\n"
+    "    float3 tn=fetch(2,vi).xyz;\n"
+    "    float3 te=float3(dot(K(4).xyz,p.xyz)+K(4).w,dot(K(5).xyz,p.xyz)+K(5).w,dot(K(6).xyz,p.xyz)+K(6).w);\n"
+    "    tn=float3(dot(K(4).xyz,tn),dot(K(5).xyz,tn),dot(K(6).xyz,tn));\n"
+    "    float tl=length(tn); if(tl>1e-8) tn/=tl;\n"
+    "    tl=length(te); if(tl>1e-8) te/=tl;\n"
+    "    float3 tr=te-2*dot(tn,te)*tn;\n"
+    "    [unroll] for(uint st=0;st<4;++st) {\n"
+    "      float4 tc=O[9+st];\n"
+    "      if(gen[st]==1) { float m=2*length(tr+float3(0,0,1)); tc.xy=tr.xy*(m>1e-8?1/m:0)+0.5; }\n"
+    "      else if(gen[st]==2) tc.xyz=tr;\n"
+    "      else if(gen[st]==3) tc.xyz=tn;\n"
+    "      if(gon[st]!=0) { uint b=78+st*4; tc=float4(dot(K(b),tc),dot(K(b+1),tc),dot(K(b+2),tc),dot(K(b+3),tc)); }\n"
+    "      O[9+st]=tc;\n"
+    "    }\n"
+    "  }\n";

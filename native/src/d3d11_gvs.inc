@@ -174,8 +174,9 @@ static GvsSpec *gvs_get_u(const Nv2aGpuVs *e, int want_verify);
 static int gvs_gen_body(const Nv2aGpuVs *e, char *out, size_t cap)
 {
     if (!e->fixed_function) return nv2a_vsh_gen_hlsl(e, out, cap);
-    if (sizeof k_hlsl_ffp_body > cap) return 0;
+    if (sizeof k_hlsl_ffp_body + sizeof k_hlsl_ffp_texgen > cap) return 0;
     memcpy(out, k_hlsl_ffp_body, sizeof k_hlsl_ffp_body);
+    if (e->hash == NV2A_FFP_TEXGEN_HASH) memcpy(out + sizeof k_hlsl_ffp_body - 1, k_hlsl_ffp_texgen, sizeof k_hlsl_ffp_texgen);
     return 1;
 }
 static GvsSpec *gvs_get(const Nv2aGpuVs *e, int want_verify)
